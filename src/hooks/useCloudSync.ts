@@ -46,7 +46,6 @@ export function useCloudSync() {
   const emergencyContacts = useAppStore((state) => state.emergencyContacts);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
   const conversations = useAppStore((state) => state.conversations);
-  const preferences = useAppStore((state) => state.preferences);
 
   useEffect(() => {
     lastElderContactUpdateRef.current = "";
@@ -273,7 +272,6 @@ export function useCloudSync() {
     emergencyContacts,
     familyAlerts,
     conversations,
-    preferences,
     connectionTick
   ]);
 

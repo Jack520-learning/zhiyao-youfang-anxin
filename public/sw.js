@@ -1,4 +1,4 @@
-const CACHE_NAME = "zhiyao-anxin-v3";
+const CACHE_NAME = `zhiyao-anxin-${"__BUILD_ID__"}`;
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -29,13 +29,24 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetchWithTimeout(event.request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
+      .catch(() => fallbackResponse(event.request))
   );
 });
+
+async function fallbackResponse(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  if (request.mode === "navigate") {
+    return (await caches.match("/")) || Response.error();
+  }
+  return Response.error();
+}
 
 async function fetchWithTimeout(request, timeoutMs = 4000) {
   const controller = new AbortController();
@@ -49,9 +60,25 @@ async function fetchWithTimeout(request, timeoutMs = 4000) {
 
 self.addEventListener("push", (event) => {
   const payload = event.data?.json?.() || {};
+  const fallbackByLocale = {
+    "en-US": {
+      title: "Zhiyao Youfang Reminder",
+      body: "Open Zhiyao Youfang to review your medication schedule."
+    },
+    "ko-KR": {
+      title: "지야오유팡 알림",
+      body: "지야오유팡을 열어 복약 일정을 확인하세요."
+    },
+    "zh-CN": {
+      title: "智药有方提醒",
+      body: "请打开智药有方查看用药安排。"
+    }
+  };
+  const fallback =
+    fallbackByLocale[payload.locale] || fallbackByLocale["zh-CN"];
   event.waitUntil(
-    self.registration.showNotification(payload.title || "智药有方提醒", {
-      body: payload.body || "请打开智药有方查看用药安排。",
+    self.registration.showNotification(payload.title || fallback.title, {
+      body: payload.body || fallback.body,
       icon: "/icon.svg",
       badge: "/icon.svg",
       tag: payload.tag || "medicine-reminder",

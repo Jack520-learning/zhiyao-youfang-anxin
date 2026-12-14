@@ -1,8 +1,35 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const buildId = Date.now().toString(36);
+
+function stampServiceWorker() {
+  return {
+    name: "stamp-service-worker",
+    apply: "build" as const,
+    closeBundle() {
+      const serviceWorkerPath = fileURLToPath(
+        new URL("./dist/sw.js", import.meta.url)
+      );
+      const source = readFileSync(serviceWorkerPath, "utf8");
+      if (!source.includes("__BUILD_ID__")) {
+        throw new Error("Service worker build placeholder is missing.");
+      }
+      writeFileSync(
+        serviceWorkerPath,
+        source.replaceAll("__BUILD_ID__", buildId)
+      );
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), stampServiceWorker()],
+  define: {
+    "import.meta.env.APP_BUILD_ID": JSON.stringify(buildId)
+  },
   server: {
     host: true,
     port: 5174,

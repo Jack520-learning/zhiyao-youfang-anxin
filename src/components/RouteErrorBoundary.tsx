@@ -9,6 +9,12 @@ interface RouteErrorBoundaryState {
   error: Error | null;
 }
 
+function isChunkLoadError(error: Error): boolean {
+  return /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|chunkloaderror/i.test(
+    `${error.name} ${error.message}`
+  );
+}
+
 export class RouteErrorBoundary extends Component<
   RouteErrorBoundaryProps,
   RouteErrorBoundaryState
@@ -20,6 +26,15 @@ export class RouteErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (isChunkLoadError(error)) {
+      const reloadKey = `route-chunk-reload:${this.props.resetKey}`;
+      if (sessionStorage.getItem(reloadKey) !== "1") {
+        sessionStorage.setItem(reloadKey, "1");
+        window.location.reload();
+        return;
+      }
+      sessionStorage.removeItem(reloadKey);
+    }
     console.error("Route rendering failed", error, info.componentStack);
   }
 
