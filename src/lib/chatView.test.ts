@@ -11,15 +11,13 @@ describe("chat view restoration", () => {
     ).toBe("conversation");
   });
 
-  it("restores a newly opened blank conversation in the same tab", () => {
+  it("shows the home view instead of a blank new conversation", () => {
     expect(
       resolveInitialChatView({
         messageCount: 0,
-        hasMedicineContext: false,
-        savedConversationId: "conversation-new",
-        activeConversationId: "conversation-new"
+        hasMedicineContext: false
       })
-    ).toBe("conversation");
+    ).toBe("home");
   });
 
   it("keeps a genuinely fresh chat on the home view", () => {

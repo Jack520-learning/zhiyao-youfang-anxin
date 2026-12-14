@@ -5,7 +5,7 @@ export function RoleHome() {
   const role = useAppStore((state) => state.role);
   return (
     <Navigate
-      to={role === "admin" ? "/admin" : role === "family" ? "/family" : "/chat"}
+      to={role === "admin" ? "/admin" : role === "family" ? "/family" : "/today"}
       replace
     />
   );
