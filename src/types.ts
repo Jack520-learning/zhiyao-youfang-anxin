@@ -94,6 +94,10 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   language?: "zh-CN" | "en-US" | "ko-KR";
+  dialect?: ChineseDialect;
+  dialectName?: string;
+  voiceOnly?: boolean;
+  voiceTranscript?: string;
   answerMode?: "quick" | "safety" | "detailed";
   imageDataUrls?: string[];
   riskCheck?: RiskCheck;
@@ -239,6 +243,15 @@ export interface AppPreferences {
   locale?: AppLocale;
   chineseDialect?: ChineseDialect;
   customDialectName?: string;
+  learnedDialects?: LearnedDialect[];
+  activeLearnedDialectId?: string;
+}
+
+export interface LearnedDialect {
+  id: string;
+  name: string;
+  baseDialect: ChineseDialect;
+  createdAt: string;
 }
 
 export interface FamilyAlert {

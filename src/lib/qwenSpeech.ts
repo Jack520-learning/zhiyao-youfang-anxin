@@ -16,10 +16,23 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export interface QwenSpeechMetadata {
+  detectedDialect?: string;
+}
+
+export interface QwenSpeechOptions {
+  detectDialect?: boolean;
+}
+
 export function useQwenSpeechRecognition(
-  onFinalTranscript: (text: string) => void
+  onFinalTranscript: (
+    text: string,
+    metadata?: QwenSpeechMetadata
+  ) => void,
+  options: QwenSpeechOptions = {}
 ) {
   const callbackRef = useRef(onFinalTranscript);
+  const optionsRef = useRef(options);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -36,6 +49,10 @@ export function useQwenSpeechRecognition(
   useEffect(() => {
     callbackRef.current = onFinalTranscript;
   }, [onFinalTranscript]);
+
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options.detectDialect]);
 
   useEffect(() => {
     return () => {
@@ -109,11 +126,14 @@ export function useQwenSpeechRecognition(
               locale: getAppLocale(),
               dialect: getChineseDialect(),
               customDialectName: getCustomDialectName(),
-              autoLanguage: true
+              autoLanguage: true,
+              detectDialect:
+                optionsRef.current.detectDialect === true
             })
           });
           const payload = (await response.json()) as {
             text?: string;
+            detectedDialect?: string;
             error?: string;
           };
           if (!response.ok || !payload.text) {
@@ -121,7 +141,9 @@ export function useQwenSpeechRecognition(
               payload.error || tr("语音识别服务没有返回文字")
             );
           }
-          callbackRef.current(payload.text);
+          callbackRef.current(payload.text, {
+            detectedDialect: payload.detectedDialect
+          });
         } catch (transcriptionError) {
           setError(
             toChineseErrorMessage(

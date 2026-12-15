@@ -1,4 +1,4 @@
-import type { AppPreferences } from "../types";
+import type { AppPreferences, LearnedDialect } from "../types";
 import { isAppLocale, isChineseDialect } from "./i18n";
 
 export const DEFAULT_VOICE_MODE: AppPreferences["voiceMode"] = "warm";
@@ -67,15 +67,72 @@ export function sanitizeVoicePreferences(
     preferences.voiceMode,
     customVoiceId
   );
+  const seenLearnedIds = new Set<string>();
+  const seenLearnedNames = new Set<string>();
+  const learnedDialects: LearnedDialect[] = (
+    Array.isArray(preferences.learnedDialects)
+      ? preferences.learnedDialects
+      : []
+  )
+    .filter(
+      (entry): entry is LearnedDialect =>
+        Boolean(entry) &&
+        typeof entry.id === "string" &&
+        /^learned:[A-Za-z0-9_-]+$/.test(entry.id) &&
+        isChineseDialect(entry.baseDialect)
+    )
+    .map((entry, index) => {
+      const name =
+        String(entry.name || "")
+          .trim()
+          .slice(0, 24) || `我的方言 ${index + 1}`;
+      return {
+        id: entry.id,
+        name,
+        baseDialect: entry.baseDialect,
+        createdAt:
+          typeof entry.createdAt === "string" &&
+          Number.isFinite(Date.parse(entry.createdAt))
+            ? entry.createdAt
+            : new Date().toISOString()
+      };
+    })
+    .filter((entry) => {
+      if (
+        seenLearnedIds.has(entry.id) ||
+        seenLearnedNames.has(entry.name)
+      ) {
+        return false;
+      }
+      seenLearnedIds.add(entry.id);
+      seenLearnedNames.add(entry.name);
+      return true;
+    });
+  const activeLearnedDialectId = learnedDialects.some(
+    (entry) => entry.id === preferences.activeLearnedDialectId
+  )
+    ? preferences.activeLearnedDialectId
+    : undefined;
+  const activeLearnedDialect = learnedDialects.find(
+    (entry) => entry.id === activeLearnedDialectId
+  );
+  const chineseDialect =
+    activeLearnedDialect?.baseDialect ||
+    (isChineseDialect(preferences.chineseDialect)
+      ? preferences.chineseDialect
+      : "mandarin");
   return {
     ...preferences,
     locale: isAppLocale(preferences.locale) ? preferences.locale : "zh-CN",
-    chineseDialect: isChineseDialect(preferences.chineseDialect)
-      ? preferences.chineseDialect
-      : "mandarin",
+    chineseDialect,
     customDialectName:
-      String(preferences.customDialectName || "").trim().slice(0, 24) ||
-      undefined,
+      activeLearnedDialect?.baseDialect === "custom"
+        ? activeLearnedDialect.name
+        : String(preferences.customDialectName || "")
+            .trim()
+            .slice(0, 24) || undefined,
+    learnedDialects,
+    activeLearnedDialectId,
     customVoices,
     customVoiceId,
     customVoiceName: customVoiceId

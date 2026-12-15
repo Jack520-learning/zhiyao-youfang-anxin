@@ -4,7 +4,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureLanguage } from "./i18n";
-import { useQwenSpeechRecognition } from "./qwenSpeech";
+import {
+  useQwenSpeechRecognition,
+  type QwenSpeechMetadata
+} from "./qwenSpeech";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -39,8 +42,17 @@ class FakeMediaRecorder {
   }
 }
 
-function Harness() {
-  const speech = useQwenSpeechRecognition(() => undefined);
+function Harness({
+  detectDialect = false,
+  onResult
+}: {
+  detectDialect?: boolean;
+  onResult?: (text: string, metadata?: QwenSpeechMetadata) => void;
+}) {
+  const speech = useQwenSpeechRecognition(
+    (text, metadata) => onResult?.(text, metadata),
+    { detectDialect }
+  );
   return (
     <>
       <button type="button" onClick={speech.start}>
@@ -134,6 +146,63 @@ describe("useQwenSpeechRecognition hold behavior", () => {
       dialect: "sichuan",
       customDialectName: "成都话",
       autoLanguage: true
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("requests dialect detection for no-transcript voice input and forwards the detected dialect", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const results: Array<{
+      text: string;
+      metadata?: QwenSpeechMetadata;
+    }> = [];
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        requests.push(
+          JSON.parse(String(init?.body || "{}")) as Record<string, unknown>
+        );
+        return new Response(
+          JSON.stringify({
+            text: "这个药怎么吃",
+            detectedDialect: "四川话"
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <Harness
+          detectDialect
+          onResult={(text, metadata) =>
+            results.push({ text, metadata })
+          }
+        />
+      );
+    });
+    const buttons = document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(requests[0]).toMatchObject({
+      autoLanguage: true,
+      detectDialect: true
+    });
+    expect(results.at(-1)).toEqual({
+      text: "这个药怎么吃",
+      metadata: { detectedDialect: "四川话" }
     });
     await act(async () => root.unmount());
   });

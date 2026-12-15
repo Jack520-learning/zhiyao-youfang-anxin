@@ -5,6 +5,9 @@ export interface ChatRegenerationContext {
   targetIndex: number;
   userIndex: number;
   historyMessages: ChatMessage[];
+  voiceOnly?: boolean;
+  dialect?: ChatMessage["dialect"];
+  dialectName?: string;
 }
 
 export function resolveChatRegeneration(
@@ -20,10 +23,14 @@ export function resolveChatRegeneration(
     const message = messages[index];
     if (message.role === "user") {
       return {
-        question: message.content,
+        question:
+          message.voiceTranscript || message.content,
         targetIndex,
         userIndex: index,
-        historyMessages: messages.slice(0, index)
+        historyMessages: messages.slice(0, index),
+        voiceOnly: message.voiceOnly,
+        dialect: message.dialect,
+        dialectName: message.dialectName
       };
     }
   }

@@ -93,7 +93,9 @@ export function createInitialState(options?: {
       fontScale: "large",
       locale: "zh-CN",
       chineseDialect: "mandarin",
-      customDialectName: undefined
+      customDialectName: undefined,
+      learnedDialects: [],
+      activeLearnedDialectId: undefined
     },
     lastLocalSaveAt: createdAt
   };

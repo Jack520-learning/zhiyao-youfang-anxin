@@ -60,7 +60,10 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
     familyAlerts: [...state.familyAlerts],
     preferences: {
       ...state.preferences,
-      customVoices: [...state.preferences.customVoices]
+      customVoices: [...state.preferences.customVoices],
+      learnedDialects: [
+        ...(state.preferences.learnedDialects ?? [])
+      ]
     },
     lastLocalSaveAt: state.lastLocalSaveAt,
     lastSyncedAt: state.lastSyncedAt,
@@ -225,7 +228,12 @@ export function workspaceFromCloud(
           highContrast: devicePreferences.highContrast,
           locale: devicePreferences.locale,
           chineseDialect: devicePreferences.chineseDialect,
-          customDialectName: devicePreferences.customDialectName
+          customDialectName: devicePreferences.customDialectName,
+          learnedDialects: [
+            ...(devicePreferences.learnedDialects ?? [])
+          ],
+          activeLearnedDialectId:
+            devicePreferences.activeLearnedDialectId
         })
       : devicePreferences,
     intakeDraft: snapshot.intakeDraft ?? workspace.intakeDraft,

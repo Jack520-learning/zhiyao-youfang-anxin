@@ -140,8 +140,13 @@ import {
   listSeparatorFor,
   translateStaticText,
   tr,
-  type AppLocale
+  type AppLocale,
+  type ChineseDialect
 } from "../lib/i18n";
+import {
+  findOrCreateLearnedDialect,
+  normalizeDetectedDialect
+} from "../lib/learnedDialects";
 import {
   detectTextLanguage,
   resolveInputLanguage,
@@ -189,6 +194,13 @@ function isLocalizedDailyConversationQuery(
 
 type ComposerSkill = ChatSkill;
 type AnswerMode = "quick" | "safety" | "detailed";
+type VoiceInputMode = "transcribe" | "voiceOnly";
+interface SubmitQuestionOptions {
+  regenerateMessageId?: string;
+  voiceOnly?: boolean;
+  dialectOverride?: ChineseDialect;
+  dialectNameOverride?: string;
+}
 
 const composerSkills: Array<{
   id: ComposerSkill;
@@ -418,6 +430,12 @@ export function ChatPage() {
   const [copiedMessageId, setCopiedMessageId] = useState("");
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
+  const [voiceInputMode, setVoiceInputMode] =
+    useState<VoiceInputMode>(() =>
+      localStorage.getItem("chat-voice-input-mode") === "voiceOnly"
+        ? "voiceOnly"
+        : "transcribe"
+    );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem("chat-sidebar-width");
@@ -437,9 +455,20 @@ export function ChatPage() {
   const speechRunRef = useRef(0);
   const regenerationVariationRef = useRef(0);
 
-  const speech = useQwenSpeechRecognition((transcript) => {
-    setInput(transcript);
-  });
+  const speech = useQwenSpeechRecognition(
+    (transcript, metadata) => {
+      if (voiceInputMode === "voiceOnly") {
+        void submitVoiceOnlyInput(
+          transcript,
+          metadata?.detectedDialect
+        );
+      } else {
+        setInput(transcript);
+        setSpeechNotice("");
+      }
+    },
+    { detectDialect: voiceInputMode === "voiceOnly" }
+  );
   const activeLocale = getAppLocale();
   const activeDialect = getChineseDialect();
   const drugLookupNames = Array.from(
@@ -703,6 +732,10 @@ export function ChatPage() {
     latestSidebarWidth.current = sidebarWidth;
   }, [sidebarWidth]);
 
+  useEffect(() => {
+    localStorage.setItem("chat-voice-input-mode", voiceInputMode);
+  }, [voiceInputMode]);
+
   // Auto-clear the reminder toggle notice after a few seconds
   useEffect(() => {
     if (!reminderNotice) return;
@@ -745,12 +778,54 @@ export function ChatPage() {
     };
   }, [isResizing]);
 
+  async function submitVoiceOnlyInput(
+    transcript: string,
+    detectedDialect?: string
+  ) {
+    const normalized = normalizeDetectedDialect(detectedDialect);
+    const state = useAppStore.getState();
+    const existingLearned = state.preferences.learnedDialects ?? [];
+    let dialectOverride: ChineseDialect | undefined;
+    let dialectNameOverride: string | undefined;
+
+    if (normalized?.baseDialect === "mandarin") {
+      dialectOverride = "mandarin";
+    } else if (normalized) {
+      const resolved = findOrCreateLearnedDialect(
+        detectedDialect,
+        existingLearned
+      );
+      if (resolved?.entry) {
+        const alreadySaved = existingLearned.some(
+          (entry) => entry.id === resolved.entry!.id
+        );
+        updatePreferences({
+          learnedDialects: alreadySaved
+            ? existingLearned
+            : [...existingLearned, resolved.entry],
+          activeLearnedDialectId: resolved.entry.id,
+          chineseDialect: resolved.baseDialect,
+          customDialectName:
+            resolved.baseDialect === "custom"
+              ? resolved.entry.name
+              : undefined
+        });
+        dialectOverride = resolved.baseDialect;
+        dialectNameOverride = resolved.entry.name;
+      }
+    }
+
+    await submitQuestion(transcript, true, {
+      voiceOnly: true,
+      dialectOverride,
+      dialectNameOverride
+    });
+  }
+
   async function submitQuestion(
     question = input,
     autoScroll = true,
-    options?: {
-      regenerateMessageId?: string;
-    }
+    options?: SubmitQuestionOptions
   ) {
     beginChatGeneration();
     try {
@@ -763,16 +838,21 @@ export function ChatPage() {
   async function generateQuestionAnswer(
     question = input,
     autoScroll = true,
-    options?: {
-      regenerateMessageId?: string;
-    }
+    options?: SubmitQuestionOptions
   ) {
     const clean = question.trim();
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
-      responseLanguage === "zh-CN" ? activeDialect : "mandarin";
+      responseLanguage === "zh-CN"
+        ? options?.dialectOverride ?? activeDialect
+        : "mandarin";
     const responseCustomDialectName =
-      responseLanguage === "zh-CN" ? getCustomDialectName() : "";
+      responseLanguage === "zh-CN"
+        ? options?.dialectNameOverride ||
+          (responseDialect === "custom"
+            ? getCustomDialectName()
+            : "")
+        : "";
     const needsLocalizedTurn = needsLocalizedAnswerFor(
       responseLanguage,
       responseDialect
@@ -824,13 +904,24 @@ export function ChatPage() {
     streamTraceRef.current = [];
     const targetConversationId =
       useAppStore.getState().activeConversationId;
+    const voiceOnly = options?.voiceOnly === true;
     const userMessage: ChatMessage = {
       id: isRegeneration
         ? `${regenerateMessageId}-question`
         : createId("chat"),
       role: "user",
-      content: clean,
+      content: voiceOnly
+        ? translateStaticText(
+            "语音输入（不转文字）",
+            responseLanguage
+          )
+        : clean,
       language: responseLanguage,
+      dialect: responseDialect,
+      dialectName:
+        responseCustomDialectName || undefined,
+      voiceOnly: voiceOnly || undefined,
+      voiceTranscript: voiceOnly ? clean : undefined,
       createdAt: nowIso()
     };
     if (!isRegeneration) {
@@ -878,7 +969,8 @@ export function ChatPage() {
             medicineName: currentConversationDraft?.name,
             recentMessages: previousMessages.slice(-8).map((message) => ({
               role: message.role,
-              content: message.content
+              content:
+                message.voiceTranscript || message.content
             }))
           });
     const ruleContextualQuestion = localizeQueryForRuleAnalysis(
@@ -1183,6 +1275,8 @@ export function ChatPage() {
         content: "",
         createdAt: existingMessage?.createdAt || nowIso(),
         language: responseLanguage,
+        dialect: responseDialect,
+        dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
         pending: true
       };
@@ -1243,7 +1337,9 @@ export function ChatPage() {
               .slice(-10)
               .map((message) => ({
                 role: message.role,
-                content: message.content.slice(0, 1000)
+                content: (
+                  message.voiceTranscript || message.content
+                ).slice(0, 1000)
               }))
           },
           {
@@ -1445,6 +1541,8 @@ export function ChatPage() {
         content: finalMessageContent,
         createdAt: existingMessage?.createdAt || nowIso(),
         language: responseLanguage,
+        dialect: responseDialect,
+        dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
         riskCheck: response.riskCheck
       };
@@ -1474,6 +1572,9 @@ export function ChatPage() {
             ...storedMessage,
             content: finalMessageContent,
             language: responseLanguage,
+            dialect: responseDialect,
+            dialectName:
+              responseCustomDialectName || undefined,
             pending: false,
             riskCheck: response.riskCheck
           },
@@ -1484,7 +1585,10 @@ export function ChatPage() {
     autoSpeakAnswer(
       assistantMessageId,
       finalMessageContent,
-      responseLanguage
+      responseLanguage,
+      responseDialect,
+      responseCustomDialectName,
+      voiceOnly
     );
     setStages([
       ...response.stages.map((stage) => ({
@@ -1838,13 +1942,17 @@ export function ChatPage() {
         content: photoContent,
         createdAt: nowIso(),
         language: photoLanguage,
+        dialect: photoDialect,
+        dialectName: photoCustomDialectName || undefined,
         answerMode: "detailed",
         riskCheck: displayedRiskCheck
       }, targetConversationId);
       autoSpeakAnswer(
         photoAssistantMessageId,
         cleanAnswerForChat(photoContent),
-        photoLanguage
+        photoLanguage,
+        photoDialect,
+        photoCustomDialectName
       );
       setStages(
         riskCheck.level === "unknown"
@@ -2107,7 +2215,9 @@ export function ChatPage() {
   async function toggleSpeakMessage(
     messageId: string,
     text: string,
-    language: AppLocale = activeLocale
+    language: AppLocale = activeLocale,
+    dialectOverride?: ChineseDialect,
+    dialectNameOverride?: string
   ) {
     const speechRunId = speechRunRef.current + 1;
     speechRunRef.current = speechRunId;
@@ -2119,6 +2229,10 @@ export function ChatPage() {
     }
     stopSpeaking();
     setSpeechNotice("");
+    const speechDialect =
+      language === "zh-CN"
+        ? dialectOverride ?? activeDialect
+        : "mandarin";
     const playback = speakText(
       text,
       true,
@@ -2126,9 +2240,11 @@ export function ChatPage() {
       preferences.customVoiceId,
       {
         locale: language,
-        dialect: language === "zh-CN" ? activeDialect : "mandarin",
+        dialect: speechDialect,
         customDialectName:
-          language === "zh-CN" ? getCustomDialectName() : ""
+          language === "zh-CN"
+            ? dialectNameOverride || getCustomDialectName()
+            : ""
       }
     );
     setSpeakingMessageId(messageId);
@@ -2149,17 +2265,25 @@ export function ChatPage() {
   function autoSpeakAnswer(
     messageId: string,
     text: string,
-    language: AppLocale = activeLocale
+    language: AppLocale = activeLocale,
+    dialectOverride?: ChineseDialect,
+    dialectNameOverride?: string,
+    forceSpeak = false
   ) {
     const latestState = useAppStore.getState();
     if (
-      !latestState.profile.voiceEnabled ||
-      !latestState.preferences.soundEnabled
+      !forceSpeak &&
+      (!latestState.profile.voiceEnabled ||
+        !latestState.preferences.soundEnabled)
     ) {
       return;
     }
     const speechRunId = speechRunRef.current + 1;
     speechRunRef.current = speechRunId;
+    const speechDialect =
+      language === "zh-CN"
+        ? dialectOverride ?? activeDialect
+        : "mandarin";
     const autoPlayback = speakText(
       text,
       true,
@@ -2167,9 +2291,11 @@ export function ChatPage() {
       latestState.preferences.customVoiceId,
       {
         locale: language,
-        dialect: language === "zh-CN" ? activeDialect : "mandarin",
+        dialect: speechDialect,
         customDialectName:
-          language === "zh-CN" ? getCustomDialectName() : ""
+          language === "zh-CN"
+            ? dialectNameOverride || getCustomDialectName()
+            : ""
       }
     );
     setSpeakingMessageId(messageId);
@@ -2243,7 +2369,10 @@ export function ChatPage() {
     const context = resolveChatRegeneration(messages, messageId);
     if (context) {
       void submitQuestion(context.question, true, {
-        regenerateMessageId: messageId
+        regenerateMessageId: messageId,
+        voiceOnly: context.voiceOnly,
+        dialectOverride: context.dialect,
+        dialectNameOverride: context.dialectName
       });
     }
   }
@@ -2267,6 +2396,17 @@ export function ChatPage() {
         : message.language ??
           detectTextLanguage(message.content) ??
           activeLocale;
+    const messageDialect =
+      messageLanguage === "zh-CN"
+        ? message.dialect ?? activeDialect
+        : "mandarin";
+    const messageDialectName =
+      messageLanguage === "zh-CN"
+        ? message.dialectName ||
+          (messageDialect === "custom"
+            ? getCustomDialectName()
+            : "")
+        : "";
     const displayMessageContent =
       message.id === "welcome-message"
         ? tr(message.content)
@@ -2286,7 +2426,8 @@ export function ChatPage() {
       !isStreaming &&
       !(sending && streamingMessageId === message.id);
     const showSpeakAction =
-      (message.role === "assistant" || message.role === "user") &&
+      (message.role === "assistant" ||
+        (message.role === "user" && !message.voiceOnly)) &&
       Boolean(message.content) &&
       !isStreaming;
     const canSpeak = showSpeakAction && automaticSpeechEnabled;
@@ -2296,7 +2437,10 @@ export function ChatPage() {
     const followUpQuestions =
       message.role === "assistant" && message.content && !isStreaming
         ? buildFollowUpQuestions({
-            query: previousUserMessage?.content || "",
+            query:
+              previousUserMessage?.voiceTranscript ||
+              previousUserMessage?.content ||
+              "",
             answer: message.content,
             history: messages.slice(0, messageIndex),
             medicineName: activeConversation?.medicineContext?.name,
@@ -2339,6 +2483,14 @@ export function ChatPage() {
                 <span className="streaming-caret" aria-hidden="true" />
               ) : null}
             </>
+          ) : message.voiceOnly ? (
+            <span className="voice-only-message">
+              <Mic size={17} aria-hidden="true" />
+              <span>{tr("语音输入（不转文字）")}</span>
+              {message.dialectName ? (
+                <small>{message.dialectName}</small>
+              ) : null}
+            </span>
           ) : (
             needsContentTranslation ? (
               displayMessageContent ? (
@@ -2440,7 +2592,9 @@ export function ChatPage() {
                   void toggleSpeakMessage(
                     message.id,
                     displayMessageContent || message.content,
-                    messageLanguage
+                    messageLanguage,
+                    messageDialect,
+                    messageDialectName
                   )
                 }
               >
@@ -2989,13 +3143,23 @@ export function ChatPage() {
                 <button
                   type="button"
                   className={`ai-mic-button ${speech.listening ? "listening" : ""}`}
-                  aria-label={tr("按住说话，松开结束")}
+                  aria-label={tr(
+                    voiceInputMode === "voiceOnly"
+                      ? "按住说方言，不转文字"
+                      : "按住说话，松开后转文字"
+                  )}
+                  title={tr(
+                    voiceInputMode === "voiceOnly"
+                      ? "不转文字，按输入方言回答和朗读"
+                      : "语音转成文字后发送"
+                  )}
                   disabled={!speech.supported || speech.processing}
                   onContextMenu={(event) => event.preventDefault()}
                   onPointerDown={(event) => {
                     if (event.button !== 0 || speech.listening) return;
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
+                    stopSpeaking();
                     speech.start();
                   }}
                   onPointerUp={speech.stop}
@@ -3151,6 +3315,53 @@ export function ChatPage() {
                 )}
               </div>
             </div>
+            </div>
+            <div className="ai-voice-mode-row">
+              <div
+                className="ai-voice-mode-switch"
+                role="group"
+                aria-label={tr("语音输入方式")}
+              >
+                <button
+                  type="button"
+                  className={
+                    voiceInputMode === "transcribe" ? "active" : ""
+                  }
+                  aria-pressed={voiceInputMode === "transcribe"}
+                  onClick={() => {
+                    if (speech.listening || speech.processing) {
+                      speech.stop();
+                    }
+                    setVoiceInputMode("transcribe");
+                    speech.clearError();
+                  }}
+                >
+                  {tr("转文字")}
+                </button>
+                <button
+                  type="button"
+                  className={
+                    voiceInputMode === "voiceOnly" ? "active" : ""
+                  }
+                  aria-pressed={voiceInputMode === "voiceOnly"}
+                  onClick={() => {
+                    if (speech.listening || speech.processing) {
+                      speech.stop();
+                    }
+                    setVoiceInputMode("voiceOnly");
+                    speech.clearError();
+                  }}
+                >
+                  {tr("不转文字")}
+                </button>
+              </div>
+              <span className="ai-voice-mode-hint">
+                {tr(
+                  voiceInputMode === "voiceOnly"
+                    ? "不显示文字；自动识别方言并按该方言回答和朗读"
+                    : "识别后把文字填入输入框"
+                )}
+              </span>
             </div>
             <div className={`ai-voice-status ${speech.error || speechNotice ? "error" : ""}`} aria-live="polite">
               {speechNotice

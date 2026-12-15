@@ -59,16 +59,41 @@ function Root() {
   const storedCustomDialectName = useAppStore(
     (state) => state.preferences.customDialectName ?? ""
   );
+  const learnedDialects = useAppStore(
+    (state) => state.preferences.learnedDialects ?? []
+  );
+  const activeLearnedDialectId = useAppStore(
+    (state) => state.preferences.activeLearnedDialectId
+  );
   const updatePreferences = useAppStore(
     (state) => state.updatePreferences
   );
   const [locale, setLocale] = useState<AppLocale>(
     initialDeviceLocale
   );
-  const dialect = locale === "zh-CN" ? storedDialect : "mandarin";
+  const activeLearnedDialect = learnedDialects.find(
+    (entry) => entry.id === activeLearnedDialectId
+  );
+  const dialect =
+    locale === "zh-CN"
+      ? activeLearnedDialect?.baseDialect ?? storedDialect
+      : "mandarin";
   const customDialectName =
-    locale === "zh-CN" ? storedCustomDialectName : "";
-  configureLanguage(locale, dialect, customDialectName);
+    locale === "zh-CN"
+      ? activeLearnedDialect
+        ? activeLearnedDialect.baseDialect === "custom"
+          ? activeLearnedDialect.name
+          : ""
+        : storedCustomDialectName
+      : "";
+  const learnedDialectName =
+    locale === "zh-CN" ? activeLearnedDialect?.name ?? "" : "";
+  configureLanguage(
+    locale,
+    dialect,
+    customDialectName,
+    learnedDialectName
+  );
 
   useEffect(() => watchDeviceLocale(setLocale), []);
 
@@ -96,12 +121,10 @@ function Root() {
     }
     const timer = window.setTimeout(refreshDomTranslations, 0);
     return () => window.clearTimeout(timer);
-  }, [locale, dialect, customDialectName]);
+  }, [locale, dialect, customDialectName, learnedDialectName]);
 
   return (
-    <App
-      key={`${locale}:${dialect}:${customDialectName}`}
-    />
+    <App key={locale} />
   );
 }
 

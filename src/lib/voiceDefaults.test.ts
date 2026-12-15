@@ -130,4 +130,36 @@ describe("voice preference behavior", () => {
     expect(invalid.locale).toBe("zh-CN");
     expect(invalid.chineseDialect).toBe("mandarin");
   });
+
+  it("keeps learned dialect names and uses the selected learned dialect's speech base", () => {
+    const preferences = createInitialState().preferences;
+    const cleaned = sanitizeVoicePreferences({
+      ...preferences,
+      learnedDialects: [
+        {
+          id: "learned:sc1",
+          name: "  我的川话  ",
+          baseDialect: "sichuan",
+          createdAt: "2026-12-15T00:00:00.000Z"
+        },
+        {
+          id: "invalid",
+          name: "无效条目",
+          baseDialect: "sichuan",
+          createdAt: "2026-12-15T00:00:00.000Z"
+        }
+      ],
+      activeLearnedDialectId: "learned:sc1"
+    });
+    expect(cleaned.learnedDialects).toEqual([
+      {
+        id: "learned:sc1",
+        name: "我的川话",
+        baseDialect: "sichuan",
+        createdAt: "2026-12-15T00:00:00.000Z"
+      }
+    ]);
+    expect(cleaned.activeLearnedDialectId).toBe("learned:sc1");
+    expect(cleaned.chineseDialect).toBe("sichuan");
+  });
 });

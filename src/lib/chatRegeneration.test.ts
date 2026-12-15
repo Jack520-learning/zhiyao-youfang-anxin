@@ -43,4 +43,34 @@ describe("chat regeneration", () => {
   it("rejects non-assistant target messages", () => {
     expect(resolveChatRegeneration(messages, "user-1")).toBeNull();
   });
+
+  it("uses the hidden transcript and dialect metadata for voice-only messages", () => {
+    const context = resolveChatRegeneration(
+      [
+        {
+          id: "voice-user",
+          role: "user",
+          content: "语音输入（不转文字）",
+          voiceOnly: true,
+          voiceTranscript: "这个药怎么吃",
+          dialect: "sichuan",
+          dialectName: "我的川话",
+          createdAt: "2026-12-15T00:00:00.000Z"
+        },
+        {
+          id: "voice-assistant",
+          role: "assistant",
+          content: "原回答",
+          createdAt: "2026-12-15T00:00:01.000Z"
+        }
+      ],
+      "voice-assistant"
+    );
+    expect(context).toMatchObject({
+      question: "这个药怎么吃",
+      voiceOnly: true,
+      dialect: "sichuan",
+      dialectName: "我的川话"
+    });
+  });
 });

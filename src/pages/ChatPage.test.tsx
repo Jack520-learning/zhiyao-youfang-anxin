@@ -187,4 +187,41 @@ describe("ChatPage new conversation", () => {
 
     await act(async () => root.unmount());
   });
+
+  it("switches between transcribing speech and voice-only dialect input", async () => {
+    localStorage.removeItem("chat-voice-input-mode");
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const transcribe = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".ai-voice-mode-switch button"
+      )
+    ).find((button) => button.textContent?.trim() === "转文字");
+    const voiceOnly = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".ai-voice-mode-switch button"
+      )
+    ).find((button) => button.textContent?.trim() === "不转文字");
+    expect(transcribe).toBeTruthy();
+    expect(voiceOnly).toBeTruthy();
+    expect(transcribe?.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => voiceOnly!.click());
+    expect(voiceOnly?.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem("chat-voice-input-mode")).toBe(
+      "voiceOnly"
+    );
+    expect(
+      document.querySelector(".ai-voice-mode-hint")?.textContent
+    ).toContain("自动识别方言");
+
+    await act(async () => root.unmount());
+  });
 });

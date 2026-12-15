@@ -2267,6 +2267,74 @@ Object.assign(translations, {
   "请输入分组名称": {
     en: "Enter a group name",
     ko: "그룹 이름을 입력하세요"
+  },
+  "转文字": {
+    en: "Transcribe",
+    ko: "텍스트 변환"
+  },
+  "不转文字": {
+    en: "No Transcript",
+    ko: "텍스트 변환 안 함"
+  },
+  "语音输入方式": {
+    en: "Voice input mode",
+    ko: "음성 입력 방식"
+  },
+  "按住说方言，不转文字": {
+    en: "Hold to speak a dialect without showing text",
+    ko: "눌러서 방언으로 말하세요. 텍스트는 표시하지 않습니다"
+  },
+  "按住说话，松开后转文字": {
+    en: "Hold to speak, release to transcribe",
+    ko: "누르고 말한 뒤 놓으면 텍스트로 변환합니다"
+  },
+  "不转文字，按输入方言回答和朗读": {
+    en: "No transcript; answer and read aloud in the detected dialect",
+    ko: "텍스트 변환 없이 입력한 방언으로 답변하고 읽어줍니다"
+  },
+  "语音转成文字后发送": {
+    en: "Convert speech to text, then send",
+    ko: "음성을 텍스트로 바꾼 뒤 전송합니다"
+  },
+  "不显示文字；自动识别方言并按该方言回答和朗读": {
+    en: "No text is shown; detect the dialect and answer/read in it",
+    ko: "텍스트를 표시하지 않고 방언을 감지해 같은 방언으로 답변·낭독합니다"
+  },
+  "识别后把文字填入输入框": {
+    en: "Put recognized text into the input box",
+    ko: "인식한 텍스트를 입력란에 채웁니다"
+  },
+  "语音输入（不转文字）": {
+    en: "Voice input (no transcript)",
+    ko: "음성 입력(텍스트 변환 안 함)"
+  },
+  "已收录方言": {
+    en: "Available Dialects",
+    ko: "지원 방언"
+  },
+  "我的方言": {
+    en: "My Dialects",
+    ko: "내 방언"
+  },
+  "这些方言来自您的语音输入，可以修改对应方言名称。": {
+    en: "These dialects come from your voice input. You can rename them.",
+    ko: "음성 입력에서 추가된 방언이며 이름을 바꿀 수 있습니다."
+  },
+  "方言名称": {
+    en: "Dialect name",
+    ko: "방언 이름"
+  },
+  "修改方言名称": {
+    en: "Rename dialect",
+    ko: "방언 이름 바꾸기"
+  },
+  "当前方言": {
+    en: "Current",
+    ko: "현재 방언"
+  },
+  "使用该方言": {
+    en: "Use This Dialect",
+    ko: "이 방언 사용"
   }
 });
 
@@ -2281,6 +2349,7 @@ for (const [source, entry] of healthTermTranslations) {
 let activeLocale: AppLocale = "zh-CN";
 let activeDialect: ChineseDialect = "mandarin";
 let activeCustomDialectName = "";
+let activeLearnedDialectName = "";
 let translationObserver: MutationObserver | undefined;
 
 const TRANSLATED_ATTRIBUTES = [
@@ -2417,11 +2486,13 @@ export function isChineseDialect(value: unknown): value is ChineseDialect {
 export function configureLanguage(
   locale: AppLocale,
   dialect: ChineseDialect,
-  customDialectName = ""
+  customDialectName = "",
+  learnedDialectName = ""
 ) {
   activeLocale = locale;
   activeDialect = locale === "zh-CN" ? dialect : "mandarin";
   activeCustomDialectName = customDialectName.trim().slice(0, 24);
+  activeLearnedDialectName = learnedDialectName.trim().slice(0, 24);
 }
 
 export function translateStaticText(
@@ -2612,6 +2683,7 @@ export function getSpeechRecognitionLanguageTag(): string {
 export function getSpeechScenarioLabel(): string {
   if (activeLocale === "en-US") return "English";
   if (activeLocale === "ko-KR") return "한국어";
+  if (activeLearnedDialectName) return activeLearnedDialectName;
   return getActiveDialectDefinition().displayLabel;
 }
 
@@ -2630,8 +2702,11 @@ export function languageScenarioPromptLabel(): string {
   if (activeLocale === "en-US") return "English";
   if (activeLocale === "ko-KR") return "Korean";
   const definition = getActiveDialectDefinition();
-  if (definition.id === "custom" && activeCustomDialectName) {
-    return activeCustomDialectName;
+  if (
+    definition.id === "custom" &&
+    (activeLearnedDialectName || activeCustomDialectName)
+  ) {
+    return activeLearnedDialectName || activeCustomDialectName;
   }
   return definition.serverHint;
 }
@@ -2651,7 +2726,9 @@ export function getActiveDialectDefinition(): DialectDefinition & {
   const definition = getDialectDefinition(activeDialect);
   const customName = activeCustomDialectName;
   const displayLabel =
-    definition.id === "custom" && customName
+    activeLearnedDialectName
+      ? activeLearnedDialectName
+      : definition.id === "custom" && customName
       ? customName
       : activeLocale === "en-US"
         ? definition.labelEn
@@ -2666,14 +2743,16 @@ export function getActiveDialectDefinition(): DialectDefinition & {
         : definition.keywords,
     serverHint:
       definition.id === "custom" && customName
-        ? customName
+        ? activeLearnedDialectName || customName
         : definition.serverHint,
     displayLabel
   };
 }
 
 export function getCustomDialectName(): string {
-  return activeCustomDialectName;
+  return activeDialect === "custom" && activeLearnedDialectName
+    ? activeLearnedDialectName
+    : activeCustomDialectName;
 }
 
 export function dialectDisplayLabel(

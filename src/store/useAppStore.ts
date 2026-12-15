@@ -1436,7 +1436,9 @@ export const useAppStore = create<AppStore>()(
             ...existing,
             groupId: existingGroupId,
             title: shouldRename
-              ? titleFromQuestion(message.content)
+              ? titleFromQuestion(
+                  message.voiceTranscript || message.content
+                )
               : existing.title,
             updatedAt: message.createdAt,
             messages: [...existing.messages, message].slice(-120)
@@ -1794,7 +1796,10 @@ export const useAppStore = create<AppStore>()(
           })),
           preferences: {
             ...state.preferences,
-            customVoices: [...state.preferences.customVoices]
+            customVoices: [...state.preferences.customVoices],
+            learnedDialects: [
+              ...(state.preferences.learnedDialects ?? [])
+            ]
           },
           intakeDraft: state.intakeDraft
             ? {
@@ -1896,7 +1901,12 @@ export const useAppStore = create<AppStore>()(
                 highContrast: state.preferences.highContrast,
                 locale: state.preferences.locale,
                 chineseDialect: state.preferences.chineseDialect,
-                customDialectName: state.preferences.customDialectName
+                customDialectName: state.preferences.customDialectName,
+                learnedDialects: [
+                  ...(state.preferences.learnedDialects ?? [])
+                ],
+                activeLearnedDialectId:
+                  state.preferences.activeLearnedDialectId
               })
             : state.preferences,
           intakeDraft: preserveLocalDraftImage(
