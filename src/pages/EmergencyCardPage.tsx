@@ -11,6 +11,13 @@ import { useNavigate } from "react-router-dom";
 import { buildEmergencyCardData } from "../lib/emergencyCard";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames,
+  useLocalizedPersonNames
+} from "../lib/nameLocalization";
 
 export function EmergencyCardPage() {
   const navigate = useNavigate();
@@ -24,7 +31,60 @@ export function EmergencyCardPage() {
     emergencyContacts,
     riskChecks: trackableRiskChecks(riskChecks)
   });
-  const updatedAt = new Date().toLocaleString("zh-CN", {
+  const medicationNames = Array.from(
+    new Set([
+      ...data.medications.map((medication) => medication.name),
+      ...data.specialAttention.map((item) => item.name)
+    ])
+  );
+  const localizedMedicationNames = useLocalizedDrugNames(
+    medicationNames
+  );
+  const medicationNameMap = new Map(
+    medicationNames.map((name, index) => [
+      name,
+      localizedMedicationNames.values[index] || "…"
+    ])
+  );
+  const displayMedicationName = (name: string) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : medicationNameMap.get(name) || "…";
+  const personNames = [
+    data.name,
+    ...data.contacts.map((contact) => contact.name)
+  ];
+  const localizedPeople = useLocalizedPersonNames(personNames);
+  const personNameMap = new Map(
+    personNames.map((name, index) => [
+      name,
+      localizedPeople.values[index] || "…"
+    ])
+  );
+  const displayPersonName = (name: string) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : personNameMap.get(name) || "…";
+  const localizedHealthTerms = useLocalizedTexts(
+    [...data.allergies, ...data.conditions],
+    getAppLocale(),
+    "content"
+  );
+  const displayAllergyValues = data.allergies.map(
+    (allergy, index) =>
+      getAppLocale() === "zh-CN"
+        ? allergy
+        : localizedHealthTerms.values[index] || allergy
+  );
+  const displayConditionValues = data.conditions.map(
+    (condition, index) =>
+      getAppLocale() === "zh-CN"
+        ? condition
+        : localizedHealthTerms.values[
+            data.allergies.length + index
+          ] || condition
+  );
+  const updatedAt = new Date().toLocaleString(getAppLocale(), {
     timeZone: profile.timeZone,
     year: "numeric",
     month: "2-digit",
@@ -50,7 +110,7 @@ export function EmergencyCardPage() {
         onClick={() => navigate("/medications")}
       >
         <ArrowLeft size={19} aria-hidden="true" />
-        返回用药清单
+        {tr("返回用药清单")}
       </button>
 
       <header className="page-header">
@@ -83,9 +143,12 @@ export function EmergencyCardPage() {
             </div>
           </div>
           <div className="emergency-card-updated">
-            <strong>{data.name}</strong>
+            <strong>{displayPersonName(data.name)}</strong>
             <span>{data.age}</span>
-            <small>更新：{updatedAt}</small>
+            <small>
+              {tr("更新：")}
+              {updatedAt}
+            </small>
           </div>
         </header>
 
@@ -99,10 +162,15 @@ export function EmergencyCardPage() {
               <ol>
                 {data.medications.map((medication) => (
                   <li key={medication.id}>
-                    <strong>{medication.name}</strong>
+                    <strong>
+                      {displayMedicationName(medication.name)}
+                    </strong>
                     <span>
-                      {medication.dosage} · {medication.frequency}
-                      {medication.relation ? ` · ${medication.relation}` : ""}
+                      {localizeMedicationValue(medication.dosage)} ·{" "}
+                      {tr(medication.frequency)}
+                      {medication.relation
+                        ? ` · ${tr(medication.relation)}`
+                        : ""}
                     </span>
                   </li>
                 ))}
@@ -119,9 +187,9 @@ export function EmergencyCardPage() {
             </h3>
             {data.allergies.length ? (
               <div className="emergency-card-tags">
-                {data.allergies.map((allergy) => (
+                {data.allergies.map((allergy, index) => (
                   <strong className="danger" key={allergy}>
-                    {allergy}
+                    {displayAllergyValues[index]}
                   </strong>
                 ))}
               </div>
@@ -137,8 +205,10 @@ export function EmergencyCardPage() {
             </h3>
             {data.conditions.length ? (
               <div className="emergency-card-tags">
-                {data.conditions.map((condition) => (
-                  <strong key={condition}>{condition}</strong>
+                {data.conditions.map((condition, index) => (
+                  <strong key={condition}>
+                    {displayConditionValues[index]}
+                  </strong>
                 ))}
               </div>
             ) : (
@@ -156,8 +226,12 @@ export function EmergencyCardPage() {
                 {data.contacts.map((contact) => (
                   <li key={contact.id}>
                     <span>
-                      <strong>{contact.name}</strong>
-                      {contact.relation ? ` · ${contact.relation}` : ""}
+                      <strong>
+                        {displayPersonName(contact.name)}
+                      </strong>
+                      {contact.relation
+                        ? ` · ${tr(contact.relation)}`
+                        : ""}
                     </span>
                     <a href={`tel:${contact.phone}`}>{contact.phone}</a>
                   </li>
@@ -177,7 +251,9 @@ export function EmergencyCardPage() {
               <ul>
                 {data.specialAttention.map((item) => (
                   <li key={item.medicationId}>
-                    <strong>{item.name}</strong>
+                    <strong>
+                      {displayMedicationName(item.name)}
+                    </strong>
                     <span>{item.reason}</span>
                   </li>
                 ))}

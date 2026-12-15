@@ -24,6 +24,8 @@ import { updateServerAccount, verifyServerAccountPassword } from "../lib/account
 import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import type { LocalAccount, UserRole } from "../types";
 
 export function AccountSwitcher({
@@ -74,6 +76,32 @@ export function AccountSwitcher({
   const [adminSwitchBusy, setAdminSwitchBusy] = useState(false);
   const [showAdminSwitchPassword, setShowAdminSwitchPassword] =
     useState(false);
+  const localizedAccountNames = useLocalizedPersonNames(
+    accounts.map((account) =>
+      account.displayName.trim() ||
+      (account.role === "admin"
+        ? "后台管理员"
+        : account.username)
+    )
+  );
+  const displayAccountName = (account?: LocalAccount) => {
+    if (!account) return "";
+    if (getAppLocale() === "zh-CN") {
+      return (
+        account.displayName.trim() ||
+        (account.role === "admin"
+          ? tr("后台管理员")
+          : account.username)
+      );
+    }
+    const index = accounts.findIndex((item) => item.id === account.id);
+    return (
+      localizedAccountNames.values[index] ||
+      (account.role === "admin"
+        ? tr("后台管理员")
+        : account.username)
+    );
+  };
 
   useEffect(() => {
     if (open) return;
@@ -213,7 +241,7 @@ export function AccountSwitcher({
   function startEdit(account: LocalAccount) {
     setEditTarget(account);
     setEditUsername(account.username);
-    setEditDisplayName(account.displayName);
+    setEditDisplayName(displayAccountName(account));
     setEditCurrentPassword("");
     setEditNewPassword("");
     setEditConfirmPassword("");
@@ -234,7 +262,9 @@ export function AccountSwitcher({
       }
       // 至少修改一项
       const changedUser = editUsername.trim() && editUsername.trim() !== editTarget.username;
-      const changedName = editDisplayName.trim() && editDisplayName.trim() !== editTarget.displayName;
+      const changedName =
+        editDisplayName.trim() &&
+        editDisplayName.trim() !== displayAccountName(editTarget);
       const changedPwd = editNewPassword.trim();
       if (!changedUser && !changedName && !changedPwd) {
         setEditError("至少修改用户名、显示名或密码一项");
@@ -471,7 +501,7 @@ export function AccountSwitcher({
         <button
           type="button"
           className="icon-btn"
-          aria-label="关闭账号切换"
+          aria-label={tr("关闭账号切换")}
           style={{ float: "right" }}
           onClick={closeSwitcher}
         >
@@ -483,7 +513,7 @@ export function AccountSwitcher({
           {groupedAccounts.map((group) => (
             <section className="account-switch-column" key={group.role}>
               <h3>
-                {group.title}
+                {tr(group.title)}
                 <span>{group.accounts.length}</span>
               </h3>
               <div className="account-switch-list">
@@ -509,13 +539,17 @@ export function AccountSwitcher({
                             onClick={() => void switchTo(account)}
                           >
                             <span>
-                              <strong>{account.displayName}</strong>
+                              <strong>
+                                {displayAccountName(account)}
+                              </strong>
                               <small>
                                 {account.username}
                                 {account.role === "admin"
-                                  ? " · 后台管理员"
+                                  ? ` · ${tr("后台管理员")}`
                                   : account.role === "family"
-                                  ? ` · 关联 ${linkedCount} 位老人`
+                                  ? ` · ${tr("关联 {count} 位老人", {
+                                      count: linkedCount
+                                    })}`
                                   : ` · ${account.familyCode}`}
                               </small>
                             </span>
@@ -524,8 +558,10 @@ export function AccountSwitcher({
                           <button
                             type="button"
                             className="account-delete-button"
-                            aria-label={`编辑账号：${account.displayName}`}
-                            title="编辑账号信息"
+                            aria-label={tr("编辑账号：{name}", {
+                              name: displayAccountName(account)
+                            })}
+                            title={tr("编辑账号信息")}
                             onClick={() => {
                               startEdit(account);
                               setRevealAccountId(undefined);
@@ -541,17 +577,17 @@ export function AccountSwitcher({
                             className="account-delete-button"
                             aria-label={
                               !canReveal
-                                ? "仅当前登录账号可查看密码"
+                                ? tr("仅当前登录账号可查看密码")
                                 : isRevealed
-                                ? "隐藏密码"
-                                : "查看密码"
+                                  ? tr("隐藏密码")
+                                  : tr("查看密码")
                             }
                             title={
                               !canReveal
-                                ? "仅当前登录账号可查看密码"
+                                ? tr("仅当前登录账号可查看密码")
                                 : isRevealed
-                                ? "隐藏密码"
-                                : "查看密码"
+                                  ? tr("隐藏密码")
+                                  : tr("查看密码")
                             }
                             onClick={() => void toggleRevealPassword(account)}
                             disabled={!canReveal || revealing || settingUpPassword}
@@ -572,8 +608,10 @@ export function AccountSwitcher({
                           <button
                             type="button"
                             className="account-delete-button"
-                            aria-label={`删除账号：${account.displayName}`}
-                            title="删除账号"
+                            aria-label={tr("删除账号：{name}", {
+                              name: displayAccountName(account)
+                            })}
+                            title={tr("删除账号")}
                             onClick={() => {
                               setDeleteTarget(account);
                               setDeletePassword("");
@@ -665,7 +703,7 @@ export function AccountSwitcher({
                                 className="error"
                                 style={{ margin: 0, fontSize: 12 }}
                               >
-                                {setupPasswordError}
+                                {tr(setupPasswordError)}
                               </p>
                             ) : null}
                           </div>
@@ -684,7 +722,9 @@ export function AccountSwitcher({
                             }}
                           >
                             <h4 style={{ margin: 0, fontSize: 14 }}>
-                              编辑账号：{editTarget?.displayName}
+                              {tr("编辑账号：{name}", {
+                                name: displayAccountName(editTarget)
+                              })}
                             </h4>
                             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                               <label style={{ fontSize: 12, color: "var(--muted)" }}>用户名（不可与他人重复）</label>
@@ -750,12 +790,12 @@ export function AccountSwitcher({
                             ) : null}
                             {editError ? (
                               <p className="error" style={{ margin: 0, fontSize: 12 }}>
-                                {editError}
+                                {tr(editError)}
                               </p>
                             ) : null}
                             {editNotice ? (
                               <p className="notice" style={{ margin: 0, fontSize: 12 }}>
-                                {editNotice}
+                                {tr(editNotice)}
                               </p>
                             ) : null}
                             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -789,7 +829,9 @@ export function AccountSwitcher({
                   })
                 ) : (
                   <p className="account-switch-empty">
-                    暂无{group.title}账号
+                    {tr("暂无{role}账号", {
+                      role: tr(group.title)
+                    })}
                   </p>
                 )}
               </div>
@@ -798,17 +840,22 @@ export function AccountSwitcher({
         </div>
         {deleteNotice ? (
           <div className="notice account-delete-notice" role="status">
-            {deleteNotice}
+            {tr(deleteNotice)}
           </div>
         ) : null}
         {adminSwitchTarget ? (
           <section className="account-switch-auth-panel">
             <div>
               <h3>
-                切换到后台管理端：{adminSwitchTarget.displayName}
+                {tr("切换到后台管理端：{name}", {
+                  name: displayAccountName(adminSwitchTarget)
+                })}
               </h3>
               <p>
-                请输入管理员账号 {adminSwitchTarget.username} 的密码。验证通过后才会进入后台。
+                {tr(
+                  "请输入管理员账号 {username} 的密码。验证通过后才会进入后台。",
+                  { username: adminSwitchTarget.username }
+                )}
               </p>
             </div>
             <label className="field">
@@ -859,7 +906,7 @@ export function AccountSwitcher({
             </label>
             {adminSwitchError ? (
               <p className="auth-error" role="alert">
-                {adminSwitchError}
+                {tr(adminSwitchError)}
               </p>
             ) : null}
             <div className="modal-actions">
@@ -874,7 +921,9 @@ export function AccountSwitcher({
                 ) : (
                   <LogIn size={19} aria-hidden="true" />
                 )}
-                {adminSwitchBusy ? "正在验证" : "验证并进入后台"}
+                {adminSwitchBusy
+                  ? tr("正在验证")
+                  : tr("验证并进入后台")}
               </button>
               <button
                 type="button"
@@ -895,11 +944,19 @@ export function AccountSwitcher({
         {deleteTarget ? (
           <section className="account-delete-panel">
             <div>
-              <h3>删除账号：{deleteTarget.displayName}</h3>
+              <h3>
+                {tr("删除账号：{name}", {
+                  name: displayAccountName(deleteTarget)
+                })}
+              </h3>
               <p>
                 {deleteTarget.role === "elder"
-                  ? "该老人的健康资料、用药清单、对话记录和云端摘要会一起删除，其他账号不会受影响。"
-                  : "只删除这个家属账号及其访问关系，不会删除老人档案和其他家属账号。"}
+                  ? tr(
+                      "该老人的健康资料、用药清单、对话记录和云端摘要会一起删除，其他账号不会受影响。"
+                    )
+                  : tr(
+                      "只删除这个家属账号及其访问关系，不会删除老人档案和其他家属账号。"
+                    )}
               </p>
             </div>
             <label className="field">
@@ -925,8 +982,10 @@ export function AccountSwitcher({
                     background: "transparent",
                     border: "none"
                   }}
-                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  title={showPassword ? "隐藏密码" : "显示密码"}
+                  aria-label={
+                    showPassword ? tr("隐藏密码") : tr("显示密码")
+                  }
+                  title={showPassword ? tr("隐藏密码") : tr("显示密码")}
                   onClick={() => setShowPassword((value) => !value)}
                 >
                   {showPassword ? (
@@ -939,7 +998,7 @@ export function AccountSwitcher({
             </label>
             {deleteError ? (
               <p className="auth-error" role="alert">
-                {deleteError}
+                {tr(deleteError)}
               </p>
             ) : null}
             <div className="modal-actions">
@@ -954,7 +1013,7 @@ export function AccountSwitcher({
                 ) : (
                   <Trash2 size={19} />
                 )}
-                {deleting ? "正在删除" : "确认删除账号"}
+                {deleting ? tr("正在删除") : tr("确认删除账号")}
               </button>
               <button
                 type="button"
@@ -983,7 +1042,7 @@ export function AccountSwitcher({
           }}
         >
           <LogIn size={19} aria-hidden="true" />
-          登录其他账号
+          {tr("登录其他账号")}
         </button>
       </section>
     </div>

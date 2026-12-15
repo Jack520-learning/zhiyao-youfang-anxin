@@ -4,6 +4,8 @@ import type {
   Medication,
   RiskCheck
 } from "../types";
+import { tr } from "./i18n";
+import { localizeRiskCheckForScenario } from "./localizedFallback";
 
 export interface EmergencyCardMedication {
   id: string;
@@ -63,11 +65,17 @@ export function buildEmergencyCardData({
   const specialAttention = activeMedications.flatMap((medication) => {
     const riskCheck = riskByMedicationId.get(medication.id);
     if (riskCheck) {
+      const localizedRisk = localizeRiskCheckForScenario(
+        riskCheck,
+        activeMedications
+      );
       return [
         {
           medicationId: medication.id,
           name: medication.name,
-          reason: `系统曾提示：${riskCheck.title}`
+          reason: tr("系统曾提示：{title}", {
+            title: localizedRisk.title
+          })
         }
       ];
     }
@@ -77,7 +85,9 @@ export function buildEmergencyCardData({
         {
           medicationId: medication.id,
           name: medication.name,
-          reason: "属于需要医生重点复核剂量、相互作用或停药风险的药物"
+          reason: tr(
+            "属于需要医生重点复核剂量、相互作用或停药风险的药物"
+          )
         }
       ];
     }
@@ -86,8 +96,11 @@ export function buildEmergencyCardData({
   });
 
   return {
-    name: profile.name.trim() || "姓名未填写",
-    age: profile.age > 0 ? `${profile.age} 岁` : "年龄未填写",
+    name: profile.name.trim() || tr("姓名未填写"),
+    age:
+      profile.age > 0
+        ? tr("{age} 岁", { age: profile.age })
+        : tr("年龄未填写"),
     medications: activeMedications.map((medication) => ({
       id: medication.id,
       name: medication.name,

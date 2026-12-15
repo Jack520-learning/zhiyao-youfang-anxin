@@ -11,6 +11,7 @@ import {
 import { FormEvent, useState } from "react";
 import { subscribeToPush } from "../lib/cloud";
 import { useAppStore } from "../store/useAppStore";
+import { tr } from "../lib/i18n";
 import type { UserRole } from "../types";
 
 export function AuthGate() {
@@ -30,7 +31,7 @@ export function AuthGate() {
     event.preventDefault();
     setError("");
     if (mode === "register" && password !== confirmPassword) {
-      setError("两次输入的密码不一致");
+      setError(tr("两次输入的密码不一致"));
       return;
     }
     const notificationPermission =
@@ -55,7 +56,7 @@ export function AuthGate() {
           });
     setBusy(false);
     if (!result.ok) {
-      setError(result.error || "操作没有完成，请重试");
+      setError(tr(result.error || "操作没有完成，请重试"));
       return;
     }
     const permission = await notificationPermission;
@@ -72,29 +73,31 @@ export function AuthGate() {
         <span className="auth-brand-mark">
           <Pill size={38} aria-hidden="true" />
         </span>
-        <p className="eyebrow">智药有方 · 安心药伴</p>
-        <h1>智药有方 · 安心药伴</h1>
+        <p className="eyebrow">{tr("智药有方 · 安心药伴")}</p>
+        <h1>{tr("智药有方 · 安心药伴")}</h1>
         <p>
-          帮老人看懂药、按时服药，遇到用药风险及时提醒家人。登录后继续使用上次保存的用药档案。
+          {tr(
+            "帮老人看懂药、按时服药，遇到用药风险及时提醒家人。登录后继续使用上次保存的用药档案。"
+          )}
         </p>
         <div className="auth-trust-list">
           <span>
             <ShieldCheck size={20} aria-hidden="true" />
-            安全核对与高风险求助边界
+            {tr("安全核对与高风险求助边界")}
           </span>
           <span>
             <HeartHandshake size={20} aria-hidden="true" />
-            只有授权家属能看到摘要
+            {tr("只有授权家属能看到摘要")}
           </span>
           <span>
             <LockKeyhole size={20} aria-hidden="true" />
-            本地保存，关闭网址后仍保留
+            {tr("本地保存，关闭网址后仍保留")}
           </span>
         </div>
       </section>
 
       <section className="auth-card">
-        <div className="auth-tabs" role="tablist" aria-label="登录或注册">
+        <div className="auth-tabs" role="tablist" aria-label={tr("登录或注册")}>
           <button
             type="button"
             role="tab"
@@ -105,7 +108,7 @@ export function AuthGate() {
               setError("");
             }}
           >
-            登录
+            {tr("登录")}
           </button>
           <button
             type="button"
@@ -117,7 +120,7 @@ export function AuthGate() {
               setError("");
             }}
           >
-            注册
+            {tr("注册")}
           </button>
         </div>
 
@@ -125,7 +128,7 @@ export function AuthGate() {
           {mode === "register" ? (
             <>
               <fieldset className="auth-role-choice">
-                <legend>选择身份</legend>
+                <legend>{tr("选择身份")}</legend>
                 <button
                   type="button"
                   className={role === "elder" ? "active" : ""}
@@ -134,8 +137,8 @@ export function AuthGate() {
                 >
                   <UserRound size={24} aria-hidden="true" />
                   <span>
-                    <strong>我是老人</strong>
-                    <small>管理自己的用药档案</small>
+                    <strong>{tr("我是老人")}</strong>
+                    <small>{tr("管理自己的用药档案")}</small>
                   </span>
                 </button>
                 <button
@@ -146,8 +149,8 @@ export function AuthGate() {
                 >
                   <UsersRound size={24} aria-hidden="true" />
                   <span>
-                    <strong>我是家属</strong>
-                    <small>凭家庭码查看摘要</small>
+                    <strong>{tr("我是家属")}</strong>
+                    <small>{tr("凭家庭码查看摘要")}</small>
                   </span>
                 </button>
                 <button
@@ -158,22 +161,22 @@ export function AuthGate() {
                 >
                   <Settings2 size={24} aria-hidden="true" />
                   <span>
-                    <strong>后台管理员</strong>
-                    <small>管理账号、效果与质量评估</small>
+                    <strong>{tr("后台管理员")}</strong>
+                    <small>{tr("管理账号、效果与质量评估")}</small>
                   </span>
                 </button>
               </fieldset>
               <label className="auth-field">
-                <span>称呼</span>
+                <span>{tr("称呼")}</span>
                 <input
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
                   placeholder={
                     role === "elder"
-                      ? "例如：林阿姨"
+                      ? tr("例如：林阿姨")
                       : role === "family"
-                        ? "例如：林晓"
-                        : "例如：系统管理员"
+                        ? tr("例如：林晓")
+                        : tr("例如：系统管理员")
                   }
                   autoComplete="name"
                 />
@@ -182,22 +185,22 @@ export function AuthGate() {
           ) : null}
 
           <label className="auth-field">
-            <span>账号</span>
+            <span>{tr("账号")}</span>
             <input
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder="3 到 24 位中文、字母或数字"
+              placeholder={tr("3 到 24 位中文、字母或数字")}
               autoComplete="username"
               required
             />
           </label>
           <label className="auth-field">
-            <span>密码</span>
+            <span>{tr("密码")}</span>
             <input
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="至少 6 位"
+              placeholder={tr("至少 6 位")}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               minLength={6}
               required
@@ -206,12 +209,12 @@ export function AuthGate() {
           {mode === "register" ? (
             <>
               <label className="auth-field">
-                <span>确认密码</span>
+                <span>{tr("确认密码")}</span>
                 <input
                   type="password"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="再次输入密码"
+                  placeholder={tr("再次输入密码")}
                   autoComplete="new-password"
                   minLength={6}
                   required
@@ -230,7 +233,7 @@ export function AuthGate() {
                     onChange={(event) =>
                       setFamilyCodeInput(event.target.value.toUpperCase())
                     }
-                    placeholder="由老人账号提供"
+                    placeholder={tr("由老人账号提供")}
                     required
                   />
                 </label>
@@ -247,7 +250,7 @@ export function AuthGate() {
                           .slice(0, 8)
                       )
                     }
-                    placeholder="自己设置 6 到 8 位字母或数字"
+                    placeholder={tr("自己设置 6 到 8 位字母或数字")}
                     minLength={6}
                     maxLength={8}
                     required
@@ -263,7 +266,11 @@ export function AuthGate() {
             </p>
           ) : null}
           <button className="auth-submit" type="submit" disabled={busy}>
-            {busy ? "正在处理…" : mode === "login" ? "进入我的档案" : "创建账号并进入"}
+            {busy
+              ? tr("正在处理…")
+              : mode === "login"
+                ? tr("进入我的档案")
+                : tr("创建账号并进入")}
             <ArrowRight size={21} aria-hidden="true" />
           </button>
         </form>
