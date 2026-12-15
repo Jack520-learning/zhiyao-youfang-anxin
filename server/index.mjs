@@ -1561,8 +1561,24 @@ async function detectSpeechDialect(audioBase64, mimeType) {
 }
 
 const TTS_MODEL = process.env.QWEN_TTS_MODEL || "qwen-audio-3.1-tts-flash";
+const DIALECT_TTS_MODEL =
+  process.env.QWEN_DIALECT_TTS_MODEL || "qwen-audio-3.1-tts-plus";
+const QWEN3_DIALECT_TTS_MODEL =
+  process.env.QWEN3_DIALECT_TTS_MODEL || "qwen3-tts-flash";
+const COSY_DIALECT_TTS_MODEL =
+  process.env.QWEN_COSY_DIALECT_TTS_MODEL || "cosyvoice-v3-flash";
 const CUSTOM_TTS_MODEL =
   process.env.QWEN_CUSTOM_TTS_MODEL || "qwen-audio-3.1-tts-plus";
+const PLUS_DIALECTS = new Set([
+  "beijing",
+  "tianjin",
+  "jiangsu",
+  "shandong",
+  "shanxi",
+  "anhui",
+  "hakka",
+  "jiangxi"
+]);
 const systemVoices = {
   warm: "longanhuan_v3.1",
   clear: "longxiaoxia_v3.1",
@@ -1658,10 +1674,51 @@ const DIALECT_LANGUAGE_HINTS = {
   jiangxi: "zh-jx"
 };
 
+const DIALECT_TTS_INSTRUCTION_OVERRIDES = {
+  tianjin:
+    "请用纯正、地道的天津话（天津卫口音）朗读。用天津话口语：您了、甭、嘛、介事、麻利儿、不得劲儿、掰扯、拿不准；不要演成北京话，也不要用普通话书面腔。声调、儿化、发音、词汇和语序必须保持天津话特点。",
+  shandong:
+    "请用纯正、地道的山东话朗读。用山东话口语：咱、甭、咋办、弄不明白、不得劲、拿不准、搭把手；不要使用普通话、河南话或北京话。声调、发音、词汇、语气和语序必须保持山东话特点。",
+  shanxi:
+    "请用纯正、地道的山西话（晋语）表达，不要换成陕西话、北京话或普通话。用山西方言口语：咱、甭、甚、咋、甚会儿、不得劲、拿不准、核计；声调、发音、词汇和语气必须保持晋语特点。",
+  yunnan:
+    "请用纯正、地道的云南话（昆明话）朗读。用云南话口语：莫、哪样、咋个整、款清楚、要得、板扎、不得劲；不要套用四川话或普通话。声调、发音、词汇、语气和语序必须保持云南话特点。",
+  anhui:
+    "请用纯正、地道的安徽话（合肥话）朗读。用安徽口语：莫、么事、咋搞、先生、搞不清、不得劲、拿不准；不要使用普通话或湖南话。声调、发音、词汇、语气和语序必须保持安徽话特点。",
+  jiangsu:
+    "请用纯正、地道的南京话（江苏话）朗读。用南京话口语：您、嫑、阿要、多大事啊、先生、搞不清、不得劲、拿不准；不要使用普通话、四川话或粤语。声调、发音、词汇、语气和语序必须保持南京话特点。",
+  chaoshan:
+    "请用纯正、地道的潮汕话（潮州话）朗读。用潮汕话口语：汝、我、莫、爱、食、呾、做呢、底时、家己、无清楚、紧；不要混入普通话、闽南语或广府粤语。声调、发音、词汇、语气和语序必须保持潮汕话特点。",
+  minnan:
+    "请用纯正、地道的闽南语（福建闽南话）朗读。用闽南语口语：汝、毋通、袂记、按怎、食、佮、紧、无清楚、囝；不要使用普通话、四川话或粤语。声调、发音、词汇、语气和语序必须保持闽南语特点，不要夹杂普通话。",
+  taiwan:
+    "请用纯正、地道的台湾话（台湾闽南语）朗读。用台湾闽南语口语：汝、毋通、袂记、按怎、欲按怎、当时、食、紧、予；不要使用普通话、四川话或泉州腔套话。声调、发音、词汇、语气和语序必须保持台湾闽南语特点。",
+  fuzhou:
+    "请用纯正、地道的福州话（闽东话）朗读。用福州话口语：汝、伓通、食、共、其、乜候、勿清、紧；不要改成闽南话、普通话或粤语。声调、发音、词汇、语气和语序必须保持福州话特点。",
+  putian:
+    "请用纯正、地道的莆仙话（莆田话）朗读。用莆仙话口语：汝、伓通、食、共、按怎、无清、紧；不要用闽南话、福州话或普通话混充莆仙话。声调、发音、词汇、语气和语序必须保持莆仙话特点。",
+  hakka:
+    "请用纯正、地道的客家话朗读。用客家话口语：涯、你、唔好、做么个、仰般、食、黏紧、寻先生、共下；不要改成普通话、粤语或赣语。声调、发音、词汇、语气和语序必须保持客家话特点。",
+  hainan:
+    "请用海南琼语（海南话）朗读。用海南话口语：汝、瓦、无通、做乜、乜时候、食、共、紧；不要使用普通话或闽南语。声调、发音、词汇、语气和语序必须保持海南话特点。",
+  guangxi:
+    "请全程用纯正、地道的广西桂南平话（南宁平话）朗读。用广西平话口语：你、唔好、做乜、点样、边时、食、共、拿唔准；不要使用普通话、粤语或西南官话。声调、发音、词汇、语气和语序必须保持南宁平话特点。"
+};
+
 function dialectSpeechInstruction(
   dialect,
-  customDialectName
+  customDialectName,
+  voiceMode = "warm"
 ) {
+  if (dialect === "guangxi") {
+    const role =
+      voiceMode === "male" || voiceMode === "calm"
+        ? "一个土生土长、只会讲广西南宁平话的大哥"
+        : "一个土生土长、只会讲广西南宁平话的大姐";
+    return `你现在是${role}。${DIALECT_TTS_INSTRUCTION_OVERRIDES.guangxi}`;
+  }
+  const override = DIALECT_TTS_INSTRUCTION_OVERRIDES[dialect];
+  if (override) return override;
   const label =
     dialect === "custom"
       ? customDialectName || "用户指定的方言"
@@ -1715,7 +1772,8 @@ function resolveTtsDialectOptions(
   dialect,
   customDialectName,
   isCustom,
-  voiceMode
+  voiceMode,
+  instructionOnly = false
 ) {
   const tone = voiceModeInstruction(voiceMode, locale);
   const textPrefix = voiceModeTextPrefix(voiceMode);
@@ -1746,21 +1804,28 @@ function resolveTtsDialectOptions(
       textPrefix,
       instruction: `${tone} ${dialectSpeechInstruction(
         dialect,
-        customDialectName
+        customDialectName,
+        voiceMode
       )}`
     };
   }
   const hint = DIALECT_LANGUAGE_HINTS[dialect];
-  return hint
-    ? { languageHints: [hint], textPrefix, instruction: tone }
-    : {
-        languageHints: [],
-        textPrefix,
-        instruction: `${tone} ${dialectSpeechInstruction(
-          dialect,
-          customDialectName
-        )}`
-      };
+  if (hint && !instructionOnly) {
+    return {
+      languageHints: [hint],
+      textPrefix,
+      instruction: tone
+    };
+  }
+  return {
+    languageHints: [],
+    textPrefix: "",
+    instruction: dialectSpeechInstruction(
+      dialect,
+      customDialectName,
+      voiceMode
+    )
+  };
 }
 
 function getTtsBaseUrl() {
@@ -1878,6 +1943,155 @@ async function requestTtsAudio({
   throw lastError || new Error("语音合成服务暂时不可用");
 }
 
+async function requestQwen3TtsAudio({
+  text,
+  voice,
+  model = QWEN3_DIALECT_TTS_MODEL,
+  languageType = "Chinese"
+}) {
+  let lastError;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(
+        `${getTtsBaseUrl()}/services/aigc/multimodal-generation/generation`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${getAiKey()}`,
+            "Content-Type": "application/json"
+          },
+          signal: AbortSignal.timeout(15_000),
+          body: JSON.stringify({
+            model,
+            input: {
+              text: String(text || "").slice(0, 600),
+              voice,
+              language_type: languageType
+            }
+          })
+        }
+      );
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, ttsRetryDelayMs(undefined, attempt))
+        );
+        continue;
+      }
+      throw error;
+    }
+    if (response.ok) {
+      const payload = await response.json().catch(() => null);
+      const audioUrl = payload?.output?.audio?.url;
+      if (audioUrl) {
+        return String(audioUrl).replace(/^http:\/\//i, "https://");
+      }
+      lastError = new Error("Qwen3 语音合成服务没有返回可播放音频");
+      if (attempt < 3) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, ttsRetryDelayMs(response, attempt))
+        );
+        continue;
+      }
+      throw lastError;
+    }
+    const failureText = await response.text().catch(() => "");
+    const retryable =
+      response.status === 408 ||
+      response.status === 409 ||
+      response.status === 425 ||
+      response.status === 429 ||
+      response.status >= 500;
+    lastError = new Error(
+      `Qwen3 语音合成服务失败（${response.status}）：${failureText.slice(0, 160)}`
+    );
+    lastError.status = response.status;
+    lastError.retryable = retryable;
+    if (attempt < 3 && retryable) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ttsRetryDelayMs(response, attempt))
+      );
+      continue;
+    }
+    throw lastError;
+  }
+  throw lastError || new Error("Qwen3 语音合成暂时不可用");
+}
+
+const DEDICATED_DIALECT_ROUTES = {
+  beijing: { provider: "qwen3", all: "Dylan" },
+  tianjin: { provider: "qwen3", all: "Peter" },
+  jiangsu: { provider: "qwen3", all: "Li" },
+  minnan: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  taiwan: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  chaoshan: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  fuzhou: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  putian: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  hainan: {
+    provider: "mixed",
+    female: "longanmin_v3",
+    male: "Roy"
+  },
+  guangxi: {
+    provider: "qwen3",
+    female: "Kiki",
+    male: "Rocky"
+  }
+};
+
+function resolveDedicatedDialectVoice(
+  locale,
+  dialect,
+  voiceMode,
+  configured
+) {
+  if (locale !== "zh-CN" || configured) return null;
+  const route = DEDICATED_DIALECT_ROUTES[dialect];
+  if (!route) return null;
+  const mode = voiceMode in systemVoices ? voiceMode : "warm";
+  const isMale = mode === "male" || mode === "calm";
+  if (
+    route.all &&
+    !isMale &&
+    (dialect === "beijing" ||
+      dialect === "tianjin" ||
+      dialect === "jiangsu")
+  ) {
+    return null;
+  }
+  const voice = route.all || (isMale ? route.male : route.female);
+  if (!voice) return null;
+  if (route.provider === "mixed") {
+    return {
+      provider: isMale ? "qwen3" : "cosy",
+      voice
+    };
+  }
+  return { provider: route.provider, voice };
+}
+
 async function callQwenTts(
   text,
   voiceMode,
@@ -1898,15 +2112,35 @@ async function callQwenTts(
   const resolvedVoice = isCustom
     ? { voice: customVoiceId, configured: true }
     : resolveSystemVoice(voiceMode, locale, dialect);
-  const requestedVoice = resolvedVoice.voice;
+  const dedicatedDialectVoice = isCustom
+    ? null
+    : resolveDedicatedDialectVoice(
+        locale,
+        dialect,
+        voiceMode,
+        resolvedVoice.configured
+      );
+  const requestedVoice =
+    dedicatedDialectVoice?.voice || resolvedVoice.voice;
   if (!requestedVoice) throw new Error("没有找到对应的朗读音色");
-  const model = isCustom ? CUSTOM_TTS_MODEL : TTS_MODEL;
+  const instructionOnly =
+    locale === "zh-CN" &&
+    dialect !== "mandarin" &&
+    (dialect === "custom" || PLUS_DIALECTS.has(dialect));
+  const model = isCustom
+    ? CUSTOM_TTS_MODEL
+    : locale === "zh-CN" && dialect !== "mandarin"
+      ? dedicatedDialectVoice || instructionOnly
+        ? DIALECT_TTS_MODEL
+        : TTS_MODEL
+      : TTS_MODEL;
   const primaryOptions = resolveTtsDialectOptions(
     locale,
     dialect,
     customDialectName,
     Boolean(isCustom),
-    voiceMode
+    voiceMode,
+    instructionOnly
   );
   const instructionFallbackOptions =
     locale === "zh-CN" &&
@@ -1915,22 +2149,60 @@ async function callQwenTts(
     primaryOptions.languageHints.length
       ? {
           languageHints: [],
-          textPrefix: primaryOptions.textPrefix,
-          instruction: `${voiceModeInstruction(
-            voiceMode,
-            "zh-CN"
-          )} ${dialectSpeechInstruction(
+          textPrefix: "",
+          instruction: dialectSpeechInstruction(
             dialect,
-            customDialectName
-          )}`
+            customDialectName,
+            voiceMode
+          ),
+          useDialectFallback: true
         }
       : undefined;
 
   async function synthesize(voice, options) {
+    const useDedicatedVoice =
+      dedicatedDialectVoice &&
+      voice === dedicatedDialectVoice.voice;
+    if (useDedicatedVoice && dedicatedDialectVoice.provider === "qwen3") {
+      const audioUrl = await requestQwen3TtsAudio({
+        text,
+        voice,
+        model: QWEN3_DIALECT_TTS_MODEL,
+        languageType: "Chinese"
+      });
+      return {
+        voice,
+        options: {
+          languageHints: [],
+          instruction: "",
+          textPrefix: ""
+        },
+        audioUrl
+      };
+    }
+    if (useDedicatedVoice && dedicatedDialectVoice.provider === "cosy") {
+      const audioUrl = await requestTtsAudio({
+        text,
+        voice,
+        model: COSY_DIALECT_TTS_MODEL
+      });
+      return {
+        voice,
+        options: {
+          languageHints: [],
+          instruction: "",
+          textPrefix: ""
+        },
+        audioUrl
+      };
+    }
+    const requestModel = options.useDialectFallback
+      ? DIALECT_TTS_MODEL
+      : model;
     const audioUrl = await requestTtsAudio({
       text,
       voice,
-      model,
+      model: requestModel,
       languageHints: options.languageHints,
       instruction: options.instruction,
       textPrefix: options.textPrefix || ""
@@ -2007,7 +2279,7 @@ async function callQwenTts(
     instruction: result.options.instruction || undefined,
     dialectVoiceConfigured: isCustom
       ? false
-      : Boolean(resolvedVoice.configured),
+      : Boolean(resolvedVoice.configured || dedicatedDialectVoice),
     voiceSource: usedFallbackVoice ? "fallback" : initialSource
   };
 }
