@@ -1094,6 +1094,14 @@ Object.assign(translations, {
   "退出当前账号？本地用药和对话记录会继续保留。": { en: "Log out of the current account? Local medication and conversation records will remain.", ko: "현재 계정에서 로그아웃할까요? 로컬 복약 및 대화 기록은 유지됩니다." },
   "请先打开语音朗读": { en: "Turn on read-aloud first.", ko: "먼저 음성 읽기를 켜세요." },
   "当前音色暂时无法播放，请检查网络后重试": { en: "This voice cannot play right now. Check the network and try again.", ko: "현재 음성을 재생할 수 없습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "当前音色暂时不可用，请稍后重试或切换其他音色": {
+    en: "This voice is temporarily unavailable. Try again later or switch to another voice.",
+    ko: "현재 음성을 잠시 사용할 수 없습니다. 잠시 후 다시 시도하거나 다른 음성으로 바꾸세요."
+  },
+  "朗读暂未开始，请稍后重试或切换其他音色。": {
+    en: "Read-aloud did not start. Try again later or switch to another voice.",
+    ko: "읽기를 시작하지 못했습니다. 잠시 후 다시 시도하거나 다른 음성으로 바꾸세요."
+  },
   "专属音色已创建并启用": { en: "Custom voice created and enabled.", ko: "전용 음성을 만들고 활성화했습니다." },
   "专属音色名称已更新": { en: "Custom voice name updated.", ko: "전용 음성 이름을 업데이트했습니다." },
   "确定删除这个专属音色吗？删除后需要重新录制。": { en: "Delete this custom voice? You will need to record it again.", ko: "이 전용 음성을 삭제할까요? 다시 녹음해야 합니다." },
@@ -2259,10 +2267,6 @@ Object.assign(translations, {
   "请输入分组名称": {
     en: "Enter a group name",
     ko: "그룹 이름을 입력하세요"
-  },
-  "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。": {
-    en: "No voice is available for this dialect, so read-aloud stopped instead of substituting Mandarin. Configure the dialect voice on this device or server.",
-    ko: "이 방언에 사용할 수 있는 음성이 없어 표준 중국어로 대신하지 않고 읽기를 멈췄습니다. 기기나 서버에 해당 방언 음성을 설정하세요."
   }
 });
 

@@ -540,8 +540,7 @@ export async function speakText(
       const browserPlayed = await playBrowserSpeech(
         text,
         requestVersion,
-        scenario,
-        scenario.locale === "zh-CN" && scenario.dialect !== "mandarin"
+        scenario
       );
       if (browserPlayed) return true;
     }
@@ -730,11 +729,7 @@ async function getSpeechAudioUrl(
         code?: string;
       };
       if (errorPayload.code === "DIALECT_VOICE_UNAVAILABLE") {
-        speechFallbackResetsVoice = false;
-        speechFallbackNotice = tr(
-          "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。"
-        );
-        throw new Error("方言音色尚未配置");
+        throw new Error("服务端方言音色不可用，尝试使用兼容语音");
       }
       if (
         voiceMode === "custom" &&
@@ -787,23 +782,14 @@ async function getSpeechAudioUrl(
         );
       }
     } else if (isDefaultChineseScenario(scenario)) {
-      const expectedVoice = expectedSystemVoices[voiceMode];
-      if (payload.voice !== expectedVoice) {
+      const knownSystemVoices = new Set(
+        Object.values(expectedSystemVoices)
+      );
+      if (!payload.voice || !knownSystemVoices.has(payload.voice)) {
         throw new Error("语音服务返回了不匹配的音色");
       }
     } else if (!payload.voice) {
       throw new Error("语音服务没有返回语言音色");
-    }
-    if (
-      scenario.locale === "zh-CN" &&
-      scenario.dialect !== "mandarin" &&
-      payload.dialectVoiceConfigured === false
-    ) {
-      speechFallbackResetsVoice = false;
-      speechFallbackNotice = tr(
-        "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。"
-      );
-      throw new Error("方言音色尚未配置");
     }
     return {
       audioUrl: payload.audioUrl,

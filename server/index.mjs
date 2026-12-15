@@ -1568,16 +1568,47 @@ function resolveSystemVoice(voiceMode, locale, dialect) {
     return { voice: systemVoices[voiceMode], configured: true };
   }
   return {
-    voice: "",
+    voice: systemVoices[voiceMode],
     configured: false
   };
 }
 
+const DIALECT_TTS_LANGUAGE_TYPES = {
+  northeastern: "Chinese,Northeastern",
+  beijing: "Chinese,Beijing",
+  hebei: "Chinese,Hebei",
+  henanese: "Chinese,Henan",
+  shandong: "Chinese,Shandong",
+  tianjin: "Chinese,Tianjin",
+  shanxi: "Chinese,Shanxi",
+  sichuan: "Chinese,Sichuanese",
+  chongqing: "Chinese,Chongqing",
+  yunnan: "Chinese,Yunnan",
+  guizhou: "Chinese,Guizhou",
+  hubei: "Chinese,Hubei",
+  shaanxi: "Chinese,Shaanxi",
+  gansu: "Chinese,Gansu",
+  anhui: "Chinese,Anhui",
+  jiangsu: "Chinese,Jiangsu",
+  zhejiang: "Chinese,Wu",
+  cantonese: "Chinese,Cantonese",
+  chaoshan: "Chinese,Chaoshan",
+  shanghainese: "Chinese,Shanghainese",
+  minnan: "Chinese,Hokkien",
+  fuzhou: "Chinese,Fuzhou",
+  putian: "Chinese,Putian",
+  hakka: "Chinese,Hakka",
+  hainan: "Chinese,Hainan",
+  guangxi: "Chinese,Guangxi",
+  taiwan: "Chinese,Taiwan",
+  hunan: "Chinese,Xiang",
+  jiangxi: "Chinese,Gan"
+};
+
 function resolveTtsLanguageType(locale, dialect) {
   if (locale === "en-US") return "English";
   if (locale === "ko-KR") return "Korean";
-  if (dialect === "cantonese") return "Chinese,Cantonese";
-  return "Chinese";
+  return DIALECT_TTS_LANGUAGE_TYPES[dialect] || "Chinese";
 }
 
 function getTtsBaseUrl() {
@@ -1585,6 +1616,106 @@ function getTtsBaseUrl() {
     process.env.DASHSCOPE_TTS_BASE_URL ||
     "https://dashscope.aliyuncs.com/api/v1"
   ).replace(/\/$/, "");
+}
+
+function ttsRetryDelayMs(response, attempt) {
+  const retryAfter = Number(response?.headers?.get?.("retry-after"));
+  const delay =
+    Number.isFinite(retryAfter) && retryAfter > 0
+      ? retryAfter * 1000
+      : 450 * 2 ** attempt;
+  return Math.min(4000, Math.max(350, delay));
+}
+
+async function requestTtsAudio({
+  text,
+  voice,
+  model,
+  languageType
+}) {
+  let lastError;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(
+        `${getTtsBaseUrl()}/services/audio/tts/SpeechSynthesizer`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${getAiKey()}`,
+            "Content-Type": "application/json"
+          },
+          signal: AbortSignal.timeout(15_000),
+          body: JSON.stringify({
+            model,
+            input: {
+              text: String(text || "").slice(0, 2500),
+              voice,
+              language_type: languageType,
+              format: "wav",
+              sample_rate: 24000
+            }
+          })
+        }
+      );
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, ttsRetryDelayMs(undefined, attempt))
+        );
+        continue;
+      }
+      throw error;
+    }
+    if (response.ok) {
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        lastError = new Error("语音合成服务返回了无效数据");
+        if (attempt < 3) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, ttsRetryDelayMs(response, attempt))
+          );
+          continue;
+        }
+        throw lastError;
+      }
+      const audioUrl = payload?.output?.audio?.url;
+      if (audioUrl) {
+        return String(audioUrl).replace(/^http:\/\//i, "https://");
+      }
+      lastError = new Error("语音合成服务没有返回可播放音频");
+      if (attempt < 3) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, ttsRetryDelayMs(response, attempt))
+        );
+        continue;
+      }
+      throw lastError;
+    }
+    const failureText = await response.text().catch(() => "");
+    const retryable =
+      response.status === 408 ||
+      response.status === 409 ||
+      response.status === 425 ||
+      response.status === 429 ||
+      response.status >= 500;
+    lastError = new Error(
+      `语音合成服务失败（${response.status}）：${failureText.slice(0, 160)}`
+    );
+    lastError.status = response.status;
+    lastError.retryable = retryable;
+    if (attempt < 3 && retryable) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ttsRetryDelayMs(response, attempt))
+      );
+      continue;
+    }
+    throw lastError;
+  }
+  throw lastError || new Error("语音合成服务暂时不可用");
 }
 
 async function callQwenTts(
@@ -1607,84 +1738,89 @@ async function callQwenTts(
   const resolvedVoice = isCustom
     ? { voice: customVoiceId, configured: true }
     : resolveSystemVoice(voiceMode, locale, dialect);
-  if (
-    !isCustom &&
-    !resolvedVoice.configured &&
-    locale === "zh-CN" &&
-    dialect !== "mandarin"
-  ) {
-    const error = new Error("DIALECT_VOICE_UNAVAILABLE");
-    error.code = "DIALECT_VOICE_UNAVAILABLE";
-    throw error;
+  const requestedVoice = resolvedVoice.voice;
+  if (!requestedVoice) throw new Error("没有找到对应的朗读音色");
+  const model = isCustom ? CUSTOM_TTS_MODEL : TTS_MODEL;
+  const primaryLanguageType = resolveTtsLanguageType(locale, dialect);
+
+  async function synthesize(voice, languageType) {
+    const audioUrl = await requestTtsAudio({
+      text,
+      voice,
+      model,
+      languageType
+    });
+    return { voice, languageType, audioUrl };
   }
-  const voice = resolvedVoice.voice;
-  if (!voice) throw new Error("没有找到对应的朗读音色");
-  let response;
-  let failureText = "";
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+
+  let result;
+  let lastError;
+  try {
+    result = await synthesize(requestedVoice, primaryLanguageType);
+  } catch (error) {
+    lastError = error;
+  }
+
+  if (
+    !result &&
+    locale === "zh-CN" &&
+    dialect !== "mandarin" &&
+    primaryLanguageType !== "Chinese" &&
+    (isCustom ||
+      lastError?.status === 400 ||
+      lastError?.status === 404 ||
+      lastError?.status === 422)
+  ) {
     try {
-      response = await fetch(
-        `${getTtsBaseUrl()}/services/audio/tts/SpeechSynthesizer`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${getAiKey()}`,
-            "Content-Type": "application/json"
-          },
-          signal: AbortSignal.timeout(12_000),
-          body: JSON.stringify({
-            model: isCustom ? CUSTOM_TTS_MODEL : TTS_MODEL,
-            input: {
-              text: String(text || "").slice(0, 2500),
-              voice,
-              language_type: resolveTtsLanguageType(locale, dialect),
-              format: "wav",
-              sample_rate: 24000
-            }
-          })
-        }
+      result = await synthesize(requestedVoice, "Chinese");
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  if (
+    !result &&
+    !isCustom &&
+    requestedVoice !== systemVoices.warm
+  ) {
+    try {
+      result = await synthesize(
+        systemVoices.warm,
+        lastError?.status === 400 ||
+          lastError?.status === 404 ||
+          lastError?.status === 422
+          ? "Chinese"
+          : primaryLanguageType
       );
     } catch (error) {
-      if (attempt === 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
-      continue;
+      lastError = error;
     }
-    if (response.ok) break;
-    failureText = await response.text().catch(() => "");
-    if (
-      attempt < 2 &&
-      (response.status === 429 || response.status >= 500)
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
-      continue;
-    }
-    throw new Error(
-      `语音合成服务失败（${response.status}）：${failureText.slice(0, 160)}`
-    );
   }
-  if (!response?.ok) {
-    throw new Error(
-      `语音合成服务失败（${response?.status || 502}）：${failureText.slice(0, 160)}`
-    );
+
+  if (!result) {
+    throw lastError || new Error("语音合成暂时不可用");
   }
-  const payload = await response.json();
-  const audioUrl = payload.output?.audio?.url;
-  if (!audioUrl) throw new Error("语音合成服务没有返回可播放音频");
+  const initialSource = isCustom
+    ? "custom"
+    : resolvedVoice.configured
+      ? "language"
+      : locale === "zh-CN" && dialect !== "mandarin"
+        ? "dialect-fallback"
+        : "default";
+  const usedFallbackVoice = result.voice !== requestedVoice;
   return {
-    audioUrl: String(audioUrl).replace(/^http:\/\//i, "https://"),
-    voice,
+    audioUrl: result.audioUrl,
+    voice: result.voice,
+    requestedVoice,
+    fallbackFromVoice: usedFallbackVoice ? requestedVoice : undefined,
     locale,
     dialect,
     customDialectName,
-    languageType: resolveTtsLanguageType(locale, dialect),
+    languageType: result.languageType,
     dialectVoiceConfigured: isCustom
       ? false
       : Boolean(resolvedVoice.configured),
-    voiceSource: isCustom
-      ? "custom"
-      : resolvedVoice.configured
-        ? "language"
-        : "default"
+    voiceSource: usedFallbackVoice ? "fallback" : initialSource
   };
 }
 
@@ -4244,17 +4380,11 @@ const server = createServer(async (request, response) => {
         const customVoiceInvalid =
           body.voiceMode === "custom" &&
           /(InvalidParameter|Engine error|专属音色标识无效)/i.test(message);
-        const dialectVoiceUnavailable =
-          error?.code === "DIALECT_VOICE_UNAVAILABLE";
-        return json(response, customVoiceInvalid || dialectVoiceUnavailable ? 422 : 502, {
-          error: dialectVoiceUnavailable
-            ? "当前方言语料已切换，但服务端尚未配置该方言音色；不会用普通话冒充。"
-            : message,
+        return json(response, customVoiceInvalid ? 422 : 502, {
+          error: message,
           code: customVoiceInvalid
             ? "CUSTOM_VOICE_INVALID"
-            : dialectVoiceUnavailable
-              ? "DIALECT_VOICE_UNAVAILABLE"
-              : "TTS_UNAVAILABLE"
+            : "TTS_UNAVAILABLE"
         });
       }
     }

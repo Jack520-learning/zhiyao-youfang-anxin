@@ -749,8 +749,9 @@ describe("speech playback start", () => {
     });
   });
 
-  it("does not substitute a Mandarin voice when the selected dialect voice is unavailable", async () => {
+  it("uses a compatible browser voice while keeping dialect wording when the dedicated dialect voice is unavailable", async () => {
     let spoken = 0;
+    let spokenText = "";
     class FakeUtterance {
       lang = "";
       rate = 1;
@@ -769,6 +770,7 @@ describe("speech playback start", () => {
         resume: () => undefined,
         speak: (utterance: FakeUtterance) => {
           spoken += 1;
+          spokenText = utterance.text;
           utterance.onend?.();
         },
         getVoices: () => [
@@ -794,11 +796,55 @@ describe("speech playback start", () => {
 
     configureLanguage("zh-CN", "sichuan", "");
     await expect(
-      speakText("方言朗读不回退普通话", true, "warm")
-    ).resolves.toBe(false);
-    expect(spoken).toBe(0);
-    expect(consumeSpeechFallbackNotice()).toContain(
-      "不会用普通话替代"
+      speakText("莫慌哈，按医嘱服药。", true, "warm")
+    ).resolves.toBe(true);
+    expect(spoken).toBe(1);
+    expect(spokenText).toContain("莫慌");
+  });
+
+  it("plays a server fallback voice when the selected fixed voice is temporarily unavailable", async () => {
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        requests.push(body);
+        return new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/fallback.wav",
+            voice: "longanhuan_v3.1",
+            requestedVoice: "longxiaoxia_v3.1",
+            fallbackFromVoice: "longxiaoxia_v3.1",
+            voiceSource: "fallback",
+            dialectVoiceConfigured: true
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
     );
+
+    configureLanguage("zh-CN", "mandarin", "");
+    await expect(
+      speakText("备用音色播放测试", true, "clear")
+    ).resolves.toBe(true);
+    expect(requests[0]).toMatchObject({ voiceMode: "clear" });
+    expect(consumeSpeechFallbackNotice()).toBe("");
   });
 });

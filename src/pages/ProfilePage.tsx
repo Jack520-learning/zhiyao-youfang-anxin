@@ -498,7 +498,7 @@ export function ProfilePage() {
       const started = await testVoiceMode(mode, customVoiceId);
       if (requestVersion !== voicePreviewVersionRef.current) return;
       if (!started) {
-        setToast("当前音色暂时无法播放，请检查网络后重试");
+        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
         return;
       }
       setSpeechPlayback("speaking");

@@ -2142,7 +2142,7 @@ export function ChatPage() {
     }
     if (!started) {
       setSpeakingMessageId("");
-      setSpeechNotice("朗读暂未开始，请检查网络后再次点击朗读。");
+      setSpeechNotice("朗读暂未开始，请稍后重试或切换其他音色。");
     }
   }
 
