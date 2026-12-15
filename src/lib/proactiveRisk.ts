@@ -5,6 +5,12 @@ import type {
   RiskCheck
 } from "../types";
 import { trackableRiskChecks } from "./riskTracking";
+import { getAppLocale, listSeparator, tr } from "./i18n";
+import { localizeDrugNameFromDictionary } from "./nameDictionaries";
+import {
+  localizeFamilyAlertForScenario,
+  localizeRiskCheckForScenario
+} from "./localizedFallback";
 
 export interface ProactiveRiskInsight {
   id: string;
@@ -42,6 +48,9 @@ export function buildProactiveRiskInsights({
   const activeMedications = medications.filter(
     (medication) => medication.status === "active"
   );
+  const localizeMedicationName = (name: string) =>
+    localizeDrugNameFromDictionary(name, getAppLocale()) ||
+    name;
   const insights: ProactiveRiskInsight[] = [];
   const recentDoseEvents = doseEvents.filter((event) =>
     withinDays(event.scheduledAt, 7, now)
@@ -61,11 +70,16 @@ export function buildProactiveRiskInsights({
     insights.push({
       id: "repeated-missed-doses",
       level: missed >= 3 ? "high" : "medium",
-      title: "近 7 天多次未确认或未服药",
-      detail: `过去 7 天记录了 ${missed} 次“没有服用”或“还不确定”。`,
+      title: tr("近 7 天多次未确认或未服药"),
+      detail: tr(
+        "过去 7 天记录了 {count} 次“没有服用”或“还不确定”。",
+        { count: missed }
+      ),
       action:
-        "先联系老人确认原因；不要直接补服或加倍，涉及抗凝药、胰岛素等药物时联系医生或药师。",
-      metric: `${missed} 次`
+        tr(
+          "先联系老人确认原因；不要直接补服或加倍，涉及抗凝药、胰岛素等药物时联系医生或药师。"
+        ),
+      metric: tr("{count} 次", { count: missed })
     });
   }
 
@@ -87,10 +101,16 @@ export function buildProactiveRiskInsights({
     insights.push({
       id: "duplicate-active-ingredient",
       level: "high",
-      title: `当前清单可能出现重复成分：${duplicate[0]}`,
-      detail: duplicate[1].map((item) => item.name).join("、"),
+      title: tr("当前清单可能出现重复成分：{ingredient}", {
+        ingredient: localizeMedicationName(duplicate[0])
+      }),
+      detail: duplicate[1]
+        .map((item) => localizeMedicationName(item.name))
+        .join(listSeparator()),
       action:
-        "不要自行叠加服用。请让医生或药师核对总剂量，并确认是否需要停用其中一种。"
+        tr(
+          "不要自行叠加服用。请让医生或药师核对总剂量，并确认是否需要停用其中一种。"
+        )
     });
   }
 
@@ -105,10 +125,14 @@ export function buildProactiveRiskInsights({
     insights.push({
       id: "high-risk-reminder-off",
       level: "high",
-      title: `${highRiskReminderOff.name}的提醒处于关闭状态`,
-      detail: "这类药物漏服后通常不能自行加倍补服。",
+      title: tr("{name}的提醒处于关闭状态", {
+        name: localizeMedicationName(highRiskReminderOff.name)
+      }),
+      detail: tr("这类药物漏服后通常不能自行加倍补服。"),
       action:
-        "打开提醒，并让开药医生或药师确认漏服处理方式；不要自行停药或补双倍。"
+        tr(
+          "打开提醒，并让开药医生或药师确认漏服处理方式；不要自行停药或补双倍。"
+        )
     });
   }
 
@@ -116,11 +140,17 @@ export function buildProactiveRiskInsights({
     insights.push({
       id: "polypharmacy",
       level: "medium",
-      title: "当前同时使用 5 种或更多药物",
-      detail: `当前清单共有 ${activeMedications.length} 种在用药物。`,
+      title: tr("当前同时使用 5 种或更多药物"),
+      detail: tr("当前清单共有 {count} 种在用药物。", {
+        count: activeMedications.length
+      }),
       action:
-        "复诊时携带完整药盒或用药清单，请医生或药师集中核对相互作用和重复成分。",
-      metric: `${activeMedications.length} 种`
+        tr(
+          "复诊时携带完整药盒或用药清单，请医生或药师集中核对相互作用和重复成分。"
+        ),
+      metric: tr("{count} 种", {
+        count: activeMedications.length
+      })
     });
   }
 
@@ -130,14 +160,18 @@ export function buildProactiveRiskInsights({
       withinDays(riskCheck.createdAt, 14, now)
   );
   if (recentHighRisk) {
+    const displayRisk = localizeRiskCheckForScenario(
+      recentHighRisk,
+      activeMedications
+    );
     insights.push({
       id: "recent-high-risk",
       level: "high",
-      title: "最近仍有未解决的高风险用药提示",
-      detail: recentHighRisk.title,
+      title: tr("最近仍有未解决的高风险用药提示"),
+      detail: displayRisk.title,
       action:
-        recentHighRisk.nextStep ||
-        "请让医生或药师核对此项风险，不要自行调整药物。"
+        displayRisk.nextStep ||
+        tr("请让医生或药师核对此项风险，不要自行调整药物。")
     });
   }
 
@@ -147,14 +181,21 @@ export function buildProactiveRiskInsights({
       withinDays(alert.createdAt, 15, now)
   );
   if (unhandledAlerts.length) {
+    const alertCopy = localizeFamilyAlertForScenario(
+      unhandledAlerts[0]
+    );
     insights.push({
       id: "unhandled-family-alert",
       level: "high",
-      title: "有尚未处理的身体不适或求助",
-      detail: unhandledAlerts[0].message,
+      title: tr("有尚未处理的身体不适或求助"),
+      detail: alertCopy.message,
       action:
-        "尽快联系老人确认当前状态；胸痛、呼吸困难、意识异常或明显出血时立即拨打 120。",
-      metric: `${unhandledAlerts.length} 条`
+        tr(
+          "尽快联系老人确认当前状态；胸痛、呼吸困难、意识异常或明显出血时立即拨打 120。"
+        ),
+      metric: tr("{count} 条", {
+        count: unhandledAlerts.length
+      })
     });
   }
 
@@ -162,10 +203,14 @@ export function buildProactiveRiskInsights({
     insights.push({
       id: "low-adherence",
       level: "medium",
-      title: "近 7 天服药确认率偏低",
-      detail: `已记录操作中，确认服用的比例为 ${adherenceRate}%。`,
+      title: tr("近 7 天服药确认率偏低"),
+      detail: tr("已记录操作中，确认服用的比例为 {rate}%。", {
+        rate: adherenceRate
+      }),
       action:
-        "先确认是否只是忘记点击记录，再询问是否存在吞咽、取药或记忆困难。",
+        tr(
+          "先确认是否只是忘记点击记录，再询问是否存在吞咽、取药或记忆困难。"
+        ),
       metric: `${adherenceRate}%`
     });
   }
@@ -176,19 +221,27 @@ export function buildProactiveRiskInsights({
         ? {
             id: "stable-trend",
             level: "low",
-            title: "近 7 天暂未发现明显用药异常趋势",
+            title: tr("近 7 天暂未发现明显用药异常趋势"),
             detail: adherenceRate === null
-              ? "当前没有足够的服药操作记录。"
-              : `已记录操作中的确认服用比例为 ${adherenceRate}%。`,
+              ? tr("当前没有足够的服药操作记录。")
+              : tr("已记录操作中的确认服用比例为 {rate}%。", {
+                  rate: adherenceRate
+                }),
             action:
-              "继续保持按时确认和记录；新增药物或出现身体不适时及时重新核查。"
+              tr(
+                "继续保持按时确认和记录；新增药物或出现身体不适时及时重新核查。"
+              )
           }
         : {
             id: "start-profile",
             level: "low",
-            title: "还没有当前用药数据",
-            detail: "建立用药清单后，系统才能分析趋势和主动风险。",
-            action: "根据实际处方添加药物，不要为了体验功能填写不存在的药。"
+            title: tr("还没有当前用药数据"),
+            detail: tr(
+              "建立用药清单后，系统才能分析趋势和主动风险。"
+            ),
+            action: tr(
+              "根据实际处方添加药物，不要为了体验功能填写不存在的药。"
+            )
           }
     );
   }
