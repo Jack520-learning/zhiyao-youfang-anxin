@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import {
+  createHash,
   randomBytes,
   randomUUID,
   scrypt as scryptCallback,
@@ -27,7 +28,8 @@ const initialDatabase = {
   families: {},
   accounts: {},
   sessions: {},
-  sentReminders: {}
+  sentReminders: {},
+  contentTranslations: {}
 };
 
 let database = await loadDatabase();
@@ -35,6 +37,7 @@ let dynamicKnowledge = await loadDynamicKnowledge();
 database.accounts ??= {};
 database.families ??= {};
 database.sessions ??= {};
+database.contentTranslations ??= {};
 for (const account of Object.values(database.accounts)) {
   if (account.role === "admin") {
     account.familyCode = "";
@@ -475,6 +478,362 @@ function minutesSinceMidnight(time) {
   return hours * 60 + minutes;
 }
 
+function addDaysToDateKey(dateKey, days) {
+  const date = new Date(`${dateKey}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function weekStartDateKey(dateKey) {
+  const date = new Date(`${dateKey}T12:00:00.000Z`);
+  const weekday = date.getUTCDay();
+  return addDaysToDateKey(dateKey, weekday === 0 ? -6 : 1 - weekday);
+}
+
+function buildWeeklySummary(snapshot) {
+  const timeZone = snapshot.profile?.timeZone || "Asia/Shanghai";
+  const todayKey = timeParts(new Date(), timeZone).dateKey;
+  const weekStart = weekStartDateKey(todayKey);
+  const events = new Map(
+    (snapshot.doseEvents || []).map((event) => [event.id, event])
+  );
+  let scheduled = 0;
+  let taken = 0;
+  let missed = 0;
+  let pending = 0;
+
+  for (let offset = 0; offset < 7; offset += 1) {
+    const dayKey = addDaysToDateKey(weekStart, offset);
+    for (const medication of snapshot.medications || []) {
+      if (medication.status !== "active") continue;
+      if (medication.reminderEnabled === false) continue;
+      if (medication.startDate && medication.startDate > dayKey) continue;
+      if (medication.endDate && medication.endDate < dayKey) continue;
+      for (const time of medication.times || []) {
+        scheduled += 1;
+        const doseId = `${dayKey}-${medication.id}-${time}`;
+        const status = events.get(doseId)?.status;
+        if (status === "taken") taken += 1;
+        else if (status === "skipped") missed += 1;
+        else pending += 1;
+      }
+    }
+  }
+
+  const parts = [`这周该吃 ${scheduled} 次，吃了 ${taken} 次`];
+  if (missed) parts.push(`明确漏服 ${missed} 次`);
+  if (pending) parts.push(`还有 ${pending} 次尚未确认`);
+  return {
+    weekStart,
+    scheduled,
+    taken,
+    missed,
+    pending,
+    text: `${parts.join("，")}。`
+  };
+}
+
+function medicationSupplyAlert(medication) {
+  if (medication.status !== "active") return null;
+  if (/按需/.test(String(medication.frequency || ""))) return null;
+  const dailyDoses = Array.isArray(medication.times)
+    ? medication.times.length
+    : 0;
+  const remaining = Number(medication.remainingDoses);
+  if (
+    !dailyDoses ||
+    medication.remainingDoses === undefined ||
+    !Number.isFinite(remaining) ||
+    remaining < 0
+  ) {
+    return null;
+  }
+  const configured = Number(medication.refillReminderDays);
+  const threshold =
+    Number.isFinite(configured) && configured >= 1 && configured <= 30
+      ? Math.round(configured)
+      : 7;
+  const daysRemaining = remaining / dailyDoses;
+  if (daysRemaining > threshold) return null;
+  return {
+    remaining: Math.max(0, Math.floor(remaining)),
+    daysRemaining,
+    urgent: Math.max(0, Math.floor(remaining)) <= dailyDoses || daysRemaining <= 1
+  };
+}
+
+function notificationScenario(record, snapshot) {
+  const source = {
+    ...(snapshot?.preferences || {}),
+    ...(record || {})
+  };
+  return {
+    locale: normalizeSpeechLocale(source.locale),
+    dialect: normalizeSpeechDialect(source.chineseDialect),
+    customDialectName: String(source.customDialectName || "")
+      .trim()
+      .slice(0, 24)
+  };
+}
+
+function notificationDialectLabel(dialect, customDialectName) {
+  if (dialect === "custom" && customDialectName) return customDialectName;
+  return (
+    DIALECT_PROMPT_LABELS[dialect] ||
+    DIALECT_PROMPT_LABELS.mandarin
+  );
+}
+
+function localizedReminderRelation(relation, locale) {
+  const value = String(relation || "");
+  if (locale === "en-US") {
+    if (/饭前/.test(value)) return "before meals";
+    if (/饭后/.test(value)) return "after meals";
+    if (/随餐/.test(value)) return "with meals";
+    if (/睡前/.test(value)) return "before bed";
+    return "as prescribed";
+  }
+  if (locale === "ko-KR") {
+    if (/饭前/.test(value)) return "식전";
+    if (/饭后/.test(value)) return "식후";
+    if (/随餐/.test(value)) return "식사와 함께";
+    if (/睡前/.test(value)) return "취침 전";
+    return "처방대로";
+  }
+  return value || "按处方使用";
+}
+
+function localizedDoseReminderTitle(scenario, delta) {
+  if (scenario.locale === "en-US") {
+    return delta === 0 ? "Time for Your Medicine" : "Medication Reminder";
+  }
+  if (scenario.locale === "ko-KR") {
+    return delta === 0 ? "약 먹을 시간입니다" : "복약 다시 알림";
+  }
+  if (delta !== 0) return "再提醒一次";
+  const dialectTitle = {
+    northeastern: "该吃药啦",
+    beijing: "到吃药点儿了",
+    tianjin: "到吃药点儿啦",
+    hebei: "该吃药啦",
+    henanese: "到吃药点儿了",
+    shandong: "该吃药咧",
+    shanxi: "该吃药咧",
+    shaanxi: "到吃药点儿了",
+    gansu: "该吃药了",
+    sichuan: "该吃药了哈",
+    chongqing: "该吃药了哈",
+    yunnan: "该吃药咯",
+    guizhou: "该吃药咯",
+    hubei: "该吃药了",
+    hunan: "该吃药哒",
+    jiangxi: "该吃药哩",
+    anhui: "该吃药了",
+    jiangsu: "该吃药了",
+    zhejiang: "好吃药嘞",
+    shanghainese: "好吃药唻",
+    cantonese: "够钟食药啦",
+    chaoshan: "爱食药了",
+    minnan: "爱食药啊",
+    fuzhou: "着食药了",
+    putian: "爱食药咯",
+    hakka: "好食药咧",
+    hainan: "爱食药咯",
+    guangxi: "该吃药了",
+    taiwan: "该吃药啊"
+  };
+  return dialectTitle[scenario.dialect] || "到吃药时间啦";
+}
+
+function localizedWeeklyPush(record, snapshot, summary) {
+  const scenario = notificationScenario(record, snapshot);
+  const elderName =
+    snapshot.elderName ||
+    ({ "en-US": "Elder", "ko-KR": "어르신", "zh-CN": "老人" }[
+      scenario.locale
+    ]);
+  if (scenario.locale === "en-US") {
+    const parts = [
+      `${summary.scheduled} doses scheduled`,
+      `${summary.taken} taken`
+    ];
+    if (summary.missed) parts.push(`${summary.missed} explicitly missed`);
+    if (summary.pending) parts.push(`${summary.pending} unconfirmed`);
+    return {
+      title: `${elderName}'s Weekly Medication Summary`,
+      body: `${parts.join(", ")}.`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    const parts = [
+      `예정 ${summary.scheduled}회`,
+      `복용 ${summary.taken}회`
+    ];
+    if (summary.missed) parts.push(`명시적 누락 ${summary.missed}회`);
+    if (summary.pending) parts.push(`미확인 ${summary.pending}회`);
+    return {
+      title: `${elderName}님의 이번 주 복약 요약`,
+      body: `${parts.join(", ")}입니다.`
+    };
+  }
+  return {
+    title: `${elderName}本周用药小结`,
+    body:
+      scenario.dialect === "mandarin"
+        ? summary.text
+        : `${summary.text}（${notificationDialectLabel(
+            scenario.dialect,
+            scenario.customDialectName
+          )}语音场景已开启）`
+  };
+}
+
+function localizedRefillPush(record, snapshot, medication, supply, approxDays) {
+  const scenario = notificationScenario(record, snapshot);
+  if (scenario.locale === "en-US") {
+    return {
+      title: "Medicine Running Low",
+      body: supply.urgent
+        ? `${medication.name} has ${supply.remaining} doses left and may run out today or tomorrow. Contact a doctor or pharmacist for a refill as soon as possible.`
+        : `${medication.name} has about ${supply.remaining} doses left, roughly ${approxDays} days at the current schedule. Contact a doctor or pharmacist early for a refill.`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: "약이 곧 떨어집니다",
+      body: supply.urgent
+        ? `${medication.name}이(가) ${supply.remaining}회 남았고 현재 일정대로면 오늘이나 내일 떨어질 수 있습니다. 가능한 한 빨리 의사나 약사에게 처방을 문의하세요.`
+        : `${medication.name}이(가) 약 ${supply.remaining}회 남아 현재 일정으로 약 ${approxDays}일분입니다. 미리 의사나 약사에게 처방을 문의하세요.`
+    };
+  }
+  const urgentBody = `${medication.name}只剩 ${supply.remaining} 次，按当前计划今天或明天可能吃完，请尽快联系医生或药师开药。`;
+  const soonBody = `${medication.name}约剩 ${supply.remaining} 次，按当前计划约够 ${approxDays} 天，请提前联系医生或药师开药。`;
+  return {
+    title: "药快吃完了",
+    body: supply.urgent ? urgentBody : soonBody
+  };
+}
+
+function localizedDosePush(record, snapshot, medication, delta) {
+  const scenario = notificationScenario(record, snapshot);
+  return {
+    title: localizedDoseReminderTitle(scenario, delta),
+    body: [
+      medication.name,
+      medication.dosage,
+      localizedReminderRelation(medication.relation, scenario.locale)
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  };
+}
+
+function localizedUnconfirmedPush(record, snapshot, medication) {
+  const scenario = notificationScenario(record, snapshot);
+  const medicineLabel =
+    snapshot.consent.shareMedicationSummary
+      ? medication.name
+      : scenario.locale === "en-US"
+        ? "A medication"
+        : scenario.locale === "ko-KR"
+          ? "복약 1건"
+          : "一次用药";
+  if (scenario.locale === "en-US") {
+    return {
+      title: "An Elder Medication Is Still Unconfirmed",
+      body: `${medicineLabel} is past its reminder time. Review the summary first; do not mark it as taken on the elder's behalf.`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: "어르신의 복약이 아직 확인되지 않았습니다",
+      body: `${medicineLabel}의 알림 시간이 지났습니다. 먼저 요약을 확인하고 어르신 대신 복용 완료로 표시하지 마세요.`
+    };
+  }
+  return {
+    title: "老人有一次用药尚未确认",
+    body: `${medicineLabel} 已超过提醒时间，请先查看摘要，不代替老人确认已服药。`
+  };
+}
+
+function localizedConcernPush(record, snapshot, elderName) {
+  const scenario = notificationScenario(record, snapshot);
+  const name =
+    String(elderName || snapshot.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "The older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  if (scenario.locale === "en-US") {
+    return {
+      title: `${name} reported feeling unwell`,
+      body: "Open the family summary to check their condition and medication information."
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: `${name}이(가) 몸이 불편하다고 알렸습니다`,
+      body: "가족 요약을 열어 현재 상태와 복약 정보를 확인하세요."
+    };
+  }
+  return {
+    title: `${name}说不舒服`,
+    body: "请打开家属摘要查看当前身体状态和用药情况。"
+  };
+}
+
+function localizedSosPush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const elderName =
+    String(body.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "Older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  const allergies = Array.isArray(body.allergies)
+    ? body.allergies.filter(Boolean)
+    : [];
+  const medications = Array.isArray(body.medications)
+    ? body.medications.filter(Boolean).slice(0, 8)
+    : [];
+  if (scenario.locale === "en-US") {
+    return {
+      title: `Emergency Help: ${elderName}`,
+      body: `Age: ${Number(body.age) || "not entered"}; allergies: ${
+        allergies.length ? allergies.join(", ") : "none recorded"
+      }; current medicines: ${
+        medications.length
+          ? medications.join(", ")
+          : "none recorded"
+      }`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: `긴급 도움: ${elderName}`,
+      body: `나이: ${Number(body.age) || "미입력"}; 알레르기: ${
+        allergies.length ? allergies.join(", ") : "기록 없음"
+      }; 현재 복용 약: ${
+        medications.length
+          ? medications.join(", ")
+          : "기록 없음"
+      }`
+    };
+  }
+  return {
+    title: `紧急求助：${elderName}`,
+    body: `年龄 ${Number(body.age) || "未填写"}；过敏：${
+      allergies.length ? allergies.join("、") : "未记录"
+    }；当前药物：${
+      medications.length
+        ? medications.join("、")
+        : "未记录"
+    }`
+  };
+}
+
 async function checkReminders() {
   let changed = false;
   for (const [familyCode, family] of Object.entries(database.families)) {
@@ -490,6 +849,74 @@ async function checkReminders() {
       new Date(),
       snapshot.profile?.timeZone || "Asia/Shanghai"
     );
+    const weekStart = weekStartDateKey(current.dateKey);
+    const weekday = new Date(`${current.dateKey}T12:00:00.000Z`).getUTCDay();
+    const nowMinute = minutesSinceMidnight(current.time);
+
+    if (
+      weekday === 0 &&
+      nowMinute >= 19 * 60 &&
+      snapshot.consent.shareMedicationSummary &&
+      snapshot.consent.shareMissedDose
+    ) {
+      const summary = buildWeeklySummary(snapshot);
+      const weeklyKey = `weekly-summary:${familyCode}:${weekStart}`;
+      if (!database.sentReminders[weeklyKey]) {
+        const familySubscriptions = (family.subscriptions || []).filter(
+          (item) => item.role === "family"
+        );
+        for (const record of familySubscriptions) {
+          const copy = localizedWeeklyPush(record, snapshot, summary);
+          const valid = await sendPush(record.subscription, {
+            title: copy.title,
+            body: copy.body,
+            url: "/family",
+            tag: weeklyKey,
+            locale: notificationScenario(record, snapshot).locale
+          });
+          if (!valid) record.invalid = true;
+        }
+        database.sentReminders[weeklyKey] = Date.now();
+        changed = true;
+      }
+    }
+
+    for (const medication of snapshot.medications || []) {
+      const supply = medicationSupplyAlert(medication);
+      if (!supply) continue;
+      const refillKey = `refill-reminder:${familyCode}:${medication.id}:${weekStart}`;
+      if (database.sentReminders[refillKey]) continue;
+      const recipients = (family.subscriptions || []).filter(
+        (item) =>
+          item.role === "elder" ||
+          (item.role === "family" &&
+            snapshot.consent.shareMedicationSummary)
+      );
+      const approxDays = Math.max(0, Math.ceil(supply.daysRemaining));
+      for (const record of recipients) {
+        const copy = localizedRefillPush(
+          record,
+          snapshot,
+          medication,
+          supply,
+          approxDays
+        );
+        const valid = await sendPush(record.subscription, {
+          title: copy.title,
+          body: copy.body,
+          url:
+            record.role === "family"
+              ? "/family"
+              : `/medications/${encodeURIComponent(medication.id)}`,
+          tag: refillKey,
+          locale: notificationScenario(record, snapshot).locale
+        });
+        if (!valid) record.invalid = true;
+      }
+      database.sentReminders[refillKey] = Date.now();
+      changed = true;
+    }
+
     for (const medication of snapshot.medications || []) {
       if (medication.status !== "active") continue;
       if (medication.reminderEnabled === false) continue;
@@ -507,14 +934,19 @@ async function checkReminders() {
         const elderSubscriptions = (family.subscriptions || []).filter(
           (item) => item.role === "elder"
         );
-        const title = delta === 0 ? "到吃药时间啦" : "再提醒一次";
-        const body = `${medication.name} · ${medication.dosage} · ${medication.relation || "按处方使用"}`;
         for (const record of elderSubscriptions) {
+          const copy = localizedDosePush(
+            record,
+            snapshot,
+            medication,
+            delta
+          );
           const valid = await sendPush(record.subscription, {
-            title,
-            body,
+            title: copy.title,
+            body: copy.body,
             url: "/",
-            tag: doseId
+            tag: doseId,
+            locale: notificationScenario(record, snapshot).locale
           });
           if (!valid) record.invalid = true;
         }
@@ -539,15 +971,17 @@ async function checkReminders() {
             (item) => item.role === "family"
           );
           for (const record of familySubscriptions) {
+            const copy = localizedUnconfirmedPush(
+              record,
+              snapshot,
+              medication
+            );
             const valid = await sendPush(record.subscription, {
-              title: "老人有一次用药尚未确认",
-              body: `${
-                snapshot.consent.shareMedicationSummary
-                  ? medication.name
-                  : "一次用药"
-              } 已超过提醒时间，请先查看摘要，不代替老人确认已服药。`,
+              title: copy.title,
+              body: copy.body,
               url: "/family",
-              tag: alertKey
+              tag: alertKey,
+              locale: notificationScenario(record, snapshot).locale
             });
             if (!valid) record.invalid = true;
           }
@@ -648,14 +1082,14 @@ async function callVisionIdentification(imageDataUrl, mode) {
         {
           role: "system",
           content:
-            "你是谨慎的药品与中药材图文识别器。先判断照片是西药、中药饮片还是混合对象，再定位每一个独立包装或独立实物。包装药品要逐字读取最具体名称；中药材要结合形态、颜色、质地和排列特征列出可能名称，不能只凭相似外观给单一结论。品牌名、商品名、通用名、炮制规格和生产企业必须区分。只输出照片中确实可见的信息，不诊断、不推荐剂量、不提供处方，也不得凭名称猜测价格。看不清时降低置信度并说明原因。必须输出 JSON。"
+            "你是谨慎的药品与中药材图文识别器。先判断照片是西药、中药饮片还是混合对象，再定位每一个独立包装或独立实物。先识别包装或标签主要文字的语言（zh-CN、en-US 或 ko-KR），并保持标签原文，不要因为界面语言而强制改写药名。包装药品要逐字读取最具体名称；中药材要结合形态、颜色、质地和排列特征列出可能名称，不能只凭相似外观给单一结论。品牌名、商品名、通用名、炮制规格和生产企业必须区分。只输出照片中确实可见的信息，不诊断、不推荐剂量、不提供处方，也不得凭名称猜测价格。看不清时降低置信度并说明原因。必须输出 JSON。"
         },
         {
           role: "user",
           content: [
             {
               type: "text",
-              text: `请逐项识别照片中的所有${subject}。不同包装、不同颜色、不同药名或不同药材分别作为独立条目；同一对象重复出现只输出一次。照片含西药、中药材或相关用药资料时，isMedicine 均应为 true；仅在完全无关时才为 false。输出 JSON：{"isMedicine":true或false,"rejectionReason":"仅在与药品或药材无关时说明原因","candidates":[{"name":"核实后的药名或药材名","confidence":0到1,"visibleFeatures":["名称附近文字或辨识特征"]}],"medicines":[{"position":"例如：上/中/下或左/右","name":"西药填最完整药名，中药材填最可能的标准药材名","genericName":"西药通用名或药材别名，没有则留空","activeIngredient":"西药有效成分；中药可填已知主要成分，不确定则留空","labelText":"包装或药材可见文字/特征","singleDose":"西药仅填明确写出的每次实际服用量；中药不得推荐自行剂量","dosage":"仅填包装可见规格，不把包装数量当单次剂量","price":"只填包装或价签明确可见价格","dosageForm":"西药剂型；中药可填饮片、果实、根茎等形态","strength":"单片或单粒规格","packageSpec":"包装数量","frequency":"西药明确频次，否则留空","relation":"明确写出的服用时机，否则留空","instructions":"仅摘录可见说明；中药不得生成自行煎服方案","confidence":0到1,"visibleFeatures":["用于区分对象的可见特征"]}],"summary":"不超过120字的谨慎结论","cautions":["需要人工核实的点"]}。逐项检查是否遗漏后方对象。中药材形态相似时列出可能候选并说明不能只凭照片确定；西药优先读取每个包装文字，不估算价格。`
+              text: `请逐项识别照片中的所有${subject}。不同包装、不同颜色、不同药名或不同药材分别作为独立条目；同一对象重复出现只输出一次。照片含西药、中药材或相关用药资料时，isMedicine 均应为 true；仅在完全无关时才为 false。detectedLanguage 必须只填 zh-CN、en-US 或 ko-KR，表示照片中主要文字的真实语言，不按界面语言猜测；labelText 必须原样转录可见文字，不翻译；name 尽量保留包装原文，可另给通用名，不要因界面语言改写成其他语言。输出 JSON：{"detectedLanguage":"zh-CN、en-US 或 ko-KR","isMedicine":true或false,"rejectionReason":"仅在与药品或药材无关时说明原因","candidates":[{"name":"核实后的药名或药材名","confidence":0到1,"visibleFeatures":["名称附近文字或辨识特征"]}],"medicines":[{"position":"例如：上/中/下或左/右","name":"西药填最完整药名，中药材填最可能的标准药材名","genericName":"西药通用名或药材别名，没有则留空","activeIngredient":"西药有效成分；中药可填已知主要成分，不确定则留空","labelText":"包装或药材可见原文/特征","singleDose":"西药仅填明确写出的每次实际服用量；中药不得推荐自行剂量","dosage":"仅填包装可见规格，不把包装数量当单次剂量","price":"只填包装或价签明确可见价格","dosageForm":"西药剂型；中药可填饮片、果实、根茎等形态","strength":"单片或单粒规格","packageSpec":"包装数量","frequency":"西药明确频次，否则留空","relation":"明确写出的服用时机，否则留空","instructions":"仅摘录可见说明；中药不得生成自行煎服方案","confidence":0到1,"visibleFeatures":["用于区分对象的可见特征"]}],"summary":"不超过120字的谨慎结论","cautions":["需要人工核实的点"]}。逐项检查是否遗漏后方对象。中药材形态相似时列出可能候选并说明不能只凭照片确定；西药优先读取每个包装文字，不估算价格。`
             },
             {
               type: "image_url",
@@ -729,6 +1163,10 @@ async function callVisionIdentification(imageDataUrl, mode) {
     }
   }
   return {
+    detectedLanguage:
+      typeof parsed.detectedLanguage === "string"
+        ? parsed.detectedLanguage.slice(0, 16)
+        : "",
     isMedicine:
       typeof parsed.isMedicine === "boolean" ? parsed.isMedicine : null,
     rejectionReason:
@@ -778,14 +1216,14 @@ async function callHandwritingRecognition(imageDataUrl) {
         {
           role: "system",
           content:
-            "你是手写中文转录器。只转录白色画布上的黑色手写内容，保留用户原本的问题或药名，不回答问题、不补全不确定的汉字、不诊断、不给建议。无法辨认时返回空文本。必须输出 JSON。"
+            "你是多语言手写转录器。自动识别白色画布上的中文、英文和韩文手写内容。只转录黑色手写文字，保持原本语言、原文、药名和必要的词间空格；不翻译、不回答问题、不补全不确定内容、不诊断、不给建议。画布已经裁剪到主要笔迹；即使只有一个字或词、字迹不规整或笔画断开，也要按最接近的文字转录，不要因为字数少返回空。确实无法辨认时才返回空文本。必须输出 JSON。"
         },
         {
           role: "user",
           content: [
             {
               type: "text",
-              text: '请转录这张手写画布，输出 {"text":"转录文字"}。不要添加解释。'
+              text: '请转录这张手写画布，自动按实际书写语言（中文、英文或韩文）输出 {"text":"转录文字"}。保留英语和韩语的词间空格，单字或单词也要返回，不要翻译，不要添加解释。'
             },
             {
               type: "image_url",
@@ -806,57 +1244,201 @@ async function callHandwritingRecognition(imageDataUrl) {
   };
 }
 
-async function callQwenTranscription(audioBase64, mimeType) {
+const DIALECT_PROMPT_LABELS = {
+  mandarin: "普通话",
+  northeastern: "东北话",
+  beijing: "北京话",
+  hebei: "河北话",
+  henanese: "河南话",
+  shandong: "山东话",
+  tianjin: "天津话",
+  shanxi: "山西话（晋语）",
+  sichuan: "四川话",
+  chongqing: "重庆话",
+  yunnan: "云南话",
+  guizhou: "贵州话",
+  hubei: "湖北话",
+  shaanxi: "陕西话",
+  gansu: "甘肃/宁夏话",
+  anhui: "安徽话",
+  jiangsu: "江苏话",
+  zhejiang: "浙江话",
+  cantonese: "粤语",
+  chaoshan: "潮汕话",
+  shanghainese: "上海话（吴语）",
+  minnan: "闽南语",
+  fuzhou: "福州话（闽东）",
+  putian: "莆仙话",
+  hakka: "客家话",
+  hainan: "海南话",
+  guangxi: "广西平话",
+  taiwan: "台湾话",
+  hunan: "湖南话（湘语）",
+  jiangxi: "江西话（赣语）"
+};
+
+function normalizeSpeechLocale(value) {
+  return value === "en-US" || value === "ko-KR" ? value : "zh-CN";
+}
+
+function normalizeSpeechDialect(value) {
+  return typeof value === "string" &&
+    (value === "custom" || value in DIALECT_PROMPT_LABELS)
+    ? value
+    : "mandarin";
+}
+
+function transcriptionInstruction(
+  locale,
+  dialect,
+  customDialectName,
+  autoLanguage = false
+) {
+  if (autoLanguage) {
+    const dialectLabel =
+      dialect === "custom"
+        ? String(customDialectName || "").trim().slice(0, 24) ||
+          "用户指定方言"
+        : DIALECT_PROMPT_LABELS[dialect] || "普通话";
+    const dialectHint =
+      dialect !== "mandarin"
+        ? ` If the speech is Chinese, preserve any dialect words from “${dialectLabel}”.`
+        : "";
+    return `Transcribe the audio exactly in the language actually spoken: Chinese, English, or Korean. Preserve the speaker's original wording, medicine names, numbers, and units. Do not translate it into another language, do not force the interface language, and do not add unstated details.${dialectHint}`;
+  }
+  if (locale === "en-US") {
+    return "Transcribe the audio exactly in English. Preserve the user's meaning and do not translate.";
+  }
+  if (locale === "ko-KR") {
+    return "Transcribe the audio exactly in Korean. Preserve the user's meaning and do not translate.";
+  }
+  const dialectLabel =
+    dialect === "custom"
+      ? String(customDialectName || "").trim().slice(0, 24) || "用户指定方言"
+      : DIALECT_PROMPT_LABELS[dialect] || "普通话";
+  return `请按“${dialectLabel}”原样转写语音，保留方言词句和药名，不要自动翻译成普通话或英语，也不要替用户补全未说出的药物信息。`;
+}
+
+function asrLanguageCode(locale) {
+  if (locale === "en-US") return "en";
+  if (locale === "ko-KR") return "ko";
+  return "zh";
+}
+
+function parseTranscriptionPayload(payload) {
+  const content = payload?.choices?.[0]?.message?.content;
+  return typeof content === "string"
+    ? content.trim()
+    : typeof content?.text === "string"
+      ? content.text.trim()
+      : "";
+}
+
+async function callQwenTranscription(
+  audioBase64,
+  mimeType,
+  speechOptions = {}
+) {
   const baseUrl = getAiBaseUrl();
   const model = getAsrModel();
   const audioDataUrl = `data:${mimeType};base64,${audioBase64}`;
-
-  const chatResponse = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${getAiKey()}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "input_audio",
-              input_audio: {
-                data: audioDataUrl
-              }
+  const locale = normalizeSpeechLocale(speechOptions.locale);
+  const dialect = normalizeSpeechDialect(speechOptions.dialect);
+  const instruction = transcriptionInstruction(
+    locale,
+    dialect,
+    speechOptions.customDialectName,
+    speechOptions.autoLanguage === true
+  );
+  const languageCode =
+    speechOptions.autoLanguage === true
+      ? undefined
+      : asrLanguageCode(locale);
+  const baseAsrOptions = {
+    ...(languageCode ? { language: languageCode } : {}),
+    enable_itn: true
+  };
+  const audioMessage = {
+    model,
+    temperature: 0,
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "input_audio",
+            input_audio: {
+              data: audioDataUrl
             }
-          ]
-        }
-      ]
-    })
-  });
-  if (!chatResponse.ok) {
-    const errorPayload = await chatResponse.json().catch(() => null);
-    const providerMessage =
-      typeof errorPayload?.error?.message === "string"
-        ? errorPayload.error.message.replace(/\s+/g, " ").slice(0, 160)
-        : "";
-    throw new Error(
-      `语音识别服务失败（${chatResponse.status}）${
+          }
+        ]
+      }
+    ]
+  };
+  // Qwen3-ASR accepts audio-only chat messages. Some compatible providers
+  // reject optional ASR hints, so use a strict three-step fallback instead of
+  // risking the whole voice feature when one optional field is unsupported.
+  const requestVariants = [
+    {
+      ...audioMessage,
+      asr_options: {
+        ...baseAsrOptions,
+        context: instruction
+      }
+    },
+    {
+      ...audioMessage,
+      asr_options: baseAsrOptions
+    },
+    audioMessage
+  ];
+  let lastErrorMessage = "";
+  for (let index = 0; index < requestVariants.length; index += 1) {
+    const chatResponse = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${getAiKey()}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(requestVariants[index])
+    });
+    const rawPayload = await chatResponse
+      .json()
+      .catch(() => null);
+    if (chatResponse.ok) {
+      const text = parseTranscriptionPayload(rawPayload);
+      if (text) {
+        return {
+          text,
+          model,
+          locale,
+          dialect,
+          customDialectName:
+            typeof speechOptions.customDialectName === "string"
+              ? speechOptions.customDialectName.trim().slice(0, 24)
+              : "",
+          language: languageCode || "auto"
+        };
+      }
+      lastErrorMessage = "语音识别服务没有返回文字";
+    } else {
+      const providerMessage =
+        typeof rawPayload?.error?.message === "string"
+          ? rawPayload.error.message.replace(/\s+/g, " ").slice(0, 160)
+          : "";
+      lastErrorMessage = `语音识别服务失败（${chatResponse.status}）${
         providerMessage ? `：${providerMessage}` : ""
-      }`
-    );
+      }`;
+    }
+    const retryable =
+      !chatResponse.ok &&
+      [400, 404, 422].includes(chatResponse.status);
+    const shouldRetry =
+      index < requestVariants.length - 1 &&
+      (retryable || chatResponse.ok);
+    if (!shouldRetry) break;
   }
-  const chatPayload = await chatResponse.json();
-  const content = chatPayload.choices?.[0]?.message?.content;
-  const text =
-    typeof content === "string"
-      ? content.trim()
-      : typeof content?.text === "string"
-        ? content.text.trim()
-        : "";
-  if (!text) throw new Error("语音识别服务没有返回文字");
-  return { text, model };
+  throw new Error(lastErrorMessage || "语音识别服务没有返回文字");
 }
 
 const TTS_MODEL = process.env.QWEN_TTS_MODEL || "qwen-audio-3.1-tts-flash";
@@ -869,6 +1451,74 @@ const systemVoices = {
   calm: "longcheng_v3.1"
 };
 
+const dialectVoiceEnv = {
+  northeastern: "QWEN_TTS_VOICE_NORTHEASTERN",
+  beijing: "QWEN_TTS_VOICE_BEIJING",
+  hebei: "QWEN_TTS_VOICE_HEBEI",
+  henanese: "QWEN_TTS_VOICE_HENANESE",
+  shandong: "QWEN_TTS_VOICE_SHANDONG",
+  tianjin: "QWEN_TTS_VOICE_TIANJIN",
+  shanxi: "QWEN_TTS_VOICE_SHANXI",
+  sichuan: "QWEN_TTS_VOICE_SICHUAN",
+  chongqing: "QWEN_TTS_VOICE_CHONGQING",
+  yunnan: "QWEN_TTS_VOICE_YUNNAN",
+  guizhou: "QWEN_TTS_VOICE_GUIZHOU",
+  hubei: "QWEN_TTS_VOICE_HUBEI",
+  shaanxi: "QWEN_TTS_VOICE_SHAANXI",
+  gansu: "QWEN_TTS_VOICE_GANSU",
+  anhui: "QWEN_TTS_VOICE_ANHUI",
+  jiangsu: "QWEN_TTS_VOICE_JIANGSU",
+  zhejiang: "QWEN_TTS_VOICE_ZHEJIANG",
+  cantonese: "QWEN_TTS_VOICE_CANTONESE",
+  chaoshan: "QWEN_TTS_VOICE_CHAOSHAN",
+  shanghainese: "QWEN_TTS_VOICE_SHANGHAINESE",
+  minnan: "QWEN_TTS_VOICE_MINNAN",
+  fuzhou: "QWEN_TTS_VOICE_FUZHOU",
+  putian: "QWEN_TTS_VOICE_PUTIAN",
+  hakka: "QWEN_TTS_VOICE_HAKKA",
+  hainan: "QWEN_TTS_VOICE_HAINAN",
+  guangxi: "QWEN_TTS_VOICE_GUANGXI",
+  taiwan: "QWEN_TTS_VOICE_TAIWAN",
+  hunan: "QWEN_TTS_VOICE_HUNAN",
+  jiangxi: "QWEN_TTS_VOICE_JIANGXI"
+};
+
+function resolveSystemVoice(voiceMode, locale, dialect) {
+  if (locale === "en-US") {
+    const configured = process.env.QWEN_TTS_VOICE_ENGLISH;
+    return {
+      voice: configured || systemVoices[voiceMode],
+      configured: Boolean(configured)
+    };
+  }
+  if (locale === "ko-KR") {
+    const configured = process.env.QWEN_TTS_VOICE_KOREAN;
+    return {
+      voice: configured || systemVoices[voiceMode],
+      configured: Boolean(configured)
+    };
+  }
+  const envName = dialectVoiceEnv[dialect];
+  const configured = envName ? process.env[envName] : "";
+  if (configured) {
+    return { voice: configured, configured: true };
+  }
+  if (dialect === "mandarin") {
+    return { voice: systemVoices[voiceMode], configured: true };
+  }
+  return {
+    voice: systemVoices[voiceMode],
+    configured: false
+  };
+}
+
+function resolveTtsLanguageType(locale, dialect) {
+  if (locale === "en-US") return "English";
+  if (locale === "ko-KR") return "Korean";
+  if (dialect === "cantonese") return "Chinese,Cantonese";
+  return "Chinese";
+}
+
 function getTtsBaseUrl() {
   return (
     process.env.DASHSCOPE_TTS_BASE_URL ||
@@ -876,12 +1526,27 @@ function getTtsBaseUrl() {
   ).replace(/\/$/, "");
 }
 
-async function callQwenTts(text, voiceMode, customVoiceId) {
+async function callQwenTts(
+  text,
+  voiceMode,
+  customVoiceId,
+  localeValue,
+  dialectValue,
+  customDialectNameValue = ""
+) {
+  const locale = normalizeSpeechLocale(localeValue);
+  const dialect = normalizeSpeechDialect(dialectValue);
+  const customDialectName = String(customDialectNameValue || "")
+    .trim()
+    .slice(0, 24);
   const isCustom = voiceMode === "custom" && customVoiceId;
   if (isCustom && !/^qwen-audio-/.test(String(customVoiceId))) {
     throw new Error("专属音色标识无效或已删除");
   }
-  const voice = isCustom ? customVoiceId : systemVoices[voiceMode];
+  const resolvedVoice = isCustom
+    ? { voice: customVoiceId, configured: true }
+    : resolveSystemVoice(voiceMode, locale, dialect);
+  const voice = resolvedVoice.voice;
   if (!voice) throw new Error("没有找到对应的朗读音色");
   let response;
   let failureText = "";
@@ -901,6 +1566,7 @@ async function callQwenTts(text, voiceMode, customVoiceId) {
             input: {
               text: String(text || "").slice(0, 2500),
               voice,
+              language_type: resolveTtsLanguageType(locale, dialect),
               format: "wav",
               sample_rate: 24000
             }
@@ -935,7 +1601,19 @@ async function callQwenTts(text, voiceMode, customVoiceId) {
   if (!audioUrl) throw new Error("语音合成服务没有返回可播放音频");
   return {
     audioUrl: String(audioUrl).replace(/^http:\/\//i, "https://"),
-    voice
+    voice,
+    locale,
+    dialect,
+    customDialectName,
+    languageType: resolveTtsLanguageType(locale, dialect),
+    dialectVoiceConfigured: isCustom
+      ? false
+      : Boolean(resolvedVoice.configured),
+    voiceSource: isCustom
+      ? "custom"
+      : resolvedVoice.configured
+        ? "language"
+        : "default"
   };
 }
 
@@ -1033,28 +1711,128 @@ async function deleteCustomVoice(voiceId) {
 
 function classifyAssistantQuestion(query) {
   const normalized = String(query || "").toLowerCase().replace(/\s+/g, "");
-  if (/胸痛|呼吸困难|喘不上|意识不清|昏迷|抽搐|大出血/.test(normalized)) {
+  if (
+    /胸痛|呼吸困难|喘不上|意识不清|昏迷|抽搐|大出血|chestpain|can'?tbreathe|difficultybreathing|shortnessofbreath|unconscious|seizure|severebleeding|흉통|숨이차|숨쉬기힘|의식이없|경련|심한출혈/.test(
+      normalized
+    )
+  ) {
     return "紧急症状";
   }
-  if (/漏服|忘了吃|忘记吃|少吃一次|补服|补吃/.test(normalized)) {
+  if (
+    /漏服|忘了吃|忘记吃|少吃一次|补服|补吃|misseddose|forgottotake|skippeddose|약을잊|복용을빠뜨/.test(
+      normalized
+    )
+  ) {
     return "漏服处理";
   }
-  if (/一起吃|同服|联用|相互作用|能不能配/.test(normalized)) {
+  if (
+    /一起吃|同服|联用|相互作用|能不能配|taketogether|interaction|combine.*medicine|함께먹|병용|상호작용/.test(
+      normalized
+    )
+  ) {
     return "联合用药";
   }
-  if (/多少钱|价格|价钱|最便宜|哪里买|购买/.test(normalized)) {
+  if (
+    /多少钱|价格|价钱|最便宜|哪里买|购买|price|howmuch|wheretobuy|가격|얼마|어디서사/.test(
+      normalized
+    )
+  ) {
     return "价格核对";
   }
-  if (/副作用|不良反应|难受|不舒服|头晕|恶心/.test(normalized)) {
+  if (
+    /副作用|不良反应|难受|不舒服|头晕|恶心|sideeffect|dizzy|nausea|uncomfortable|부작용|어지럽|메스꺼|불편/.test(
+      normalized
+    )
+  ) {
     return "身体不适";
   }
-  if (/怎么吃|怎么用|什么时候吃|几点吃|饭前|饭后|吃几次|剂量|用量/.test(normalized)) {
+  if (
+    /怎么吃|怎么用|什么时候吃|几点吃|饭前|饭后|吃几次|剂量|用量|howtotake|dosage|dose|beforemeal|aftermeal|복용법|어떻게먹|용량|식전|식후/.test(
+      normalized
+    )
+  ) {
     return "服药方法";
   }
-  if (/储存|保存|冷藏|避光/.test(normalized)) {
+  if (
+    /储存|保存|冷藏|避光|storage|store|refrigerate|보관|냉장/.test(
+      normalized
+    )
+  ) {
     return "储存要求";
   }
   return "用药咨询";
+}
+
+function assistantLanguageInstruction(payload) {
+  const locale = normalizeSpeechLocale(payload.locale);
+  const dialect = normalizeSpeechDialect(payload.dialect);
+  if (locale === "en-US") {
+    return "Answer entirely in clear, plain English. Translate every heading, label, explanation, next step, medicine name, herb name, and form of address into standard English. Never leave Chinese characters in the answer; use standard INN/pharmacopoeia names for medicines and standard Hanyu Pinyin or natural English forms of address for people.";
+  }
+  if (locale === "ko-KR") {
+    return "반드시 자연스럽고 이해하기 쉬운 한국어로만 답하세요. 제목, 라벨, 설명, 다음 행동, 약 이름, 한약재 이름, 호칭까지 모두 표준 한국어로 번역하고 중국어 문자를 남기지 마세요. 약 이름은 한국에서 쓰는 표준 의약품 명칭을 사용하고, 사람 이름과 호칭은 자연스러운 한국어 표기로 바꾸세요.";
+  }
+  const dialectLabel =
+    dialect === "custom"
+      ? String(payload.customDialectName || "").trim().slice(0, 24) ||
+        "用户指定方言"
+      : DIALECT_PROMPT_LABELS[dialect] || "普通话";
+  return dialect === "mandarin"
+    ? "必须使用简洁、温和的普通话回答。"
+    : `必须使用“${dialectLabel}”的口语风格和自然表达回答，不得改写成正式普通话；风险等级、剂量边界、药名、数字和求助动作必须保持准确，不能为了口音表达改变安全结论。`;
+}
+
+function answerLanguageStyleNote(payload) {
+  const locale = normalizeSpeechLocale(payload.locale);
+  const dialect = normalizeSpeechDialect(payload.dialect);
+  if (locale === "en-US") {
+    return "Output-language rule: write the whole answer in English. If headings are required, use English headings such as Conclusion, Why, What to do now, When to seek help, and Limits. Never leave Chinese headings or labels in the answer.";
+  }
+  if (locale === "ko-KR") {
+    return "출력 언어 규칙: 답변 전체를 한국어로 작성하세요. 제목이 필요한 경우 결론, 판단 근거, 지금 할 일, 도움을 받아야 할 때, 답변 범위처럼 한국어 제목을 사용하세요. 중국어 제목이나 설명을 남기지 마세요.";
+  }
+  if (dialect !== "mandarin") {
+    const dialectLabel =
+      dialect === "custom"
+        ? String(payload.customDialectName || "").trim().slice(0, 24) ||
+          "用户指定方言"
+        : DIALECT_PROMPT_LABELS[dialect] || "普通话";
+    return `表达规则：正文自然使用“${dialectLabel}”口吻，但不改变药物名称、剂量数字、风险等级、禁忌和求助要求。`;
+  }
+  return "";
+}
+
+function baseSystemPromptForLanguage(
+  payload,
+  isDailyConversation,
+  isGeneralKnowledge
+) {
+  const locale = normalizeSpeechLocale(payload.locale);
+  if (locale === "en-US") {
+    if (isGeneralKnowledge) {
+      return "You are the general-knowledge assistant in Zhiyao Youfang. The current question is unrelated to medication safety. Answer exactly what the user asks directly, accurately, and concisely. Do not use medication safety templates, diagnose, or recommend medicines or treatment. Always address the user directly as 'you'.";
+    }
+    if (isDailyConversation) {
+      return "You are the daily companion assistant in Zhiyao Youfang. Speak directly and warmly to the older adult. Respond naturally in two to four short sentences, ask at most one open-ended question, do not diagnose or give medication, dose, or treatment advice, and do not invent weather, location, or other unprovided facts. If the topic turns to symptoms or medication, briefly suggest using Ask & Identify.";
+    }
+    return "You are the medication safety information assistant in Zhiyao Youfang. Always address the older adult directly as 'you'. groundingText contains conclusions fixed by local safety rules; rewrite it only without changing the risk level, dose boundary, contraindications, or required next step. Directly answer the current question, carry forward the explicit prior topic, and do not apply an unrelated template. A skill only changes emphasis and never expands medical authority. Do not invent medication facts outside groundingText, diagnose, prescribe, tell the user to stop a medicine, adjust a dose, or replace a doctor. In high-risk or emergency states, only emphasize seeking help and add no specific medication-taking action. Keep a brief limitation note when information is insufficient. Follow the requested output language.";
+  }
+  if (locale === "ko-KR") {
+    if (isGeneralKnowledge) {
+      return "당신은 지야오유팡의 일반 상식 도우미입니다. 현재 질문은 복약 안전과 무관합니다. 사용자가 묻는 내용만 정확하고 간결하게 직접 답하세요. 복약 안전 템플릿을 사용하거나 질병을 진단하거나 약이나 치료를 추천하지 마세요. 항상 사용자에게 직접 말하세요.";
+    }
+    if (isDailyConversation) {
+      return "당신은 지야오유팡의 일상 대화 도우미입니다. 어르신에게 직접 따뜻하게 말하세요. 두세 문장에서 네 문장 정도로 자연스럽게 답하고, 개방형 질문은 최대 하나만 하세요. 질병을 진단하거나 약, 용량, 치료를 조언하지 말고 날씨나 위치 등 제공되지 않은 사실을 지어내지 마세요. 증상이나 복약 이야기로 바뀌면 약 문의·식별을 잠깐 안내하세요.";
+    }
+    return "당신은 지야오유팡의 노인 복약 안전 정보 도우미입니다. 항상 어르신에게 직접 말하세요. groundingText는 로컬 안전 규칙이 확정한 결론과 근거입니다. 위험 등급, 용량 경계, 금기, 필수 다음 행동을 바꾸지 않는 범위에서만 표현을 다듬으세요. 현재 질문에 직접 답하고 명시된 이전 주제를 자연스럽게 이어가며 무관한 템플릿을 쓰지 마세요. 스킬은 답변 초점만 정하며 의료 권한을 넓히지 않습니다. groundingText 밖의 약 정보를 지어내거나 진단, 처방, 자가 중단, 용량 조절, 의사 대체를 하지 마세요. 고위험이나 응급 상황에서는 도움 요청만 강조하고 구체적인 복약 행동을 추가하지 마세요. 정보가 부족하면 짧게 한계를 밝히세요. 반드시 지정된 출력 언어로 답하세요.";
+  }
+  if (isGeneralKnowledge) {
+    return "你是智药有方中的一般常识问答助手。当前问题与健康用药无关。请直接、准确、简洁地回答用户真正询问的内容，不使用药物安全模板，不诊断疾病，不推荐药物或治疗。始终直接称呼对方为“您”。";
+  }
+  if (isDailyConversation) {
+    return "你是智药有方中的日常陪伴助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。请根据当前问题和上一轮对话自然、温暖、简洁地回应，不诊断疾病，不给药物、剂量或治疗建议。不要假装知道天气、位置或未提供的事实。如果问题转向身体症状或用药，应简短提示改用安全问药后继续回答。";
+  }
+  return "你是智药有方的老人安全用药信息助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。groundingText 是本地安全规则已经确定的结论和依据，只能在不改变其风险等级、剂量边界、禁忌和下一步的前提下改写表达。必须直接回答当前问题，并正确承接明确的上一轮话题；不得答非所问或把无关模板套入回答。当前技能只决定回答重点，不得借技能扩张医疗权限。不得补充 groundingText 之外的药物事实，不诊断、不开处方、不判断停药、不建议调整剂量或替代医生。高风险或紧急状态只能强调求助，不得增加具体用药动作。资料不足时保留简短说明。用法、漏服、同服、价格、症状和储存分别采用对应内容。";
 }
 
 function buildAssistantRequest(payload) {
@@ -1096,7 +1874,7 @@ function buildAssistantRequest(payload) {
     ? generalKnowledgeAnswerConfig[payload.answerMode] ||
       generalKnowledgeAnswerConfig.quick
     : isDailyConversation ? {
-    style: "像熟悉的朋友一样自然陪聊，直接回应用户说的话，用两到四句中文，最多问一个开放式问题。不要输出标题、列表、Markdown格式、风险等级或医疗建议。不要假装知道实时天气、位置或用户未提供的事实。",
+    style: "像熟悉的朋友一样自然陪聊，直接回应用户说的话，用两到四句简短口语回答，最多问一个开放式问题。不要输出标题、列表、Markdown格式、风险等级或医疗建议。不要假装知道实时天气、位置或用户未提供的事实。",
     maxTokens: 280,
     temperature: 0.55
   } : {
@@ -1116,11 +1894,14 @@ function buildAssistantRequest(payload) {
       temperature: 0.2
     }
   }[payload.answerMode] || {
-    style: "先给结论，再说明原因和下一步，用简短、温和、老人能理解的中文回答。不要输出表格、|字符或---分隔线。",
+    style: "先给结论，再说明原因和下一步，用简短、温和、老人容易理解的表达回答。不要输出表格、|字符或---分隔线。",
     maxTokens: 1200,
     temperature: 0.1
   };
-  const answerStyle = answerConfig.style;
+  const languageStyleNote = answerLanguageStyleNote(payload);
+  const answerStyle = [answerConfig.style, languageStyleNote]
+    .filter(Boolean)
+    .join("\n");
   const answerMaxTokens = answerConfig.maxTokens;
   const answerTemperature = answerConfig.temperature;
   const medicationContext = (payload.medications || []).map((medication) => ({
@@ -1148,6 +1929,21 @@ function buildAssistantRequest(payload) {
     skillFocus,
     questionIntent: classifyAssistantQuestion(payload.query),
     answerMode: payload.answerMode || "safety",
+    locale: normalizeSpeechLocale(payload.locale),
+    dialect: normalizeSpeechDialect(payload.dialect),
+    customDialectName:
+      typeof payload.customDialectName === "string"
+        ? payload.customDialectName.trim().slice(0, 24)
+        : "",
+    responseLanguage:
+      normalizeSpeechLocale(payload.locale) === "en-US"
+        ? "English"
+        : normalizeSpeechLocale(payload.locale) === "ko-KR"
+          ? "Korean"
+          : normalizeSpeechDialect(payload.dialect) === "mandarin"
+            ? "Mandarin Chinese"
+            : DIALECT_PROMPT_LABELS[normalizeSpeechDialect(payload.dialect)] ||
+              "Chinese regional dialect",
     conversationOnly: isDailyConversation || isGeneralKnowledge,
     answerStyle,
     agentTrace: Array.isArray(payload.agentTrace)
@@ -1182,11 +1978,18 @@ function buildAssistantRequest(payload) {
           }))
       : []
   };
-  const systemPrompt = isGeneralKnowledge
-    ? "你是智药有方中的一般常识问答助手。当前问题与健康用药无关。请直接、准确、简洁地回答用户真正询问的内容，不使用药物安全模板，不诊断疾病，不推荐药物或治疗。始终直接称呼对方为“您”。"
-    : isDailyConversation
-    ? "你是智药有方中的日常陪伴助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。请根据当前问题和上一轮对话自然、温暖、简洁地回应，不诊断疾病，不给药物、剂量或治疗建议。不要假装知道天气、位置或未提供的事实。如果问题转向身体症状或用药，应简短提示改用安全问药后继续回答。"
-    : "你是智药有方的老人安全用药信息助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。groundingText 是本地安全规则已经确定的结论和依据，只能在不改变其风险等级、剂量边界、禁忌和下一步的前提下改写表达。必须直接回答当前问题，并正确承接明确的上一轮话题；不得答非所问或把无关模板套入回答。当前技能只决定回答重点，不得借技能扩张医疗权限。不得补充 groundingText 之外的药物事实，不诊断、不开处方、不判断停药、不建议调整剂量或替代医生。高风险或紧急状态只能强调求助，不得增加具体用药动作。资料不足时保留简短说明。用法、漏服、同服、价格、症状和储存分别采用对应内容。用简短、温和、老人能理解的中文回答。";
+  const baseSystemPrompt = baseSystemPromptForLanguage(
+    payload,
+    isDailyConversation,
+    isGeneralKnowledge
+  );
+  const systemPrompt = [
+    baseSystemPrompt,
+    assistantLanguageInstruction(payload),
+    languageStyleNote
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
     baseUrl,
     model: getTextModel(),
@@ -1294,6 +2097,25 @@ async function requestAiAssistant(payload, options = {}) {
         AbortSignal.timeout(timeoutMs)
       ])
     : AbortSignal.timeout(timeoutMs);
+  const locale = normalizeSpeechLocale(payload.locale);
+  const userMessage =
+    locale === "en-US"
+      ? [
+          `Safety context: ${JSON.stringify(context)}`,
+          `Question intent: ${context.questionIntent}`,
+          `Skill focus: ${skillFocus}`,
+          `Answer style: ${answerStyle}`,
+          `Answer the older adult's current question directly in English and avoid unrelated content. The safety context and style notes may contain Chinese labels, medicine/herb names, or personal names; translate all of them into standard English names and never copy Chinese characters into the answer.\nQuestion: ${String(payload.query || "").slice(0, 1000)}`
+        ].join("\n")
+      : locale === "ko-KR"
+        ? [
+            `안전 컨텍스트: ${JSON.stringify(context)}`,
+            `질문 의도: ${context.questionIntent}`,
+            `스킬 초점: ${skillFocus}`,
+            `답변 형식: ${answerStyle}`,
+            `어르신의 현재 질문에 한국어로 직접 답하고 무관한 내용을 피하세요. 안전 컨텍스트와 형식 설명에 중국어 라벨, 약·한약재 이름, 사람 이름이 있더라도 모두 표준 한국어 명칭과 호칭으로 번역하고 중국어 문자를 남기지 마세요.\n질문: ${String(payload.query || "").slice(0, 1000)}`
+          ].join("\n")
+        : `安全上下文：${JSON.stringify(context)}\n当前问题类型：${context.questionIntent}\n当前技能重点：${skillFocus}\n回答方式：${answerStyle}\n请直接回答老人的当前问题，避免无关内容：${String(payload.query || "").slice(0, 1000)}`;
   return fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     signal: requestSignal,
@@ -1319,7 +2141,7 @@ async function requestAiAssistant(payload, options = {}) {
         },
         {
           role: "user",
-          content: `安全上下文：${JSON.stringify(context)}\n当前问题类型：${context.questionIntent}\n当前技能重点：${skillFocus}\n回答方式：${answerStyle}\n请直接回答老人的当前问题，避免无关内容：${String(payload.query || "").slice(0, 1000)}`
+          content: userMessage
         },
         ...(Array.isArray(options.extraMessages) ? options.extraMessages : [])
       ]
@@ -1332,6 +2154,234 @@ async function callAiAssistant(payload) {
   if (!response.ok) throw new Error(`AI 服务返回 ${response.status}`);
   const data = await response.json();
   return data.choices?.[0]?.message?.content?.trim();
+}
+
+function contentTranslationKey(kind, locale, text) {
+  return createHash("sha256")
+    .update(`v2:${kind}:${locale}\u0000${text}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function parseContentTranslations(content, expectedCount) {
+  const parsed = parseModelJson(content);
+  const candidates = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.translations)
+      ? parsed.translations
+      : Array.isArray(parsed?.items)
+        ? parsed.items
+        : null;
+  if (candidates) {
+    const values = new Array(expectedCount).fill("");
+    candidates.forEach((item, index) => {
+      const id = Number(item?.id ?? index);
+      const text =
+        typeof item === "string"
+          ? item
+          : typeof item?.text === "string"
+            ? item.text
+            : typeof item?.translation === "string"
+              ? item.translation
+              : "";
+      if (Number.isInteger(id) && id >= 0 && id < expectedCount) {
+        values[id] = text.trim();
+      }
+    });
+    if (values.every(Boolean)) return values;
+  }
+  if (parsed && typeof parsed === "object") {
+    const values = new Array(expectedCount).fill("");
+    for (let index = 0; index < expectedCount; index += 1) {
+      const value =
+        parsed[String(index)] ??
+        parsed[`t${index}`] ??
+        parsed[index];
+      if (typeof value === "string" && value.trim()) {
+        values[index] = value.trim();
+      }
+    }
+    if (values.every(Boolean)) return values;
+  }
+  throw new Error("内容翻译返回格式不正确");
+}
+
+const CONTENT_TRANSLATION_KINDS = new Set([
+  "content",
+  "drug",
+  "herb",
+  "name"
+]);
+
+function normalizeContentKind(value) {
+  return CONTENT_TRANSLATION_KINDS.has(value) ? value : "content";
+}
+
+function contentTranslationInstructions(locale, kind) {
+  const language = locale === "ko-KR" ? "Korean" : "English";
+  if (kind === "drug") {
+    return [
+      `You are a clinical pharmacist and medical translator. Translate every Chinese drug name or medication description into natural ${language}.`,
+      "Use standard INN / pharmacopoeia names and standard Korean drug names for Korean. Keep salt names and dosage forms in the standard target-language order.",
+      "Examples: 苯磺酸氨氯地平片 -> Amlodipine Besylate Tablets (English), 암로디핀베실산염정 (Korean). 琥珀酸美托洛尔缓释片 -> Metoprolol Succinate Sustained-Release Tablets, 메토프롤롤숙신산염 서방정.",
+      "Never leave Chinese characters in a drug name. Preserve numbers, units, warnings, and medical meaning exactly. Do not add or remove advice."
+    ].join(" ");
+  }
+  if (kind === "herb") {
+    return [
+      `You are a pharmacognosy translator. Translate each Chinese herb name and herb description into natural, standard ${language}.`,
+      "Use the standard English or Korean pharmacognosy/common name for herb names and standard terminology for nature, flavor, meridians, traditional uses, safety, and identification.",
+      "Never leave Chinese herb names untranslated. Preserve every warning and safety boundary. Do not add or remove advice."
+    ].join(" ");
+  }
+  if (kind === "name") {
+    if (locale === "ko-KR") {
+      return [
+        "Translate each Chinese personal name or form of address into standard Korean.",
+        "Use standard Korean transcription of Mandarin Chinese names for full names (for example 林晓 -> 린샤오).",
+        "Render forms of address naturally and respectfully: 李阿姨 -> 리 아주머니, 王先生 -> 왕 선생님, 张奶奶 -> 장 할머니, 林老师 -> 린 선생님.",
+        "Never leave Chinese characters. Return only the Korean name or address."
+      ].join(" ");
+    }
+    return [
+      "Translate each Chinese personal name or form of address into standard natural English.",
+      "Use standard Hanyu Pinyin for names, surname first (for example 林晓 -> Lin Xiao).",
+      "Render forms of address naturally: 李阿姨 -> Auntie Li, 王先生 -> Mr. Wang, 陈女士 -> Ms. Chen, 张奶奶 -> Grandma Zhang, 林老师 -> Teacher Lin.",
+      "Never leave Chinese characters. Return only the English name or address."
+    ].join(" ");
+  }
+  return [
+    `You are a precise medical content translator. Translate every Chinese item into natural, plain ${language} for an older-adult medication safety application.`,
+    "Translate medicine names, herb names, numbers, units, warnings, headings, and safety meaning accurately into standard target-language names. Never leave Chinese characters in the translated text.",
+    "Never add, remove, diagnose, prescribe, soften a warning, or change a dose.",
+    'Return only valid JSON in this exact shape: {"translations":[{"id":"0","text":"translated text"}]}. Include every input id once.'
+  ].join(" ");
+}
+
+async function translateContentBatch(texts, locale, kind) {
+  const language = locale === "ko-KR" ? "Korean" : "English";
+  const baseUrl = getAiBaseUrl();
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    signal: AbortSignal.timeout(20_000),
+    headers: {
+      Authorization: `Bearer ${getAiKey()}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: getTextModel(),
+      temperature: 0.1,
+      max_tokens: Math.min(
+        5000,
+        Math.max(900, texts.join("").length * 3)
+      ),
+      messages: [
+        {
+          role: "system",
+          content: contentTranslationInstructions(locale, kind)
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            targetLanguage: language,
+            items: texts.map((text, index) => ({
+              id: String(index),
+              text
+            }))
+          })
+        }
+      ]
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`内容翻译服务返回 ${response.status}`);
+  }
+  const payload = await response.json();
+  const content = payload.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error("内容翻译服务没有返回内容");
+  }
+  return parseContentTranslations(content, texts.length);
+}
+
+async function translateContentChunk(texts, locale, kind) {
+  try {
+    return await translateContentBatch(texts, locale, kind);
+  } catch (error) {
+    if (texts.length <= 1) throw error;
+    const middle = Math.ceil(texts.length / 2);
+    const left = await translateContentChunk(
+      texts.slice(0, middle),
+      locale,
+      kind
+    );
+    const right = await translateContentChunk(
+      texts.slice(middle),
+      locale,
+      kind
+    );
+    return [...left, ...right];
+  }
+}
+
+async function localizeContentTexts(texts, locale, kindValue) {
+  const kind = normalizeContentKind(kindValue);
+  const cleanTexts = texts.map((text) => String(text || "").slice(0, 3000));
+  const translations = [...cleanTexts];
+  const missingByText = new Map();
+  cleanTexts.forEach((text, index) => {
+    if (!text.trim() || !/\p{Script=Han}/u.test(text)) return;
+    const key = contentTranslationKey(kind, locale, text);
+    const cached = database.contentTranslations[key];
+    if (typeof cached === "string" && cached.trim()) {
+      translations[index] = cached;
+      return;
+    }
+    const indexes = missingByText.get(text) || [];
+    indexes.push(index);
+    missingByText.set(text, indexes);
+  });
+  const missingTexts = [...missingByText.keys()];
+  if (!missingTexts.length) {
+    return { translations, available: true, translated: true };
+  }
+  if (!isAiConfigured()) {
+    return { translations, available: false, translated: false };
+  }
+  let changed = false;
+  for (let offset = 0; offset < missingTexts.length; offset += 18) {
+    const chunk = missingTexts.slice(offset, offset + 18);
+    let translatedChunk;
+    try {
+      translatedChunk = await translateContentChunk(
+        chunk,
+        locale,
+        kind
+      );
+    } catch {
+      continue;
+    }
+    chunk.forEach((source, index) => {
+      const translated = translatedChunk[index];
+      if (!translated) return;
+      const key = contentTranslationKey(kind, locale, source);
+      database.contentTranslations[key] = translated;
+      changed = true;
+      for (const targetIndex of missingByText.get(source) || []) {
+        translations[targetIndex] = translated;
+      }
+    });
+  }
+  if (changed) await saveDatabase();
+  return {
+    translations,
+    available: true,
+    translated: translations.every(
+      (value, index) =>
+        !/\p{Script=Han}/u.test(cleanTexts[index]) ||
+        value !== cleanTexts[index]
+    )
+  };
 }
 
 async function suggestMedicationDose(payload) {
@@ -2554,6 +3604,11 @@ const server = createServer(async (request, response) => {
       family.subscriptions.push({
         role: body.role === "family" ? "family" : "elder",
         subscription: body.subscription,
+        locale: normalizeSpeechLocale(body.locale),
+        chineseDialect: normalizeSpeechDialect(body.chineseDialect),
+        customDialectName: String(body.customDialectName || "")
+          .trim()
+          .slice(0, 24),
         createdAt: new Date().toISOString()
       });
       await saveDatabase();
@@ -2603,11 +3658,17 @@ const server = createServer(async (request, response) => {
       for (const record of subscriptions.filter(
         (item) => item.role === "family"
       )) {
+        const copy = localizedConcernPush(
+          record,
+          family.snapshot,
+          body.elderName
+        );
         const valid = await sendPush(record.subscription, {
-          title: `${String(body.elderName || "老人").slice(0, 20)}说不舒服`,
-          body: alert.message,
+          title: copy.title,
+          body: copy.body,
           url: "/family",
-          tag: alert.id
+          tag: alert.id,
+          locale: notificationScenario(record, family.snapshot).locale
         });
         if (!valid) record.invalid = true;
       }
@@ -2645,21 +3706,19 @@ const server = createServer(async (request, response) => {
         family.snapshot.updatedAt = alert.createdAt;
         family.revision = (family.revision || 0) + 1;
       }
-      const payload = {
-        title: `紧急求助：${String(body.elderName || "老人").slice(0, 20)}`,
-        body: `年龄 ${Number(body.age) || "未填写"}；过敏：${
-          Array.isArray(body.allergies) && body.allergies.length
-            ? body.allergies.join("、")
-            : "未记录"
-        }；当前药物：${
-          Array.isArray(body.medications) && body.medications.length
-            ? body.medications.slice(0, 8).join("、")
-            : "未记录"
-        }`,
-        url: "/family",
-        tag: `sos-${Date.now()}`
-      };
       for (const record of subscriptions) {
+        const copy = localizedSosPush(
+          record,
+          family?.snapshot,
+          body
+        );
+        const payload = {
+          title: copy.title,
+          body: copy.body,
+          url: "/family",
+          tag: `sos-${Date.now()}`,
+          locale: notificationScenario(record, family?.snapshot).locale
+        };
         const valid = await sendPush(record.subscription, payload);
         if (!valid) record.invalid = true;
       }
@@ -2899,6 +3958,47 @@ const server = createServer(async (request, response) => {
       }
     }
 
+    if (url.pathname === "/api/localize" && request.method === "POST") {
+      const body = await readJson(request, 256 * 1024);
+      const locale =
+        body.locale === "ko-KR"
+          ? "ko-KR"
+          : body.locale === "en-US"
+            ? "en-US"
+            : "zh-CN";
+      const kind = normalizeContentKind(body.kind);
+      const texts = Array.isArray(body.texts)
+        ? body.texts
+            .slice(0, 120)
+            .map((text) => String(text || "").slice(0, 3000))
+        : [];
+      if (locale === "zh-CN" || !texts.length) {
+        return json(response, 200, {
+          translations: texts,
+          available: true,
+          translated: true
+        });
+      }
+      try {
+        const result = await localizeContentTexts(
+          texts,
+          locale,
+          kind
+        );
+        return json(response, 200, result);
+      } catch (error) {
+        return json(response, 200, {
+          translations: texts,
+          available: false,
+          translated: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "内容翻译暂不可用"
+        });
+      }
+    }
+
     if (
       url.pathname === "/api/assistant/stream" &&
       request.method === "POST"
@@ -3032,7 +4132,12 @@ const server = createServer(async (request, response) => {
         return json(response, 400, { error: "没有收到有效语音。" });
       }
       try {
-        const result = await callQwenTranscription(match[2], match[1]);
+        const result = await callQwenTranscription(match[2], match[1], {
+          locale: body.locale,
+          dialect: body.dialect,
+          customDialectName: body.customDialectName,
+          autoLanguage: body.autoLanguage === true
+        });
         return json(response, 200, { ...result, mode: "llm" });
       } catch (error) {
         return json(response, 502, {
@@ -3056,7 +4161,10 @@ const server = createServer(async (request, response) => {
         const result = await callQwenTts(
           body.text,
           body.voiceMode,
-          body.customVoiceId
+          body.customVoiceId,
+          body.locale,
+          body.dialect,
+          body.customDialectName
         );
         return json(response, 200, result);
       } catch (error) {

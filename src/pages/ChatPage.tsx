@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowDown,
   BellOff,
   BellRing,
@@ -124,6 +125,35 @@ import type {
 import { dateKey } from "../lib/time";
 import { resolveInitialChatView } from "../lib/chatView";
 import { varyRegeneratedAnswer } from "../lib/answerVariation";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  listSeparatorFor,
+  translateStaticText,
+  tr,
+  type AppLocale
+} from "../lib/i18n";
+import {
+  detectTextLanguage,
+  resolveInputLanguage,
+  resolveVisualInputLanguage
+} from "../lib/inputLanguage";
+import {
+  localizeFallbackResponse,
+  localizeRiskCheckForScenario
+} from "../lib/localizedFallback";
+import { localizeQueryForRuleAnalysis } from "../lib/queryLanguage";
+import {
+  localizeHerbName,
+  localizeDrugName,
+  localizeMedicationValue,
+  useLocalizedDrugNames
+} from "../lib/nameLocalization";
+import {
+  translateContentOnce,
+  useLocalizedTexts
+} from "../lib/contentTranslation";
 
 const sampleQuestions = [
   "今天这些药要怎么吃？",
@@ -131,6 +161,23 @@ const sampleQuestions = [
   "我忘了吃药，现在能补吗？",
   "我头晕，是不是药的问题？"
 ];
+
+function isLocalizedDailyConversationQuery(
+  query: string,
+  locale: ReturnType<typeof getAppLocale>
+): boolean {
+  if (locale === "zh-CN") return false;
+  const text = query.trim().toLowerCase();
+  if (!text) return false;
+  if (locale === "en-US") {
+    return /^(hi|hello|hey|good\s+(morning|afternoon|evening)|how\s+are\s+you|thank(s| you)|goodnight|good\s*night|bye|who\s+are\s+you|what\s+can\s+you\s+do|i\s+feel\s+(lonely|sad|tired|bored)|can\s+we\s+(talk|chat)|tell\s+me\s+(a\s+joke|a\s+story))\b/i.test(
+      text
+    );
+  }
+  return /^(안녕|안녕하세요|좋은\s*(아침|저녁)|어떻게\s*지내|고마워|감사|잘\s*자|안녕히|너는\s*누구|무엇을\s*할\s*수|외로워|슬퍼|피곤해|심심해|이야기해)/.test(
+    text
+  );
+}
 
 type ComposerSkill = ChatSkill;
 type AnswerMode = "quick" | "safety" | "detailed";
@@ -334,11 +381,7 @@ export function ChatPage() {
     resolveInitialChatView({
       query: searchParams.get("q"),
       messageCount: activeConversation?.messages.length ?? 0,
-      hasMedicineContext: Boolean(activeConversation?.medicineContext),
-      savedConversationId: sessionStorage.getItem(
-        "chat-open-conversation"
-      ),
-      activeConversationId
+      hasMedicineContext: Boolean(activeConversation?.medicineContext)
     })
   );
   const [composerSkill, setComposerSkill] = useState<ComposerSkill>();
@@ -377,6 +420,146 @@ export function ChatPage() {
   const speech = useQwenSpeechRecognition((transcript) => {
     setInput(transcript);
   });
+  const activeLocale = getAppLocale();
+  const activeDialect = getChineseDialect();
+  const drugLookupNames = Array.from(
+    new Set(
+      medications
+        .flatMap((medication) => [
+          medication.name,
+          medication.genericName,
+          ...medication.ingredients
+        ])
+        .concat(
+          activeConversation?.medicineContext?.name
+            ? [activeConversation.medicineContext.name]
+            : []
+        )
+        .filter(Boolean)
+    )
+  );
+  const localizedDrugLookup = useLocalizedDrugNames(
+    drugLookupNames
+  );
+  const localizedDrugMap = new Map(
+    drugLookupNames.map((name, index) => [
+      name,
+      localizedDrugLookup.values[index] || ""
+    ])
+  );
+  const messagesForTranslation = messages.filter(
+    (message) =>
+      message.id !== "welcome-message" &&
+      !message.pending &&
+      message.content &&
+      !message.language
+  );
+  const messageTranslationTexts = Array.from(
+    new Set(
+      messagesForTranslation
+        .map((message) => message.content)
+        .filter(
+          (content) =>
+            activeLocale !== "zh-CN" &&
+            /\p{Script=Han}/u.test(content)
+        )
+    )
+  );
+  const localizedMessageTexts = useLocalizedTexts(
+    messageTranslationTexts,
+    activeLocale,
+    "content"
+  );
+  const localizedMessageContentMap = new Map(
+    messageTranslationTexts.map((text, index) => [
+      text,
+      localizedMessageTexts.values[index] || ""
+    ])
+  );
+  const conversationTitleTexts = Array.from(
+    new Set(
+      conversations
+        .map((conversation) => conversation.title)
+        .filter(
+          (title) =>
+            activeLocale !== "zh-CN" &&
+            /\p{Script=Han}/u.test(title) &&
+            tr(title) === title
+        )
+    )
+  );
+  const localizedConversationTitles = useLocalizedTexts(
+    conversationTitleTexts,
+    activeLocale,
+    "content"
+  );
+  const localizedConversationTitleMap = new Map(
+    conversationTitleTexts.map((title, index) => [
+      title,
+      localizedConversationTitles.values[index] || ""
+    ])
+  );
+  const displayConversationTitleText = (title: string) => {
+    if (activeLocale === "zh-CN" || !/\p{Script=Han}/u.test(title)) {
+      return title;
+    }
+    const direct = tr(title);
+    if (direct !== title) return direct;
+    return (
+      localizedConversationTitleMap.get(title) ||
+      (localizedConversationTitles.loading ? "…" : "…")
+    );
+  };
+  const displayDrugName = (
+    name: string,
+    language: AppLocale = activeLocale
+  ) => {
+    if (!name || language === "zh-CN") return name;
+    if (!/\p{Script=Han}/u.test(name)) return name;
+    const herbName = localizeHerbName(name, language);
+    if (herbName !== name) return herbName;
+    if (language === activeLocale) {
+      const mapped = localizedDrugMap.get(name);
+      if (mapped) return mapped;
+    }
+    return localizeDrugName(name, language);
+  };
+  const localizeMedicationForModel = (
+    medication: (typeof medications)[number],
+    language: AppLocale = activeLocale
+  ) => ({
+    ...medication,
+    name: displayDrugName(medication.name, language) || medication.name,
+    genericName:
+      displayDrugName(medication.genericName, language) ||
+      medication.genericName,
+    ingredients: medication.ingredients.map(
+      (ingredient) =>
+        displayDrugName(ingredient, language) || ingredient
+    ),
+    dosage: localizeMedicationValue(medication.dosage, language),
+    relation: translateStaticText(medication.relation, language)
+  });
+  const needsLocalizedAnswerFor = (
+    language: AppLocale,
+    dialect = "mandarin"
+  ) => language !== "zh-CN" || dialect !== "mandarin";
+  const localizeAnswerFor = (
+    text: string,
+    language: AppLocale,
+    dialect = "mandarin"
+  ) =>
+    needsLocalizedAnswerFor(language, dialect)
+      ? text
+      : toElderVoice(text);
+  const localizeResponseFor = (
+    response: AssistantResponse,
+    language: AppLocale,
+    dialect = "mandarin"
+  ) =>
+    needsLocalizedAnswerFor(language, dialect)
+      ? response
+      : toElderVoiceResponse(response);
 
   useEffect(() => {
     if (automaticSpeechEnabled) return;
@@ -398,12 +581,17 @@ export function ChatPage() {
   useEffect(() => {
     if (
       activeConversationId &&
+      (messages.length > 0 || activeConversation?.medicineContext) &&
       sessionStorage.getItem("chat-open-conversation") ===
         activeConversationId
     ) {
       setView("conversation");
     }
-  }, [activeConversationId]);
+  }, [
+    activeConversationId,
+    activeConversation?.medicineContext,
+    messages.length
+  ]);
 
   function updateScrollAvailability() {
     const container = messagesRef.current;
@@ -536,6 +724,19 @@ export function ChatPage() {
     }
   ) {
     const clean = question.trim();
+    const responseLanguage = resolveInputLanguage(clean, activeLocale);
+    const responseDialect =
+      responseLanguage === "zh-CN" ? activeDialect : "mandarin";
+    const responseCustomDialectName =
+      responseLanguage === "zh-CN" ? getCustomDialectName() : "";
+    const needsLocalizedTurn = needsLocalizedAnswerFor(
+      responseLanguage,
+      responseDialect
+    );
+    const ruleQuestion = localizeQueryForRuleAnalysis(
+      clean,
+      responseLanguage
+    );
     if (!clean || sending) return;
     const regenerateMessageId = options?.regenerateMessageId;
     const isRegeneration = Boolean(regenerateMessageId);
@@ -548,9 +749,9 @@ export function ChatPage() {
     abortControllerRef.current = generationController;
     const hasExplicitMedicationIntent =
       Boolean(composerSkill) ||
-      hasMedicationTopicIntent(clean) ||
+      hasMedicationTopicIntent(ruleQuestion) ||
       /药名|药物|药盒|处方|剂量|用量|服用|吃药|停药|副作用|不良反应|治疗/.test(
-        clean
+        `${clean} ${ruleQuestion}`
       );
     const liveConversation = useAppStore
       .getState()
@@ -580,6 +781,7 @@ export function ChatPage() {
         : createId("chat"),
       role: "user",
       content: clean,
+      language: responseLanguage,
       createdAt: nowIso()
     };
     if (!isRegeneration) {
@@ -615,6 +817,7 @@ export function ChatPage() {
     const dailyConversation =
       !hasExplicitMedicationIntent &&
       (isDailyConversationQuery(clean) ||
+        isLocalizedDailyConversationQuery(clean, responseLanguage) ||
         isContextualDailyReply(clean, previousAssistantMessage?.content));
     const currentConversationDraft =
       currentConversation?.medicineContext ?? stateAfterMessage.intakeDraft;
@@ -629,23 +832,34 @@ export function ChatPage() {
               content: message.content
             }))
           });
+    const ruleContextualQuestion = localizeQueryForRuleAnalysis(
+      contextualQuestion,
+      responseLanguage
+    );
     const responseHerb = dailyConversation
       ? undefined
-      : findHerbsInText(contextualQuestion)[0];
+      : findHerbsInText(ruleContextualQuestion)[0];
     const medicationActivityQuery =
-      !dailyConversation && isMedicationActivityQuery(contextualQuestion);
+      !dailyConversation &&
+      isMedicationActivityQuery(ruleContextualQuestion);
     const generalKnowledgeQuery =
       !dailyConversation &&
       !medicationActivityQuery &&
-      isGeneralKnowledgeQuestion(contextualQuestion, Boolean(composerSkill));
+      isGeneralKnowledgeQuestion(
+        ruleContextualQuestion,
+        Boolean(composerSkill)
+      );
     const effectiveAnswerMode =
       dailyConversation
         ? "quick"
-        : resolveAdaptiveAnswerMode(contextualQuestion, answerMode);
+        : resolveAdaptiveAnswerMode(
+            ruleContextualQuestion,
+            answerMode
+          );
     setThinkingLabel(
       dailyConversation
         ? "正在接着刚才的话题回答…"
-        : needsMedicationReview(contextualQuestion, composerSkill)
+        : needsMedicationReview(ruleContextualQuestion, composerSkill)
           ? "正在结合上一轮问题核对用药安全…"
           : effectiveAnswerMode === "detailed"
             ? "正在整理详细解释…"
@@ -658,11 +872,11 @@ export function ChatPage() {
       Boolean(responseHerb)
       ? []
       : planAgentTools(
-          contextualQuestion,
+          ruleContextualQuestion,
           Boolean(currentConversationDraft?.name)
         );
     const agentRuns = runAgentPlan(plannedTools, {
-      query: contextualQuestion,
+      query: ruleContextualQuestion,
       profile,
       medications: activeMedications,
       answerMode: effectiveAnswerMode
@@ -676,35 +890,35 @@ export function ChatPage() {
     let localResponse = responseHerb
       ? buildHerbChatResponse(
           responseHerb,
-          contextualQuestion,
+          ruleContextualQuestion,
           activeMedications,
           profile
         )
       : medicationActivityQuery
       ? buildMedicationActivityResponse(
-          contextualQuestion,
+          ruleContextualQuestion,
           activeMedications,
           doseEvents,
           profile
         )
       : dailyConversation
       ? buildDailyConversationResponse(
-          contextualQuestion,
+          ruleContextualQuestion,
           profile,
           previousAssistantMessage?.content
         )
       : generalKnowledgeQuery
         ? buildGeneralKnowledgeResponse(
-            contextualQuestion,
+            ruleContextualQuestion,
             effectiveAnswerMode
           )
       : safetyResponseFromRuns(agentRuns) ??
-        answerWithRules(contextualQuestion, activeMedications, profile, {
+        answerWithRules(ruleContextualQuestion, activeMedications, profile, {
           answerMode: effectiveAnswerMode
         });
     const explicitSkillResponse = buildSkillResponse(
       composerSkill,
-      contextualQuestion,
+      ruleContextualQuestion,
       {
         profile,
         medications: activeMedications,
@@ -723,20 +937,23 @@ export function ChatPage() {
       ? null
       : catalogResponseFromRuns(agentRuns) ??
         answerFromDrugCatalog(
-          contextualQuestion,
+          ruleContextualQuestion,
           profile,
           activeMedications.map((medication) => medication.name),
           undefined,
           effectiveAnswerMode
         );
+    const analysisText = `${clean} ${ruleContextualQuestion}`;
     const mentionsCurrentMedication = activeMedications.some((medication) =>
-      clean.includes(medication.name) ||
-      clean.includes(medication.genericName) ||
-      medication.ingredients.some((ingredient) => clean.includes(ingredient))
+      analysisText.includes(medication.name) ||
+      analysisText.includes(medication.genericName) ||
+      medication.ingredients.some((ingredient) =>
+        analysisText.includes(ingredient)
+      )
     );
     const catalogQuestionIntent =
       /(副作用|不良反应|禁忌|禁用|老人|老年|孕妇|孕期|哺乳|肾|肝|饮酒|喝酒|食物|饮食|开车|驾驶|嗜睡|储存|保存|过量|吃多|怎么吃|剂量|注意|价格|漏服)/.test(
-        clean
+      analysisText
       );
     if (
       !composerSkill &&
@@ -784,8 +1001,31 @@ export function ChatPage() {
         };
       }
     }
-    localResponse = toElderVoiceResponse(localResponse);
-    if (isRegeneration) {
+    localResponse = localizeResponseFor(
+      localResponse,
+      responseLanguage,
+      responseDialect
+    );
+    const groundingMessageForModel = localResponse.message;
+    if (needsLocalizedTurn) {
+      localResponse = localizeFallbackResponse(
+        localResponse,
+        {
+          query: contextualQuestion,
+          medications: activeMedications.map((medication) =>
+            localizeMedicationForModel(medication, responseLanguage)
+          ),
+          generalKnowledge: generalKnowledgeQuery,
+          dailyConversation
+        },
+        {
+          locale: responseLanguage,
+          dialect: responseDialect,
+          customDialectName: responseCustomDialectName
+        }
+      );
+    }
+    if (isRegeneration && !needsLocalizedTurn) {
       localResponse = {
         ...localResponse,
         message: varyRegeneratedAnswer(
@@ -796,17 +1036,30 @@ export function ChatPage() {
         )
       };
     }
-    const discomfortRegex = /(不舒服|头晕|难受|胸闷|恶心|心慌)/;
+    const discomfortRegex =
+      /(不舒服|头晕|难受|胸闷|恶心|心慌|side\s*effect|dizzy|nausea|uncomfortable|어지럽|메스꺼|불편|부작용)/i;
     if (
       !dailyConversation &&
-      discomfortRegex.test(clean) &&
+      discomfortRegex.test(analysisText) &&
       searchParams.get("concern") !== "1"
     ) {
+      const concernTitle =
+        responseLanguage === "en-US"
+          ? "The older adult reported feeling unwell"
+          : responseLanguage === "ko-KR"
+            ? "어르신이 몸이 불편하다고 알렸습니다"
+            : "老人说身体不舒服";
+      const concernMessage =
+        responseLanguage === "en-US"
+          ? `The older adult said: ${clean.slice(0, 80)}`
+          : responseLanguage === "ko-KR"
+            ? `어르신의 말: ${clean.slice(0, 80)}`
+            : `老人说：${clean.slice(0, 80)}`;
       const alert = {
         id: createId("concern"),
         type: "concern" as const,
-        title: "老人说身体不舒服",
-        message: `老人说：${clean.slice(0, 80)}`,
+        title: concernTitle,
+        message: concernMessage,
         createdAt: nowIso()
       };
       addFamilyAlert(alert);
@@ -856,8 +1109,8 @@ export function ChatPage() {
     let response: AssistantResponse = localResponse;
     let streamedAssistantMessageId = "";
     if (
-      !localResponse.groundingOnly &&
-      !dailyConversation &&
+      (needsLocalizedTurn ||
+        (!localResponse.groundingOnly && !dailyConversation)) &&
       localResponse.riskCheck.level !== "emergency"
     ) {
       streamedAssistantMessageId =
@@ -872,6 +1125,7 @@ export function ChatPage() {
         role: "assistant",
         content: "",
         createdAt: existingMessage?.createdAt || nowIso(),
+        language: responseLanguage,
         answerMode: effectiveAnswerMode,
         pending: true
       };
@@ -893,16 +1147,21 @@ export function ChatPage() {
         generationController.abort();
       }, effectiveAnswerMode === "detailed" ? 14000 : 10000);
       try {
-        const streamed = toElderVoice(await streamAssistantAnswer(
+        const streamed = localizeAnswerFor(await streamAssistantAnswer(
           {
             query: clean,
             profile,
-            medications,
+            medications: medications.map((medication) =>
+              localizeMedicationForModel(
+                medication,
+                responseLanguage
+              )
+            ),
             evidence: localResponse.riskCheck.sourceIds,
             riskLevel: localResponse.riskCheck.level,
             groundingText: generalKnowledgeQuery
               ? "这是与健康用药无关的一般常识问题，请直接、可靠地回答当前问题。"
-              : localResponse.message,
+              : groundingMessageForModel,
             skill: generalKnowledgeQuery
               ? "general-knowledge"
               : dailyConversation
@@ -915,6 +1174,9 @@ export function ChatPage() {
               : composerSkills.find((item) => item.id === composerSkill)
                   ?.label,
             answerMode: effectiveAnswerMode,
+            locale: responseLanguage,
+            dialect: responseDialect,
+            customDialectName: responseCustomDialectName,
             agentTrace,
             history: historyMessages
               .filter(
@@ -953,16 +1215,23 @@ export function ChatPage() {
             },
             signal: generationController.signal
           }
-        ));
+        ), responseLanguage, responseDialect);
         if (generationRunRef.current !== runId) return;
         if (!streamed.trim()) throw new Error("模型没有返回内容");
-        if (!isQuestionFocusedAnswer(streamed, localResponse.message)) {
+        if (
+          !needsLocalizedTurn &&
+          !isQuestionFocusedAnswer(streamed, localResponse.message)
+        ) {
           throw new Error("模型回答偏离具体问题，已切换本地规则回答");
         }
-        if (!isResponseRelevantToQuestion(clean, streamed)) {
+        if (
+          !needsLocalizedTurn &&
+          !isResponseRelevantToQuestion(clean, streamed)
+        ) {
           throw new Error("模型回答与当前问题类型不一致，已切换本地回答");
         }
         if (
+          !needsLocalizedTurn &&
           !isSkillAnswerCompliant(
             composerSkill,
             streamed,
@@ -974,10 +1243,13 @@ export function ChatPage() {
         ) {
           throw new Error("模型回答没有遵循所选技能，已切换技能对应回答");
         }
-        if (!isAnswerModeCompliant(streamed, effectiveAnswerMode)) {
+        if (
+          !needsLocalizedTurn &&
+          !isAnswerModeCompliant(streamed, effectiveAnswerMode)
+        ) {
           throw new Error("模型回答未满足所选回答方式，已切换本地结构化回答");
         }
-        const variedStream = isRegeneration
+        const variedStream = isRegeneration && !needsLocalizedTurn
           ? varyRegeneratedAnswer(
               streamed,
               effectiveAnswerMode,
@@ -985,19 +1257,22 @@ export function ChatPage() {
               regenerationSeed
             )
           : streamed;
-        response = toElderVoiceResponse({
+        response = localizeResponseFor({
           ...localResponse,
           message: generalKnowledgeQuery
-            ? withGeneralKnowledgeNotice(variedStream)
+            ? needsLocalizedTurn
+              ? variedStream
+              : withGeneralKnowledgeNotice(variedStream)
             : variedStream,
           mode: "llm"
-        });
+        }, responseLanguage, responseDialect);
         replaceChatMessage(
           streamedAssistantMessageId,
           {
             ...streamedMessage,
             content: cleanAnswerForChat(response.message),
             pending: false,
+            language: responseLanguage,
             riskCheck: response.riskCheck
           },
           targetConversationId
@@ -1008,21 +1283,28 @@ export function ChatPage() {
           (err instanceof DOMException && err.name === "AbortError") ||
           (err as Error | undefined)?.name === "AbortError";
         if (aborted) {
+          const fallbackMessage = localizeAnswerFor(
+            localResponse.message,
+            responseLanguage,
+            responseDialect
+          );
+          const formattedFallback =
+            generalKnowledgeQuery && !needsLocalizedTurn
+              ? withGeneralKnowledgeNotice(fallbackMessage)
+              : fallbackMessage;
           const finalContent = timedOut
-            ? generalKnowledgeQuery
-              ? withGeneralKnowledgeNotice(toElderVoice(localResponse.message))
-              : toElderVoice(localResponse.message)
-            : `${
-                generalKnowledgeQuery
-                  ? withGeneralKnowledgeNotice(toElderVoice(localResponse.message))
-                  : toElderVoice(localResponse.message)
-              }\n\n_（已停止生成，保留本地规则回答）_`;
+            ? formattedFallback
+            : `${formattedFallback}\n\n_${translateStaticText(
+                "（已停止生成，保留本地规则回答）",
+                responseLanguage
+              )}_`;
           replaceChatMessage(
             streamedAssistantMessageId,
             {
               ...streamedMessage,
               content: cleanAnswerForChat(finalContent),
-              pending: false
+              pending: false,
+              language: responseLanguage
             },
             targetConversationId
           );
@@ -1041,10 +1323,19 @@ export function ChatPage() {
             ...streamedMessage,
             content: cleanAnswerForChat(
               generalKnowledgeQuery
-                ? withGeneralKnowledgeNotice(toElderVoice(response.message))
-                : toElderVoice(response.message)
+                ? needsLocalizedTurn
+                  ? response.message
+                  : withGeneralKnowledgeNotice(
+                      toElderVoice(response.message)
+                    )
+                : localizeAnswerFor(
+                    response.message,
+                    responseLanguage,
+                    responseDialect
+                  )
             ),
             pending: false,
+            language: responseLanguage,
             riskCheck: response.riskCheck
           },
           targetConversationId
@@ -1057,11 +1348,34 @@ export function ChatPage() {
       }
     }
 
+    if (
+      responseLanguage !== "zh-CN" &&
+      /\p{Script=Han}/u.test(response.message)
+    ) {
+      const translatedAnswer = await translateContentOnce(
+        response.message,
+        responseLanguage,
+        "content"
+      );
+      if (translatedAnswer) {
+        response = {
+          ...response,
+          message: translatedAnswer
+        };
+      }
+    }
+
     setMode(response.mode);
     const finalMessageContent = cleanAnswerForChat(
       generalKnowledgeQuery
-        ? withGeneralKnowledgeNotice(toElderVoice(response.message))
-        : toElderVoice(response.message)
+        ? needsLocalizedTurn
+          ? response.message
+          : withGeneralKnowledgeNotice(toElderVoice(response.message))
+        : localizeAnswerFor(
+            response.message,
+            responseLanguage,
+            responseDialect
+          )
     );
     const assistantMessageId =
       streamedAssistantMessageId || createId("chat");
@@ -1076,6 +1390,7 @@ export function ChatPage() {
         role: "assistant",
         content: finalMessageContent,
         createdAt: existingMessage?.createdAt || nowIso(),
+        language: responseLanguage,
         answerMode: effectiveAnswerMode,
         riskCheck: response.riskCheck
       };
@@ -1088,8 +1403,35 @@ export function ChatPage() {
       } else {
         addChatMessage(finalMessage, targetConversationId);
       }
+    } else {
+      const latestConversation = useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) =>
+            conversation.id === targetConversationId
+        );
+      const storedMessage = latestConversation?.messages.find(
+        (message) => message.id === streamedAssistantMessageId
+      );
+      if (storedMessage) {
+        replaceChatMessage(
+          streamedAssistantMessageId,
+          {
+            ...storedMessage,
+            content: finalMessageContent,
+            language: responseLanguage,
+            pending: false,
+            riskCheck: response.riskCheck
+          },
+          targetConversationId
+        );
+      }
     }
-    autoSpeakAnswer(assistantMessageId, finalMessageContent);
+    autoSpeakAnswer(
+      assistantMessageId,
+      finalMessageContent,
+      responseLanguage
+    );
     setStages([
       ...response.stages.map((stage) => ({
         ...stage,
@@ -1113,8 +1455,9 @@ export function ChatPage() {
     addChatMessage({
       id: createId("chat"),
       role: "user",
-      content:
-        "我拍了一张药品或中药材照片，请帮我识别名称、用途和安全注意事项。",
+      content: tr(
+        "我拍了一张药品或中药材照片，请帮我识别名称、用途和安全注意事项。"
+      ),
       createdAt: nowIso(),
       imageDataUrls: [imageDataUrl]
     }, targetConversationId);
@@ -1161,6 +1504,33 @@ export function ChatPage() {
       if (!recognizedDrafts.some((item) => item.name.trim())) {
         throw new Error("未识别到明确药物");
       }
+      const labelEvidence = [
+        ...(vision?.medicines || []).flatMap((item) => [
+          item.labelText || "",
+          item.name || ""
+        ]),
+        ...(vision?.candidates || []).map(
+          (item) => item.name || ""
+        ),
+        ...recognizedDrafts.map(
+          (item) => `${item.name} ${item.rawText}`
+        )
+      ];
+      const photoLanguage = resolveVisualInputLanguage(
+        {
+          detectedLanguage: vision?.detectedLanguage,
+          texts: labelEvidence
+        },
+        activeLocale
+      );
+      const photoDialect =
+        photoLanguage === "zh-CN" ? activeDialect : "mandarin";
+      const photoCustomDialectName =
+        photoLanguage === "zh-CN" ? getCustomDialectName() : "";
+      const photoNeedsLocalized = needsLocalizedAnswerFor(
+        photoLanguage,
+        photoDialect
+      );
       const photoResults = recognizedDrafts.map((recognizedDraft) => {
         let nextDraft = recognizedDraft;
         const herb = findHerbsInText(nextDraft.name)[0];
@@ -1385,16 +1755,43 @@ export function ChatPage() {
       ]
         .filter(Boolean)
         .join("\n\n");
+      const photoContent = photoNeedsLocalized
+        ? (await translateContentOnce(
+            content,
+            photoLanguage,
+            "drug"
+          )) ||
+          translateStaticText(
+            "照片已完成初步识别，请核对结果后再加入用药清单。",
+            photoLanguage
+          )
+        : content;
+      const displayedRiskCheck = photoNeedsLocalized
+        ? localizeRiskCheckForScenario(
+            riskCheck,
+            activeMedications,
+            {
+              locale: photoLanguage,
+              dialect: photoDialect,
+              customDialectName: photoCustomDialectName
+            }
+          )
+        : riskCheck;
       const photoAssistantMessageId = createId("chat");
       addChatMessage({
         id: photoAssistantMessageId,
         role: "assistant",
-        content,
+        content: photoContent,
         createdAt: nowIso(),
+        language: photoLanguage,
         answerMode: "detailed",
-        riskCheck
+        riskCheck: displayedRiskCheck
       }, targetConversationId);
-      autoSpeakAnswer(photoAssistantMessageId, cleanAnswerForChat(content));
+      autoSpeakAnswer(
+        photoAssistantMessageId,
+        cleanAnswerForChat(photoContent),
+        photoLanguage
+      );
       setStages(
         riskCheck.level === "unknown"
           ? [
@@ -1407,22 +1804,44 @@ export function ChatPage() {
               { id: "risk", label: "完成安全分析", status: "done" }
             ]
       );
-      setPhotoNotice(
+      const rawPhotoNotice =
         photoResults.length > 1
-          ? `智能识别已完成，共找到 ${photoResults.length} 种药物：${photoResults
-              .map((result) => result.draft.name)
-              .join("、")}。每种药物的用法和风险已分别列出。`
-          : `已完成“${photoResults[0].draft.name}”的图像分析；名称不够确定时建议补拍说明书正面。`
-      );
+          ? translateStaticText(
+              "智能识别已完成，共找到 {count} 种药物：{names}。每种药物的用法和风险已分别列出。",
+              photoLanguage,
+              {
+                count: photoResults.length,
+                names: photoResults
+                  .map((result) =>
+                    displayDrugName(
+                      result.draft.name,
+                      photoLanguage
+                    )
+                  )
+                  .join(listSeparatorFor(photoLanguage))
+              }
+            )
+          : translateStaticText(
+              "已完成“{name}”的图像分析；名称不够确定时建议补拍说明书正面。",
+              photoLanguage,
+              {
+                name: displayDrugName(
+                  photoResults[0].draft.name,
+                  photoLanguage
+                )
+              }
+            );
+      setPhotoNotice(rawPhotoNotice);
     } catch {
       addChatMessage({
         id: createId("chat"),
         role: "assistant",
-        content:
-          "这张照片暂时没有识别成功。请重新拍清楚药名、规格和用法，或改用“拍照加药”手动核对。",
+        content: tr(
+          "这张照片暂时没有识别成功。请重新拍清楚药名、规格和用法，或改用“拍照加药”手动核对。"
+        ),
         createdAt: nowIso()
       }, targetConversationId);
-      setPhotoNotice("照片识别未完成，请重新拍摄。");
+      setPhotoNotice(tr("照片识别未完成，请重新拍摄。"));
     } finally {
       setPhotoBusy(false);
       setPhotoProgress("");
@@ -1440,11 +1859,13 @@ export function ChatPage() {
   function startNewConversation() {
     speech.stop();
     createConversation();
-    setView("conversation");
+    sessionStorage.removeItem("chat-open-conversation");
+    setView("home");
     setInput("");
     setStages([]);
     setPhotoNotice("");
     setComposerSkill(undefined);
+    setSkillMenuOpen(false);
     setShowScrollToBottom(false);
     window.setTimeout(() => composerInputRef.current?.focus(), 0);
   }
@@ -1454,7 +1875,7 @@ export function ChatPage() {
     updatePreferences({ remindersEnabled: next });
     if (!next) {
       stopSpeaking();
-      setReminderNotice("已关闭吃药提醒");
+      setReminderNotice(tr("已关闭吃药提醒"));
       return;
     }
     // 开启提醒时立即检查是否有即将到期的用药
@@ -1470,19 +1891,30 @@ export function ChatPage() {
         (new Date(nextDose.scheduledAt).getTime() - Date.now()) / 60000;
       if (minutesFromNow <= 15 && minutesFromNow >= -90) {
         setReminderNotice(
-          `已开启吃药提醒，下一次：${nextDose.medication.name}`
+          tr("已开启吃药提醒，下一次：{name}", {
+            name: nextDose.medication.name
+          })
         );
       } else if (minutesFromNow > 0) {
         const hours = Math.floor(minutesFromNow / 60);
         const mins = Math.round(minutesFromNow % 60);
         setReminderNotice(
-          `已开启吃药提醒，约 ${hours > 0 ? `${hours}小时` : ""}${mins}分钟后提醒`
+          hours > 0
+            ? tr("已开启吃药提醒，约 {hours} 小时 {minutes} 分钟后提醒", {
+                hours,
+                minutes: mins
+              })
+            : tr("已开启吃药提醒，约 {minutes} 分钟后提醒", {
+                minutes: mins
+              })
         );
       } else {
-        setReminderNotice("已开启吃药提醒");
+        setReminderNotice(tr("已开启吃药提醒"));
       }
     } else {
-      setReminderNotice("已开启吃药提醒，暂无待提醒的用药");
+      setReminderNotice(
+        tr("已开启吃药提醒，暂无待提醒的用药")
+      );
     }
   }
 
@@ -1510,8 +1942,15 @@ export function ChatPage() {
   }
 
   function openConversation(id: string) {
+    const conversation = conversations.find((item) => item.id === id);
+    const hasContent =
+      Boolean(conversation?.messages.length) ||
+      Boolean(conversation?.medicineContext);
     setActiveConversation(id);
-    setView("conversation");
+    setView(hasContent ? "conversation" : "home");
+    if (!hasContent) {
+      sessionStorage.removeItem("chat-open-conversation");
+    }
     setInput("");
     setPhotoNotice("");
     setComposerSkill(undefined);
@@ -1541,12 +1980,13 @@ export function ChatPage() {
   const selectedSkill = composerSkills.find(
     (skill) => skill.id === composerSkill
   );
-  const answerModeLabel =
+  const answerModeLabel = tr(
     answerMode === "quick"
       ? "快速回答"
       : answerMode === "detailed"
         ? "详细解释"
-        : "安全问药";
+        : "安全问药"
+  );
 
   async function copyMessage(text: string, messageId: string) {
     try {
@@ -1566,7 +2006,11 @@ export function ChatPage() {
     }
   }
 
-  async function toggleSpeakMessage(messageId: string, text: string) {
+  async function toggleSpeakMessage(
+    messageId: string,
+    text: string,
+    language: AppLocale = activeLocale
+  ) {
     const speechRunId = speechRunRef.current + 1;
     speechRunRef.current = speechRunId;
     if (speakingMessageId === messageId) {
@@ -1581,7 +2025,13 @@ export function ChatPage() {
       text,
       true,
       preferences.voiceMode,
-      preferences.customVoiceId
+      preferences.customVoiceId,
+      {
+        locale: language,
+        dialect: language === "zh-CN" ? activeDialect : "mandarin",
+        customDialectName:
+          language === "zh-CN" ? getCustomDialectName() : ""
+      }
     );
     setSpeakingMessageId(messageId);
     const started = await playback;
@@ -1597,7 +2047,11 @@ export function ChatPage() {
     }
   }
 
-  function autoSpeakAnswer(messageId: string, text: string) {
+  function autoSpeakAnswer(
+    messageId: string,
+    text: string,
+    language: AppLocale = activeLocale
+  ) {
     const latestState = useAppStore.getState();
     if (
       !latestState.profile.voiceEnabled ||
@@ -1611,7 +2065,13 @@ export function ChatPage() {
       text,
       true,
       latestState.preferences.voiceMode,
-      latestState.preferences.customVoiceId
+      latestState.preferences.customVoiceId,
+      {
+        locale: language,
+        dialect: language === "zh-CN" ? activeDialect : "mandarin",
+        customDialectName:
+          language === "zh-CN" ? getCustomDialectName() : ""
+      }
     );
     setSpeakingMessageId(messageId);
     void autoPlayback.then((started) => {
@@ -1646,7 +2106,10 @@ export function ChatPage() {
           pendingId,
           {
             ...pendingMessage,
-            content: `${pendingMessage.content}\n\n_（已停止生成）_`,
+            content: `${pendingMessage.content}\n\n_${translateStaticText(
+              "（已停止生成）",
+              pendingMessage.language ?? activeLocale
+            )}_`,
             pending: false
           },
           state.activeConversationId
@@ -1658,7 +2121,7 @@ export function ChatPage() {
         {
           id: createId("chat"),
           role: "assistant",
-          content: "已停止生成。",
+          content: translateStaticText("已停止生成。", activeLocale),
           createdAt: nowIso(),
           answerMode: "quick"
         },
@@ -1692,6 +2155,24 @@ export function ChatPage() {
       .reverse()
       .find((item) => item.role === "user");
     const isStreaming = Boolean(message.pending);
+    const needsContentTranslation =
+      activeLocale !== "zh-CN" &&
+      message.id !== "welcome-message" &&
+      !message.pending &&
+      !message.language &&
+      /\p{Script=Han}/u.test(message.content);
+    const messageLanguage =
+      message.id === "welcome-message" || needsContentTranslation
+        ? activeLocale
+        : message.language ??
+          detectTextLanguage(message.content) ??
+          activeLocale;
+    const displayMessageContent =
+      message.id === "welcome-message"
+        ? tr(message.content)
+        : needsContentTranslation
+          ? localizedMessageContentMap.get(message.content) || ""
+          : message.content;
     const responseMode = message.answerMode ?? "safety";
     const showRiskDetails =
       message.role === "assistant" &&
@@ -1721,7 +2202,8 @@ export function ChatPage() {
             medicineName: activeConversation?.medicineContext?.name,
             hasCurrentMedications: medications.some(
               (medication) => medication.status === "active"
-            )
+            ),
+            locale: messageLanguage
           })
         : [];
 
@@ -1732,14 +2214,22 @@ export function ChatPage() {
       >
         <div className="message-header">
           <div className="message-role">
-            {message.role === "assistant" ? "智药有方" : "您"}
+            {message.role === "assistant" ? tr("智药有方") : tr("您")}
           </div>
         </div>
         <div className="message-bubble">
           {message.role === "assistant" ? (
             <>
               {message.content ? (
-                <AssistantMarkdown content={message.content} />
+                needsContentTranslation && !displayMessageContent ? (
+                  <span className="streaming-placeholder">
+                    {localizedMessageTexts.loading
+                      ? tr("正在转换内容…")
+                      : tr("内容翻译暂不可用")}
+                  </span>
+                ) : (
+                  <AssistantMarkdown content={displayMessageContent} />
+                )
               ) : isStreaming ? (
                 <span className="streaming-placeholder">
                   正在完整思考并核对回答，请稍候…
@@ -1750,7 +2240,19 @@ export function ChatPage() {
               ) : null}
             </>
           ) : (
-            message.content
+            needsContentTranslation ? (
+              displayMessageContent ? (
+                displayMessageContent
+              ) : (
+                <span className="streaming-placeholder">
+                  {localizedMessageTexts.loading
+                    ? tr("正在转换内容…")
+                    : tr("内容翻译暂不可用")}
+                </span>
+              )
+            ) : (
+              message.content
+            )
           )}
         </div>
         {message.imageDataUrls?.length ? (
@@ -1759,26 +2261,49 @@ export function ChatPage() {
               <img
                 key={`${message.id}-${index}`}
                 src={image}
-                alt={`用户上传的药品照片 ${index + 1}`}
+                alt={tr("用户上传的药品照片 {index}", {
+                  index: index + 1
+                })}
               />
             ))}
           </div>
         ) : null}
         {showRiskDetails && message.riskCheck ? (
-          <MessageRisk riskCheck={message.riskCheck} />
+          <MessageRisk
+            riskCheck={message.riskCheck}
+            language={messageLanguage}
+          />
         ) : null}
         {followUpQuestions.length ? (
           <div className="answer-followups">
-            {followUpQuestions.map((question) => (
+            {followUpQuestions.map((question) => {
+              const rawMedicineName =
+                activeConversation?.medicineContext?.name;
+              const translatedQuestion = translateStaticText(
+                question,
+                messageLanguage
+              );
+              const displayQuestion =
+                messageLanguage !== "zh-CN" && rawMedicineName
+                  ? translatedQuestion.replaceAll(
+                      rawMedicineName,
+                      displayDrugName(
+                        rawMedicineName,
+                        messageLanguage
+                      )
+                    )
+                  : translatedQuestion;
+              return (
               <button
                 type="button"
                 key={question}
-                onClick={() => void submitQuestion(question)}
+                onClick={() => void submitQuestion(displayQuestion)}
               >
-                {question}
+                {displayQuestion}
                 <ChevronRight size={15} aria-hidden="true" />
               </button>
-            ))}
+              );
+            })}
           </div>
         ) : null}
         {!isStreaming ? (
@@ -1787,11 +2312,16 @@ export function ChatPage() {
               <button
                 type="button"
                 className="msg-action-btn"
-                title={isCopied ? "已复制" : "复制内容"}
-                onClick={() => void copyMessage(message.content, message.id)}
+                title={isCopied ? tr("已复制") : tr("复制内容")}
+                onClick={() =>
+                  void copyMessage(
+                    displayMessageContent || message.content,
+                    message.id
+                  )
+                }
               >
                 <Copy size={14} aria-hidden="true" />
-                {isCopied ? "已复制" : "复制"}
+                {isCopied ? tr("已复制") : tr("复制")}
               </button>
             ) : null}
             {showSpeakAction ? (
@@ -1800,30 +2330,34 @@ export function ChatPage() {
                 className={`msg-action-btn ${isSpeaking ? "active" : ""}`}
                 title={
                   !automaticSpeechEnabled
-                    ? "自动朗读已关闭"
+                    ? tr("自动朗读已关闭")
                     : isSpeaking
-                      ? "停止朗读"
-                      : "朗读内容"
+                      ? tr("停止朗读")
+                      : tr("朗读内容")
                 }
                 disabled={!canSpeak}
                 onClick={() =>
-                  void toggleSpeakMessage(message.id, message.content)
+                  void toggleSpeakMessage(
+                    message.id,
+                    displayMessageContent || message.content,
+                    messageLanguage
+                  )
                 }
               >
                 {!automaticSpeechEnabled ? (
                   <>
                     <VolumeX size={14} aria-hidden="true" />
-                    朗读已关闭
+                    {tr("朗读已关闭")}
                   </>
                 ) : isSpeaking ? (
                   <>
                     <Square size={14} aria-hidden="true" />
-                    停止
+                    {tr("停止")}
                   </>
                 ) : (
                   <>
                     <Volume2 size={14} aria-hidden="true" />
-                    朗读
+                    {tr("朗读")}
                   </>
                 )}
               </button>
@@ -1832,25 +2366,25 @@ export function ChatPage() {
               <button
                 type="button"
                 className="msg-action-btn"
-                title="重新生成回答"
+                title={tr("重新生成回答")}
                 onClick={() => regenerateMessage(message.id)}
               >
                 <RotateCcw size={14} aria-hidden="true" />
-                重新生成
+                {tr("重新生成")}
               </button>
             ) : null}
             <button
               type="button"
               className="msg-action-btn danger"
-              title="删除此条消息"
+              title={tr("删除此条消息")}
               onClick={() => {
-                if (confirm("确定删除这条消息吗？")) {
+                if (confirm(tr("确定删除这条消息吗？"))) {
                   deleteChatMessage(message.id, activeConversationId);
                 }
               }}
             >
               <Trash2 size={14} aria-hidden="true" />
-              删除
+              {tr("删除")}
             </button>
           </div>
         ) : null}
@@ -1871,7 +2405,11 @@ export function ChatPage() {
             <button
               type="button"
               className="icon-btn ai-sidebar-toggle"
-              aria-label={sidebarOpen ? "收起对话记录" : "展开对话记录"}
+              aria-label={
+                sidebarOpen
+                  ? tr("收起对话记录")
+                  : tr("展开对话记录")
+              }
               aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen((value) => !value)}
             >
@@ -1882,24 +2420,40 @@ export function ChatPage() {
                 <Sparkles size={21} aria-hidden="true" />
               </span>
               <span>
-                <strong>智药有方</strong>
-                <small>识药问药 · 家庭用药助手</small>
+                <strong>{tr("智药有方")}</strong>
+                <small>{tr("识药问药 · 家庭用药助手")}</small>
               </span>
             </div>
           </div>
           <div className="ai-chat-header-actions">
+            <button
+              className="btn btn-ghost ai-return-today"
+              type="button"
+              onClick={() => navigate("/today")}
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+              {tr("今日")}
+            </button>
             <span className="chip">
               <ShieldCheck size={15} aria-hidden="true" />
-              已核对 {medications.filter((item) => item.status === "active").length} 种当前药物
+              {tr("已核对 {count} 种当前药物", {
+                count: medications.filter(
+                  (item) => item.status === "active"
+                ).length
+              })}
             </span>
             <button
               className="icon-btn"
               type="button"
               aria-label={
-                automaticSpeechEnabled ? "关闭自动朗读" : "开启自动朗读"
+                automaticSpeechEnabled
+                  ? tr("关闭自动朗读")
+                  : tr("开启自动朗读")
               }
               title={
-                automaticSpeechEnabled ? "关闭自动朗读" : "开启自动朗读"
+                automaticSpeechEnabled
+                  ? tr("关闭自动朗读")
+                  : tr("开启自动朗读")
               }
               onClick={() => {
                 const next = !automaticSpeechEnabled;
@@ -1921,8 +2475,16 @@ export function ChatPage() {
             <button
               className="icon-btn"
               type="button"
-              aria-label={preferences.remindersEnabled ? "关闭吃药提醒" : "开启吃药提醒"}
-              title={preferences.remindersEnabled ? "关闭吃药提醒" : "开启吃药提醒"}
+              aria-label={
+                preferences.remindersEnabled
+                  ? tr("关闭吃药提醒")
+                  : tr("开启吃药提醒")
+              }
+              title={
+                preferences.remindersEnabled
+                  ? tr("关闭吃药提醒")
+                  : tr("开启吃药提醒")
+              }
               onClick={toggleReminders}
             >
               {preferences.remindersEnabled ? (
@@ -1955,17 +2517,21 @@ export function ChatPage() {
             <button
               type="button"
               className="ai-sidebar-backdrop"
-              aria-label="关闭对话记录"
+              aria-label={tr("关闭对话记录")}
               onClick={() => setSidebarOpen(false)}
             />
           ) : null}
-          <aside className="ai-conversation-sidebar" aria-label="历史对话记录">
+          <aside className="ai-conversation-sidebar" aria-label={tr("历史对话记录")}>
             <div className="ai-sidebar-heading">
               <div>
-                <strong>对话记录</strong>
-                <small>{conversations.length} 个对话</small>
+                <strong>{tr("对话记录")}</strong>
+                <small>
+                  {tr("{count} 个对话", {
+                    count: conversations.length
+                  })}
+                </small>
               </div>
-              <button className="icon-btn" type="button" aria-label="新建对话" onClick={startNewConversation}>
+              <button className="icon-btn" type="button" aria-label={tr("新建对话")} onClick={startNewConversation}>
                 <Plus size={20} />
               </button>
             </div>
@@ -1984,10 +2550,12 @@ export function ChatPage() {
                   >
                     <MessageSquareText size={17} aria-hidden="true" />
                     <span>
-                      <strong>{conversation.title}</strong>
+                      <strong>
+                        {displayConversationTitleText(conversation.title)}
+                      </strong>
                       <small>
                         {new Date(conversation.updatedAt).toLocaleString(
-                          "zh-CN",
+                          getAppLocale(),
                           {
                             month: "numeric",
                             day: "numeric",
@@ -2001,8 +2569,12 @@ export function ChatPage() {
                   <button
                     type="button"
                     className="ai-conversation-delete"
-                    aria-label={`删除对话：${conversation.title}`}
-                    title="删除对话"
+                    aria-label={tr("删除对话：{title}", {
+                      title: displayConversationTitleText(
+                        conversation.title
+                      )
+                    })}
+                    title={tr("删除对话")}
                     onClick={() =>
                       removeConversation(conversation.id, conversation.title)
                     }
@@ -2018,7 +2590,7 @@ export function ChatPage() {
             className={`ai-sidebar-resizer ${isResizing ? "active" : ""}`}
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖拽调整对话记录宽度"
+            aria-label={tr("拖拽调整对话记录宽度")}
             onMouseDown={(event) => {
               event.preventDefault();
               resizeStartRef.current = {
@@ -2044,10 +2616,10 @@ export function ChatPage() {
                 <span className="ai-chat-welcome-icon">
                   <Sparkles size={30} aria-hidden="true" />
                 </span>
-                <h1>有什么用药问题，直接问我</h1>
+                <h1>{tr("有什么用药问题，直接问我")}</h1>
               </section>
-              <section className="ai-recommendations" aria-label="为你推荐">
-                <p>为你推荐</p>
+              <section className="ai-recommendations" aria-label={tr("为你推荐")}>
+                <p>{tr("为你推荐")}</p>
                 {messages.length > 1 ? (
                   <button
                     type="button"
@@ -2066,7 +2638,7 @@ export function ChatPage() {
                     onClick={() => void submitQuestion(question)}
                   >
                     <MessageCircleHeart size={20} aria-hidden="true" />
-                    {question}
+                    {tr(question)}
                   </button>
                 ))}
               </section>
@@ -2117,7 +2689,7 @@ export function ChatPage() {
                         <span>
                           <strong>正在核对这张药品或中药材照片</strong>
                           <br />
-                          {photoProgress || "正在准备识别"}
+                          {tr(photoProgress || "正在准备识别")}
                         </span>
                       </span>
                     </div>
@@ -2129,7 +2701,7 @@ export function ChatPage() {
                     <div className="message-bubble">
                       <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
                         <LoaderCircle size={20} className="spin" aria-hidden="true" />
-                        {thinkingLabel}
+                        {tr(thinkingLabel)}
                       </span>
                     </div>
                   </article>
@@ -2139,8 +2711,8 @@ export function ChatPage() {
                 <button
                   type="button"
                   className="chat-scroll-bottom"
-                  aria-label="直达回答底部"
-                  title="直达底部"
+                  aria-label={tr("直达回答底部")}
+                  title={tr("直达底部")}
                   onClick={scrollToConversationBottom}
                 >
                   <ArrowDown size={22} aria-hidden="true" />
@@ -2153,16 +2725,19 @@ export function ChatPage() {
         <div className="ai-composer-wrap">
           <div className="ai-composer">
             <div className="ai-search-field">
-              <span className="sr-only">输入您想问的用药问题</span>
+              <span className="sr-only">{tr("输入您想问的用药问题")}</span>
               <textarea
                 ref={composerInputRef}
                 rows={1}
                 value={input}
                 placeholder={
                   composerSkill
-                    ? composerSkills.find((item) => item.id === composerSkill)
-                        ?.placeholder
-                    : "有什么用药问题，直接问我…"
+                    ? tr(
+                        composerSkills.find(
+                          (item) => item.id === composerSkill
+                        )?.placeholder || ""
+                      )
+                        : tr("有什么用药问题，直接问我…")
                 }
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
@@ -2177,8 +2752,8 @@ export function ChatPage() {
                 <button
                   className="ai-round-tool"
                   type="button"
-                  aria-label="开始新对话"
-                  title="新对话"
+                  aria-label={tr("开始新对话")}
+                  title={tr("新建对话")}
                   onClick={startNewConversation}
                 >
                   <Plus size={21} aria-hidden="true" />
@@ -2186,8 +2761,8 @@ export function ChatPage() {
                 <button
                   className="ai-round-tool"
                   type="button"
-                  aria-label="拍照识药"
-                  title="拍照识药"
+                  aria-label={tr("拍照识药")}
+                  title={tr("拍照识药")}
                   onClick={startCameraScan}
                 >
                   <Camera size={21} aria-hidden="true" />
@@ -2195,7 +2770,7 @@ export function ChatPage() {
                 <button
                   type="button"
                   className={`ai-mic-button ${speech.listening ? "listening" : ""}`}
-                  aria-label="按住说话，松开结束"
+                  aria-label={tr("按住说话，松开结束")}
                   disabled={!speech.supported || speech.processing}
                   onContextMenu={(event) => event.preventDefault()}
                   onPointerDown={(event) => {
@@ -2242,7 +2817,7 @@ export function ChatPage() {
                         }}
                       >
                         <Sparkles size={18} aria-hidden="true" />
-                        智能问药
+                        {tr("智能问药")}
                       </button>
                       {composerSkills.map((skill) => {
                         const Icon = skill.icon;
@@ -2260,12 +2835,12 @@ export function ChatPage() {
                             }}
                           >
                             <Icon size={18} aria-hidden="true" />
-                            {skill.label}
+                            {tr(skill.label)}
                           </button>
                         );
                       })}
                       <span className="ai-skill-divider" />
-                      <p>回答方式</p>
+                      <p>{tr("回答方式")}</p>
                       {(
                         [
                           [
@@ -2302,8 +2877,8 @@ export function ChatPage() {
                         >
                           <Icon size={18} aria-hidden="true" />
                           <span className="ai-answer-mode-copy">
-                            <strong>{label}</strong>
-                            <small>{description}</small>
+                            <strong>{tr(label)}</strong>
+                            <small>{tr(description)}</small>
                           </span>
                         </button>
                       ))}
@@ -2317,7 +2892,10 @@ export function ChatPage() {
                         }}
                       >
                         <ExternalLink size={18} aria-hidden="true" />
-                        {selectedSkill?.researchLabel || "深入研究药品"}
+                        {tr(
+                          selectedSkill?.researchLabel ||
+                            "深入研究药品"
+                        )}
                       </button>
                     </div>
                   ) : null}
@@ -2326,7 +2904,7 @@ export function ChatPage() {
                   <button
                     className="ai-send-button stop"
                     type="button"
-                    aria-label="结束语音"
+                    aria-label={tr("结束语音")}
                     onClick={speech.stop}
                   >
                     <Square size={18} aria-hidden="true" />
@@ -2335,8 +2913,8 @@ export function ChatPage() {
                   <button
                     className="ai-send-button stop"
                     type="button"
-                    aria-label="停止生成"
-                    title="停止生成"
+                    aria-label={tr("停止生成")}
+                    title={tr("停止生成")}
                     onClick={stopGeneration}
                   >
                     <Square size={18} aria-hidden="true" />
@@ -2345,7 +2923,7 @@ export function ChatPage() {
                   <button
                     className="ai-send-button"
                     type="button"
-                    aria-label="发送"
+                    aria-label={tr("发送")}
                     disabled={!input.trim()}
                     onClick={() => void submitQuestion()}
                   >
@@ -2392,9 +2970,16 @@ export function ChatPage() {
             aria-labelledby="delete-conversation-title"
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <h2 id="delete-conversation-title">删除这段对话？</h2>
+            <h2 id="delete-conversation-title">{tr("删除这段对话？")}</h2>
             <p>
-              “{conversationToDelete.title}”删除后不能恢复，其他对话和用药档案不会受影响。
+              {tr(
+                "“{title}”删除后不能恢复，其他对话和用药档案不会受影响。",
+                {
+                  title: displayConversationTitleText(
+                    conversationToDelete.title
+                  )
+                }
+              )}
             </p>
             <div className="modal-actions">
               <button
@@ -2403,7 +2988,7 @@ export function ChatPage() {
                 onClick={confirmDeleteConversation}
               >
                 <Trash2 size={18} aria-hidden="true" />
-                确认删除
+                {tr("确认删除")}
               </button>
               <button
                 type="button"
@@ -2421,10 +3006,16 @@ export function ChatPage() {
 }
 
 function MessageRisk({
-  riskCheck
+  riskCheck,
+  language = getAppLocale()
 }: {
   riskCheck: RiskCheck;
+  language?: AppLocale;
 }) {
+  const localizedSnapshot = useLocalizedDrugNames(
+    riskCheck.medicationSnapshot,
+    language
+  );
   return (
     <div className="message-risk">
       <div className="message-risk-top">
@@ -2435,10 +3026,14 @@ function MessageRisk({
       <details style={{ marginTop: 10 }}>
         <summary style={{ color: "var(--primary)", fontWeight: 700 }}>
           <ChevronDown size={16} style={{ verticalAlign: "middle" }} aria-hidden="true" />
-          查看依据与核查范围
+          {tr("查看依据与核查范围")}
         </summary>
         <p style={{ marginTop: 8 }}>
-          本次核对：{riskCheck.medicationSnapshot.join("、") || "没有当前药物"}
+          {tr("本次核对：")}
+          {localizedSnapshot.values
+            .filter(Boolean)
+            .join(listSeparatorFor(language)) ||
+            tr("没有当前药物")}
         </p>
         <SourcesBlock sourceIds={riskCheck.sourceIds} />
       </details>

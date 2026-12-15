@@ -2,11 +2,15 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureLanguage } from "./i18n";
 import { useQwenSpeechRecognition } from "./qwenSpeech";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 class FakeMediaRecorder {
   static instances: FakeMediaRecorder[] = [];
+  static emitAudio = false;
   state: RecordingState = "inactive";
   mimeType = "audio/webm";
   ondataavailable: ((event: BlobEvent) => void) | null = null;
@@ -18,6 +22,11 @@ class FakeMediaRecorder {
 
   start() {
     this.state = "recording";
+    if (FakeMediaRecorder.emitAudio) {
+      this.ondataavailable?.({
+        data: new Blob(["recorded voice"], { type: "audio/webm" })
+      } as BlobEvent);
+    }
   }
 
   stop() {
@@ -48,6 +57,7 @@ function Harness() {
 describe("useQwenSpeechRecognition hold behavior", () => {
   beforeEach(() => {
     FakeMediaRecorder.instances = [];
+    FakeMediaRecorder.emitAudio = false;
     Object.assign(window, { MediaRecorder: FakeMediaRecorder });
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
@@ -62,6 +72,8 @@ describe("useQwenSpeechRecognition hold behavior", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    configureLanguage("zh-CN", "mandarin", "");
+    vi.unstubAllGlobals();
   });
 
   it("keeps recording beyond the old two-second cutoff and stops on release", async () => {
@@ -84,6 +96,45 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     await act(async () => buttons[1].click());
     expect(FakeMediaRecorder.instances[0].state).toBe("inactive");
     expect(document.querySelector("output")?.textContent).toBe("released");
-    root.unmount();
+    await act(async () => root.unmount());
+  });
+
+  it("asks the speech service to detect the spoken language while keeping the dialect hint", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    configureLanguage("zh-CN", "sichuan", "成都话");
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        requests.push(
+          JSON.parse(String(init?.body || "{}")) as Record<string, unknown>
+        );
+        return new Response(JSON.stringify({ text: "氨氯地平" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<Harness />));
+    const buttons = document.querySelectorAll("button");
+
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      locale: "zh-CN",
+      dialect: "sichuan",
+      customDialectName: "成都话",
+      autoLanguage: true
+    });
+    await act(async () => root.unmount());
   });
 });

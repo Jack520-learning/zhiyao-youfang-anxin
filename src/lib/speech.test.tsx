@@ -9,8 +9,12 @@ import {
   preloadSpeech,
   speakText,
   stopSpeaking,
+  testVoiceMode,
   useSpeechRecognition
 } from "./speech";
+import { configureLanguage } from "./i18n";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 class FakeRecognition {
   static instances: FakeRecognition[] = [];
@@ -56,6 +60,7 @@ describe("useSpeechRecognition hold behavior", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    configureLanguage("zh-CN", "mandarin", "");
   });
 
   it("restarts after a transient end while still held, and stops after release", async () => {
@@ -77,13 +82,24 @@ describe("useSpeechRecognition hold behavior", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     expect(FakeRecognition.instances[0].starts).toBe(2);
-    root.unmount();
+    await act(async () => root.unmount());
+  });
+
+  it("uses the matching browser-recognition locale for Cantonese", async () => {
+    configureLanguage("zh-CN", "cantonese", "");
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<Harness />));
+    const buttons = document.querySelectorAll("button");
+    await act(async () => buttons[0].click());
+    expect(FakeRecognition.instances.at(-1)?.lang).toBe("zh-HK");
+    await act(async () => root.unmount());
   });
 });
 
 describe("speech playback start", () => {
   afterEach(() => {
     stopSpeaking();
+    configureLanguage("zh-CN", "mandarin", "");
     vi.unstubAllGlobals();
   });
 
@@ -139,6 +155,156 @@ describe("speech playback start", () => {
       expected.male,
       expected.calm
     ]);
+  });
+
+  it("previews every voice, including custom voices, in the active language scenario", async () => {
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        requests.push(body);
+        return new Response(
+          JSON.stringify({
+            audioUrl: `https://audio.example/${String(body.locale)}-${String(body.voiceMode)}.wav`,
+            voice:
+              body.voiceMode === "custom"
+                ? body.customVoiceId
+                : "language-voice"
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+    vi.stubGlobal("Audio", FakeAudio);
+
+    configureLanguage("en-US", "mandarin");
+    await expect(
+      testVoiceMode("custom", "qwen-audio-preview-en")
+    ).resolves.toBe(true);
+    expect(requests[0]).toMatchObject({
+      locale: "en-US",
+      language: "en-US",
+      voiceMode: "custom",
+      customVoiceId: "qwen-audio-preview-en"
+    });
+    expect(String(requests[0].text)).toContain(
+      "personal health assistant"
+    );
+
+    configureLanguage("ko-KR", "mandarin");
+    await expect(testVoiceMode("warm")).resolves.toBe(true);
+    expect(requests[1]).toMatchObject({
+      locale: "ko-KR",
+      language: "ko-KR",
+      voiceMode: "warm"
+    });
+    expect(String(requests[1].text)).toContain("부드럽고 또렷한");
+
+    configureLanguage("zh-CN", "sichuan");
+    await expect(
+      testVoiceMode("custom", "qwen-audio-preview-sc")
+    ).resolves.toBe(true);
+    expect(requests[2]).toMatchObject({
+      locale: "zh-CN",
+      dialect: "sichuan",
+      voiceMode: "custom",
+      customVoiceId: "qwen-audio-preview-sc"
+    });
+    expect(String(requests[2].text)).toContain("莫慌");
+  });
+
+  it("uses each message's input language for TTS independently of the interface language", async () => {
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        requests.push(body);
+        return new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/per-message.wav",
+            voice: "language-voice"
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+    vi.stubGlobal("Audio", FakeAudio);
+
+    configureLanguage("zh-CN", "sichuan");
+    await expect(
+      speakText(
+        "Hello, how should I take this medicine?",
+        true,
+        "warm",
+        undefined,
+        { locale: "en-US" }
+      )
+    ).resolves.toBe(true);
+    expect(requests[0]).toMatchObject({
+      locale: "en-US",
+      dialect: "mandarin",
+      language: "en-US",
+      dialectLabel: "English"
+    });
+    expect(String(requests[0].text)).toContain(
+      "how should I take"
+    );
+
+    configureLanguage("en-US", "mandarin");
+    await expect(
+      speakText(
+        "你好，这个药怎么吃？",
+        true,
+        "warm",
+        undefined,
+        {
+          locale: "zh-CN",
+          dialect: "sichuan",
+          customDialectName: "成都话"
+        }
+      )
+    ).resolves.toBe(true);
+    expect(requests[1]).toMatchObject({
+      locale: "zh-CN",
+      dialect: "sichuan",
+      customDialectName: "成都话",
+      language: "zh-CN",
+      dialectLabel: "Sichuanese"
+    });
   });
 
   it("does not play a mismatched voice returned by the service", async () => {
@@ -504,5 +670,80 @@ describe("speech playback start", () => {
     ).resolves.toBe(false);
     expect(spoken).toBe(0);
     expect(getSpeechStatus()).toBe("idle");
+  });
+
+  it("sends language and dialect to TTS and isolates cached audio by scenario", async () => {
+    const requests: Array<Record<string, unknown>> = [];
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    Object.assign(window, {
+      speechSynthesis: {
+        cancel: () => undefined,
+        getVoices: () => []
+      }
+    });
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        requests.push(body);
+        return new Response(
+          JSON.stringify({
+            audioUrl: `https://audio.example/${requests.length}.wav`,
+            voice: `voice-${requests.length}`,
+            voiceSource: "language",
+            dialectVoiceConfigured: true
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      })
+    );
+    const text = "多场景朗读缓存隔离测试";
+
+    configureLanguage("zh-CN", "sichuan", "成都话");
+    await expect(speakText(text, true, "warm")).resolves.toBe(true);
+    configureLanguage("zh-CN", "cantonese", "");
+    await expect(speakText(text, true, "warm")).resolves.toBe(true);
+    configureLanguage("en-US", "mandarin", "");
+    await expect(speakText(text, true, "warm")).resolves.toBe(true);
+
+    expect(requests).toHaveLength(3);
+    expect(requests[0]).toMatchObject({
+      locale: "zh-CN",
+      dialect: "sichuan",
+      customDialectName: "成都话",
+      language: "zh-CN",
+      dialectLabel: "Sichuanese"
+    });
+    expect(requests[1]).toMatchObject({
+      locale: "zh-CN",
+      dialect: "cantonese",
+      language: "zh-HK",
+      dialectLabel: "Cantonese"
+    });
+    expect(requests[2]).toMatchObject({
+      locale: "en-US",
+      dialect: "mandarin",
+      language: "en-US",
+      dialectLabel: "English"
+    });
   });
 });

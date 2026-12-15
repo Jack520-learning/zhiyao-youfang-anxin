@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { toChineseErrorMessage } from "./userMessage";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  tr
+} from "./i18n";
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -85,11 +91,13 @@ export function useQwenSpeechRecognition(
           type: recorder.mimeType || mimeType || "audio/webm"
         });
         if (!blob.size) {
-          setError("没有录到声音，请再按住说一次。");
+          setError(
+            tr("没有录到声音，请再按住说一次。")
+          );
           return;
         }
         setProcessing(true);
-        setInterim("正在识别语音…");
+        setInterim(`${tr("正在识别语音")}…`);
         try {
           const audioDataUrl = await blobToDataUrl(blob);
           const response = await fetch("/api/transcribe", {
@@ -97,7 +105,11 @@ export function useQwenSpeechRecognition(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               audioDataUrl,
-              mimeType: blob.type
+              mimeType: blob.type,
+              locale: getAppLocale(),
+              dialect: getChineseDialect(),
+              customDialectName: getCustomDialectName(),
+              autoLanguage: true
             })
           });
           const payload = (await response.json()) as {
@@ -105,14 +117,16 @@ export function useQwenSpeechRecognition(
             error?: string;
           };
           if (!response.ok || !payload.text) {
-            throw new Error(payload.error || "语音识别服务没有返回文字");
+            throw new Error(
+              payload.error || tr("语音识别服务没有返回文字")
+            );
           }
           callbackRef.current(payload.text);
         } catch (transcriptionError) {
           setError(
             toChineseErrorMessage(
               transcriptionError,
-              "语音识别失败，请检查网络后重试。"
+              tr("语音识别失败，请检查网络后重试。")
             )
           );
         } finally {
@@ -126,7 +140,7 @@ export function useQwenSpeechRecognition(
     } catch {
       holdingRef.current = false;
       setListening(false);
-      setError("无法使用麦克风，请检查浏览器权限。");
+      setError(tr("无法使用麦克风，请检查浏览器权限。"));
     }
   }
 

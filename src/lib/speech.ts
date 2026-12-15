@@ -4,6 +4,17 @@ import {
   GENERAL_KNOWLEDGE_NOTICE,
   stripGeneralKnowledgeNotices
 } from "./generalNotice";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  getDialectDefinition,
+  getSpeechRecognitionLanguageTag,
+  tr,
+  type AppLocale,
+  type ChineseDialect
+} from "./i18n";
+import { formatVoicePreviewSpeech } from "./localizedFallback";
 
 interface SpeechRecognitionResultLike {
   readonly transcript: string;
@@ -65,7 +76,7 @@ export function useSpeechRecognition(
     const Constructor = getSpeechConstructor();
     if (!Constructor) return;
     const recognition = new Constructor();
-    recognition.lang = "zh-CN";
+    recognition.lang = getSpeechRecognitionLanguageTag();
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.onresult = (event) => {
@@ -93,7 +104,7 @@ export function useSpeechRecognition(
       if (holdingRef.current && !fatalErrors.includes(event.error)) {
         setError(
           event.error === "network"
-            ? "语音服务短暂中断，正在继续聆听；松开按钮结束。"
+            ? tr("语音服务短暂中断，正在继续聆听；松开按钮结束。")
             : ""
         );
         return;
@@ -101,8 +112,8 @@ export function useSpeechRecognition(
       holdingRef.current = false;
       setError(
         event.error === "not-allowed"
-          ? "麦克风权限未开启，可以改用文字输入。"
-          : "没有听清，请再说一次或改用文字。"
+          ? tr("麦克风权限未开启，可以改用文字输入。")
+          : tr("没有听清，请再说一次或改用文字。")
       );
       setListening(false);
     };
@@ -140,18 +151,19 @@ export function useSpeechRecognition(
     start: () => {
       setError("");
       if (!recognitionRef.current) {
-        setError("当前浏览器不支持语音输入，可以改用文字输入。");
+        setError(tr("当前浏览器不支持语音输入，可以改用文字输入。"));
         return;
       }
       try {
         holdingRef.current = true;
         if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
         finalTextRef.current = "";
+        recognitionRef.current.lang = getSpeechRecognitionLanguageTag();
         recognitionRef.current.start();
         setListening(true);
       } catch {
         holdingRef.current = false;
-        setError("语音功能正在使用中，请稍后再试。");
+        setError(tr("语音功能正在使用中，请稍后再试。"));
       }
     },
     stop: () => {
@@ -169,6 +181,23 @@ export function useSpeechRecognition(
 export type VoiceMode = "warm" | "clear" | "male" | "calm" | "custom";
 export type SpeechPlaybackState = "idle" | "speaking" | "paused";
 export type SpeechStatus = SpeechPlaybackState | "loading";
+export interface SpeechScenarioOptions {
+  locale?: AppLocale;
+  dialect?: ChineseDialect;
+  customDialectName?: string;
+}
+
+interface ResolvedSpeechScenario {
+  locale: AppLocale;
+  dialect: ChineseDialect;
+  customDialectName: string;
+  key: string;
+  languageTag: string;
+  browserLanguageTag: string;
+  promptLabel: string;
+  dialectKeywords: string[];
+  isDefaultChinese: boolean;
+}
 
 let preferredVoiceMode: VoiceMode = DEFAULT_VOICE_MODE;
 let currentAudio: HTMLAudioElement | null = null;
@@ -186,6 +215,7 @@ const speechAudioRequests = new Map<
 >();
 const unavailableCustomVoiceIds = new Set<string>();
 let speechFallbackNotice = "";
+let browserSpeechActive = false;
 const expectedSystemVoices: Record<
   Exclude<VoiceMode, "custom">,
   string
@@ -195,6 +225,58 @@ const expectedSystemVoices: Record<
   male: "longanyang_v3.1",
   calm: "longcheng_v3.1"
 };
+
+function resolveSpeechScenario(
+  options?: SpeechScenarioOptions
+): ResolvedSpeechScenario {
+  const locale = options?.locale ?? getAppLocale();
+  const dialect =
+    locale === "zh-CN"
+      ? options?.dialect ?? getChineseDialect()
+      : "mandarin";
+  const customDialectName =
+    locale === "zh-CN"
+      ? options?.customDialectName ?? getCustomDialectName()
+      : "";
+  const definition = getDialectDefinition(dialect);
+  const languageTag =
+    locale === "en-US"
+      ? "en-US"
+      : locale === "ko-KR"
+        ? "ko-KR"
+        : definition.bcp47;
+  const browserLanguageTag =
+    locale === "en-US"
+      ? "en-US"
+      : locale === "ko-KR"
+        ? "ko-KR"
+        : dialect === "cantonese"
+          ? "zh-HK"
+          : dialect === "taiwan"
+            ? "zh-TW"
+            : "zh-CN";
+  const promptLabel =
+    locale === "en-US"
+      ? "English"
+      : locale === "ko-KR"
+        ? "Korean"
+        : dialect === "custom" && customDialectName
+          ? customDialectName
+          : definition.serverHint;
+  return {
+    locale,
+    dialect,
+    customDialectName,
+    key: `${locale}:${dialect}:${customDialectName}`,
+    languageTag,
+    browserLanguageTag,
+    promptLabel,
+    dialectKeywords: definition.keywords,
+    isDefaultChinese:
+      locale === "zh-CN" && dialect === "mandarin"
+  };
+}
+
 function emitSpeechState() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("speech-state-change"));
@@ -207,14 +289,23 @@ function finishSpeechSequence() {
   emitSpeechState();
 }
 
-function naturalSpeechText(text: string): string {
-  const hadNotice = text.includes("温馨提示");
+function naturalSpeechText(
+  text: string,
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+): string {
+  const hadNotice =
+    scenario.locale === "zh-CN" &&
+    scenario.dialect === "mandarin" &&
+    text.includes("温馨提示");
   const cleanText = stripGeneralKnowledgeNotices(text);
   const spoken = cleanText
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/[*_#>`~]/g, "")
-    .replace(/\r?\n+/g, "。")
+    .replace(
+      /\r?\n+/g,
+      scenario.locale === "zh-CN" ? "。" : " "
+    )
     .replace(/。{2,}/g, "。")
     .replace(/\s+/g, " ")
     .trim();
@@ -223,9 +314,27 @@ function naturalSpeechText(text: string): string {
     : spoken;
 }
 
-function splitSpeechChunks(text: string, maxLength = 180): string[] {
+function speechProfileKey(scenario: ResolvedSpeechScenario): string {
+  return scenario.key;
+}
+
+function isDefaultChineseScenario(
+  scenario: ResolvedSpeechScenario
+): boolean {
+  return scenario.isDefaultChinese;
+}
+
+function splitSpeechChunks(
+  text: string,
+  maxLength = 180,
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+): string[] {
   const sentences =
-    naturalSpeechText(text).match(/[^。！？；!?;]+[。！？；!?;]?/g) || [];
+    naturalSpeechText(text, scenario).match(
+      scenario.locale === "zh-CN"
+        ? /[^。！？；!?;]+[。！？；!?;]?/g
+        : /[^.!?;\n]+[.!?;]*/g
+    ) || [];
   const chunks: string[] = [];
   let current = "";
   for (const sentence of sentences) {
@@ -239,16 +348,145 @@ function splitSpeechChunks(text: string, maxLength = 180): string[] {
     }
   }
   if (current) chunks.push(current);
-  return chunks.length ? chunks : [naturalSpeechText(text)];
+  return chunks.length
+    ? chunks
+    : [naturalSpeechText(text, scenario)];
+}
+
+function findBrowserVoice(
+  languageTag: string,
+  dialectKeywords: string[],
+  specificOnly = false
+): SpeechSynthesisVoice | undefined {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return undefined;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const exact = voices.find(
+    (voice) => voice.lang.toLowerCase() === languageTag.toLowerCase()
+  );
+  if (exact && dialectKeywords.length === 0) return exact;
+  const keywordMatch = voices.find((voice) => {
+    const combined = `${voice.name} ${voice.lang}`.toLowerCase();
+    return dialectKeywords.some((keyword) =>
+      combined.includes(keyword.toLowerCase())
+    );
+  });
+  if (keywordMatch) return keywordMatch;
+  if (specificOnly) return undefined;
+  const dialectName = exact?.name.toLowerCase() || "";
+  if (
+    exact &&
+    dialectKeywords.some((keyword) =>
+      dialectName.includes(keyword.toLowerCase())
+    )
+  ) {
+    return exact;
+  }
+  const baseLanguage = languageTag.split("-")[0].toLowerCase();
+  return (
+    exact ||
+    voices.find((voice) =>
+      voice.lang.toLowerCase().startsWith(`${baseLanguage}-`)
+    ) ||
+    voices.find((voice) =>
+      voice.lang.toLowerCase().startsWith(baseLanguage)
+    )
+  );
+}
+
+function findPreferredBrowserScenarioVoice(
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+):
+  | SpeechSynthesisVoice
+  | undefined {
+  if (
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window) ||
+    isDefaultChineseScenario(scenario)
+  ) {
+    return undefined;
+  }
+  if (scenario.locale === "en-US" || scenario.locale === "ko-KR") {
+    return findBrowserVoice(
+      scenario.browserLanguageTag,
+      [],
+      true
+    );
+  }
+  if (
+    scenario.dialect === "cantonese" ||
+    scenario.dialect === "taiwan"
+  ) {
+    return findBrowserVoice(
+      scenario.browserLanguageTag,
+      [],
+      true
+    );
+  }
+  return findBrowserVoice(
+    scenario.browserLanguageTag,
+    scenario.dialectKeywords,
+    true
+  );
+}
+
+function playBrowserSpeech(
+  text: string,
+  requestVersion: number,
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+): Promise<boolean> {
+  if (
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window) ||
+    typeof SpeechSynthesisUtterance === "undefined"
+  ) {
+    return Promise.resolve(false);
+  }
+  const spokenText = naturalSpeechText(text, scenario);
+  if (!spokenText) return Promise.resolve(false);
+  const utterance = new SpeechSynthesisUtterance(spokenText);
+  utterance.lang = scenario.browserLanguageTag;
+  utterance.rate = 0.95;
+  utterance.pitch = 1;
+  const voice = findBrowserVoice(
+    scenario.browserLanguageTag,
+    scenario.dialectKeywords
+  );
+  if (voice) utterance.voice = voice;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      browserSpeechActive = false;
+      if (requestVersion === speechRequestVersion) {
+        finishSpeechSequence();
+      }
+      resolve(ok);
+    };
+    utterance.onend = () => finish(true);
+    utterance.onerror = () => finish(false);
+    if (requestVersion !== speechRequestVersion) {
+      finish(false);
+      return;
+    }
+    browserSpeechActive = true;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
 }
 
 export async function speakText(
   text: string,
   enabled = true,
   voiceMode: VoiceMode = "warm",
-  customVoiceId?: string
+  customVoiceId?: string,
+  scenarioOptions?: SpeechScenarioOptions
 ): Promise<boolean> {
   if (!enabled || !text.trim()) return Promise.resolve(false);
+  const scenario = resolveSpeechScenario(scenarioOptions);
   stopSpeaking();
   speechSequenceActive = true;
   preferredVoiceMode = voiceMode;
@@ -257,7 +495,12 @@ export async function speakText(
   speechAbortController = abortController;
   speechPending = true;
   emitSpeechState();
-  const cached = getCachedSpeechAudio(text, voiceMode, customVoiceId);
+  const cached = getCachedSpeechAudio(
+    text,
+    voiceMode,
+    customVoiceId,
+    scenario
+  );
   try {
     if (cached) {
       return await playAudioUrl(
@@ -266,14 +509,34 @@ export async function speakText(
         finishSpeechSequence
       );
     }
+    if (
+      voiceMode !== "custom" &&
+      findPreferredBrowserScenarioVoice(scenario)
+    ) {
+      const browserPlayed = await playBrowserSpeech(
+        text,
+        requestVersion,
+        scenario
+      );
+      if (browserPlayed) return true;
+    }
     return await playServerAudio(
       text,
       voiceMode,
       customVoiceId,
       requestVersion,
-      abortController.signal
+      abortController.signal,
+      scenario
     );
   } catch {
+    if (!isDefaultChineseScenario(scenario)) {
+      const browserPlayed = await playBrowserSpeech(
+        text,
+        requestVersion,
+        scenario
+      );
+      if (browserPlayed) return true;
+    }
     finishSpeechSequence();
     return false;
   } finally {
@@ -296,10 +559,11 @@ export function consumeSpeechFallbackNotice(): string {
 function getCachedSpeechAudio(
   text: string,
   voiceMode: VoiceMode,
-  customVoiceId?: string
+  customVoiceId: string | undefined,
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
 ) {
-  const spokenText = naturalSpeechText(text);
-  const cacheKey = `${voiceMode}:${customVoiceId || "default"}:${spokenText}`;
+  const spokenText = naturalSpeechText(text, scenario);
+  const cacheKey = `${speechProfileKey(scenario)}:${voiceMode}:${customVoiceId || "default"}:${spokenText}`;
   const cached = speechUrlCache.get(cacheKey);
   if (!cached || Date.now() - cached.createdAt >= 10 * 60 * 1000) {
     return null;
@@ -344,9 +608,10 @@ async function playServerAudio(
   voiceMode: VoiceMode,
   customVoiceId: string | undefined,
   requestVersion: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  scenario: ResolvedSpeechScenario
 ): Promise<boolean> {
-  const chunks = splitSpeechChunks(text);
+  const chunks = splitSpeechChunks(text, 180, scenario);
   async function playChunk(
     index: number,
     preparedUrl?: Promise<{ audioUrl: string; voice: string }>
@@ -357,7 +622,8 @@ async function playServerAudio(
         chunks[index],
         voiceMode,
         customVoiceId,
-        signal
+        signal,
+        scenario
       )
     );
     if (requestVersion !== speechRequestVersion) return false;
@@ -367,7 +633,8 @@ async function playServerAudio(
             chunks[index + 1],
             voiceMode,
             customVoiceId,
-            signal
+            signal,
+            scenario
           )
         : undefined;
     return playAudioUrl(payload.audioUrl, requestVersion, () => {
@@ -392,18 +659,35 @@ async function getSpeechAudioUrl(
   text: string,
   voiceMode: VoiceMode,
   customVoiceId?: string,
-  signal?: AbortSignal
-): Promise<{ audioUrl: string; voice: string }> {
+  signal?: AbortSignal,
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+): Promise<{
+  audioUrl: string;
+  voice: string;
+  voiceSource?: string;
+  dialectVoiceConfigured?: boolean;
+}> {
   if (
     voiceMode === "custom" &&
     customVoiceId &&
     unavailableCustomVoiceIds.has(customVoiceId)
   ) {
-    return getSpeechAudioUrl(text, "warm", undefined, signal);
+    return getSpeechAudioUrl(
+      text,
+      "warm",
+      undefined,
+      signal,
+      scenario
+    );
   }
-  const spokenText = naturalSpeechText(text);
-  const cacheKey = `${voiceMode}:${customVoiceId || "default"}:${spokenText}`;
-  const cached = getCachedSpeechAudio(text, voiceMode, customVoiceId);
+  const spokenText = naturalSpeechText(text, scenario);
+  const cacheKey = `${speechProfileKey(scenario)}:${voiceMode}:${customVoiceId || "default"}:${spokenText}`;
+  const cached = getCachedSpeechAudio(
+    text,
+    voiceMode,
+    customVoiceId,
+    scenario
+  );
   if (cached) return cached;
   const pendingRequest = speechAudioRequests.get(cacheKey);
   if (pendingRequest) return pendingRequest;
@@ -416,7 +700,12 @@ async function getSpeechAudioUrl(
       body: JSON.stringify({
         text: spokenText,
         voiceMode,
-        customVoiceId
+        customVoiceId,
+        locale: scenario.locale,
+        dialect: scenario.dialect,
+        customDialectName: scenario.customDialectName,
+        language: scenario.languageTag,
+        dialectLabel: scenario.promptLabel
       })
     });
     if (!response.ok) {
@@ -427,14 +716,24 @@ async function getSpeechAudioUrl(
       ) {
         unavailableCustomVoiceIds.add(customVoiceId);
         speechFallbackNotice =
-          "当前专属音色已失效，已切换到温和女声。可在“我的”中重新录制专属音色。";
-        return getSpeechAudioUrl(text, "warm", undefined, signal);
+          tr(
+            "当前专属音色已失效，已切换到温和女声。可在“我的”中重新录制专属音色。"
+          );
+        return getSpeechAudioUrl(
+          text,
+          "warm",
+          undefined,
+          signal,
+          scenario
+        );
       }
       throw new Error("服务端语音合成不可用");
     }
     const payload = (await response.json()) as {
       audioUrl?: string;
       voice?: string;
+      voiceSource?: string;
+      dialectVoiceConfigured?: boolean;
     };
     if (!payload.audioUrl) throw new Error("没有返回音频");
     if (voiceMode === "custom") {
@@ -446,19 +745,31 @@ async function getSpeechAudioUrl(
         if (customVoiceId) {
           unavailableCustomVoiceIds.add(customVoiceId);
           speechFallbackNotice =
-            "当前专属音色不可用，已切换到温和女声。可在“我的”中重新录制专属音色。";
+            tr(
+              "当前专属音色不可用，已切换到温和女声。可在“我的”中重新录制专属音色。"
+            );
         }
-        return getSpeechAudioUrl(text, "warm", undefined, signal);
+        return getSpeechAudioUrl(
+          text,
+          "warm",
+          undefined,
+          signal,
+          scenario
+        );
       }
-    } else {
+    } else if (isDefaultChineseScenario(scenario)) {
       const expectedVoice = expectedSystemVoices[voiceMode];
       if (payload.voice !== expectedVoice) {
         throw new Error("语音服务返回了不匹配的音色");
       }
+    } else if (!payload.voice) {
+      throw new Error("语音服务没有返回语言音色");
     }
     return {
       audioUrl: payload.audioUrl,
-      voice: payload.voice || voiceMode
+      voice: payload.voice || voiceMode,
+      voiceSource: payload.voiceSource,
+      dialectVoiceConfigured: payload.dialectVoiceConfigured
     };
   })();
   speechAudioRequests.set(cacheKey, request);
@@ -479,10 +790,17 @@ async function getSpeechAudioUrl(
 export async function preloadSpeech(
   text: string,
   voiceMode: VoiceMode = "warm",
-  customVoiceId?: string
+  customVoiceId?: string,
+  scenarioOptions?: SpeechScenarioOptions
 ): Promise<void> {
   if (!text.trim()) return;
-  await getSpeechAudioUrl(text, voiceMode, customVoiceId);
+  await getSpeechAudioUrl(
+    text,
+    voiceMode,
+    customVoiceId,
+    undefined,
+    resolveSpeechScenario(scenarioOptions)
+  );
 }
 
 export function getSpeechPlaybackState(): SpeechPlaybackState {
@@ -522,6 +840,10 @@ export function stopSpeaking() {
   speechSequenceActive = false;
   speechAbortController?.abort();
   speechAbortController = null;
+  if (browserSpeechActive && typeof window !== "undefined") {
+    window.speechSynthesis?.cancel();
+    browserSpeechActive = false;
+  }
   if (currentAudio) {
     currentAudio.pause();
     currentAudio.currentTime = 0;
@@ -534,22 +856,8 @@ export function testVoiceMode(
   mode: VoiceMode,
   customVoiceId?: string
 ): Promise<boolean> {
-  if (mode === "custom" && customVoiceId) {
-    return speakText(
-      "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。",
-      true,
-      mode,
-      customVoiceId
-    );
-  }
   return speakText(
-    mode === "warm"
-      ? "您好，我会用温和清楚的声音陪您核对用药。"
-      : mode === "clear"
-        ? "您好，现在使用清晰明亮的音色为您朗读。"
-        : mode === "male"
-          ? "您好，现在使用清晰男声为您朗读。"
-          : "您好，现在使用沉稳男声慢慢为您朗读。",
+    formatVoicePreviewSpeech(mode),
     true,
     mode,
     customVoiceId
@@ -557,15 +865,17 @@ export function testVoiceMode(
 }
 
 export function getVoiceModeLabel(mode: VoiceMode): string {
-  return mode === "warm"
-    ? "温和女声"
-    : mode === "clear"
-      ? "明亮女声"
-      : mode === "male"
-        ? "清晰男声"
-        : mode === "calm"
-          ? "沉稳男声"
-          : "我的专属音色";
+  return tr(
+    mode === "warm"
+      ? "温和女声"
+      : mode === "clear"
+        ? "明亮女声"
+        : mode === "male"
+          ? "清晰男声"
+          : mode === "calm"
+            ? "沉稳男声"
+            : "我的专属音色"
+  );
 }
 
 export function currentPreferredVoiceMode(): VoiceMode {
@@ -581,6 +891,6 @@ export async function deleteCustomVoiceRemote(voiceId: string): Promise<void> {
     const payload = (await response.json().catch(() => null)) as {
       error?: string;
     } | null;
-    throw new Error(payload?.error || "专属音色删除失败");
+    throw new Error(payload?.error || tr("专属音色删除失败"));
   }
 }
