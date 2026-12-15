@@ -1,0 +1,127 @@
+import { AlertTriangle, ChartPie } from "lucide-react";
+import type { AdherenceReport } from "../lib/adherence";
+import { getAppLocale, tr } from "../lib/i18n";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames
+} from "../lib/nameLocalization";
+
+export function MedicationAdherenceCard({
+  report,
+  timeZone,
+  title = "近 7 天按时服药",
+  weeklySentence = false,
+  onOpenMedication
+}: {
+  report: AdherenceReport;
+  timeZone: string;
+  title?: string;
+  weeklySentence?: boolean;
+  onOpenMedication?: (medicationId: string) => void;
+}) {
+  const missedNames = report.missedRecords.map(
+    (record) => record.medicationName
+  );
+  const localizedMissedNames = useLocalizedDrugNames(missedNames);
+  const displayMissedName = (name: string, index: number) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : localizedMissedNames.values[index] || "…";
+
+  return (
+    <section className="card card-pad adherence-card">
+      <div className="section-heading">
+        <div>
+          <h2>{tr(title)}</h2>
+          <p>
+            {tr(
+              "按时指在计划时间前后 30 分钟内确认服用；未点击不会被直接算作漏服。"
+            )}
+          </p>
+        </div>
+        <div className="adherence-rate" aria-label="按时服药比例">
+          <strong>
+            {report.onTimeRate === null ? "—" : `${report.onTimeRate}%`}
+          </strong>
+          <span>{tr("按时率")}</span>
+        </div>
+      </div>
+      {weeklySentence ? (
+        <p className="weekly-summary-sentence">{report.weeklySentence}</p>
+      ) : null}
+      <div className="adherence-stats">
+        <span>
+          {tr("该吃")} <strong>{report.dueDoses}</strong> {tr("次")}
+        </span>
+        <span>
+          {tr("吃了")} <strong>{report.taken}</strong> {tr("次")}
+        </span>
+        <span>
+          {tr("按时")} <strong>{report.onTime}</strong> {tr("次")}
+        </span>
+        <span>
+          {tr("明确漏服")} <strong>{report.missed}</strong> {tr("次")}
+        </span>
+        <span>
+          {tr("尚未确认")} <strong>{report.unconfirmed}</strong> {tr("次")}
+        </span>
+      </div>
+      {report.late || report.early ? (
+        <p className="field-hint">
+          {tr(
+            "已服药但未落在按时窗口内：偏晚 {late} 次，偏早 {early} 次。",
+            { late: report.late, early: report.early }
+          )}
+        </p>
+      ) : null}
+      {report.missedRecords.length ? (
+        <div className="missed-dose-records">
+          <div className="missed-dose-title">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <strong>{tr("漏服记录")}</strong>
+          </div>
+          <div className="missed-dose-list">
+            {report.missedRecords.slice(0, 8).map((record, index) => {
+              const content = (
+                <>
+                  <span>
+                    <strong>
+                      {displayMissedName(record.medicationName, index)}
+                    </strong>
+                    <small>
+                      {new Date(record.scheduledAt).toLocaleString(getAppLocale(), {
+                        timeZone,
+                        month: "numeric",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit"
+                      })}
+                      · {localizeMedicationValue(record.dosage)}
+                    </small>
+                  </span>
+                  <span className="chip risk-high">{tr("没有服用")}</span>
+                </>
+              );
+              return onOpenMedication ? (
+                <button
+                  type="button"
+                  key={record.doseId}
+                  onClick={() => onOpenMedication(record.medicationId)}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div key={record.doseId}>{content}</div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="notice adherence-empty">
+          <ChartPie size={19} aria-hidden="true" />
+          {tr("近 7 天没有明确记录为“没有服用”的漏服记录。")}
+        </div>
+      )}
+    </section>
+  );
+}
