@@ -68,6 +68,7 @@ import {
   parseMedicalRecord
 } from "../lib/medicalRecord";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { renameLearnedDialect } from "../lib/learnedDialects";
 import type {
   AlcoholUseStatus,
   ElderSex,
@@ -232,6 +233,49 @@ export function ProfilePage() {
         profile.medicalRecordSummary ||
         "";
   const activeLocale = getAppLocale();
+  const learnedDialects = preferences.learnedDialects ?? [];
+  const selectedDialectValue =
+    preferences.activeLearnedDialectId &&
+    learnedDialects.some(
+      (entry) => entry.id === preferences.activeLearnedDialectId
+    )
+      ? preferences.activeLearnedDialectId
+      : preferences.chineseDialect ?? "mandarin";
+
+  function selectDialect(value: string) {
+    if (value.startsWith("learned:")) {
+      const entry = learnedDialects.find((item) => item.id === value);
+      if (!entry) return;
+      updatePreferences({
+        chineseDialect: entry.baseDialect,
+        activeLearnedDialectId: entry.id,
+        customDialectName:
+          entry.baseDialect === "custom" ? entry.name : undefined
+      });
+      return;
+    }
+    updatePreferences({
+      chineseDialect: value as ChineseDialect,
+      activeLearnedDialectId: undefined,
+      ...(value === "custom"
+        ? {}
+        : { customDialectName: undefined })
+    });
+  }
+
+  function updateLearnedDialectName(id: string, name: string) {
+    const next = renameLearnedDialect(learnedDialects, id, name);
+    const renamed = next.find((entry) => entry.id === id);
+    if (!renamed) return;
+    updatePreferences({
+      learnedDialects: next,
+      ...(preferences.activeLearnedDialectId === id &&
+      renamed.baseDialect === "custom"
+        ? { customDialectName: renamed.name }
+        : {})
+    });
+  }
+
   const dialectSettingsPanel = (
     <details className="elder-more advanced-dialect-panel">
       <summary>
@@ -254,22 +298,28 @@ export function ProfilePage() {
           </span>
           <select
             className="select"
-            value={preferences.chineseDialect ?? "mandarin"}
-            onChange={(event) =>
-              updatePreferences({
-                chineseDialect:
-                  event.target.value as ChineseDialect
-              })
-            }
+            value={selectedDialectValue}
+            onChange={(event) => selectDialect(event.target.value)}
           >
-            {CHINESE_DIALECTS.map((dialect) => (
-              <option value={dialect.id} key={dialect.id}>
-                {dialectDisplayLabel(dialect)}
-              </option>
-            ))}
+            <optgroup label={tr("已收录方言")}>
+              {CHINESE_DIALECTS.map((dialect) => (
+                <option value={dialect.id} key={dialect.id}>
+                  {dialectDisplayLabel(dialect)}
+                </option>
+              ))}
+            </optgroup>
+            {learnedDialects.length ? (
+              <optgroup label={tr("我的方言")}>
+                {learnedDialects.map((entry) => (
+                  <option value={entry.id} key={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         </label>
-        {(preferences.chineseDialect ?? "mandarin") === "custom" ? (
+        {selectedDialectValue === "custom" ? (
           <label className="field full">
             <span className="field-label">
               {tr("填写具体方言名称")}
@@ -286,6 +336,53 @@ export function ProfilePage() {
               }
             />
           </label>
+        ) : null}
+        {learnedDialects.length ? (
+          <div className="learned-dialect-editor full">
+            <p className="field-hint">
+              {tr(
+                "这些方言来自您的语音输入，可以修改对应方言名称。"
+              )}
+            </p>
+            {learnedDialects.map((entry) => {
+              const selected = selectedDialectValue === entry.id;
+              return (
+                <div
+                  className="learned-dialect-row"
+                  key={entry.id}
+                >
+                  <label className="field">
+                    <span className="field-label">
+                      {tr("方言名称")}
+                    </span>
+                    <input
+                      className="input"
+                      value={entry.name}
+                      maxLength={24}
+                      aria-label={tr("修改方言名称")}
+                      onChange={(event) =>
+                        updateLearnedDialectName(
+                          entry.id,
+                          event.target.value
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={`btn ${
+                      selected ? "btn-primary" : ""
+                    }`}
+                    onClick={() => selectDialect(entry.id)}
+                  >
+                    {selected
+                      ? tr("当前方言")
+                      : tr("使用该方言")}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         ) : null}
       </div>
       <p className="field-hint">
@@ -476,14 +573,24 @@ export function ProfilePage() {
       setToast("请先打开语音朗读");
       return;
     }
+    if (speechLoading) {
+      voicePreviewVersionRef.current += 1;
+      stopSpeaking();
+      setSpeechLoading(false);
+      setSpeechPlayback("idle");
+      return;
+    }
     if (speechPlayback === "speaking") {
       pauseSpeaking();
       setSpeechPlayback("paused");
       return;
     }
     if (speechPlayback === "paused") {
-      resumeSpeaking();
-      setSpeechPlayback("speaking");
+      const resumed = await resumeSpeaking();
+      setSpeechPlayback(resumed ? "speaking" : "idle");
+      if (!resumed) {
+        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+      }
       return;
     }
     await previewVoice(preferences.voiceMode, preferences.customVoiceId);
@@ -502,6 +609,11 @@ export function ProfilePage() {
         return;
       }
       setSpeechPlayback("speaking");
+    } catch {
+      if (requestVersion === voicePreviewVersionRef.current) {
+        setSpeechPlayback("idle");
+        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+      }
     } finally {
       if (requestVersion === voicePreviewVersionRef.current) {
         setSpeechLoading(false);
