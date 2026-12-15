@@ -1511,6 +1511,12 @@ const systemVoices = {
   male: "longanyang_v3.1",
   calm: "longcheng_v3.1"
 };
+const multilingualVoices = {
+  warm: "longanhuan_v3.1",
+  clear: "longanfengyue_v3.1",
+  male: "xunanchuan_v3.1",
+  calm: "xunanchuan_v3.1"
+};
 
 const dialectVoiceEnv = {
   northeastern: "QWEN_TTS_VOICE_NORTHEASTERN",
@@ -1545,17 +1551,18 @@ const dialectVoiceEnv = {
 };
 
 function resolveSystemVoice(voiceMode, locale, dialect) {
+  const mode = voiceMode in systemVoices ? voiceMode : "warm";
   if (locale === "en-US") {
     const configured = process.env.QWEN_TTS_VOICE_ENGLISH;
     return {
-      voice: configured || systemVoices[voiceMode],
+      voice: configured || multilingualVoices[mode],
       configured: Boolean(configured)
     };
   }
   if (locale === "ko-KR") {
     const configured = process.env.QWEN_TTS_VOICE_KOREAN;
     return {
-      voice: configured || systemVoices[voiceMode],
+      voice: configured || multilingualVoices[mode],
       configured: Boolean(configured)
     };
   }
@@ -1565,50 +1572,93 @@ function resolveSystemVoice(voiceMode, locale, dialect) {
     return { voice: configured, configured: true };
   }
   if (dialect === "mandarin") {
-    return { voice: systemVoices[voiceMode], configured: true };
+    return { voice: systemVoices[mode], configured: true };
   }
   return {
-    voice: systemVoices[voiceMode],
+    voice: multilingualVoices[mode],
     configured: false
   };
 }
 
-const DIALECT_TTS_LANGUAGE_TYPES = {
-  northeastern: "Chinese,Northeastern",
-  beijing: "Chinese,Beijing",
-  hebei: "Chinese,Hebei",
-  henanese: "Chinese,Henan",
-  shandong: "Chinese,Shandong",
-  tianjin: "Chinese,Tianjin",
-  shanxi: "Chinese,Shanxi",
-  sichuan: "Chinese,Sichuanese",
-  chongqing: "Chinese,Chongqing",
-  yunnan: "Chinese,Yunnan",
-  guizhou: "Chinese,Guizhou",
-  hubei: "Chinese,Hubei",
-  shaanxi: "Chinese,Shaanxi",
-  gansu: "Chinese,Gansu",
-  anhui: "Chinese,Anhui",
-  jiangsu: "Chinese,Jiangsu",
-  zhejiang: "Chinese,Wu",
-  cantonese: "Chinese,Cantonese",
-  chaoshan: "Chinese,Chaoshan",
-  shanghainese: "Chinese,Shanghainese",
-  minnan: "Chinese,Hokkien",
-  fuzhou: "Chinese,Fuzhou",
-  putian: "Chinese,Putian",
-  hakka: "Chinese,Hakka",
-  hainan: "Chinese,Hainan",
-  guangxi: "Chinese,Guangxi",
-  taiwan: "Chinese,Taiwan",
-  hunan: "Chinese,Xiang",
-  jiangxi: "Chinese,Gan"
+const DIALECT_LANGUAGE_HINTS = {
+  northeastern: "zh-ne",
+  hebei: "zh-he",
+  henanese: "zh-ha",
+  shandong: "zh-sd",
+  shanxi: "zh-shan",
+  sichuan: "zh-sc",
+  chongqing: "zh-cq",
+  yunnan: "zh-yn",
+  guizhou: "zh-gz",
+  hubei: "zh-hb",
+  shaanxi: "zh-sx",
+  gansu: "zh-gs",
+  zhejiang: "zh-zj",
+  cantonese: "zh-yue",
+  shanghainese: "zh-sh",
+  hunan: "zh-hn",
+  jiangxi: "zh-jx"
 };
 
-function resolveTtsLanguageType(locale, dialect) {
-  if (locale === "en-US") return "English";
-  if (locale === "ko-KR") return "Korean";
-  return DIALECT_TTS_LANGUAGE_TYPES[dialect] || "Chinese";
+function dialectSpeechInstruction(
+  dialect,
+  customDialectName
+) {
+  const label =
+    dialect === "custom"
+      ? customDialectName || "用户指定的方言"
+      : DIALECT_PROMPT_LABELS[dialect] || "中文方言";
+  const styleGuide =
+    dialect !== "custom"
+      ? DIALECT_STYLE_GUIDES[dialect] || ""
+      : "";
+  return `请使用纯正、地道的${label}朗读。${styleGuide ? `${styleGuide} ` : ""}声调、发音、词汇、语气和语序必须保持${label}特点，不要使用普通话书面腔，也不要夹杂其他方言；药名、剂量和数字保持清楚准确。`;
+}
+
+function resolveTtsDialectOptions(
+  locale,
+  dialect,
+  customDialectName,
+  isCustom
+) {
+  if (locale === "en-US") {
+    return isCustom
+      ? {
+          languageHints: [],
+          instruction: "Please speak in natural, clear English."
+        }
+      : { languageHints: [], instruction: "" };
+  }
+  if (locale === "ko-KR") {
+    return isCustom
+      ? {
+          languageHints: [],
+          instruction: "请使用自然、清楚的韩语朗读。"
+        }
+      : { languageHints: ["ko"], instruction: "" };
+  }
+  if (dialect === "mandarin") {
+    return { languageHints: [], instruction: "" };
+  }
+  if (isCustom) {
+    return {
+      languageHints: [],
+      instruction: dialectSpeechInstruction(
+        dialect,
+        customDialectName
+      )
+    };
+  }
+  const hint = DIALECT_LANGUAGE_HINTS[dialect];
+  return hint
+    ? { languageHints: [hint], instruction: "" }
+    : {
+        languageHints: [],
+        instruction: dialectSpeechInstruction(
+          dialect,
+          customDialectName
+        )
+      };
 }
 
 function getTtsBaseUrl() {
@@ -1631,7 +1681,8 @@ async function requestTtsAudio({
   text,
   voice,
   model,
-  languageType
+  languageHints = [],
+  instruction = ""
 }) {
   let lastError;
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -1651,9 +1702,12 @@ async function requestTtsAudio({
             input: {
               text: String(text || "").slice(0, 2500),
               voice,
-              language_type: languageType,
               format: "wav",
-              sample_rate: 24000
+              sample_rate: 24000,
+              ...(languageHints.length
+                ? { language_hints: languageHints }
+                : {}),
+              ...(instruction ? { instruction } : {})
             }
           })
         }
@@ -1741,38 +1795,57 @@ async function callQwenTts(
   const requestedVoice = resolvedVoice.voice;
   if (!requestedVoice) throw new Error("没有找到对应的朗读音色");
   const model = isCustom ? CUSTOM_TTS_MODEL : TTS_MODEL;
-  const primaryLanguageType = resolveTtsLanguageType(locale, dialect);
+  const primaryOptions = resolveTtsDialectOptions(
+    locale,
+    dialect,
+    customDialectName,
+    Boolean(isCustom)
+  );
+  const instructionFallbackOptions =
+    locale === "zh-CN" &&
+    dialect !== "mandarin" &&
+    !isCustom &&
+    primaryOptions.languageHints.length
+      ? {
+          languageHints: [],
+          instruction: dialectSpeechInstruction(
+            dialect,
+            customDialectName
+          )
+        }
+      : undefined;
 
-  async function synthesize(voice, languageType) {
+  async function synthesize(voice, options) {
     const audioUrl = await requestTtsAudio({
       text,
       voice,
       model,
-      languageType
+      languageHints: options.languageHints,
+      instruction: options.instruction
     });
-    return { voice, languageType, audioUrl };
+    return { voice, options, audioUrl };
   }
 
   let result;
   let lastError;
   try {
-    result = await synthesize(requestedVoice, primaryLanguageType);
+    result = await synthesize(requestedVoice, primaryOptions);
   } catch (error) {
     lastError = error;
   }
 
   if (
     !result &&
-    locale === "zh-CN" &&
-    dialect !== "mandarin" &&
-    primaryLanguageType !== "Chinese" &&
-    (isCustom ||
-      lastError?.status === 400 ||
+    instructionFallbackOptions &&
+    (lastError?.status === 400 ||
       lastError?.status === 404 ||
       lastError?.status === 422)
   ) {
     try {
-      result = await synthesize(requestedVoice, "Chinese");
+      result = await synthesize(
+        requestedVoice,
+        instructionFallbackOptions
+      );
     } catch (error) {
       lastError = error;
     }
@@ -1789,8 +1862,8 @@ async function callQwenTts(
         lastError?.status === 400 ||
           lastError?.status === 404 ||
           lastError?.status === 422
-          ? "Chinese"
-          : primaryLanguageType
+          ? instructionFallbackOptions || primaryOptions
+          : primaryOptions
       );
     } catch (error) {
       lastError = error;
@@ -1805,8 +1878,10 @@ async function callQwenTts(
     : resolvedVoice.configured
       ? "language"
       : locale === "zh-CN" && dialect !== "mandarin"
-        ? "dialect-fallback"
-        : "default";
+        ? "dialect"
+        : locale === "en-US" || locale === "ko-KR"
+          ? "language"
+          : "default";
   const usedFallbackVoice = result.voice !== requestedVoice;
   return {
     audioUrl: result.audioUrl,
@@ -1816,7 +1891,8 @@ async function callQwenTts(
     locale,
     dialect,
     customDialectName,
-    languageType: result.languageType,
+    languageHints: result.options.languageHints,
+    instruction: result.options.instruction || undefined,
     dialectVoiceConfigured: isCustom
       ? false
       : Boolean(resolvedVoice.configured),

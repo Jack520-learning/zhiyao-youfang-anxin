@@ -164,7 +164,7 @@ VAPID_CONTACT=mailto:your-email@example.com
 - `AI_ASR_MODEL` / `QWEN_ASR_MODEL`：语音转写模型。
 - `QWEN_TTS_MODEL` / `QWEN_CUSTOM_TTS_MODEL`：固定音色和专属音色合成模型。
 - `DASHSCOPE_TTS_BASE_URL`：兼容服务使用非默认语音接口地址时填写。
-- `QWEN_TTS_VOICE_*`：各英语、韩语和中文方言音色；未配置专用音色时会依次尝试设备方言语音、服务端方言模式和兼容音色，避免语音无法播放。
+- `QWEN_TTS_VOICE_*`：可选专用音色；未配置时，中文方言使用官方支持方言的 `longanhuan_v3.1`、`longanlingxin_v3.1`、`longanfengyue_v3.1`、`xunanchuan_v3.1`，并按官方规范传 `language_hints` 或 `instruction`。
 - `VAPID_CONTACT`：Web Push 服务联系人，正式部署时填写有效邮箱。
 
 配置可用 Key 后，普通问答、风险解释和多轮对话由智能模型负责组织表达；本地规则负责先确定风险等级、资料不足和用药停止线，模型不得覆盖这些结论。密钥文件 `.env` 已被 Git 忽略。
