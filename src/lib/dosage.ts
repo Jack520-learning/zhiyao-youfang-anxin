@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 export interface ValidationResult {
   valid: boolean;
   message?: string;
@@ -41,15 +43,19 @@ export function validateDosageText(value: string): ValidationResult {
       valid: false,
       message:
         details.strength || details.packageSpec
-          ? "这里必须填写每次实际服用剂量；单片规格和包装数量已单独记录"
-          : "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml"
+          ? tr(
+              "这里必须填写每次实际服用剂量；单片规格和包装数量已单独记录"
+            )
+          : tr(
+              "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml"
+            )
     };
   }
   const matches = [...text.matchAll(dosagePattern)];
   if (!matches.length) {
     return {
       valid: false,
-      message: "剂量需要包含数字和单位，例如 5mg、1片或10ml"
+      message: tr("剂量需要包含数字和单位，例如 5mg、1片或10ml")
     };
   }
 
@@ -57,7 +63,7 @@ export function validateDosageText(value: string): ValidationResult {
     const amount = Number(match[1]);
     const unit = match[2].toLowerCase();
     if (!Number.isFinite(amount) || amount <= 0) {
-      return { valid: false, message: "剂量必须大于 0" };
+      return { valid: false, message: tr("剂量必须大于 0") };
     }
     const upperLimit =
       unit === "片" || unit === "粒" || unit === "袋"
@@ -72,7 +78,10 @@ export function validateDosageText(value: string): ValidationResult {
     if (amount > upperLimit) {
       return {
         valid: false,
-        message: `单次剂量超出可填写范围（最多 ${upperLimit}${match[2]}），请核对单位是否填错`
+        message: tr(
+          "单次剂量超出可填写范围（最多 {limit}{unit}），请核对单位是否填错",
+          { limit: upperLimit, unit: match[2] }
+        )
       };
     }
   }
@@ -107,15 +116,26 @@ export function applyFrequencySelection(
 }
 
 export function validateTimes(times: string[]): ValidationResult {
-  if (!times.length) return { valid: false, message: "请至少添加一个用药时间" };
+  if (!times.length) {
+    return { valid: false, message: tr("请至少添加一个用药时间") };
+  }
   if (times.length > 6) {
-    return { valid: false, message: "每日最多设置 6 个用药时间" };
+    return {
+      valid: false,
+      message: tr("每日最多设置 6 个用药时间")
+    };
   }
   if (times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-    return { valid: false, message: "请填写完整的用药时间" };
+    return {
+      valid: false,
+      message: tr("请填写完整的用药时间")
+    };
   }
   if (new Set(times).size !== times.length) {
-    return { valid: false, message: "每天的用药时间不能重复" };
+    return {
+      valid: false,
+      message: tr("每天的用药时间不能重复")
+    };
   }
   return { valid: true };
 }

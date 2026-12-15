@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { DiscoveryNav } from "../components/DiscoveryNav";
 import { medicines } from "../catalog/medicines";
 import { matchMedicines } from "../catalog/retrieval";
+import { tr } from "../lib/i18n";
 
 export function CatalogPage() {
   const navigate = useNavigate();
@@ -36,7 +37,7 @@ export function CatalogPage() {
         </div>
         <span className="chip">
           <BookOpenText size={15} aria-hidden="true" />
-          {medicines.length} 种常用药品
+          {tr("{count} 种常用药品", { count: medicines.length })}
         </span>
       </header>
 
@@ -58,7 +59,7 @@ export function CatalogPage() {
               key={item}
               onClick={() => setCategory(item)}
             >
-              {item}
+              {tr(item)}
             </button>
           ))}
         </div>
@@ -73,12 +74,16 @@ export function CatalogPage() {
             onClick={() => navigate(`/catalog/${medicine.slug}`)}
           >
             <span className="catalog-card-top">
-              <span className="catalog-category">{medicine.category}</span>
+              <span className="catalog-category">
+                {tr(medicine.category)}
+              </span>
               <span className="review-status">待专业复核</span>
             </span>
             <strong>{medicine.displayName}</strong>
-            <span>{medicine.activeIngredient} · {medicine.dosageForm}</span>
-            <small>{medicine.strength}</small>
+            <span>
+              {medicine.activeIngredient} · {tr(medicine.dosageForm)}
+            </span>
+            <small>{tr(medicine.strength)}</small>
           </button>
         ))}
       </div>

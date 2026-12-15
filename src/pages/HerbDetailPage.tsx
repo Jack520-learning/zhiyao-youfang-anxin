@@ -7,11 +7,21 @@ import {
   ShieldAlert,
   ShieldCheck
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { DiscoveryNav } from "../components/DiscoveryNav";
 import { getHerb } from "../catalog/herbs";
 import { useAppStore } from "../store/useAppStore";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  listSeparator,
+  tr
+} from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import { localizeFallbackResponse } from "../lib/localizedFallback";
+import { localizeHerbName } from "../lib/nameLocalization";
 
 export function answerHerbQuestion(
   herbName: string,
@@ -84,6 +94,27 @@ export function HerbDetailPage() {
   const [answer, setAnswer] = useState("");
   const [asking, setAsking] = useState(false);
   const [answerProgress, setAnswerProgress] = useState("");
+  const activeLocale = getAppLocale();
+  const activeDialect = getChineseDialect();
+  const needsLocalizedAnswer =
+    activeLocale !== "zh-CN" || activeDialect !== "mandarin";
+  const herbContent = useMemo(
+    () =>
+      herb
+        ? [
+            herb.traditionalUse,
+            ...herb.safety,
+            ...herb.identification,
+            herb.sourceTitle
+          ]
+        : [],
+    [herb]
+  );
+  const localizedContent = useLocalizedTexts(
+    herbContent,
+    activeLocale,
+    "herb"
+  );
   const hasHighRiskMedication = medications.some(
     (item) =>
       /\u534e\u6cd5\u6797|\u963f\u53f8\u5339\u6797|\u6c2f\u5421\u683c\u96f7|\u80f0\u5c9b\u7d20/.test(
@@ -110,7 +141,9 @@ export function HerbDetailPage() {
     if (!clean || asking || !herb) return;
     setAsking(true);
     setAnswer("");
-    setAnswerProgress("正在匹配药材性味、功用和安全资料…");
+    setAnswerProgress(
+      tr("正在匹配药材性味、功用和安全资料…")
+    );
     await new Promise((resolve) => window.setTimeout(resolve, 140));
     const localAnswer = answerHerbQuestion(
       herb.name,
@@ -118,18 +151,29 @@ export function HerbDetailPage() {
       hasHighRiskMedication,
       herb
     );
-    setAnswer(localAnswer);
-    setAnswerProgress("正在结合当前药物核对中西药同用风险…");
+    const localizedHerbName = localizeHerbName(herb.name);
+    if (!needsLocalizedAnswer) {
+      setAnswer(localAnswer);
+    }
+    setAnswerProgress(
+      tr("正在结合当前药物核对中西药同用风险…")
+    );
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          query: `${herb.name}（中药）：${clean}`,
+          query: `${localizedHerbName}（中药）：${clean}`,
           profile,
           medications,
           riskLevel: hasHighRiskMedication ? "medium" : "unknown",
-          groundingText: `药材资料：${herb.name}，${herb.nature}，${herb.flavor}，归${herb.meridians.join("、")}经。传统功用：${herb.functions.join("、")}。安全提醒：${herb.safety.join("；")}。本地安全回答：${localAnswer}`,
+          groundingText: `药材资料：${localizedHerbName}，${herb.nature}，${herb.flavor}，归${herb.meridians.join("、")}经。传统功用：${herb.functions.join("、")}。安全提醒：${herb.safety.join("；")}。本地安全回答：${localAnswer}`,
+          skill: "herbs",
+          skillLabel: "识中药材",
+          answerMode: "safety",
+          locale: activeLocale,
+          dialect: activeDialect,
+          customDialectName: getCustomDialectName(),
           history: []
         })
       });
@@ -139,14 +183,46 @@ export function HerbDetailPage() {
       };
       if (response.ok && payload.message) {
         setAnswer(payload.message);
+      } else if (needsLocalizedAnswer) {
+        throw new Error("herb answer unavailable");
       }
     } catch {
-      // The deterministic answer remains available.
+      if (needsLocalizedAnswer) {
+        const fallback = localizeFallbackResponse(
+          {
+            message: localAnswer,
+            riskCheck: {
+              id: "herb-question",
+              level: hasHighRiskMedication ? "medium" : "unknown",
+              title: localizeHerbName(herb.name),
+              summary: localAnswer,
+              nextStep: "",
+              reasons: [],
+              sourceIds: ["src-herb-catalog"],
+              involvedMedicationIds: [],
+              medicationSnapshot: [],
+              createdAt: new Date().toISOString()
+            },
+            stages: [],
+            mode: "rules"
+          },
+          { query: clean, medications }
+        );
+        setAnswer(fallback.message);
+      }
     } finally {
       setAsking(false);
       setAnswerProgress("");
     }
   }
+
+  const safetyStart = 1;
+  const identificationStart =
+    safetyStart + (herb?.safety.length || 0);
+  const sourceTitleIndex =
+    identificationStart + (herb?.identification.length || 0);
+  const contentText = (index: number) =>
+    localizedContent.values[index] ?? "";
 
   return (
     <div className="page">
@@ -157,10 +233,20 @@ export function HerbDetailPage() {
       </button>
       <header className="page-header">
         <div>
-          <p className="eyebrow">中草药百科 · 整理资料</p>
-          <h1 className="page-title">{herb.name}</h1>
+          <p className="eyebrow">{tr("中草药百科 · 整理资料")}</p>
+          <h1 className="page-title">{localizeHerbName(herb.name)}</h1>
           <p className="page-description">
-            {herb.nature} · {herb.flavor} · 归{herb.meridians.join("、")}经
+            {tr(herb.nature)} ·{" "}
+            {herb.flavor
+              .split("、")
+              .map((item) => tr(item))
+              .join("、")}{" "}
+            ·{" "}
+            {tr("归{meridians}经", {
+              meridians: herb.meridians
+                .map((item) => tr(item))
+                .join(listSeparator())
+            })}
           </p>
         </div>
         <span className="herb-mark large">
@@ -168,37 +254,53 @@ export function HerbDetailPage() {
         </span>
       </header>
 
+      {localizedContent.loading ? (
+        <section className="card card-pad" aria-live="polite">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <LoaderCircle size={20} className="spin" aria-hidden="true" />
+            {tr("正在转换药材资料…")}
+          </span>
+        </section>
+      ) : localizedContent.failed ? (
+        <section className="card card-pad">
+          <div className="notice warm">
+            {tr("药材资料翻译暂不可用，请稍后重试。")}
+          </div>
+        </section>
+      ) : (
       <div className="catalog-detail-grid">
         <div className="catalog-detail-main">
           <section className="card card-pad">
-            <h2>传统功用</h2>
+            <h2>{tr("传统功用")}</h2>
             <div className="chip-row">
               {herb.functions.map((item) => (
-                <span className="chip risk-low" key={item}>{item}</span>
+                <span className="chip risk-low" key={item}>{tr(item)}</span>
               ))}
             </div>
             <p className="catalog-answer" style={{ marginTop: 14 }}>
-              {herb.traditionalUse}
+              {contentText(0)}
             </p>
           </section>
 
           <section className="card card-pad">
             <div className="section-heading">
-              <h2>使用安全提醒</h2>
+              <h2>{tr("使用安全提醒")}</h2>
               <ShieldAlert size={23} color="var(--amber)" aria-hidden="true" />
             </div>
             <ul className="knowledge-list warning-list">
-              {herb.safety.map((item) => (
-                <li key={item}>{item}</li>
+              {herb.safety.map((item, index) => (
+                <li key={item}>{contentText(safetyStart + index)}</li>
               ))}
             </ul>
           </section>
 
           <section className="card card-pad">
-            <h2>辨识要点</h2>
+            <h2>{tr("辨识要点")}</h2>
             <ul className="knowledge-list">
-              {herb.identification.map((item) => (
-                <li key={item}>{item}</li>
+              {herb.identification.map((item, index) => (
+                <li key={item}>
+                  {contentText(identificationStart + index)}
+                </li>
               ))}
             </ul>
           </section>
@@ -208,15 +310,15 @@ export function HerbDetailPage() {
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>问一问</h2>
-                <p>不提供自行配伍或剂量建议。</p>
+                <h2>{tr("问一问")}</h2>
+                <p>{tr("不提供自行配伍或剂量建议。")}</p>
               </div>
               <CircleHelp size={22} color="var(--primary)" aria-hidden="true" />
             </div>
             <textarea
               className="textarea"
               value={question}
-              placeholder="例如：能和我的西药一起吃吗？"
+              placeholder={tr("例如：能和我的西药一起吃吗？")}
               onChange={(event) => {
                 setQuestion(event.target.value);
                 setAnswer("");
@@ -240,7 +342,7 @@ export function HerbDetailPage() {
               ) : (
                 <Send size={19} aria-hidden="true" />
               )}
-              {asking ? "正在回答" : "发送问题"}
+              {asking ? tr("正在回答") : tr("发送问题")}
             </button>
             {asking && answerProgress ? (
               <div className="notice" style={{ marginTop: 10 }} aria-live="polite">
@@ -260,12 +362,13 @@ export function HerbDetailPage() {
               <ShieldCheck size={20} aria-hidden="true" />
               中药识别和资料仅供传统知识参考，不用于诊断或自行处方。
             </div>
-            <h2 style={{ marginTop: 14 }}>资料来源</h2>
-            <p>{herb.sourceTitle}</p>
-            <span className="chip risk-medium">待专业审核</span>
+            <h2 style={{ marginTop: 14 }}>{tr("资料来源")}</h2>
+            <p>{contentText(sourceTitleIndex)}</p>
+            <span className="chip risk-medium">{tr("待专业审核")}</span>
           </section>
         </aside>
       </div>
+      )}
     </div>
   );
 }

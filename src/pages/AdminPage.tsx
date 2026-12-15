@@ -23,6 +23,8 @@ import {
   type AdminOverview
 } from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
 
 const roleLabels = {
   elder: "老人账号",
@@ -48,6 +50,9 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
+  const localizedPersonNames = useLocalizedPersonNames(
+    adminAccounts.map((account) => account.displayName)
+  );
 
   async function loadOverview(showLoading = true) {
     if (!sessionToken) {
@@ -195,7 +200,7 @@ export function AdminPage() {
 
       {error ? (
         <div className="notice warm" role="alert">
-          {error}
+          {tr(error)}
         </div>
       ) : null}
 
@@ -273,8 +278,8 @@ export function AdminPage() {
             <li>
               最近刷新：
               {overview?.generatedAt
-                ? new Date(overview.generatedAt).toLocaleString("zh-CN")
-                : "尚未加载"}
+                ? new Date(overview.generatedAt).toLocaleString(getAppLocale())
+                : tr("尚未加载")}
             </li>
           </ul>
         </section>
@@ -289,7 +294,7 @@ export function AdminPage() {
           <Settings2 size={23} color="var(--primary)" aria-hidden="true" />
         </div>
         <div className="admin-account-list">
-          {adminAccounts.map((account) => (
+          {adminAccounts.map((account, accountIndex) => (
             <article className="admin-account-row" key={account.id}>
               <span className="admin-account-icon">
                 {account.role === "family" ? (
@@ -299,20 +304,26 @@ export function AdminPage() {
                 )}
               </span>
               <span>
-                <strong>{account.displayName}</strong>
+                <strong>
+                  {getAppLocale() === "zh-CN"
+                    ? account.displayName
+                    : localizedPersonNames.values[accountIndex] || "…"}
+                </strong>
                 <small>
-                  {roleLabels[account.role]} · {account.username}
+                  {tr(roleLabels[account.role])} · {account.username}
                   {account.role === "admin"
                     ? null
-                    : ` · 家庭码 ${account.familyCode || "无"}`}
+                    : ` · ${tr("家庭码 {code}", {
+                        code: account.familyCode || tr("无")
+                      })}`}
                 </small>
               </span>
               <span className={`chip ${account.disabled ? "risk-medium" : ""}`}>
                 {account.disabled
-                  ? "已停用"
+                  ? tr("已停用")
                   : account.hasSession
-                    ? "在线"
-                    : "未登录"}
+                    ? tr("在线")
+                    : tr("未登录")}
               </span>
               {account.role !== "admin" ? (
                 <button
@@ -321,7 +332,11 @@ export function AdminPage() {
                   disabled={updatingId === account.id}
                   onClick={() => void toggleAccount(account)}
                 >
-                  {updatingId === account.id ? "处理中…" : account.disabled ? "恢复" : "停用"}
+                  {updatingId === account.id
+                    ? tr("处理中…")
+                    : account.disabled
+                      ? tr("恢复")
+                      : tr("停用")}
                 </button>
               ) : (
                 <span className="field-hint">当前管理员</span>

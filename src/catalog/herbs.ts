@@ -1,3 +1,5 @@
+import { localizeHerbNameFromDictionary } from "../lib/nameDictionaries";
+
 export interface HerbEntry {
   id: string;
   name: string;
@@ -538,11 +540,25 @@ function normalize(value: string): string {
   return value.toLowerCase().replace(/[\s，。,.、:：;；()（）]/g, "");
 }
 
+function localizedHerbNames(herb: HerbEntry): string[] {
+  return [
+    localizeHerbNameFromDictionary(herb.name, "en-US"),
+    localizeHerbNameFromDictionary(herb.name, "ko-KR")
+  ].filter((value): value is string => Boolean(value));
+}
+
 export function searchHerbs(query: string): HerbEntry[] {
   const keyword = normalize(query);
   if (!keyword) return herbs;
   return herbs.filter((herb) =>
-    [herb.name, ...herb.aliases, herb.nature, herb.flavor, ...herb.functions]
+    [
+      herb.name,
+      ...herb.aliases,
+      ...localizedHerbNames(herb),
+      herb.nature,
+      herb.flavor,
+      ...herb.functions
+    ]
       .join(" ")
       .toLocaleLowerCase()
       .replace(/[\s，。,.、:：;；()（）]/g, "")
@@ -554,7 +570,7 @@ export function findHerbsInText(text: string): HerbEntry[] {
   const normalizedText = normalize(text);
   if (!normalizedText) return [];
   return herbs.filter((herb) =>
-    [herb.name, ...herb.aliases]
+    [herb.name, ...herb.aliases, ...localizedHerbNames(herb)]
       .map(normalize)
       .some(
         (term) =>

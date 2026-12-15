@@ -1,6 +1,7 @@
 import { medicines } from "./medicines";
 import { detectDosageForm, type DosageFormKey } from "./forms";
 import type { Medicine } from "./types";
+import { localizeDrugNameFromDictionary } from "../lib/nameDictionaries";
 
 function normalize(value: string): string {
   return value
@@ -56,6 +57,26 @@ export function matchMedicines(query: string, limit = 8): MedicineMatch[] {
 
   return medicines
     .map((medicine) => {
+      const localizedDisplayNames = [
+        localizeDrugNameFromDictionary(
+          medicine.displayName,
+          "en-US"
+        ),
+        localizeDrugNameFromDictionary(
+          medicine.displayName,
+          "ko-KR"
+        )
+      ].filter((value): value is string => Boolean(value));
+      const localizedIngredients = [
+        localizeDrugNameFromDictionary(
+          medicine.activeIngredient,
+          "en-US"
+        ),
+        localizeDrugNameFromDictionary(
+          medicine.activeIngredient,
+          "ko-KR"
+        )
+      ].filter((value): value is string => Boolean(value));
       const candidates: Array<{
         value: string;
         field: MedicineMatch["matchedField"];
@@ -67,6 +88,16 @@ export function matchMedicines(query: string, limit = 8): MedicineMatch[] {
           field: "通用名/成分",
           weight: 1.14
         },
+        ...localizedDisplayNames.map((value) => ({
+          value,
+          field: "药名" as const,
+          weight: 1.18
+        })),
+        ...localizedIngredients.map((value) => ({
+          value,
+          field: "通用名/成分" as const,
+          weight: 1.14
+        })),
         ...medicine.aliases.map((alias) => ({
           value: alias,
           field: "别名" as const,

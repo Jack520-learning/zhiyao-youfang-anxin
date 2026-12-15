@@ -16,6 +16,15 @@ import { findBestMedicine } from "../catalog/retrieval";
 import { buildLocalGuidance } from "../catalog/guidance";
 import { useAppStore } from "../store/useAppStore";
 import type { HealthContext } from "../catalog/types";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  tr
+} from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import { localizeFallbackResponse } from "../lib/localizedFallback";
+import { localizeDrugName } from "../lib/nameLocalization";
 
 export function CatalogDetailPage() {
   const { slug } = useParams();
@@ -27,6 +36,36 @@ export function CatalogDetailPage() {
   const [answer, setAnswer] = useState("");
   const [asking, setAsking] = useState(false);
   const [answerProgress, setAnswerProgress] = useState("");
+  const activeLocale = getAppLocale();
+  const activeDialect = getChineseDialect();
+  const needsLocalizedAnswer =
+    activeLocale !== "zh-CN" || activeDialect !== "mandarin";
+  const medicineContent = useMemo(
+    () =>
+      medicine
+        ? [
+            medicine.strength,
+            medicine.howToTake,
+            medicine.maxDaily,
+            medicine.timing,
+            medicine.food,
+            ...medicine.keyWarnings,
+            ...medicine.sideEffects,
+            medicine.specialGroups.older,
+            medicine.specialGroups.pregnancy,
+            medicine.specialGroups.kidney,
+            medicine.specialGroups.liver,
+            medicine.sourceTitle,
+            medicine.sourceNote
+          ]
+        : [],
+    [medicine]
+  );
+  const localizedContent = useLocalizedTexts(
+    medicineContent,
+    activeLocale,
+    "drug"
+  );
   const currentCompanions = useMemo(
     () =>
       [...new Set(
@@ -66,7 +105,9 @@ export function CatalogDetailPage() {
     if (!clean || asking || !medicine) return;
     setAsking(true);
     setAnswer("");
-    setAnswerProgress("正在匹配当前药品条目和问题关键词…");
+    setAnswerProgress(
+      tr("正在匹配当前药品条目和问题关键词…")
+    );
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     const guidance = buildLocalGuidance({
       medicineSlug: medicine.slug,
@@ -74,15 +115,92 @@ export function CatalogDetailPage() {
       healthContext: contexts,
       question: clean
     });
-    setAnswerProgress("正在核对同服药物、个人提醒和安全边界…");
-    await new Promise((resolve) => window.setTimeout(resolve, 140));
-    setAnswer(
+    const localMessage =
       guidance?.questionAnswer ||
-        "当前药品资料没有找到对应答案，请换一个更具体的问题。"
+      tr("当前药品资料没有找到对应答案，请换一个更具体的问题。");
+    if (!needsLocalizedAnswer) {
+      setAnswer(localMessage);
+      setAnswerProgress("");
+      setAsking(false);
+      return;
+    }
+    setAnswerProgress(
+      tr("正在核对同服药物、个人提醒和安全边界…")
     );
+    await new Promise((resolve) => window.setTimeout(resolve, 140));
+    const groundingText = [
+      `药品：${localizeDrugName(medicine.displayName)}`,
+      `成分：${localizeDrugName(medicine.activeIngredient)}`,
+      `剂型：${medicine.dosageForm}`,
+      `规格：${medicine.strength}`,
+      `常见用法：${medicine.howToTake}`,
+      `每日上限：${medicine.maxDaily}`,
+      `服用时机：${medicine.timing}`,
+      `饮食注意：${medicine.food}`,
+      `重点提醒：${medicine.keyWarnings.join("；")}`,
+      `本地安全回答：${localMessage}`
+    ].join("\n");
+    try {
+      const response = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: `${localizeDrugName(medicine.displayName)}：${clean}`,
+          profile: appProfile,
+          medications: appMedications,
+          riskLevel: "unknown",
+          groundingText,
+          skill: "catalog",
+          skillLabel: "药品百科",
+          answerMode: "safety",
+          locale: activeLocale,
+          dialect: activeDialect,
+          customDialectName: getCustomDialectName(),
+          history: []
+        })
+      });
+      const payload = (await response.json()) as {
+        message?: string;
+      };
+      if (!response.ok || !payload.message) {
+        throw new Error("catalog answer unavailable");
+      }
+      setAnswer(payload.message);
+    } catch {
+      const fallback = localizeFallbackResponse(
+        {
+          message: localMessage,
+          riskCheck: {
+            id: "catalog-question",
+            level: "unknown",
+            title: medicine.displayName,
+            summary: localMessage,
+            nextStep: "",
+            reasons: [],
+            sourceIds: ["src-drug-catalog"],
+            involvedMedicationIds: [],
+            medicationSnapshot: [],
+            createdAt: new Date().toISOString()
+          },
+          stages: [],
+          mode: "rules"
+        },
+        { query: clean, medications: appMedications }
+      );
+      setAnswer(fallback.message);
+    }
     setAnswerProgress("");
     setAsking(false);
   }
+
+  const warningStart = 5;
+  const sideEffectStart =
+    warningStart + (medicine?.keyWarnings.length || 0);
+  const specialStart =
+    sideEffectStart + (medicine?.sideEffects.length || 0);
+  const sourceStart = specialStart + 4;
+  const contentText = (index: number) =>
+    localizedContent.values[index] ?? "";
 
   return (
     <div className="page">
@@ -93,63 +211,82 @@ export function CatalogDetailPage() {
       </button>
       <header className="page-header">
         <div>
-          <p className="eyebrow">{medicine.category} · 待专业复核</p>
+          <p className="eyebrow">
+            {tr(medicine.category)} · {tr("待专业复核")}
+          </p>
           <h1 className="page-title">{medicine.displayName}</h1>
           <p className="page-description">
-            {medicine.activeIngredient} · {medicine.dosageForm} · {medicine.strength}
+            {medicine.activeIngredient} · {tr(medicine.dosageForm)} ·{" "}
+            {contentText(0)}
           </p>
         </div>
         <BookOpenText size={32} color="var(--primary)" aria-hidden="true" />
       </header>
 
+      {localizedContent.loading ? (
+        <section className="card card-pad" aria-live="polite">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <LoaderCircle size={20} className="spin" aria-hidden="true" />
+            {tr("正在转换药品资料…")}
+          </span>
+        </section>
+      ) : localizedContent.failed ? (
+        <section className="card card-pad">
+          <div className="notice warm">
+            {tr("药品资料翻译暂不可用，请稍后重试。")}
+          </div>
+        </section>
+      ) : (
       <div className="catalog-detail-grid">
         <div className="catalog-detail-main">
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>参考用法</h2>
-                <p>必须与手中包装、处方和医生意见逐项核对。</p>
+                <h2>{tr("参考用法")}</h2>
+                <p>{tr("必须与手中包装、处方和医生意见逐项核对。")}</p>
               </div>
               <ShieldCheck size={24} color="var(--primary)" aria-hidden="true" />
             </div>
             <div className="catalog-facts">
-              <div><span>常见用法</span><strong>{medicine.howToTake}</strong></div>
-              <div><span>每日上限</span><strong>{medicine.maxDaily}</strong></div>
-              <div><span>服用时机</span><strong>{medicine.timing}</strong></div>
-              <div><span>饮食注意</span><strong>{medicine.food}</strong></div>
+              <div><span>{tr("常见用法")}</span><strong>{contentText(1)}</strong></div>
+              <div><span>{tr("每日上限")}</span><strong>{contentText(2)}</strong></div>
+              <div><span>{tr("服用时机")}</span><strong>{contentText(3)}</strong></div>
+              <div><span>{tr("饮食注意")}</span><strong>{contentText(4)}</strong></div>
             </div>
           </section>
 
           <section className="card card-pad">
-            <h2>重点安全提醒</h2>
+            <h2>{tr("重点安全提醒")}</h2>
             <ul className="knowledge-list warning-list">
-              {medicine.keyWarnings.map((warning) => (
-                <li key={warning}>{warning}</li>
+              {medicine.keyWarnings.map((warning, index) => (
+                <li key={warning}>{contentText(warningStart + index)}</li>
               ))}
             </ul>
           </section>
 
           <section className="card card-pad">
-            <h2>可能出现的常见不适</h2>
+            <h2>{tr("可能出现的常见不适")}</h2>
             <div className="chip-row">
-              {medicine.sideEffects.map((effect) => (
-                <span className="chip" key={effect}>{effect}</span>
+              {medicine.sideEffects.map((effect, index) => (
+                <span className="chip" key={effect}>
+                  {contentText(sideEffectStart + index)}
+                </span>
               ))}
             </div>
           </section>
 
           <section className="card card-pad">
-            <h2>特殊人群提醒</h2>
+            <h2>{tr("特殊人群提醒")}</h2>
             <div className="special-groups">
               {[
                 ["老年人", medicine.specialGroups.older],
                 ["孕期/哺乳", medicine.specialGroups.pregnancy],
                 ["肾脏疾病", medicine.specialGroups.kidney],
                 ["肝脏疾病", medicine.specialGroups.liver]
-              ].map(([label, value]) => (
+              ].map(([label], index) => (
                 <div className="special-group" key={label}>
-                  <strong>{label}</strong>
-                  <p>{value}</p>
+                  <strong>{tr(label)}</strong>
+                  <p>{contentText(specialStart + index)}</p>
                 </div>
               ))}
             </div>
@@ -166,17 +303,17 @@ export function CatalogDetailPage() {
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>问这份药品资料</h2>
-                <p>只根据当前条目和已选药物回答。</p>
+                <h2>{tr("问这份药品资料")}</h2>
+                <p>{tr("只根据当前条目和已选药物回答。")}</p>
               </div>
               <CircleHelp size={22} color="var(--primary)" aria-hidden="true" />
             </div>
             <label className="field">
-              <span className="field-label">您想问什么</span>
+              <span className="field-label">{tr("您想问什么")}</span>
               <textarea
                 className="textarea"
                 value={question}
-                placeholder="例如：成分是什么？漏服怎么办？服药期间能喝酒吗？"
+                placeholder={tr("例如：成分是什么？漏服怎么办？服药期间能喝酒吗？")}
                 onChange={(event) => {
                   setQuestion(event.target.value);
                   setAnswer("");
@@ -196,7 +333,7 @@ export function CatalogDetailPage() {
               ) : (
                 <Send size={19} aria-hidden="true" />
               )}
-              {asking ? "正在核对资料" : "发送问题"}
+              {asking ? tr("正在核对资料") : tr("发送问题")}
             </button>
             {asking ? (
               <div className="catalog-answer" aria-live="polite">
@@ -211,7 +348,7 @@ export function CatalogDetailPage() {
               </div>
             ) : (
               <p className="field-hint">
-                输入问题后，我会先匹配成分、用法、安全提醒或同服药物，再给出结论和下一步。价格与购买平台不做猜测。
+                {tr("输入问题后，我会先匹配成分、用法、安全提醒或同服药物，再给出结论和下一步。价格与购买平台不做猜测。")}
               </p>
             )}
           </section>
@@ -219,19 +356,24 @@ export function CatalogDetailPage() {
           <section className="card card-pad">
             <div className="notice warm">
               <ShoppingBag size={20} aria-hidden="true" />
-              暂无实时价格、平台和医保数据，不能自动判断哪里购买最便宜。
+              {tr("暂无实时价格、平台和医保数据，不能自动判断哪里购买最便宜。")}
             </div>
           </section>
 
           <section className="card card-pad source-disclaimer">
-            <h2>资料来源</h2>
-            <p>{medicine.sourceTitle}</p>
-            <p>{medicine.sourceNote}</p>
-            <span className="chip">版本 {medicine.knowledgeVersion}</span>
-            <span className="chip risk-medium">待药师复核</span>
+            <h2>{tr("资料来源")}</h2>
+            <p>{contentText(sourceStart)}</p>
+            <p>{contentText(sourceStart + 1)}</p>
+            <span className="chip">
+              {tr("版本 {version}", {
+                version: medicine.knowledgeVersion
+              })}
+            </span>
+            <span className="chip risk-medium">{tr("待药师复核")}</span>
           </section>
         </aside>
       </div>
+      )}
     </div>
   );
 }

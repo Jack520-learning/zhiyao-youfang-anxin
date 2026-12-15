@@ -42,6 +42,15 @@ import {
   requestVisionIdentification
 } from "../lib/vision";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, listSeparator, tr } from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import { localizeMedicationValueToChinese } from "../lib/nameDictionaries";
+import {
+  localizeDrugName,
+  localizeMedicationValue,
+  useLocalizedDrugNames
+} from "../lib/nameLocalization";
 import type { IntakeDraft, Medication, RiskCheck } from "../types";
 
 type Phase = "upload" | "recognizing" | "unrecognized" | "review" | "result";
@@ -120,7 +129,13 @@ export function AddMedicationPage({
   const reviewMode = searchParams.get("review") === "1";
   const origin = searchParams.get("from");
   const backPath = origin === "chat" ? "/chat" : origin === "today" ? "/today" : "/medications";
-  const backLabel = origin === "chat" ? "返回问药识药" : origin === "today" ? "返回今日" : "返回用药清单";
+  const backLabel = tr(
+    origin === "chat"
+      ? "返回问药识药"
+      : origin === "today"
+        ? "返回今日"
+        : "返回用药清单"
+  );
   const exitPage = () => {
     if (onExit) onExit();
     else navigate(backPath);
@@ -166,6 +181,51 @@ export function AddMedicationPage({
   const evidenceLibraryInputRef = useRef<HTMLInputElement>(null);
   const progressTickerRef = useRef<number | undefined>(undefined);
   const latestDraftRef = useRef<IntakeDraft | undefined>(initialDraft);
+  const detectedNameCount = detectedDrafts.length;
+  const localizedDraftNames = useLocalizedDrugNames([
+    ...detectedDrafts.map((item) => item.name),
+    draft?.name || "",
+    draft?.genericName || ""
+  ]);
+  const localizedDraftContent = useLocalizedTexts(
+    [
+      draft?.ingredientsText || "",
+      draft?.instructions || "",
+      draft?.dosageBasis || ""
+    ],
+    getAppLocale(),
+    "content"
+  );
+  const displayDraftName =
+    getAppLocale() === "zh-CN"
+      ? draft?.name || ""
+      : draft?.name
+        ? localizedDraftNames.values[detectedNameCount] || "…"
+        : "";
+  const displayDraftGenericName =
+    getAppLocale() === "zh-CN"
+      ? draft?.genericName || ""
+      : draft?.genericName
+        ? localizedDraftNames.values[detectedNameCount + 1] || "…"
+        : "";
+  const displayDraftIngredients =
+    getAppLocale() === "zh-CN"
+      ? draft?.ingredientsText || ""
+      : localizedDraftContent.values[0] ||
+        draft?.ingredientsText ||
+        "";
+  const displayDraftInstructions =
+    getAppLocale() === "zh-CN"
+      ? draft?.instructions || ""
+      : localizedDraftContent.values[1] ||
+        draft?.instructions ||
+        "";
+  const displayDraftDosageBasis =
+    getAppLocale() === "zh-CN"
+      ? draft?.dosageBasis || ""
+      : localizedDraftContent.values[2] ||
+        draft?.dosageBasis ||
+        "";
 
   useEffect(() => {
     if (!captureMode || initialCameraOpened.current) return;
@@ -234,7 +294,10 @@ export function AddMedicationPage({
               : current
           );
           setError(
-            `已自动补充“${item.name}”的每次实际服用剂量，请核对后再保存。`
+            tr(
+              "已自动补充“{name}”的每次实际服用剂量，请核对后再保存。",
+              { name: localizeDrugName(item.name) }
+            )
           );
         } catch {
           // Keep the field editable when automatic completion is unavailable.
@@ -243,8 +306,12 @@ export function AddMedicationPage({
     );
     setAutoFillStatus(
       filledCount
-        ? `已自动补充 ${filledCount} 项剂量，请逐项核对。`
-        : "暂未找到可靠的自动剂量，请根据处方或说明书手动填写。"
+        ? tr("已自动补充 {count} 项剂量，请逐项核对。", {
+            count: filledCount
+          })
+        : tr(
+            "暂未找到可靠的自动剂量，请根据处方或说明书手动填写。"
+          )
     );
   }
 
@@ -310,7 +377,9 @@ export function AddMedicationPage({
         setError(
           vision?.rejectionReason ||
             visionError ||
-            "未识别到药品或中药材。请重新拍照，或从相册选择清晰的药品包装、药材、说明书或处方单。"
+            tr(
+              "未识别到药品或中药材。请重新拍照，或从相册选择清晰的药品包装、药材、说明书或处方单。"
+            )
         );
         setPhase("unrecognized");
         return;
@@ -326,7 +395,9 @@ export function AddMedicationPage({
       saveIntakeDraft(nextDrafts[0]);
       setProgress(1);
       setProgressLabel(
-        `识别完成，共找到 ${nextDrafts.length} 种药物，请逐项核对`
+        tr("识别完成，共找到 {count} 种药物，请逐项核对", {
+          count: nextDrafts.length
+        })
       );
       if (vision?.summary || vision?.cautions?.length || visionError) {
         setError(
@@ -351,7 +422,9 @@ export function AddMedicationPage({
       setActiveDraftIndex(0);
       saveIntakeDraft(manual);
       setError(
-        "识别暂时没有完成。原图已经保存，请直接核对并填写药名、剂量和用法。"
+        tr(
+          "识别暂时没有完成。原图已经保存，请直接核对并填写药名、剂量和用法。"
+        )
       );
       setPhase("review");
     } finally {
@@ -558,7 +631,16 @@ export function AddMedicationPage({
       );
       return;
     }
-    const dosageValidation = validateDosageText(draft.dosage);
+    const canonicalDosage = localizeMedicationValueToChinese(
+      draft.dosage
+    );
+    const canonicalStrength = draft.strength?.trim()
+      ? localizeMedicationValueToChinese(draft.strength)
+      : undefined;
+    const canonicalPackageSpec = draft.packageSpec?.trim()
+      ? localizeMedicationValueToChinese(draft.packageSpec)
+      : undefined;
+    const dosageValidation = validateDosageText(canonicalDosage);
     if (!dosageValidation.valid) {
       setFormError(dosageValidation.message || "剂量填写不正确");
       return;
@@ -586,9 +668,9 @@ export function AddMedicationPage({
       name: draft.name.trim(),
       genericName: draft.genericName.trim(),
       ingredients: splitIngredients(draft.ingredientsText || draft.genericName || draft.name),
-      dosage: draft.dosage.trim(),
-      strength: draft.strength?.trim(),
-      packageSpec: draft.packageSpec?.trim(),
+      dosage: canonicalDosage,
+      strength: canonicalStrength,
+      packageSpec: canonicalPackageSpec,
       dosageSource: draft.dosageSource,
       dosageBasis: draft.dosageBasis,
       frequency: draft.frequency.trim(),
@@ -630,15 +712,24 @@ export function AddMedicationPage({
   function saveToMedicationList(destination: "detail" | "chat" = "detail") {
     if (!draft || !riskCheck || !candidateMedication) return;
     const createdAt = nowIso();
+    const canonicalDosage = localizeMedicationValueToChinese(
+      draft.dosage
+    );
+    const canonicalStrength = draft.strength?.trim()
+      ? localizeMedicationValueToChinese(draft.strength)
+      : undefined;
+    const canonicalPackageSpec = draft.packageSpec?.trim()
+      ? localizeMedicationValueToChinese(draft.packageSpec)
+      : undefined;
     const medication: Medication = {
       ...candidateMedication,
       id: candidateMedication.id,
       name: draft.name.trim(),
       genericName: draft.genericName.trim(),
       ingredients: splitIngredients(draft.ingredientsText || draft.genericName || draft.name),
-      dosage: draft.dosage.trim(),
-      strength: draft.strength?.trim(),
-      packageSpec: draft.packageSpec?.trim(),
+      dosage: canonicalDosage,
+      strength: canonicalStrength,
+      packageSpec: canonicalPackageSpec,
       dosageSource: draft.dosageSource,
       dosageBasis: draft.dosageBasis,
       frequency: draft.frequency.trim(),
@@ -680,17 +771,28 @@ export function AddMedicationPage({
         setRiskCheck(undefined);
         setCandidateMedication(undefined);
         setError(
-          `“${draft.name}”已加入用药清单。还有 ${remainingDrafts.length} 种药物需要核对。`
+          tr(
+            "“{name}”已加入用药清单。还有 {count} 种药物需要核对。",
+            {
+              name: localizeDrugName(draft.name),
+              count: remainingDrafts.length
+            }
+          )
         );
         setPhase("review");
         return;
       }
     }
     if (destination === "chat") {
+      const localizedMedicineName = localizeDrugName(draft.name);
+      const prompt =
+        getAppLocale() === "en-US"
+          ? `How should I take ${localizedMedicineName}, and what interactions should I watch for with my current medicines?`
+          : getAppLocale() === "ko-KR"
+            ? `${localizedMedicineName}은(는) 어떻게 먹으며, 현재 약과 함께 복용할 때 무엇을 주의해야 하나요?`
+            : `${draft.name}怎么吃，和现在的药一起用要注意什么`;
       navigate(
-        `/chat?q=${encodeURIComponent(
-          `${draft.name}怎么吃，和现在的药一起用要注意什么`
-        )}`
+        `/chat?q=${encodeURIComponent(prompt)}`
       );
     } else if (embedded) {
       onExit?.();
@@ -702,6 +804,9 @@ export function AddMedicationPage({
   const insufficientFields = draft
     ? getInsufficientMedicationFields(draft)
     : [];
+  const displayRiskCheck = riskCheck
+    ? localizeRiskCheckForScenario(riskCheck, medications)
+    : undefined;
 
   return (
     <div className={embedded ? "embedded-add-medication" : "page"}>
@@ -716,29 +821,30 @@ export function AddMedicationPage({
       <header className="page-header" style={{ marginTop: 16 }}>
         <div>
           <p className="eyebrow">
-            {manualMode ? "输入药名加药" : "拍照加药"} · 先核对再入档
+            {manualMode ? tr("输入药名加药") : tr("拍照加药")} ·{" "}
+            {tr("先核对再入档")}
           </p>
           <h1 className="page-title">
             {phase === "upload"
-              ? "把药品或中药材拍给我看"
+              ? tr("把药品或中药材拍给我看")
               : phase === "recognizing"
-                  ? "正在识别药品或中药材，请稍等"
+                  ? tr("正在识别药品或中药材，请稍等")
                   : phase === "unrecognized"
-                    ? "没有识别到药物"
+                    ? tr("没有识别到药物")
                 : phase === "review"
-                  ? "请您核对这几项"
-                  : "这次安全核查结果"}
+                  ? tr("请您核对这几项")
+                  : tr("这次安全核查结果")}
           </h1>
           <p className="page-description">
             {phase === "upload"
-              ? "拍药品包装、中药材、说明书或处方单都可以。看不清的地方，我会请您重新确认。"
+              ? tr("拍药品包装、中药材、说明书或处方单都可以。看不清的地方，我会请您重新确认。")
               : phase === "recognizing"
-                ? "图片已经保存在本机。识别完成后，原图和字段都会保留。"
+                ? tr("图片已经保存在本机。识别完成后，原图和字段都会保留。")
                   : phase === "unrecognized"
-                    ? "这张照片不是药品，或药名没有拍清楚。"
+                    ? tr("这张照片不是药品，或药名没有拍清楚。")
                 : phase === "review"
-                  ? "低置信或空白的字段会标出来。确认前不会加入当前用药。"
-                  : "系统已经对当前用药、过敏史和安全规则完成交叉核对。"}
+                  ? tr("低置信或空白的字段会标出来。确认前不会加入当前用药。")
+                  : tr("系统已经对当前用药、过敏史和安全规则完成交叉核对。")}
           </p>
         </div>
       </header>
@@ -749,10 +855,8 @@ export function AddMedicationPage({
             <span className="upload-icon">
               <ImagePlus size={38} aria-hidden="true" />
             </span>
-            <h2>拍清楚名称、规格和用法</h2>
-            <p>
-              照片只用于本地识别和您的家庭档案。无法识别时，可以进入手动填写。
-            </p>
+            <h2>{tr("拍清楚名称、规格和用法")}</h2>
+            <p>{tr("照片只用于本地识别和您的家庭档案。无法识别时，可以进入手动填写。")}</p>
             <div className="header-actions" style={{ justifyContent: "center" }}>
               <button
                 type="button"
@@ -760,7 +864,7 @@ export function AddMedicationPage({
                 onClick={() => setCameraOpen(true)}
               >
                 <Camera size={21} aria-hidden="true" />
-                打开相机拍照
+                {tr("打开相机拍照")}
               </button>
               <button
                 type="button"
@@ -768,14 +872,14 @@ export function AddMedicationPage({
                 onClick={() => libraryInputRef.current?.click()}
               >
                 <FileImage size={21} aria-hidden="true" />
-                从相册选图
+                {tr("从相册选图")}
               </button>
               <button
                 type="button"
                 className="btn btn-large"
                 onClick={startManualEntry}
               >
-                手动输入药名
+                {tr("手动输入药名")}
               </button>
             </div>
           </div>
@@ -786,11 +890,11 @@ export function AddMedicationPage({
         <section className="card card-pad" style={{ display: "grid", gap: 20 }}>
           <div className="notice">
             <LoaderCircle size={22} className="spin" aria-hidden="true" />
-            正在同时进行文字识别和药物图像分析，请稍等。
+            {tr("正在同时进行文字识别和药物图像分析，请稍等。")}
           </div>
           <div>
             <div className="section-heading">
-              <h2>{progressLabel || "准备识别"}</h2>
+              <h2>{tr(progressLabel || "准备识别")}</h2>
               <span>{Math.round(progress * 100)}%</span>
             </div>
             <div className="confidence-bar">
@@ -798,7 +902,7 @@ export function AddMedicationPage({
             </div>
           </div>
           {draft?.imageDataUrl ? (
-            <img className="preview-image" src={draft.imageDataUrl} alt="已保存的药品或中药材原图" />
+            <img className="preview-image" src={draft.imageDataUrl} alt={tr("已保存的药品或中药材原图")} />
           ) : null}
         </section>
       ) : null}
@@ -808,10 +912,12 @@ export function AddMedicationPage({
           <span className="upload-icon">
             <ShieldAlert size={34} aria-hidden="true" />
           </span>
-          <h2>未识别到药物</h2>
+          <h2>{tr("未识别到药物")}</h2>
           <p>
-            {error ||
-              "请重新拍摄药品包装、中药材、说明书或处方单，确保名称、规格和用法清晰可见。"}
+            {tr(
+              error ||
+                "请重新拍摄药品包装、中药材、说明书或处方单，确保名称、规格和用法清晰可见。"
+            )}
           </p>
           <div className="header-actions">
             <button
@@ -820,7 +926,7 @@ export function AddMedicationPage({
               onClick={() => setCameraOpen(true)}
             >
               <Camera size={20} aria-hidden="true" />
-              重新拍照识别
+              {tr("重新拍照识别")}
             </button>
             <button
               type="button"
@@ -828,14 +934,14 @@ export function AddMedicationPage({
               onClick={() => libraryInputRef.current?.click()}
             >
               <FileImage size={20} aria-hidden="true" />
-              从相册重新选择
+              {tr("从相册重新选择")}
             </button>
             <button
               type="button"
               className="btn"
               onClick={startManualEntry}
             >
-              手动输入药名
+              {tr("手动输入药名")}
             </button>
           </div>
         </section>
@@ -845,7 +951,7 @@ export function AddMedicationPage({
         <div className="intake-layout">
           <aside className="card card-pad progress-panel">
             {draft.imageDataUrl ? (
-              <img className="preview-image" src={draft.imageDataUrl} alt="药品、中药材或说明书原图" />
+              <img className="preview-image" src={draft.imageDataUrl} alt={tr("药品、中药材或说明书原图")} />
             ) : (
               <div className="upload-icon" style={{ margin: "0 auto" }}>
                 <FileImage size={34} aria-hidden="true" />
@@ -853,8 +959,8 @@ export function AddMedicationPage({
             )}
             <div className="section-heading" style={{ marginTop: 18 }}>
               <div>
-                <h2 style={{ fontSize: 18 }}>识别可信度</h2>
-                <p>仍需人工确认</p>
+                <h2 style={{ fontSize: 18 }}>{tr("识别可信度")}</h2>
+                <p>{tr("仍需人工确认")}</p>
               </div>
               <strong>{Math.round(draft.confidence * 100)}%</strong>
             </div>
@@ -862,7 +968,7 @@ export function AddMedicationPage({
               <span style={{ width: `${Math.max(5, draft.confidence * 100)}%` }} />
             </div>
             <p className="field-hint" style={{ marginTop: 12 }}>
-              原图和修改记录会保存在本地。刷新或重新打开后可以从这里继续。
+              {tr("原图和修改记录会保存在本地。刷新或重新打开后可以从这里继续。")}
             </p>
           </aside>
           <section className="card card-pad">
@@ -870,8 +976,12 @@ export function AddMedicationPage({
               <div className="multi-recognition-picker">
                 <div className="section-heading">
                   <div>
-                    <h2>识别到 {detectedDrafts.length} 种药物</h2>
-                    <p>请逐个核对，已核对的药物会依次加入用药清单。</p>
+                    <h2>
+                      {tr("识别到 {count} 种药物", {
+                        count: detectedDrafts.length
+                      })}
+                    </h2>
+                    <p>{tr("请逐个核对，已核对的药物会依次加入用药清单。")}</p>
                   </div>
                   <span className="chip">{activeDraftIndex + 1} / {detectedDrafts.length}</span>
                 </div>
@@ -884,7 +994,11 @@ export function AddMedicationPage({
                       onClick={() => selectDetectedDraft(index)}
                     >
                       <span>{index + 1}</span>
-                      <strong>{item.name || "待填写药名"}</strong>
+                      <strong>
+                        {item.name
+                          ? localizedDraftNames.values[index] || "…"
+                          : tr("待填写药名")}
+                      </strong>
                       <small>{Math.round(item.confidence * 100)}%</small>
                     </button>
                   ))}
@@ -894,13 +1008,13 @@ export function AddMedicationPage({
             {error ? (
               <div className="notice warm" style={{ marginBottom: 18 }}>
                 <ShieldAlert size={21} aria-hidden="true" />
-                {error}
+                {tr(error)}
               </div>
             ) : null}
             {autoFillStatus ? (
               <div className="notice" style={{ marginBottom: 18 }}>
                 <Sparkles size={20} aria-hidden="true" />
-                {autoFillStatus}
+                {tr(autoFillStatus)}
               </div>
             ) : null}
             {insufficientFields.length ||
@@ -915,14 +1029,16 @@ export function AddMedicationPage({
                 <div style={{ display: "grid", gap: 8 }}>
                   <strong>
                     {insufficientFields.length
-                      ? "药物信息不足，可补拍说明书或另一面包装"
-                      : "补充佐证核对结果"}
+                      ? tr("药物信息不足，可补拍说明书或另一面包装")
+                      : tr("补充佐证核对结果")}
                   </strong>
                   {insufficientFields.length ? (
                     <span>
-                      当前还缺少或需复核：
-                      {insufficientFields.join("、")}。补拍内容只会合并到当前药物；
-                      药名不一致时不会自动覆盖。
+                      {tr("当前还缺少或需复核：")}
+                      {insufficientFields
+                        .map((field) => tr(field))
+                        .join(listSeparator())}
+                      {tr("。补拍内容只会合并到当前药物；药名不一致时不会自动覆盖。")}
                     </span>
                   ) : null}
                   <div className="header-actions">
@@ -941,7 +1057,7 @@ export function AddMedicationPage({
                       ) : (
                         <Camera size={18} aria-hidden="true" />
                       )}
-                      拍说明书补充
+                      {tr("拍说明书补充")}
                     </button>
                     <button
                       type="button"
@@ -950,11 +1066,11 @@ export function AddMedicationPage({
                       onClick={() => evidenceLibraryInputRef.current?.click()}
                     >
                       <FileImage size={18} aria-hidden="true" />
-                      从相册添加佐证
+                      {tr("从相册添加佐证")}
                     </button>
                   </div>
                   {evidenceStatus ? (
-                    <span className="field-hint">{evidenceStatus}</span>
+                    <span className="field-hint">{tr(evidenceStatus)}</span>
                   ) : null}
                   {evidenceImages.length ? (
                     <div
@@ -969,7 +1085,9 @@ export function AddMedicationPage({
                         <img
                           key={`${image.slice(-20)}-${index}`}
                           src={image}
-                          alt={`补充佐证照片 ${index + 1}`}
+                          alt={tr("补充佐证照片 {index}", {
+                            index: index + 1
+                          })}
                           style={{
                             width: "100%",
                             maxHeight: 150,
@@ -988,13 +1106,17 @@ export function AddMedicationPage({
             {draft.dosageSource ? (
               <div className="notice warm" style={{ marginBottom: 18 }}>
                 <ShieldAlert size={20} aria-hidden="true" />
-                当前单次剂量为自动填写：
+                {tr("当前单次剂量为自动填写：")}
                 {draft.dosageSource === "catalog"
-                  ? "来自药品目录参考信息"
+                  ? tr("来自药品目录参考信息")
                   : draft.dosageSource === "ai"
-                    ? "来自智能标签分析"
-                    : "来自包装或说明书文字"}
-                。{draft.dosageBasis || "请核对处方或说明书。"}
+                    ? tr("来自智能标签分析")
+                    : tr("来自包装或说明书文字")}
+                {tr("。")}
+                {tr(
+                  displayDraftDosageBasis ||
+                    "请核对处方或说明书。"
+                )}
               </div>
             ) : null}
             <DosageFormSafetyNotice
@@ -1004,44 +1126,58 @@ export function AddMedicationPage({
             />
             <div className="form-grid">
               <label className={`field full ${draft.lowConfidenceFields.includes("name") ? "low-confidence" : ""}`}>
-                <span className="field-label">药名 *</span>
-                <input className="input" value={draft.name} onChange={(event) => updateField("name", event.target.value)} />
+                <span className="field-label">{tr("药名 *")}</span>
+                <input
+                  className="input"
+                  value={displayDraftName}
+                  onChange={(event) =>
+                    updateField("name", event.target.value)
+                  }
+                />
                 {draft.lowConfidenceFields.includes("name") ? (
                   <span className="field-hint">这一项需要您核对，可能没有看清。</span>
                 ) : null}
               </label>
               <label className="field">
-                <span className="field-label">通用名</span>
-                <input className="input" value={draft.genericName} onChange={(event) => updateField("genericName", event.target.value)} />
-              </label>
-              <label className="field">
-                <span className="field-label">有效成分</span>
+                <span className="field-label">{tr("通用名")}</span>
                 <input
                   className="input"
-                  value={draft.ingredientsText}
-                  placeholder="例如：华法林"
+                  value={displayDraftGenericName}
+                  onChange={(event) =>
+                    updateField("genericName", event.target.value)
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">{tr("有效成分")}</span>
+                <input
+                  className="input"
+                  value={displayDraftIngredients}
+                  placeholder={tr("例如：华法林")}
                   onChange={(event) => updateField("ingredientsText", event.target.value)}
                 />
               </label>
               <label className="field">
-                <span className="field-label">参考价格</span>
+                <span className="field-label">{tr("参考价格")}</span>
                 <input
                   className="input"
                   value={draft.price ?? ""}
-                  placeholder="例如：¥28.50，没有可靠价格可留空"
+                  placeholder={tr("例如：¥28.50，没有可靠价格可留空")}
                   onChange={(event) => updateField("price", event.target.value)}
                 />
-                <span className="field-hint">价格仅来自包装、购买记录或可靠数据源，不自动猜测。</span>
+                <span className="field-hint">{tr("价格仅来自包装、购买记录或可靠数据源，不自动猜测。")}</span>
               </label>
               <label className={`field ${draft.lowConfidenceFields.includes("dosage") ? "low-confidence" : ""}`}>
-                <span className="field-label">每次实际服用剂量 *</span>
+                <span className="field-label">{tr("每次实际服用剂量 *")}</span>
                 <input
                   className="input"
-                  value={draft.dosage}
-                  placeholder="例如：每次 1 片、0.5mg 或 10ml"
+                  value={localizeMedicationValue(draft.dosage)}
+                  placeholder={tr("例如：每次 1 片、0.5mg 或 10ml")}
                   onChange={(event) => updateField("dosage", event.target.value)}
                   onBlur={() => {
-                    const split = splitDosageText(draft.dosage);
+                    const split = splitDosageText(
+                      localizeMedicationValueToChinese(draft.dosage)
+                    );
                     if (split.strength || split.packageSpec) {
                       updateFields({
                         dosage: split.dosage,
@@ -1052,32 +1188,35 @@ export function AddMedicationPage({
                   }}
                 />
                 <span className="field-hint">
-                  这里只填一次实际服用量。包装数量，例如“100片/盒”，不能填在这里。
+                  {tr("这里只填一次实际服用量。包装数量，例如“100片/盒”，不能填在这里。")}
                 </span>
                 {draft.dosageBasis ? (
-                  <span className="field-hint">自动填写依据：{draft.dosageBasis}</span>
+                  <span className="field-hint">
+                    {tr("自动填写依据：")}
+                    {displayDraftDosageBasis}
+                  </span>
                 ) : null}
               </label>
               <label className="field">
-                <span className="field-label">单片/单粒规格</span>
+                <span className="field-label">{tr("单片/单粒规格")}</span>
                 <input
                   className="input"
-                  value={draft.strength ?? ""}
-                  placeholder="例如：0.5mg/片"
+                  value={localizeMedicationValue(draft.strength ?? "")}
+                  placeholder={tr("例如：0.5mg/片")}
                   onChange={(event) => updateField("strength", event.target.value)}
                 />
               </label>
               <label className="field">
-                <span className="field-label">包装数量</span>
+                <span className="field-label">{tr("包装数量")}</span>
                 <input
                   className="input"
-                  value={draft.packageSpec ?? ""}
-                  placeholder="例如：100片/盒"
+                  value={localizeMedicationValue(draft.packageSpec ?? "")}
+                  placeholder={tr("例如：100片/盒")}
                   onChange={(event) => updateField("packageSpec", event.target.value)}
                 />
               </label>
               <label className={`field ${draft.lowConfidenceFields.includes("frequency") ? "low-confidence" : ""}`}>
-                <span className="field-label">频次 *</span>
+                <span className="field-label">{tr("频次 *")}</span>
                 <select
                   className="select"
                   value={
@@ -1095,38 +1234,38 @@ export function AddMedicationPage({
                 >
                   {frequencyOptions.map((option) => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {tr(option.label)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className={`field ${draft.lowConfidenceFields.includes("relation") ? "low-confidence" : ""}`}>
-                <span className="field-label">饭前还是饭后 *</span>
+                <span className="field-label">{tr("饭前还是饭后 *")}</span>
                 <select className="select" value={draft.relation} onChange={(event) => updateField("relation", event.target.value)}>
-                  <option value="">请选择</option>
-                  <option value="饭前">饭前</option>
-                  <option value="饭后">饭后</option>
-                  <option value="随餐">随餐</option>
-                  <option value="睡前">睡前</option>
-                  <option value="按需">按需</option>
-                  <option value="按说明书">说明书未注明</option>
+                  <option value="">{tr("请选择")}</option>
+                  <option value="饭前">{tr("饭前")}</option>
+                  <option value="饭后">{tr("饭后")}</option>
+                  <option value="随餐">{tr("随餐")}</option>
+                  <option value="睡前">{tr("睡前")}</option>
+                  <option value="按需">{tr("按需")}</option>
+                  <option value="按说明书">{tr("说明书未注明")}</option>
                 </select>
               </label>
               {isAsNeededFrequency(draft.frequency) ? (
                 <div className="field full">
-                  <span className="field-label">用药时间</span>
+                  <span className="field-label">{tr("用药时间")}</span>
                   <div className="notice">
                     <Clock3 size={20} aria-hidden="true" />
-                    不固定时间服用：仅在需要时按处方或说明书使用，不设置每日固定提醒。
+                    {tr("不固定时间服用：仅在需要时按处方或说明书使用，不设置每日固定提醒。")}
                   </div>
                 </div>
               ) : (
                 <div className="field full">
-                  <span className="field-label">每天用药时间</span>
+                  <span className="field-label">{tr("每天用药时间")}</span>
                   <div className="time-slot-grid">
                     {draft.times.map((time, index) => (
                       <label className="time-slot" key={`${index}-${time}`}>
-                        <span>第 {index + 1} 次</span>
+                        <span>{tr("第 {index} 次", { index: index + 1 })}</span>
                         <input
                           className="input"
                           type="time"
@@ -1141,13 +1280,19 @@ export function AddMedicationPage({
                     ))}
                   </div>
                   <span className="field-hint">
-                    修改每日次数后，会同步增减对应的时间选择框。
+                    {tr("修改每日次数后，会同步增减对应的时间选择框。")}
                   </span>
                 </div>
               )}
               <label className="field full">
-                <span className="field-label">识别到的说明文字</span>
-                <textarea className="textarea" value={draft.instructions} onChange={(event) => updateField("instructions", event.target.value)} />
+                <span className="field-label">{tr("识别到的说明文字")}</span>
+                <textarea
+                  className="textarea"
+                  value={displayDraftInstructions}
+                  onChange={(event) =>
+                    updateField("instructions", event.target.value)
+                  }
+                />
               </label>
             </div>
             <div className="header-actions" style={{ marginTop: 20 }}>
@@ -1157,55 +1302,55 @@ export function AddMedicationPage({
                 onClick={confirmRecognition}
               >
                 <Check size={21} aria-hidden="true" />
-                我已核对，开始安全核查
+                {tr("我已核对，开始安全核查")}
               </button>
               <button type="button" className="btn btn-large" onClick={() => setPhase("upload")}>
-                重新拍照
+                {tr("重新拍照")}
               </button>
             </div>
             {formError ? (
               <p className="field-error" role="alert">
-                {formError}
+                {tr(formError)}
               </p>
             ) : !validateDosageText(draft.dosage).valid ? (
               <p className="field-error" role="alert">
-                {validateDosageText(draft.dosage).message}
+                {tr(validateDosageText(draft.dosage).message || "")}
               </p>
             ) : null}
             {!isAsNeededFrequency(draft.frequency) &&
             !validateTimes(draft.times).valid ? (
               <p className="field-error" role="alert">
-                {validateTimes(draft.times).message}
+                {tr(validateTimes(draft.times).message || "")}
               </p>
             ) : null}
           </section>
         </div>
       ) : null}
 
-      {phase === "result" && riskCheck ? (
+      {phase === "result" && riskCheck && displayRiskCheck ? (
         <div className="intake-layout">
           <aside className="card card-pad progress-panel">
-            <RiskBadge level={riskCheck.level} />
+            <RiskBadge level={displayRiskCheck.level} />
             <h2 style={{ marginTop: 18, fontSize: 26, lineHeight: 1.35 }}>
-              {riskCheck.title}
+              {displayRiskCheck.title}
             </h2>
             <p style={{ marginTop: 12, color: "var(--muted)", lineHeight: 1.7 }}>
-              {riskCheck.summary}
+              {displayRiskCheck.summary}
             </p>
             <div className="notice warm" style={{ marginTop: 18 }}>
               <ShieldAlert size={21} aria-hidden="true" />
-              {riskCheck.nextStep}
+              {displayRiskCheck.nextStep}
             </div>
           </aside>
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>为什么这样判断</h2>
-                <p>依据与核查范围都可追溯。</p>
+                <h2>{tr("为什么这样判断")}</h2>
+                <p>{tr("依据与核查范围都可追溯。")}</p>
               </div>
             </div>
             <div className="source-list">
-              {riskCheck.reasons.map((reason) => (
+              {displayRiskCheck.reasons.map((reason) => (
                 <div className="source-item" key={reason}>
                   <strong>{reason}</strong>
                 </div>
@@ -1216,18 +1361,26 @@ export function AddMedicationPage({
             </div>
             <div className="notice" style={{ marginTop: 18 }}>
               <FileImage size={21} aria-hidden="true" />
-              本次核查使用当前 {medications.filter((medication) => medication.status === "active").length} 种在用药物，并保留药物清单快照。
+              {tr(
+                "本次核查使用当前 {count} 种在用药物，并保留药物清单快照。",
+                {
+                  count: medications.filter(
+                    (medication) => medication.status === "active"
+                  ).length
+                }
+              )}
             </div>
             <div className="header-actions" style={{ marginTop: 22 }}>
               <button className="btn btn-primary btn-large" type="button" onClick={() => saveToMedicationList("detail")}>
                 <Save size={21} aria-hidden="true" />
-                {riskCheck.level === "high" || riskCheck.level === "emergency"
-                  ? "只保存到待核对清单"
-                  : "确认加入当前用药"}
+                {displayRiskCheck.level === "high" ||
+                displayRiskCheck.level === "emergency"
+                  ? tr("只保存到待核对清单")
+                  : tr("确认加入当前用药")}
               </button>
               <button className="btn btn-large" type="button" onClick={() => saveToMedicationList("chat")}>
                 <Sparkles size={20} aria-hidden="true" />
-                让智能助手解释这盒药
+                {tr("让智能助手解释这盒药")}
               </button>
             </div>
           </section>
@@ -1238,7 +1391,7 @@ export function AddMedicationPage({
         className="visually-hidden-file"
         type="file"
         accept="image/*"
-        aria-label="从相册选择药品或中药材图片"
+        aria-label={tr("从相册选择药品或中药材图片")}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -1250,7 +1403,7 @@ export function AddMedicationPage({
         className="visually-hidden-file"
         type="file"
         accept="image/*"
-        aria-label="从相册选择说明书或包装佐证照片"
+        aria-label={tr("从相册选择说明书或包装佐证照片")}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";

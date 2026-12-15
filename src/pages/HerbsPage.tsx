@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DiscoveryNav } from "../components/DiscoveryNav";
 import { herbs, searchHerbs } from "../catalog/herbs";
+import { listSeparator, tr } from "../lib/i18n";
+import { localizeHerbName } from "../lib/nameLocalization";
 
 export function HerbsPage() {
   const navigate = useNavigate();
@@ -22,7 +24,7 @@ export function HerbsPage() {
         </div>
         <span className="chip">
           <Leaf size={15} aria-hidden="true" />
-          {herbs.length} 种常用药材
+          {tr("{count} 种常用药材", { count: herbs.length })}
         </span>
       </header>
 
@@ -48,9 +50,9 @@ export function HerbsPage() {
               className="filter-chip"
               type="button"
               key={name}
-              onClick={() => setQuery(name)}
+              onClick={() => setQuery(localizeHerbName(name))}
             >
-              {name}
+              {localizeHerbName(name)}
             </button>
           ))}
         </div>
@@ -68,11 +70,23 @@ export function HerbsPage() {
               <Leaf size={27} aria-hidden="true" />
             </span>
             <span>
-              <strong>{herb.name}</strong>
+              <strong>{localizeHerbName(herb.name)}</strong>
               <small>
-                {herb.nature} · {herb.flavor} · 归{herb.meridians.join("、")}经
+                {tr(herb.nature)} ·{" "}
+                {herb.flavor
+                  .split("、")
+                  .map((item) => tr(item))
+                  .join("、")}{" "}
+                ·{" "}
+                {tr("归{meridians}经", {
+                  meridians: herb.meridians
+                    .map((item) => tr(item))
+                    .join(listSeparator())
+                })}
               </small>
-              <p>{herb.functions.join(" · ")}</p>
+              <p>
+                {herb.functions.map((item) => tr(item)).join(" · ")}
+              </p>
             </span>
           </button>
         ))}

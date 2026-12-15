@@ -1,4 +1,5 @@
 import type { DoseStatus } from "../types";
+import { tr } from "./i18n";
 import { formatTime } from "./time";
 
 export interface DoseTimingNotice {
@@ -18,10 +19,17 @@ interface DoseTimingInput {
 
 function durationLabel(minutes: number): string {
   const rounded = Math.max(1, Math.round(Math.abs(minutes)));
-  if (rounded < 60) return `${rounded} 分钟`;
+  if (rounded < 60) {
+    return tr("{count} 分钟", { count: rounded });
+  }
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
+  return rest
+    ? tr("{hours} 小时 {minutes} 分钟", {
+        hours,
+        minutes: rest
+      })
+    : tr("{hours} 小时", { hours });
 }
 
 export function buildDoseTimingNotice({
@@ -45,14 +53,15 @@ export function buildDoseTimingNotice({
     if (Math.abs(differenceMinutes) <= 60) return null;
     return {
       kind: "mismatch",
-      title: "记录时间与计划时间不一致",
-      detail: `计划 ${formatTime(
-        scheduled,
-        timeZone
-      )}，记录于 ${formatTime(
-        recorded,
-        timeZone
-      )}，相差约 ${durationLabel(differenceMinutes)}。请核对是否点错了时间。`,
+      title: tr("记录时间与计划时间不一致"),
+      detail: tr(
+        "计划 {scheduled}，记录于 {recorded}，相差约 {duration}。请核对是否点错了时间。",
+        {
+          scheduled: formatTime(scheduled, timeZone),
+          recorded: formatTime(recorded, timeZone),
+          duration: durationLabel(differenceMinutes)
+        }
+      ),
       differenceMinutes
     };
   }
@@ -62,26 +71,30 @@ export function buildDoseTimingNotice({
   if (differenceMinutes < -60) {
     return {
       kind: "early",
-      title: "还没到计划服药时间",
-      detail: `计划 ${formatTime(
-        scheduled,
-        timeZone
-      )}，当前 ${formatTime(now, timeZone)}，提前约 ${durationLabel(
-        differenceMinutes
-      )}。确认已服前请先核对时间。`,
+      title: tr("还没到计划服药时间"),
+      detail: tr(
+        "计划 {scheduled}，当前 {current}，提前约 {duration}。确认已服前请先核对时间。",
+        {
+          scheduled: formatTime(scheduled, timeZone),
+          current: formatTime(now, timeZone),
+          duration: durationLabel(differenceMinutes)
+        }
+      ),
       differenceMinutes
     };
   }
   if (differenceMinutes > 90) {
     return {
       kind: "late",
-      title: "已超过计划服药时间",
-      detail: `计划 ${formatTime(
-        scheduled,
-        timeZone
-      )}，当前 ${formatTime(now, timeZone)}，已延后约 ${durationLabel(
-        differenceMinutes
-      )}。请先核对此前是否已经服用，不要自行加倍。`,
+      title: tr("已超过计划服药时间"),
+      detail: tr(
+        "计划 {scheduled}，当前 {current}，已延后约 {duration}。请先核对此前是否已经服用，不要自行加倍。",
+        {
+          scheduled: formatTime(scheduled, timeZone),
+          current: formatTime(now, timeZone),
+          duration: durationLabel(differenceMinutes)
+        }
+      ),
       differenceMinutes
     };
   }

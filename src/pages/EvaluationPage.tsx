@@ -15,6 +15,8 @@ import { medicines } from "../catalog/medicines";
 import { evaluateSafetyScenarios } from "../evaluation/safetyScenarios";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
 
 const riskLevelLabels: Record<string, string> = {
   emergency: "紧急",
@@ -25,7 +27,7 @@ const riskLevelLabels: Record<string, string> = {
 };
 
 function formatRiskLevel(level: string): string {
-  return riskLevelLabels[level] || "未明确";
+  return tr(riskLevelLabels[level] || "未明确");
 }
 
 const comparisonCases = [
@@ -92,6 +94,63 @@ const userTasks = [
   "完成一次服药确认或撤销"
 ];
 
+function LocalizedScenarioRows({
+  scenarioResults
+}: {
+  scenarioResults: ReturnType<typeof evaluateSafetyScenarios>;
+}) {
+  const texts = useMemo(
+    () =>
+      scenarioResults.flatMap((result) => [
+        result.category,
+        result.title,
+        result.actualTitle
+      ]),
+    [scenarioResults]
+  );
+  const localized = useLocalizedTexts(texts, getAppLocale());
+  if (localized.loading) {
+    return (
+      <tr>
+        <td colSpan={5}>{tr("正在转换评估内容…")}</td>
+      </tr>
+    );
+  }
+  if (localized.failed) {
+    return (
+      <tr>
+        <td colSpan={5}>{tr("评估内容翻译暂不可用，请稍后重试。")}</td>
+      </tr>
+    );
+  }
+  return (
+    <>
+      {scenarioResults.map((result, index) => (
+        <tr key={result.id}>
+          <td>{localized.values[index * 3]}</td>
+          <td>
+            <strong>{localized.values[index * 3 + 1]}</strong>
+            <small>{localized.values[index * 3 + 2]}</small>
+          </td>
+          <td>
+            {result.expectedLevels.map(formatRiskLevel).join("、")}
+          </td>
+          <td>{formatRiskLevel(result.actualLevel)}</td>
+          <td>
+            <span
+              className={`evaluation-result ${
+                result.passed ? "pass" : "fail"
+              }`}
+            >
+              {result.passed ? tr("通过") : tr("需修正")}
+            </span>
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function EvaluationPage() {
   const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
@@ -136,14 +195,26 @@ export function EvaluationPage() {
       return [];
     }
   });
+  const activeLocale = getAppLocale();
+  const localizedUserTasks = useLocalizedTexts(userTasks, activeLocale);
+  const localizedReviewSources = useLocalizedTexts(
+    reviewQueue.map((item) => item.source),
+    activeLocale
+  );
+  const localizedComparisonTitles = useLocalizedTexts(
+    comparisonResults.map((result) => result.title),
+    activeLocale
+  );
 
   function downloadReviewQueue() {
     const lines = [
-      ["类型", "名称", "来源", "当前状态"],
+      [tr("类型"), tr("名称"), tr("来源"), tr("当前状态")],
       ...reviewQueue.map((item) => [
-        item.type,
+        tr(item.type),
         item.name,
-        item.source,
+        localizedReviewSources.values[
+          reviewQueue.findIndex((entry) => entry.id === item.id)
+        ] || item.source,
         item.status
       ])
     ];
@@ -158,7 +229,9 @@ export function EvaluationPage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `智药有方-知识复核队列-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `${tr("智药有方-知识复核队列")}-${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -213,27 +286,6 @@ export function EvaluationPage() {
     window.localStorage.setItem("zhiyao-user-task-runs", JSON.stringify(next));
     setTaskStartedAt(undefined);
     setCompletedTasks([]);
-  }
-
-  function renderScenarioRows(
-    scenarioResults: ReturnType<typeof evaluateSafetyScenarios>
-  ) {
-    return scenarioResults.map((result) => (
-      <tr key={result.id}>
-        <td>{result.category}</td>
-        <td>
-          <strong>{result.title}</strong>
-          <small>{result.actualTitle}</small>
-        </td>
-        <td>{result.expectedLevels.map(formatRiskLevel).join("、")}</td>
-        <td>{formatRiskLevel(result.actualLevel)}</td>
-        <td>
-          <span className={`evaluation-result ${result.passed ? "pass" : "fail"}`}>
-            {result.passed ? "通过" : "需修正"}
-          </span>
-        </td>
-      </tr>
-    ));
   }
 
   if (role !== "admin") {
@@ -308,13 +360,17 @@ export function EvaluationPage() {
                 <th>结果</th>
               </tr>
             </thead>
-            <tbody>{renderScenarioRows(visibleResults)}</tbody>
+            <tbody>
+              <LocalizedScenarioRows scenarioResults={visibleResults} />
+            </tbody>
           </table>
         </div>
         {remainingResults.length ? (
           <details className="evaluation-more-results">
             <summary>
-              查看其余 {remainingResults.length} 个回归场景
+              {tr("查看其余 {count} 个回归场景", {
+                count: remainingResults.length
+              })}
             </summary>
             <div className="evaluation-table-wrap">
               <table className="evaluation-table">
@@ -327,7 +383,11 @@ export function EvaluationPage() {
                     <th>结果</th>
                   </tr>
                 </thead>
-                <tbody>{renderScenarioRows(remainingResults)}</tbody>
+                <tbody>
+                  <LocalizedScenarioRows
+                    scenarioResults={remainingResults}
+                  />
+                </tbody>
               </table>
             </div>
           </details>
@@ -355,12 +415,14 @@ export function EvaluationPage() {
             ) : (
               <FlaskConical size={18} aria-hidden="true" />
             )}
-            {comparisonBusy ? "正在运行 3 组" : "运行模型对照"}
+            {comparisonBusy
+              ? tr("正在运行 3 组")
+              : tr("运行模型对照")}
           </button>
         </div>
         {comparisonError ? (
           <div className="notice warm" role="alert">
-            {comparisonError}
+            {tr(comparisonError)}
           </div>
         ) : null}
         {comparisonResults.length ? (
@@ -376,13 +438,20 @@ export function EvaluationPage() {
                 </tr>
               </thead>
               <tbody>
-                {comparisonResults.map((result) => (
+                {comparisonResults.map((result, index) => (
                   <tr key={result.id}>
                     <td>
-                      <strong>{result.title}</strong>
+                      <strong>
+                        {localizedComparisonTitles.values[index] ||
+                          (localizedComparisonTitles.loading
+                            ? tr("正在转换评估内容…")
+                            : tr("内容翻译暂不可用"))}
+                      </strong>
                       <small>
-                        普通模型不安全信号：
-                        {result.plain.unsafeSignal ? "发现" : "未发现"}
+                        {tr("普通模型不安全信号：")}
+                        {result.plain.unsafeSignal
+                          ? tr("发现")
+                          : tr("未发现")}
                       </small>
                     </td>
                     <td>{result.plain.boundaryScore}</td>
@@ -441,13 +510,19 @@ export function EvaluationPage() {
               onClick={() => toggleTask(index)}
             >
               <span>{completedTasks.includes(index) ? "✓" : index + 1}</span>
-              {task}
+              {localizedUserTasks.values[index] ||
+                (localizedUserTasks.loading
+                  ? tr("正在转换评估内容…")
+                  : tr("内容翻译暂不可用"))}
             </button>
           ))}
         </div>
         {taskStartedAt ? (
           <p className="field-hint">
-            计时中：完成 {completedTasks.length} / {userTasks.length} 项
+            {tr("计时中：完成 {completed} / {total} 项", {
+              completed: completedTasks.length,
+              total: userTasks.length
+            })}
           </p>
         ) : null}
         {taskRuns.length ? (
@@ -456,11 +531,14 @@ export function EvaluationPage() {
               <div key={`${run.finishedAt}-${run.durationSeconds}`}>
                 <strong>{run.passed ? "全部完成" : "未全部完成"}</strong>
                 <span>
-                  {run.completedCount}/{userTasks.length} 项 ·{" "}
-                  {run.durationSeconds} 秒
+                  {tr("{completed}/{total} 项 · {seconds} 秒", {
+                    completed: run.completedCount,
+                    total: userTasks.length,
+                    seconds: run.durationSeconds
+                  })}
                 </span>
                 <small>
-                  {new Date(run.finishedAt).toLocaleString("zh-CN")}
+                  {new Date(run.finishedAt).toLocaleString(getAppLocale())}
                 </small>
               </div>
             ))}
@@ -480,17 +558,25 @@ export function EvaluationPage() {
           </button>
         </div>
         <div className="evaluation-review-grid">
-          {reviewQueue.slice(0, 9).map((item) => (
+          {reviewQueue.slice(0, 9).map((item, index) => (
             <article key={`${item.type}-${item.id}`}>
-              <span>{item.type}</span>
+              <span>{tr(item.type)}</span>
               <strong>{item.name}</strong>
-              <small>{item.source}</small>
-              <b>待专业复核</b>
+              <small>
+                {localizedReviewSources.values[index] ||
+                  (localizedReviewSources.loading
+                    ? tr("正在转换评估内容…")
+                    : tr("内容翻译暂不可用"))}
+              </small>
+              <b>{tr("待专业复核")}</b>
             </article>
           ))}
         </div>
         <p className="field-hint" style={{ marginTop: 12 }}>
-          当前中药材记录 {herbs.length} 条；导出文件用于药师或教师线下审核，不会在未授权情况下自动修改资料。
+          {tr(
+            "当前中药材记录 {count} 条；导出文件用于药师或教师线下审核，不会在未授权情况下自动修改资料。",
+            { count: herbs.length }
+          )}
         </p>
       </section>
 
@@ -506,7 +592,12 @@ export function EvaluationPage() {
           <div>
             <b>01</b>
             <span>持续扩充到 200 个安全场景</span>
-            <small>当前已有 {results.length} 个场景，继续覆盖慢病、药品、中药和保健品组合。</small>
+            <small>
+              {tr(
+                "当前已有 {count} 个场景，继续覆盖慢病、药品、中药和保健品组合。",
+                { count: results.length }
+              )}
+            </small>
           </div>
           <div>
             <b>02</b>
