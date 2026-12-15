@@ -1,12 +1,14 @@
 import {
   BellOff,
   BellRing,
+  Camera,
   Check,
   Cloud,
   Copy,
   Download,
   Eye,
   KeyRound,
+  Languages,
   LockKeyhole,
   LoaderCircle,
   LogOut,
@@ -43,11 +45,36 @@ import {
 } from "../lib/speech";
 import { VoiceCloneRecorder } from "../components/VoiceCloneRecorder";
 import { LinkedAccountManager } from "../components/LinkedAccountManager";
+import { CameraCaptureModal } from "../components/CameraCaptureModal";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { formatTimeZoneLabel } from "../lib/time";
 import { DEFAULT_VOICE_MODE } from "../lib/voiceDefaults";
-import type { EmergencyContact } from "../types";
+import { deviceLanguageLabel } from "../lib/deviceLocale";
+import {
+  CHINESE_DIALECTS,
+  dialectDisplayLabel,
+  getAppLocale,
+  listSeparator,
+  translateDynamicText,
+  type ChineseDialect,
+  tr
+} from "../lib/i18n";
+import { recognizeMedicalRecordImage } from "../lib/ocr";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import { canonicalizeHealthTerm } from "../lib/healthTerms";
+import {
+  mergeCommaList,
+  parseMedicalRecord
+} from "../lib/medicalRecord";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import type {
+  AlcoholUseStatus,
+  ElderSex,
+  EmergencyContact,
+  KidneyFunctionStatus,
+  LiverFunctionStatus
+} from "../types";
 
 const voiceOptions: Array<{ value: VoiceMode; label: string }> = [
   { value: "warm", label: "温和女声" },
@@ -55,6 +82,34 @@ const voiceOptions: Array<{ value: VoiceMode; label: string }> = [
   { value: "male", label: "清晰男声" },
   { value: "calm", label: "沉稳男声" }
 ];
+
+const sexLabels: Record<ElderSex, string> = {
+  unknown: "未填写",
+  male: "男",
+  female: "女"
+};
+
+const kidneyFunctionLabels: Record<KidneyFunctionStatus, string> = {
+  unknown: "未填写",
+  normal: "正常",
+  mild: "轻度异常",
+  moderate: "中度异常",
+  severe: "重度异常",
+  dialysis: "正在透析"
+};
+
+const liverFunctionLabels: Record<LiverFunctionStatus, string> = {
+  unknown: "未填写",
+  normal: "正常",
+  impaired: "存在异常"
+};
+
+const alcoholUseLabels: Record<AlcoholUseStatus, string> = {
+  unknown: "未填写",
+  none: "不饮酒",
+  occasional: "偶尔饮酒",
+  regular: "长期或经常饮酒"
+};
 
 export function ProfilePage() {
   const navigate = useNavigate();
@@ -99,14 +154,170 @@ export function ProfilePage() {
     "idle" | "loading" | "granted" | "denied"
   >("idle");
   const [editingHealth, setEditingHealth] = useState(false);
+  const [medicalRecordCameraOpen, setMedicalRecordCameraOpen] = useState(false);
+  const [medicalRecordBusy, setMedicalRecordBusy] = useState(false);
+  const [medicalRecordProgress, setMedicalRecordProgress] = useState("");
   const [editingContacts, setEditingContacts] = useState(false);
   const [contactDraft, setContactDraft] = useState<EmergencyContact[]>(contacts);
   const [healthDraft, setHealthDraft] = useState({
     name: profile.name,
-    age: profile.age,
-    conditions: profile.conditions.join("、"),
-    allergies: profile.allergies.join("、")
+    age: String(profile.age),
+    conditions: profile.conditions.join(listSeparator()),
+    allergies: profile.allergies.join(listSeparator()),
+    sex: profile.sex ?? ("unknown" as ElderSex),
+    heightCm: profile.heightCm ? String(profile.heightCm) : "",
+    weightKg: profile.weightKg ? String(profile.weightKg) : "",
+    kidneyFunction:
+      profile.kidneyFunction ?? ("unknown" as KidneyFunctionStatus),
+    liverFunction:
+      profile.liverFunction ?? ("unknown" as LiverFunctionStatus),
+    swallowingDifficulty:
+      profile.swallowingDifficulty === true
+        ? "yes"
+        : profile.swallowingDifficulty === false
+          ? "no"
+          : "",
+    alcoholUse: profile.alcoholUse ?? ("unknown" as AlcoholUseStatus),
+    medicalRecordSummary: profile.medicalRecordSummary ?? ""
   });
+  const localizedPeople = useLocalizedPersonNames([
+    profile.name,
+    ...contacts.map((contact) => contact.name)
+  ]);
+  const displayProfileName =
+    getAppLocale() === "zh-CN"
+      ? profile.name
+      : localizedPeople.values[0] || "…";
+  const displayContactName = (index: number) =>
+    getAppLocale() === "zh-CN"
+      ? contacts[index]?.name || ""
+      : localizedPeople.values[index + 1] || "…";
+  const localizedAuditSummaries = useLocalizedTexts(
+    auditEvents
+      .slice(0, 10)
+      .map((event) => translateDynamicText(event.summary)),
+    getAppLocale(),
+    "content"
+  );
+  const localizedHealthTerms = useLocalizedTexts(
+    [...profile.conditions, ...profile.allergies],
+    getAppLocale(),
+    "content"
+  );
+  const localizedMedicalRecordSummary = useLocalizedTexts(
+    profile.medicalRecordSummary
+      ? [profile.medicalRecordSummary]
+      : [],
+    getAppLocale(),
+    "content"
+  );
+  const displayConditionValues = profile.conditions.map(
+    (condition, index) =>
+      getAppLocale() === "zh-CN"
+        ? condition
+        : localizedHealthTerms.values[index] || condition
+  );
+  const displayAllergyValues = profile.allergies.map(
+    (allergy, index) =>
+      getAppLocale() === "zh-CN"
+        ? allergy
+        : localizedHealthTerms.values[
+            profile.conditions.length + index
+          ] || allergy
+  );
+  const displayMedicalRecordSummary =
+    getAppLocale() === "zh-CN"
+      ? profile.medicalRecordSummary || ""
+      : localizedMedicalRecordSummary.values[0] ||
+        profile.medicalRecordSummary ||
+        "";
+  const activeLocale = getAppLocale();
+  const dialectSettingsPanel = (
+    <details className="elder-more advanced-dialect-panel">
+      <summary>
+        <Languages
+          size={18}
+          aria-hidden="true"
+          style={{ verticalAlign: "middle", marginRight: 8 }}
+        />
+        {tr("方言设置")}
+      </summary>
+      <p className="field-hint" style={{ marginTop: 10 }}>
+        {tr(
+          "方言只影响中文语音输入和中文朗读；界面语言跟随设备，对话语言跟随每次输入。"
+        )}
+      </p>
+      <div className="form-grid" style={{ marginTop: 12 }}>
+        <label className="field full">
+          <span className="field-label">
+            {tr("老人语音场景")}
+          </span>
+          <select
+            className="select"
+            value={preferences.chineseDialect ?? "mandarin"}
+            onChange={(event) =>
+              updatePreferences({
+                chineseDialect:
+                  event.target.value as ChineseDialect
+              })
+            }
+          >
+            {CHINESE_DIALECTS.map((dialect) => (
+              <option value={dialect.id} key={dialect.id}>
+                {dialectDisplayLabel(dialect)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(preferences.chineseDialect ?? "mandarin") === "custom" ? (
+          <label className="field full">
+            <span className="field-label">
+              {tr("填写具体方言名称")}
+            </span>
+            <input
+              className="input"
+              value={preferences.customDialectName ?? ""}
+              maxLength={24}
+              placeholder={tr("例如：温州话、潮汕话")}
+              onChange={(event) =>
+                updatePreferences({
+                  customDialectName: event.target.value
+                })
+              }
+            />
+          </label>
+        ) : null}
+      </div>
+      <p className="field-hint">
+        {tr(
+          "收录 {count} 种中文方言与口音，并支持自定义方言名称。",
+          { count: CHINESE_DIALECTS.length - 1 }
+        )}
+      </p>
+    </details>
+  );
+
+  function splitHealthTerms(value: string): string[] {
+    return value
+      .split(/[、,，]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function restoreHealthTerms(
+    value: string,
+    originals: string[],
+    localizedValues: string[]
+  ): string[] {
+    return splitHealthTerms(value).map((term) => {
+      const matchedIndex = localizedValues.findIndex(
+        (localized) => localized === term
+      );
+      return matchedIndex >= 0
+        ? originals[matchedIndex]
+        : canonicalizeHealthTerm(term);
+    });
+  }
 
   useEffect(() => {
     if (!toast) return;
@@ -143,9 +354,9 @@ export function ProfilePage() {
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(familyCode);
-      setToast("家庭连接码已复制");
+      setToast(tr("家庭连接码已复制"));
     } catch {
-      setToast(`家庭连接码：${familyCode}`);
+      setToast(tr("家庭连接码：{code}", { code: familyCode }));
     }
   }
 
@@ -249,7 +460,11 @@ export function ProfilePage() {
   }
 
   function logout() {
-    if (!window.confirm("退出当前账号？本地用药和对话记录会继续保留。")) {
+    if (
+      !window.confirm(
+        tr("退出当前账号？本地用药和对话记录会继续保留。")
+      )
+    ) {
       return;
     }
     logoutAccount();
@@ -309,8 +524,26 @@ export function ProfilePage() {
     void previewVoice("custom", voiceId);
   }
 
+  function renameCustomVoice(voiceId: string, voiceName: string) {
+    const cleanName = voiceName.trim();
+    if (!cleanName) return;
+    updatePreferences({
+      customVoices: preferences.customVoices.map((voice) =>
+        voice.id === voiceId ? { ...voice, name: cleanName } : voice
+      ),
+      ...(preferences.customVoiceId === voiceId
+        ? { customVoiceName: cleanName }
+        : {})
+    });
+    setToast("专属音色名称已更新");
+  }
+
   async function deleteCustomVoice(voiceId: string) {
-    if (!window.confirm("确定删除这个专属音色吗？删除后需要重新录制。")) {
+    if (
+      !window.confirm(
+        tr("确定删除这个专属音色吗？删除后需要重新录制。")
+      )
+    ) {
       return;
     }
     try {
@@ -362,22 +595,157 @@ export function ProfilePage() {
       setToast("年龄需要填写在 1 到 120 岁之间");
       return;
     }
+    const heightCm = healthDraft.heightCm.trim()
+      ? Number(healthDraft.heightCm)
+      : undefined;
+    const weightKg = healthDraft.weightKg.trim()
+      ? Number(healthDraft.weightKg)
+      : undefined;
+    if (
+      heightCm !== undefined &&
+      (!Number.isFinite(heightCm) || heightCm < 50 || heightCm > 250)
+    ) {
+      setToast("身高需要填写在 50 到 250 厘米之间");
+      return;
+    }
+    if (
+      weightKg !== undefined &&
+      (!Number.isFinite(weightKg) || weightKg < 15 || weightKg > 300)
+    ) {
+      setToast("体重需要填写在 15 到 300 公斤之间");
+      return;
+    }
+    const submittedSummary = healthDraft.medicalRecordSummary
+      .trim()
+      .slice(0, 2000);
+    const preserveSummary =
+      getAppLocale() !== "zh-CN" &&
+      submittedSummary === displayMedicalRecordSummary;
     updateProfile({
-      name: healthDraft.name.trim(),
+      name:
+        getAppLocale() !== "zh-CN" &&
+        healthDraft.name.trim() === displayProfileName
+          ? profile.name
+          : healthDraft.name.trim(),
       age,
       healthProfileCompleted: true,
       healthProfilePromptSeen: true,
-      conditions: healthDraft.conditions
-        .split(/[、,，]/)
-        .map((item) => item.trim())
-        .filter(Boolean),
-      allergies: healthDraft.allergies
-        .split(/[、,，]/)
-        .map((item) => item.trim())
-        .filter(Boolean)
+      conditions: restoreHealthTerms(
+        healthDraft.conditions,
+        profile.conditions,
+        displayConditionValues
+      ),
+      allergies: restoreHealthTerms(
+        healthDraft.allergies,
+        profile.allergies,
+        displayAllergyValues
+      ),
+      sex: healthDraft.sex,
+      heightCm,
+      weightKg,
+      kidneyFunction: healthDraft.kidneyFunction,
+      liverFunction: healthDraft.liverFunction,
+      swallowingDifficulty:
+        healthDraft.swallowingDifficulty === "yes"
+          ? true
+          : healthDraft.swallowingDifficulty === "no"
+            ? false
+            : undefined,
+      alcoholUse: healthDraft.alcoholUse,
+      medicalRecordSummary:
+        (preserveSummary
+          ? profile.medicalRecordSummary || ""
+          : submittedSummary
+        ).trim() || undefined
     });
     setEditingHealth(false);
     setToast("健康资料已经保存");
+  }
+
+  function openHealthEditor() {
+    setHealthDraft({
+      name: displayProfileName,
+      age: String(profile.age),
+      conditions: displayConditionValues.join(listSeparator()),
+      allergies: displayAllergyValues.join(listSeparator()),
+      sex: profile.sex ?? "unknown",
+      heightCm: profile.heightCm ? String(profile.heightCm) : "",
+      weightKg: profile.weightKg ? String(profile.weightKg) : "",
+      kidneyFunction: profile.kidneyFunction ?? "unknown",
+      liverFunction: profile.liverFunction ?? "unknown",
+      swallowingDifficulty:
+        profile.swallowingDifficulty === true
+          ? "yes"
+          : profile.swallowingDifficulty === false
+            ? "no"
+            : "",
+      alcoholUse: profile.alcoholUse ?? "unknown",
+      medicalRecordSummary: displayMedicalRecordSummary
+    });
+    setEditingHealth(true);
+  }
+
+  async function recognizeHealthRecord(imageDataUrl: string) {
+    setMedicalRecordCameraOpen(false);
+    setMedicalRecordBusy(true);
+    setMedicalRecordProgress("正在准备识别病例图片");
+    try {
+      const recognized = await recognizeMedicalRecordImage(
+        imageDataUrl,
+        (_progress, label) => setMedicalRecordProgress(label)
+      );
+      if (!recognized.text.trim()) {
+        setToast("没有识别到清晰文字，请重新拍摄完整病例");
+        return;
+      }
+      const extracted = parseMedicalRecord(recognized.text);
+      setHealthDraft((current) => ({
+        ...current,
+        name: extracted.name || current.name,
+        age: extracted.age ? String(extracted.age) : current.age,
+        sex: extracted.sex !== "unknown" ? extracted.sex : current.sex,
+        heightCm: extracted.heightCm
+          ? String(extracted.heightCm)
+          : current.heightCm,
+        weightKg: extracted.weightKg
+          ? String(extracted.weightKg)
+          : current.weightKg,
+        conditions: mergeCommaList(
+          current.conditions,
+          extracted.conditions
+        ),
+        allergies: mergeCommaList(current.allergies, extracted.allergies),
+        kidneyFunction:
+          extracted.kidneyFunction !== "unknown"
+            ? extracted.kidneyFunction
+            : current.kidneyFunction,
+        liverFunction:
+          extracted.liverFunction !== "unknown"
+            ? extracted.liverFunction
+            : current.liverFunction,
+        swallowingDifficulty:
+          extracted.swallowingDifficulty === true
+            ? "yes"
+            : current.swallowingDifficulty,
+        alcoholUse:
+          extracted.alcoholUse !== "unknown"
+            ? extracted.alcoholUse
+            : current.alcoholUse,
+        medicalRecordSummary: extracted.summary
+      }));
+      setEditingHealth(true);
+      setToast("病例文字已识别，请核对后保存");
+    } catch (recordError) {
+      setToast(
+        toChineseErrorMessage(
+          recordError,
+          "病例识别未完成，请换一张清晰完整的病历或检查单照片。"
+        )
+      );
+    } finally {
+      setMedicalRecordBusy(false);
+      setMedicalRecordProgress("");
+    }
   }
 
   function startEditingContacts() {
@@ -443,7 +811,9 @@ export function ProfilePage() {
                 className="input"
                 value={contact.name}
                 placeholder="姓名"
-                aria-label={`联系人 ${index + 1} 姓名`}
+                aria-label={tr("联系人 {index} 姓名", {
+                  index: index + 1
+                })}
                 onChange={(event) =>
                   setContactDraft((current) =>
                     current.map((item, itemIndex) =>
@@ -458,7 +828,9 @@ export function ProfilePage() {
                 className="input"
                 value={contact.relation}
                 placeholder="关系"
-                aria-label={`联系人 ${index + 1} 关系`}
+                aria-label={tr("联系人 {index} 关系", {
+                  index: index + 1
+                })}
                 onChange={(event) =>
                   setContactDraft((current) =>
                     current.map((item, itemIndex) =>
@@ -474,7 +846,9 @@ export function ProfilePage() {
                 type="tel"
                 value={contact.phone}
                 placeholder="电话号码"
-                aria-label={`联系人 ${index + 1} 电话`}
+                aria-label={tr("联系人 {index} 电话", {
+                  index: index + 1
+                })}
                 onChange={(event) =>
                   setContactDraft((current) =>
                     current.map((item, itemIndex) =>
@@ -488,7 +862,9 @@ export function ProfilePage() {
               <select
                 className="select"
                 value={contact.kind}
-                aria-label={`联系人 ${index + 1} 类型`}
+                aria-label={tr("联系人 {index} 类型", {
+                  index: index + 1
+                })}
                 onChange={(event) =>
                   setContactDraft((current) =>
                     current.map((item, itemIndex) =>
@@ -509,7 +885,9 @@ export function ProfilePage() {
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={`删除联系人 ${contact.name || index + 1}`}
+                aria-label={tr("删除联系人 {name}", {
+                  name: contact.name || index + 1
+                })}
                 onClick={() =>
                   setContactDraft((current) =>
                     current.filter((_, itemIndex) => itemIndex !== index)
@@ -552,11 +930,22 @@ export function ProfilePage() {
       ) : (
         <>
           <div className="emergency-contact-list">
-            {contacts.map((contact) => (
+            {contacts.map((contact, index) => (
               <a className="emergency-contact-item" href={`tel:${contact.phone}`} key={contact.id}>
                 <span>
-                  <strong>{contact.name}</strong>
-                  <small>{contact.relation} · {contact.kind === "caregiver" ? "照护者" : contact.kind === "emergency" ? "紧急联系人" : "家属"}</small>
+                  <strong>
+                    {displayContactName(index)}
+                  </strong>
+                  <small>
+                    {tr(contact.relation)} ·{" "}
+                    {tr(
+                      contact.kind === "caregiver"
+                        ? "照护者"
+                        : contact.kind === "emergency"
+                          ? "紧急联系人"
+                          : "家属"
+                    )}
+                  </small>
                 </span>
                 <span>{contact.phone}</span>
                 <Phone size={18} aria-hidden="true" />
@@ -577,7 +966,9 @@ export function ProfilePage() {
         <header className="page-header">
           <div>
             <p className="eyebrow">我的</p>
-            <h1 className="page-title">{profile.name}，这里只有常用设置</h1>
+            <h1 className="page-title">
+              {displayProfileName} · {tr("这里只有常用设置")}
+            </h1>
             <p className="page-description">
               常用在外，其余收起；看不清或听不见可用大字和语音。
             </p>
@@ -586,6 +977,39 @@ export function ProfilePage() {
 
         <div className="elder-settings-stack">
           <LinkedAccountManager />
+          <section className="card card-pad language-settings-card">
+            <div className="section-heading">
+              <div>
+                <h2>{tr("语言与语音")}</h2>
+                <p>
+                  {tr(
+                    "界面语言会自动跟随手机或浏览器设置，不需要手动切换。"
+                  )}
+                </p>
+              </div>
+              <Languages
+                size={24}
+                color="var(--primary)"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="notice">
+              <Languages size={19} aria-hidden="true" />
+              <div>
+                <strong>
+                  {tr("当前设备语言：{language}", {
+                    language: deviceLanguageLabel(activeLocale)
+                  })}
+                </strong>
+                <p>
+                  {tr(
+                    "对话语言会跟随每次输入的语言，回答和朗读同步切换。"
+                  )}
+                </p>
+              </div>
+            </div>
+            {dialectSettingsPanel}
+          </section>
           <section className="card card-pad">
             <div className="elder-setting-row" style={{ padding: 0 }}>
               <span className="quick-action-icon">
@@ -596,7 +1020,7 @@ export function ProfilePage() {
                 <span>选择后整个老人端页面会一起放大</span>
               </span>
             </div>
-            <div className="font-scale-options" role="group" aria-label="文字大小">
+            <div className="font-scale-options" role="group" aria-label={tr("文字大小")}>
               {[
                 ["standard", "标准"],
                 ["large", "大字"],
@@ -613,7 +1037,7 @@ export function ProfilePage() {
                     })
                   }
                 >
-                  {label}
+                  {tr(label)}
                 </button>
               ))}
             </div>
@@ -682,7 +1106,7 @@ export function ProfilePage() {
                   setSpeechPlayback("idle");
                 }}
               >
-                停止朗读
+                {tr("停止朗读")}
               </button>
             </div>
             {preferences.soundEnabled ? (
@@ -690,7 +1114,7 @@ export function ProfilePage() {
                 <div
                   className="voice-mode-options"
                   role="group"
-                  aria-label="朗读音色"
+                  aria-label={tr("朗读音色")}
                 >
                   {voiceOptions.map((option) => (
                     <button
@@ -707,9 +1131,9 @@ export function ProfilePage() {
                         void previewVoice(option.value);
                       }}
                     >
-                      {option.label}
+                      {tr(option.label)}
                       {option.value === DEFAULT_VOICE_MODE
-                        ? "（默认）"
+                        ? tr("（默认）")
                         : ""}
                     </button>
                   ))}
@@ -727,12 +1151,12 @@ export function ProfilePage() {
                     <Play size={18} aria-hidden="true" />
                   )}
                   {speechLoading
-                    ? "正在准备试听"
+                    ? tr("正在准备试听")
                     : speechPlayback === "speaking"
-                    ? "暂停朗读"
+                    ? tr("暂停朗读")
                     : speechPlayback === "paused"
-                      ? "继续朗读"
-                      : "试听当前音色"}
+                      ? tr("继续朗读")
+                      : tr("试听当前音色")}
                 </button>
                 <VoiceCloneRecorder
                   onCreated={addCustomVoice}
@@ -748,6 +1172,7 @@ export function ProfilePage() {
                     setSpeechPlayback("idle");
                     void previewVoice("custom", voiceId);
                   }}
+                  onRename={renameCustomVoice}
                   onDelete={deleteCustomVoice}
                 />
               </div>
@@ -765,8 +1190,10 @@ export function ProfilePage() {
             <span className="settings-copy">
               <strong>吃药提醒通知</strong>
               <span>
-                {preferences.remindersEnabled ? "已经开启" : "已关闭"} ·
-                时区 {formatTimeZoneLabel(profile.timeZone)}
+                {tr(
+                  preferences.remindersEnabled ? "已经开启" : "已关闭"
+                )}{" "}
+                · {tr("时区")} {formatTimeZoneLabel(profile.timeZone)}
               </span>
             </span>
             <button
@@ -776,10 +1203,10 @@ export function ProfilePage() {
               onClick={() => void toggleReminders()}
             >
               {notificationState === "loading"
-                ? "正在处理"
+                ? tr("正在处理")
                 : preferences.remindersEnabled
-                ? "关闭提醒"
-                : "打开提醒"}
+                ? tr("关闭提醒")
+                : tr("打开提醒")}
             </button>
           </section>
 
@@ -817,10 +1244,10 @@ export function ProfilePage() {
                 return (
                   <div className="settings-row" key={key}>
                     <div className="settings-copy">
-                      <strong>{title}</strong>
+                      <strong>{tr(title)}</strong>
                     </div>
                     <label className="switch">
-                      <span className="sr-only">{title}</span>
+                      <span className="sr-only">{tr(title)}</span>
                       <input
                         type="checkbox"
                         checked={Boolean(consent[consentKey])}
@@ -888,7 +1315,58 @@ export function ProfilePage() {
                     onChange={(event) =>
                       setHealthDraft({
                         ...healthDraft,
-                        age: Number(event.target.value)
+                        age: event.target.value
+                      })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">性别</span>
+                  <select
+                    className="select"
+                    value={healthDraft.sex}
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        sex: event.target.value as ElderSex
+                      })
+                    }
+                  >
+                    <option value="unknown">未填写</option>
+                    <option value="male">男</option>
+                    <option value="female">女</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">身高（厘米）</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="50"
+                    max="250"
+                    value={healthDraft.heightCm}
+                    placeholder="例如：158"
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        heightCm: event.target.value
+                      })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">体重（公斤）</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="15"
+                    max="300"
+                    value={healthDraft.weightKg}
+                    placeholder="例如：62"
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        weightKg: event.target.value
                       })
                     }
                   />
@@ -919,6 +1397,125 @@ export function ProfilePage() {
                     }
                   />
                 </label>
+                <label className="field">
+                  <span className="field-label">肾功能</span>
+                  <select
+                    className="select"
+                    value={healthDraft.kidneyFunction}
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        kidneyFunction:
+                          event.target.value as KidneyFunctionStatus
+                      })
+                    }
+                  >
+                    <option value="unknown">未填写</option>
+                    <option value="normal">正常</option>
+                    <option value="mild">轻度异常</option>
+                    <option value="moderate">中度异常</option>
+                    <option value="severe">重度异常</option>
+                    <option value="dialysis">正在透析</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">肝功能</span>
+                  <select
+                    className="select"
+                    value={healthDraft.liverFunction}
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        liverFunction:
+                          event.target.value as LiverFunctionStatus
+                      })
+                    }
+                  >
+                    <option value="unknown">未填写</option>
+                    <option value="normal">正常</option>
+                    <option value="impaired">存在异常</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">吞咽情况</span>
+                  <select
+                    className="select"
+                    value={healthDraft.swallowingDifficulty}
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        swallowingDifficulty: event.target.value
+                      })
+                    }
+                  >
+                    <option value="">未填写</option>
+                    <option value="no">没有吞咽困难</option>
+                    <option value="yes">存在吞咽困难或呛咳</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">饮酒情况</span>
+                  <select
+                    className="select"
+                    value={healthDraft.alcoholUse}
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        alcoholUse: event.target.value as AlcoholUseStatus
+                      })
+                    }
+                  >
+                    <option value="unknown">未填写</option>
+                    <option value="none">不饮酒</option>
+                    <option value="occasional">偶尔饮酒</option>
+                    <option value="regular">长期或经常饮酒</option>
+                  </select>
+                </label>
+                <div className="health-record-tools full">
+                  <div>
+                    <strong>拍病例识别</strong>
+                    <span>
+                      拍摄病历、出院小结或检查单，自动提取关键信息；结果仅保存在当前设备，需要您核对后保存。
+                    </span>
+                  </div>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={medicalRecordBusy}
+                    onClick={() => setMedicalRecordCameraOpen(true)}
+                  >
+                    {medicalRecordBusy ? (
+                      <LoaderCircle
+                        size={19}
+                        className="spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Camera size={19} aria-hidden="true" />
+                    )}
+                    {medicalRecordBusy ? "正在识别病例" : "拍病例识别"}
+                  </button>
+                </div>
+                {medicalRecordBusy ? (
+                  <p className="field-hint full" role="status">
+                    {tr(medicalRecordProgress || "正在识别病例文字")}
+                  </p>
+                ) : null}
+                <label className="field full">
+                  <span className="field-label">病例摘要（可编辑核对）</span>
+                  <textarea
+                    className="input health-record-textarea"
+                    value={healthDraft.medicalRecordSummary}
+                    maxLength={2000}
+                    placeholder="可以拍摄病例自动识别，也可以在这里手动填写就诊记录、诊断摘要或检查结果。"
+                    onChange={(event) =>
+                      setHealthDraft({
+                        ...healthDraft,
+                        medicalRecordSummary: event.target.value
+                      })
+                    }
+                  />
+                </label>
                 <div className="header-actions full">
                   <button className="btn btn-primary" type="button" onClick={saveHealthProfile}>
                     保存资料
@@ -930,27 +1527,82 @@ export function ProfilePage() {
               </div>
             ) : (
               <>
-                <div className="chip-row">
-                  {profile.conditions.map((condition) => (
-                    <span className="chip" key={condition}>{condition}</span>
-                  ))}
-                  {profile.allergies.map((allergy) => (
-                    <span className="chip risk-high" key={allergy}>过敏：{allergy}</span>
-                  ))}
+                <div className="health-facts-grid">
+                  <div>
+                    <span>性别</span>
+                    <strong>{sexLabels[profile.sex ?? "unknown"]}</strong>
+                  </div>
+                  <div>
+                    <span>身高</span>
+                    <strong>
+                      {profile.heightCm ? `${profile.heightCm} cm` : "未填写"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>体重</span>
+                    <strong>
+                      {profile.weightKg ? `${profile.weightKg} kg` : "未填写"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>肾功能</span>
+                    <strong>
+                      {kidneyFunctionLabels[profile.kidneyFunction ?? "unknown"]}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>肝功能</span>
+                    <strong>
+                      {liverFunctionLabels[profile.liverFunction ?? "unknown"]}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>吞咽情况</span>
+                    <strong>
+                      {profile.swallowingDifficulty === undefined
+                        ? "未填写"
+                        : profile.swallowingDifficulty
+                          ? "有吞咽困难"
+                          : "无吞咽困难"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>饮酒情况</span>
+                    <strong>
+                      {alcoholUseLabels[profile.alcoholUse ?? "unknown"]}
+                    </strong>
+                  </div>
                 </div>
+                {profile.conditions.length || profile.allergies.length ? (
+                  <div className="chip-row" style={{ marginTop: 14 }}>
+                    {profile.conditions.map((condition, index) => (
+                      <span className="chip" key={condition}>
+                        {displayConditionValues[index]}
+                      </span>
+                    ))}
+                    {profile.allergies.map((allergy, index) => (
+                      <span className="chip risk-high" key={allergy}>
+                        {tr("过敏：")}
+                        {displayAllergyValues[index]}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="field-hint" style={{ marginTop: 12 }}>
+                    暂未填写疾病或过敏史。
+                  </p>
+                )}
+                {profile.medicalRecordSummary ? (
+                  <div className="health-record-summary">
+                    <strong>病例摘要</strong>
+                    <p>{displayMedicalRecordSummary}</p>
+                  </div>
+                ) : null}
                 <button
                   className="btn btn-primary"
                   type="button"
                   style={{ marginTop: 14 }}
-                  onClick={() => {
-                    setHealthDraft({
-                      name: profile.name,
-                      age: profile.age,
-                      conditions: profile.conditions.join("、"),
-                      allergies: profile.allergies.join("、")
-                    });
-                    setEditingHealth(true);
-                  }}
+                  onClick={openHealthEditor}
                 >
                   编辑健康资料
                 </button>
@@ -989,10 +1641,13 @@ export function ProfilePage() {
             <details style={{ marginTop: 14 }}>
               <summary className="text-link">查看最近操作记录</summary>
               <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                {auditEvents.slice(0, 5).map((event) => (
+                {auditEvents.slice(0, 5).map((event, index) => (
                   <div className="source-item" key={event.id}>
-                    <strong>{event.summary}</strong>
-                    <span>{new Date(event.createdAt).toLocaleString("zh-CN")}</span>
+                    <strong>
+                      {localizedAuditSummaries.values[index] ||
+                        translateDynamicText(event.summary)}
+                    </strong>
+                    <span>{new Date(event.createdAt).toLocaleString(getAppLocale())}</span>
                   </div>
                 ))}
               </div>
@@ -1028,7 +1683,7 @@ export function ProfilePage() {
               </label>
               {cancelError ? (
                 <p className="auth-error" role="alert">
-                  {cancelError}
+                  {tr(cancelError)}
                 </p>
               ) : null}
               <div className="modal-actions">
@@ -1052,7 +1707,17 @@ export function ProfilePage() {
             </section>
           </div>
         ) : null}
-        {toast ? <div className="toast" role="status">{toast}</div> : null}
+        <CameraCaptureModal
+          open={medicalRecordCameraOpen}
+          onClose={() => setMedicalRecordCameraOpen(false)}
+          onCapture={(imageDataUrl) => {
+            void recognizeHealthRecord(imageDataUrl);
+          }}
+          eyebrow="拍病例识别"
+          title="把病历、出院小结或检查单放在画面中间"
+          subjectLabel="病例或检查单"
+        />
+        {toast ? <div className="toast" role="status">{tr(toast)}</div> : null}
       </div>
     );
   }
@@ -1116,7 +1781,7 @@ export function ProfilePage() {
               <span className="field-label">称呼</span>
               <input
                 className="input"
-                value={profile.name}
+                value={displayProfileName}
                 disabled={role === "family"}
                 onChange={(event) => updateProfile({ name: event.target.value })}
               />
@@ -1135,11 +1800,13 @@ export function ProfilePage() {
               <span className="field-label">疾病（用顿号分隔）</span>
               <input
                 className="input"
-                value={profile.conditions.join("、")}
+                value={displayConditionValues.join(listSeparator())}
                 disabled={role === "family"}
                 onChange={(event) =>
                   updateProfile({
-                    conditions: event.target.value.split(/[、,，]/).map((item) => item.trim()).filter(Boolean)
+                    conditions: splitHealthTerms(
+                      event.target.value
+                    ).map(canonicalizeHealthTerm)
                   })
                 }
               />
@@ -1148,11 +1815,13 @@ export function ProfilePage() {
               <span className="field-label">过敏史（用顿号分隔）</span>
               <input
                 className="input"
-                value={profile.allergies.join("、")}
+                value={displayAllergyValues.join(listSeparator())}
                 disabled={role === "family"}
                 onChange={(event) =>
                   updateProfile({
-                    allergies: event.target.value.split(/[、,，]/).map((item) => item.trim()).filter(Boolean)
+                    allergies: splitHealthTerms(
+                      event.target.value
+                    ).map(canonicalizeHealthTerm)
                   })
                 }
               />
@@ -1185,11 +1854,11 @@ export function ProfilePage() {
             return (
               <div className="settings-row" key={key}>
                 <div className="settings-copy">
-                  <strong>{title}</strong>
-                  <span>{hint}</span>
+                  <strong>{tr(title)}</strong>
+                  <span>{tr(hint)}</span>
                 </div>
                 <label className="switch">
-                  <span className="sr-only">{title}</span>
+                  <span className="sr-only">{tr(title)}</span>
                   <input
                     type="checkbox"
                     checked={Boolean(consent[consentKey])}
@@ -1266,7 +1935,7 @@ export function ProfilePage() {
                 setSpeechPlayback("idle");
               }}
             >
-              停止朗读
+              {tr("停止朗读")}
             </button>
           </div>
           {preferences.soundEnabled ? (
@@ -1274,7 +1943,7 @@ export function ProfilePage() {
               <div
                 className="voice-mode-options"
                 role="group"
-                aria-label="朗读音色"
+                aria-label={tr("朗读音色")}
               >
                 {voiceOptions.map((option) => (
                   <button
@@ -1291,9 +1960,9 @@ export function ProfilePage() {
                       void previewVoice(option.value);
                     }}
                   >
-                    {option.label}
+                    {tr(option.label)}
                     {option.value === DEFAULT_VOICE_MODE
-                      ? "（默认）"
+                      ? tr("（默认）")
                       : ""}
                   </button>
                 ))}
@@ -1311,12 +1980,12 @@ export function ProfilePage() {
                   <Play size={18} aria-hidden="true" />
                 )}
                 {speechLoading
-                  ? "正在准备试听"
+                  ? tr("正在准备试听")
                   : speechPlayback === "speaking"
-                  ? "暂停朗读"
+                  ? tr("暂停朗读")
                   : speechPlayback === "paused"
-                    ? "继续朗读"
-                    : "试听当前音色"}
+                    ? tr("继续朗读")
+                    : tr("试听当前音色")}
               </button>
               <VoiceCloneRecorder
                 onCreated={addCustomVoice}
@@ -1332,10 +2001,12 @@ export function ProfilePage() {
                   setSpeechPlayback("idle");
                   void previewVoice("custom", voiceId);
                 }}
+                onRename={renameCustomVoice}
                 onDelete={deleteCustomVoice}
               />
             </div>
           ) : null}
+          {dialectSettingsPanel}
           <div className="settings-row">
             <div className="settings-copy">
               <strong>系统通知</strong>
@@ -1357,11 +2028,11 @@ export function ProfilePage() {
                 <BellRing size={18} aria-hidden="true" />
               )}
               {notificationState === "loading"
-                ? "正在处理"
+                ? tr("正在处理")
                 : preferences.notificationsEnabled ||
                   notificationState === "granted"
-                ? "取消订阅"
-                : "开启通知"}
+                ? tr("取消订阅")
+                : tr("开启通知")}
             </button>
           </div>
         </section>
@@ -1398,9 +2069,11 @@ export function ProfilePage() {
           </button>
         </div>
         <div className="form-grid" style={{ marginTop: 18 }}>
-          {contacts.map((contact) => (
+          {contacts.map((contact, index) => (
             <div className="card card-pad card-soft" key={contact.id}>
-              <strong>{contact.name} · {contact.relation}</strong>
+              <strong>
+                {displayContactName(index)} · {tr(contact.relation)}
+              </strong>
               <p style={{ marginTop: 5, color: "var(--muted)" }}>{contact.phone}</p>
             </div>
           ))}
@@ -1409,14 +2082,19 @@ export function ProfilePage() {
 
       <details className="card card-pad" style={{ marginTop: 16 }}>
         <summary style={{ cursor: "pointer", fontWeight: 750 }}>
-          查看最近 {Math.min(auditEvents.length, 10)} 条审计记录
+          {tr("查看最近 {count} 条审计记录", {
+            count: Math.min(auditEvents.length, 10)
+          })}
         </summary>
         <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-          {auditEvents.slice(0, 10).map((event) => (
+          {auditEvents.slice(0, 10).map((event, index) => (
             <div className="settings-row" key={event.id}>
               <div className="settings-copy">
-                <strong>{event.summary}</strong>
-                <span>{new Date(event.createdAt).toLocaleString("zh-CN")}</span>
+                <strong>
+                  {localizedAuditSummaries.values[index] ||
+                    translateDynamicText(event.summary)}
+                </strong>
+                <span>{new Date(event.createdAt).toLocaleString(getAppLocale())}</span>
               </div>
               <Check size={17} color="var(--primary)" aria-hidden="true" />
             </div>
@@ -1453,7 +2131,7 @@ export function ProfilePage() {
             </label>
             {cancelError ? (
               <p className="auth-error" role="alert">
-                {cancelError}
+                {tr(cancelError)}
               </p>
             ) : null}
             <div className="modal-actions">
@@ -1478,7 +2156,7 @@ export function ProfilePage() {
         </div>
       ) : null}
 
-      {toast ? <div className="toast" role="status">{toast}</div> : null}
+      {toast ? <div className="toast" role="status">{tr(toast)}</div> : null}
     </div>
   );
 }
