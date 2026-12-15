@@ -25,6 +25,7 @@ import {
 import { reconcileMedicationList } from "../catalog/multiDrug";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
+import { chatPathForGroup } from "../lib/conversationGroups";
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import {
   localizeDrugNameFromDictionary,
@@ -235,7 +236,11 @@ export function MultiDrugPage() {
   return (
     <div className="page reconciliation-page">
       <DiscoveryNav />
-      <button className="btn btn-ghost page-back" type="button" onClick={() => navigate("/chat")}>
+      <button
+        className="btn btn-ghost page-back"
+        type="button"
+        onClick={() => navigate(chatPathForGroup("multi-drug"))}
+      >
         <ArrowLeft size={19} aria-hidden="true" />
         返回问药识药
       </button>

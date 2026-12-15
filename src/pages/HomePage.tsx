@@ -35,6 +35,7 @@ import { matchMedicines } from "../catalog/retrieval";
 import { searchHerbs } from "../catalog/herbs";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import { buildDoseTimingNotice } from "../lib/doseTiming";
+import { chatPathForGroup } from "../lib/conversationGroups";
 import { getAppLocale, tr } from "../lib/i18n";
 import {
   formatDoseConfirmationSpeech,
@@ -274,7 +275,7 @@ export function HomePage() {
               <button
                 type="button"
                 className="btn btn-large"
-                onClick={() => navigate("/chat")}
+                onClick={() => navigate(chatPathForGroup("home"))}
               >
                 <MessageCircleHeart size={21} aria-hidden="true" />
                 {tr("问药识药")}
@@ -282,7 +283,11 @@ export function HomePage() {
             </div>
           </section>
           <aside className="hero-secondary">
-            <button type="button" className="card quick-action" onClick={() => navigate("/chat")}>
+            <button
+              type="button"
+              className="card quick-action"
+              onClick={() => navigate(chatPathForGroup("home"))}
+            >
               <span className="quick-action-icon">
                 <MessageCircleHeart size={25} aria-hidden="true" />
               </span>
@@ -356,7 +361,7 @@ export function HomePage() {
           <button
             className="btn"
             type="button"
-            onClick={() => navigate("/chat")}
+            onClick={() => navigate(chatPathForGroup("home"))}
           >
             <MessageCircleHeart size={20} aria-hidden="true" />
             {tr("问药识药")}
@@ -454,7 +459,11 @@ export function HomePage() {
         </section>
 
         <aside className="hero-secondary">
-          <button type="button" className="card quick-action" onClick={() => navigate("/chat")}>
+          <button
+            type="button"
+            className="card quick-action"
+            onClick={() => navigate(chatPathForGroup("home"))}
+          >
             <span className="quick-action-icon">
               <MessageCircleHeart size={25} aria-hidden="true" />
             </span>
@@ -724,7 +733,7 @@ function HomeSearch() {
   function askAi() {
     const keyword = query.trim();
     if (!keyword) return;
-    navigate(`/chat?q=${encodeURIComponent(keyword)}`);
+    navigate(chatPathForGroup("home", { query: keyword }));
   }
 
   return (

@@ -107,6 +107,14 @@ export interface Conversation {
   updatedAt: string;
   messages: ChatMessage[];
   medicineContext?: IntakeDraft;
+  groupId?: string;
+}
+
+export interface ConversationGroup {
+  id: string;
+  name: string;
+  system?: boolean;
+  createdAt: string;
 }
 
 export interface LocalAccount {
@@ -252,6 +260,7 @@ export interface AccountWorkspace {
   doseEvents: DoseEvent[];
   riskChecks: RiskCheck[];
   conversations: Conversation[];
+  conversationGroups?: ConversationGroup[];
   activeConversationId: string;
   intakeDraft?: IntakeDraft;
   auditEvents: AuditEvent[];
@@ -276,6 +285,7 @@ export interface AppState {
   doseEvents: DoseEvent[];
   riskChecks: RiskCheck[];
   conversations: Conversation[];
+  conversationGroups: ConversationGroup[];
   activeConversationId: string;
   intakeDraft?: IntakeDraft;
   auditEvents: AuditEvent[];
@@ -316,6 +326,7 @@ export interface CloudSnapshot {
   emergencyContacts: EmergencyContact[];
   familyAlerts?: FamilyAlert[];
   conversations?: Conversation[];
+  conversationGroups?: ConversationGroup[];
   preferences?: AppPreferences;
   intakeDraft?: IntakeDraft;
 }

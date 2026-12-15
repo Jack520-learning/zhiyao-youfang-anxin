@@ -45,6 +45,7 @@ import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import { chatPathForGroup } from "../lib/conversationGroups";
 import { localizeMedicationValueToChinese } from "../lib/nameDictionaries";
 import {
   localizeDrugName,
@@ -791,9 +792,7 @@ export function AddMedicationPage({
           : getAppLocale() === "ko-KR"
             ? `${localizedMedicineName}은(는) 어떻게 먹으며, 현재 약과 함께 복용할 때 무엇을 주의해야 하나요?`
             : `${draft.name}怎么吃，和现在的药一起用要注意什么`;
-      navigate(
-        `/chat?q=${encodeURIComponent(prompt)}`
-      );
+      navigate(chatPathForGroup("medications", { query: prompt }));
     } else if (embedded) {
       onExit?.();
     } else {

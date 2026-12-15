@@ -7,6 +7,7 @@ import { useAppStore } from "../store/useAppStore";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import { getAppLocale, tr } from "../lib/i18n";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import { chatPathForGroup } from "../lib/conversationGroups";
 
 export function SafetyPage() {
   const navigate = useNavigate();
@@ -95,7 +96,18 @@ export function SafetyPage() {
             <ShieldAlert size={21} aria-hidden="true" />
             {tr("当前没有授权范围内的风险记录。老人完成一次药物核查后，摘要会出现在这里。")}
           </div>
-          <button className="btn btn-primary" type="button" style={{ marginTop: 16 }} onClick={() => navigate(role === "family" ? "/family" : "/chat")}>
+          <button
+            className="btn btn-primary"
+            type="button"
+            style={{ marginTop: 16 }}
+            onClick={() =>
+              navigate(
+                role === "family"
+                  ? "/family"
+                  : chatPathForGroup("safety")
+              )
+            }
+          >
             {role === "family" ? tr("返回家人概览") : tr("去问药")}
           </button>
         </section>

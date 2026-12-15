@@ -155,3 +155,79 @@ describe("medication supply tracking", () => {
     expect(useAppStore.getState().medications[0].remainingDoses).toBe(5);
   });
 });
+
+describe("grouped conversations", () => {
+  it("reuses one conversation for repeated visits to the same module group", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    const firstId =
+      useAppStore.getState().ensureGroupConversation("catalog");
+    const secondId =
+      useAppStore.getState().ensureGroupConversation("catalog");
+    const herbId =
+      useAppStore.getState().ensureGroupConversation("herbs");
+
+    expect(secondId).toBe(firstId);
+    expect(herbId).not.toBe(firstId);
+    const conversations = useAppStore.getState().conversations;
+    expect(
+      conversations.find((conversation) => conversation.id === firstId)
+        ?.groupId
+    ).toBe("catalog");
+    expect(
+      conversations.find((conversation) => conversation.id === herbId)
+        ?.groupId
+    ).toBe("herbs");
+  });
+
+  it("creates a custom group and immediately creates its default conversation", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    const groupId =
+      useAppStore.getState().createConversationGroup("高血压用药");
+    const conversationId =
+      useAppStore.getState().ensureGroupConversation(groupId);
+    const state = useAppStore.getState();
+
+    expect(state.conversationGroups).toContainEqual(
+      expect.objectContaining({
+        id: groupId,
+        name: "高血压用药",
+        system: false
+      })
+    );
+    expect(
+      state.conversations.find(
+        (conversation) => conversation.id === conversationId
+      )?.groupId
+    ).toBe(groupId);
+  });
+
+  it("never keeps more than 20 conversation records", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    for (let index = 0; index < 25; index += 1) {
+      useAppStore.getState().createConversation("home");
+    }
+    const state = useAppStore.getState();
+
+    expect(state.conversations).toHaveLength(20);
+    expect(
+      state.conversations.some(
+        (conversation) => conversation.id === state.activeConversationId
+      )
+    ).toBe(true);
+  });
+});

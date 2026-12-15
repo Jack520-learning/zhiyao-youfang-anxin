@@ -89,4 +89,102 @@ describe("ChatPage new conversation", () => {
 
     await act(async () => root.unmount());
   });
+
+  it("groups conversations by module and creates a custom group", async () => {
+    const createdAt = "2026-12-15T09:00:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversations: [
+        {
+          id: "conversation-catalog",
+          title: "布洛芬怎么吃",
+          groupId: "catalog",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "catalog-question",
+              role: "user" as const,
+              content: "布洛芬怎么吃",
+              createdAt
+            }
+          ]
+        },
+        {
+          id: "conversation-herbs",
+          title: "黄芪有什么作用",
+          groupId: "herbs",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "herb-question",
+              role: "user" as const,
+              content: "黄芪有什么作用",
+              createdAt
+            }
+          ]
+        }
+      ],
+      activeConversationId: "conversation-herbs"
+    });
+
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=catalog"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const groupHeadings = Array.from(
+      document.querySelectorAll(".ai-conversation-group-heading strong")
+    ).map((item) => item.textContent);
+    expect(groupHeadings).toContain("药品百科");
+    expect(groupHeadings).toContain("识中药材");
+    expect(
+      document.querySelector(
+        ".ai-conversation-item.active .ai-conversation-open strong"
+      )?.textContent
+    ).toBe("布洛芬怎么吃");
+
+    const newGroupButton = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="新建分组"]'
+    );
+    await act(async () => newGroupButton!.click());
+    const input = document.querySelector<HTMLInputElement>(
+      "#chat-new-group-name"
+    )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(input, "高血压用药");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      input
+        .closest("form")!
+        .dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+    });
+
+    expect(
+      useAppStore
+        .getState()
+        .conversationGroups.some(
+          (group) => group.name === "高血压用药"
+        )
+    ).toBe(true);
+    expect(
+      Array.from(
+        document.querySelectorAll(".ai-conversation-group-heading strong")
+      ).some((item) => item.textContent === "高血压用药")
+    ).toBe(true);
+
+    await act(async () => root.unmount());
+  });
 });

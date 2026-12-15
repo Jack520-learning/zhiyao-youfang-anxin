@@ -13,6 +13,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  FolderPlus,
   LoaderCircle,
   Leaf,
   MessageCircleHeart,
@@ -74,6 +75,7 @@ import {
 import {
   getSpeechStatus,
   consumeSpeechFallbackNotice,
+  consumeSpeechFallbackVoiceReset,
   speakText,
   stopSpeaking
 } from "../lib/speech";
@@ -124,6 +126,12 @@ import type {
 } from "../types";
 import { dateKey } from "../lib/time";
 import { resolveInitialChatView } from "../lib/chatView";
+import {
+  conversationGroupForPath,
+  limitRecentConversations,
+  MAX_RECENT_CONVERSATIONS,
+  resolveConversationGroupId
+} from "../lib/conversationGroups";
 import { varyRegeneratedAnswer } from "../lib/answerVariation";
 import {
   getAppLocale,
@@ -335,6 +343,9 @@ export function ChatPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const conversations = useAppStore((state) => state.conversations);
+  const conversationGroups = useAppStore(
+    (state) => state.conversationGroups
+  );
   const activeConversationId = useAppStore(
     (state) => state.activeConversationId
   );
@@ -360,6 +371,12 @@ export function ChatPage() {
   );
   const saveIntakeDraft = useAppStore((state) => state.saveIntakeDraft);
   const createConversation = useAppStore((state) => state.createConversation);
+  const ensureGroupConversation = useAppStore(
+    (state) => state.ensureGroupConversation
+  );
+  const createConversationGroup = useAppStore(
+    (state) => state.createConversationGroup
+  );
   const deleteConversation = useAppStore((state) => state.deleteConversation);
   const deleteChatMessage = useAppStore((state) => state.deleteChatMessage);
   const setActiveConversation = useAppStore(
@@ -387,6 +404,9 @@ export function ChatPage() {
   const [composerSkill, setComposerSkill] = useState<ComposerSkill>();
   const [answerMode, setAnswerMode] = useState<AnswerMode>("safety");
   const [skillMenuOpen, setSkillMenuOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
+  const [groupError, setGroupError] = useState("");
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState("");
   const streamingMessageIdRef = useRef("");
@@ -409,7 +429,7 @@ export function ChatPage() {
   const latestSidebarWidth = useRef(220);
   const messagesRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
-  const initialQueryHandled = useRef(false);
+  const initialQueryHandled = useRef("");
   const autoScrollRef = useRef(false);
   const streamTraceRef = useRef<AssistantStage[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -636,14 +656,38 @@ export function ChatPage() {
   }, [view, messages, sending, stages]);
 
   useEffect(() => {
-    const initialQuery = searchParams.get("q");
-    if (initialQuery && !initialQueryHandled.current) {
-      const signature = `chat-auto:${location.key}:${initialQuery}`;
-      if (sessionStorage.getItem(signature)) return;
-      sessionStorage.setItem(signature, "1");
-      initialQueryHandled.current = true;
-      createConversation();
-      void submitQuestion(initialQuery, false);
+    const initialQuery = searchParams.get("q")?.trim() || "";
+    const groupId = conversationGroupForPath(
+      location.pathname,
+      searchParams,
+      conversationGroups
+    );
+    const signature = [
+      location.key,
+      groupId,
+      initialQuery,
+      searchParams.get("concern") || ""
+    ].join("|");
+    if (initialQueryHandled.current === signature) return;
+    initialQueryHandled.current = signature;
+    const conversationId = ensureGroupConversation(groupId);
+    const target = useAppStore
+      .getState()
+      .conversations.find(
+        (conversation) => conversation.id === conversationId
+      );
+    setView(
+      target?.messages.some((message) => message.role === "user") ||
+        target?.medicineContext
+        ? "conversation"
+        : "home"
+    );
+    if (initialQuery) {
+      const submitSignature = `chat-auto:${groupId}:${location.key}:${initialQuery}`;
+      if (!sessionStorage.getItem(submitSignature)) {
+        sessionStorage.setItem(submitSignature, "1");
+        void submitQuestion(initialQuery, false);
+      }
     }
   }, [searchParams, location.key]);
 
@@ -764,7 +808,12 @@ export function ChatPage() {
       view === "home" &&
       liveConversation?.messages.some((message) => message.role === "user")
     ) {
-      createConversation();
+      createConversation(
+        resolveConversationGroupId(
+          liveConversation.groupId,
+          conversationGroups
+        )
+      );
     }
     setView("conversation");
     autoScrollRef.current = autoScroll;
@@ -892,14 +941,17 @@ export function ChatPage() {
           responseHerb,
           ruleContextualQuestion,
           activeMedications,
-          profile
+          profile,
+          effectiveAnswerMode
         )
       : medicationActivityQuery
       ? buildMedicationActivityResponse(
           ruleContextualQuestion,
           activeMedications,
           doseEvents,
-          profile
+          profile,
+          new Date(),
+          effectiveAnswerMode
         )
       : dailyConversation
       ? buildDailyConversationResponse(
@@ -984,10 +1036,14 @@ export function ChatPage() {
           allergies: profile.allergies,
           medicationNames: activeMedications.map(
             (medication) => medication.name
-          )
+          ),
+          answerMode: effectiveAnswerMode
         });
       } catch {
-        const unavailable = buildUnavailableAnswer(contextualQuestion);
+        const unavailable = buildUnavailableAnswer(
+          contextualQuestion,
+          effectiveAnswerMode
+        );
         localResponse = {
           ...localResponse,
           message: unavailable,
@@ -1016,7 +1072,8 @@ export function ChatPage() {
             localizeMedicationForModel(medication, responseLanguage)
           ),
           generalKnowledge: generalKnowledgeQuery,
-          dailyConversation
+          dailyConversation,
+          answerMode: effectiveAnswerMode
         },
         {
           locale: responseLanguage,
@@ -1243,10 +1300,7 @@ export function ChatPage() {
         ) {
           throw new Error("模型回答没有遵循所选技能，已切换技能对应回答");
         }
-        if (
-          !needsLocalizedTurn &&
-          !isAnswerModeCompliant(streamed, effectiveAnswerMode)
-        ) {
+        if (!isAnswerModeCompliant(streamed, effectiveAnswerMode)) {
           throw new Error("模型回答未满足所选回答方式，已切换本地结构化回答");
         }
         const variedStream = isRegeneration && !needsLocalizedTurn
@@ -1856,10 +1910,36 @@ export function ChatPage() {
     setCameraOpen(true);
   }
 
-  function startNewConversation() {
+  function startNewConversation(groupId?: string) {
     speech.stop();
-    createConversation();
+    createConversation(
+      resolveConversationGroupId(
+        groupId || activeConversation?.groupId,
+        conversationGroups
+      )
+    );
     sessionStorage.removeItem("chat-open-conversation");
+    setView("home");
+    setInput("");
+    setStages([]);
+    setPhotoNotice("");
+    setComposerSkill(undefined);
+    setSkillMenuOpen(false);
+    setShowScrollToBottom(false);
+    window.setTimeout(() => composerInputRef.current?.focus(), 0);
+  }
+
+  function createGroupAndOpen() {
+    const cleanName = newGroupName.trim();
+    if (!cleanName) {
+      setGroupError(tr("请输入分组名称"));
+      return;
+    }
+    const groupId = createConversationGroup(cleanName);
+    ensureGroupConversation(groupId);
+    setNewGroupName("");
+    setNewGroupOpen(false);
+    setGroupError("");
     setView("home");
     setInput("");
     setStages([]);
@@ -1973,10 +2053,28 @@ export function ChatPage() {
     setShowScrollToBottom(false);
   }
 
-  const orderedConversations = [...conversations].sort(
-    (left, right) =>
-      new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime()
+  const orderedConversations = limitRecentConversations(conversations);
+  const activeGroupId = resolveConversationGroupId(
+    activeConversation?.groupId,
+    conversationGroups
   );
+  const groupedConversationSections = conversationGroups
+    .map((group) => ({
+      group,
+      conversations: orderedConversations.filter(
+        (conversation) =>
+          resolveConversationGroupId(
+            conversation.groupId,
+            conversationGroups
+          ) === group.id
+      )
+    }))
+    .filter(
+      ({ group, conversations: groupConversations }) =>
+        groupConversations.length > 0 ||
+        group.id === activeGroupId ||
+        group.system === false
+    );
   const selectedSkill = composerSkills.find(
     (skill) => skill.id === composerSkill
   );
@@ -2037,8 +2135,9 @@ export function ChatPage() {
     const started = await playback;
     if (speechRunRef.current !== speechRunId) return;
     const fallbackNotice = consumeSpeechFallbackNotice();
+    const resetVoice = consumeSpeechFallbackVoiceReset();
     if (fallbackNotice) {
-      updatePreferences({ voiceMode: "warm" });
+      if (resetVoice) updatePreferences({ voiceMode: "warm" });
       setSpeechNotice(fallbackNotice);
     }
     if (!started) {
@@ -2077,8 +2176,9 @@ export function ChatPage() {
     void autoPlayback.then((started) => {
       if (speechRunRef.current !== speechRunId) return;
       const fallbackNotice = consumeSpeechFallbackNotice();
+      const resetVoice = consumeSpeechFallbackVoiceReset();
       if (fallbackNotice) {
-        updatePreferences({ voiceMode: "warm" });
+        if (resetVoice) updatePreferences({ voiceMode: "warm" });
         setSpeechNotice(fallbackNotice);
       }
       if (!started) {
@@ -2525,64 +2625,183 @@ export function ChatPage() {
             <div className="ai-sidebar-heading">
               <div>
                 <strong>{tr("对话记录")}</strong>
-                <small>
+                <small
+                  title={tr("对话记录最多保留最近 {max} 条", {
+                    max: MAX_RECENT_CONVERSATIONS
+                  })}
+                >
                   {tr("{count} 个对话", {
                     count: conversations.length
                   })}
                 </small>
               </div>
-              <button className="icon-btn" type="button" aria-label={tr("新建对话")} onClick={startNewConversation}>
-                <Plus size={20} />
-              </button>
-            </div>
-            <div className="ai-conversation-list">
-              {orderedConversations.map((conversation) => (
-                <div
-                  className={`ai-conversation-item ${
-                    conversation.id === activeConversationId ? "active" : ""
-                  }`}
-                  key={conversation.id}
+              <div className="ai-sidebar-heading-actions">
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={tr("新建分组")}
+                  title={tr("新建分组")}
+                  onClick={() => {
+                    setNewGroupOpen((value) => !value);
+                    setGroupError("");
+                  }}
                 >
+                  <FolderPlus size={19} />
+                </button>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={tr("新建对话")}
+                  title={tr("新建对话")}
+                  onClick={() => startNewConversation(activeGroupId)}
+                >
+                  <Plus size={20} />
+                </button>
+              </div>
+            </div>
+            {newGroupOpen ? (
+              <form
+                className="ai-group-create"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  createGroupAndOpen();
+                }}
+              >
+                <label className="sr-only" htmlFor="chat-new-group-name">
+                  {tr("分组名称")}
+                </label>
+                <input
+                  id="chat-new-group-name"
+                  className="input ai-group-create-input"
+                  value={newGroupName}
+                  maxLength={24}
+                  placeholder={tr("例如：高血压用药")}
+                  autoFocus
+                  onChange={(event) => {
+                    setNewGroupName(event.target.value);
+                    setGroupError("");
+                  }}
+                />
+                <div className="ai-group-create-actions">
                   <button
-                    type="button"
-                    className="ai-conversation-open"
-                    onClick={() => openConversation(conversation.id)}
+                    className="btn btn-primary"
+                    type="submit"
                   >
-                    <MessageSquareText size={17} aria-hidden="true" />
-                    <span>
-                      <strong>
-                        {displayConversationTitleText(conversation.title)}
-                      </strong>
-                      <small>
-                        {new Date(conversation.updatedAt).toLocaleString(
-                          getAppLocale(),
-                          {
-                            month: "numeric",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit"
-                          }
-                        )}
-                      </small>
-                    </span>
+                    {tr("创建")}
                   </button>
                   <button
+                    className="btn btn-ghost"
                     type="button"
-                    className="ai-conversation-delete"
-                    aria-label={tr("删除对话：{title}", {
-                      title: displayConversationTitleText(
-                        conversation.title
-                      )
-                    })}
-                    title={tr("删除对话")}
-                    onClick={() =>
-                      removeConversation(conversation.id, conversation.title)
-                    }
+                    onClick={() => {
+                      setNewGroupOpen(false);
+                      setNewGroupName("");
+                      setGroupError("");
+                    }}
                   >
-                    <Trash2 size={16} aria-hidden="true" />
+                    {tr("取消")}
                   </button>
                 </div>
-              ))}
+                {groupError ? (
+                  <p className="ai-group-create-error" role="alert">
+                    {groupError}
+                  </p>
+                ) : null}
+              </form>
+            ) : null}
+            <div className="ai-conversation-list">
+              {groupedConversationSections.map(
+                ({ group, conversations: groupConversations }) => (
+                  <section
+                    className="ai-conversation-group"
+                    key={group.id}
+                  >
+                    <div className="ai-conversation-group-heading">
+                      <span>
+                        <strong>{tr(group.name)}</strong>
+                        <small>
+                          {tr("{count} 个对话", {
+                            count: groupConversations.length
+                          })}
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={tr("在“{group}”中新建对话", {
+                          group: tr(group.name)
+                        })}
+                        title={tr("在此分组新建对话")}
+                        onClick={() => startNewConversation(group.id)}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {groupConversations.length ? (
+                      groupConversations.map((conversation) => (
+                        <div
+                          className={`ai-conversation-item ${
+                            conversation.id === activeConversationId
+                              ? "active"
+                              : ""
+                          }`}
+                          key={conversation.id}
+                        >
+                          <button
+                            type="button"
+                            className="ai-conversation-open"
+                            onClick={() =>
+                              openConversation(conversation.id)
+                            }
+                          >
+                            <MessageSquareText
+                              size={17}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <strong>
+                                {displayConversationTitleText(
+                                  conversation.title
+                                )}
+                              </strong>
+                              <small>
+                                {new Date(
+                                  conversation.updatedAt
+                                ).toLocaleString(getAppLocale(), {
+                                  month: "numeric",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit"
+                                })}
+                              </small>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-conversation-delete"
+                            aria-label={tr("删除对话：{title}", {
+                              title: displayConversationTitleText(
+                                conversation.title
+                              )
+                            })}
+                            title={tr("删除对话")}
+                            onClick={() =>
+                              removeConversation(
+                                conversation.id,
+                                conversation.title
+                              )
+                            }
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="ai-group-empty">
+                        {tr("这个分组还没有对话")}
+                      </p>
+                    )}
+                  </section>
+                )
+              )}
             </div>
           </aside>
 
@@ -2754,7 +2973,7 @@ export function ChatPage() {
                   type="button"
                   aria-label={tr("开始新对话")}
                   title={tr("新建对话")}
-                  onClick={startNewConversation}
+                  onClick={() => startNewConversation(activeGroupId)}
                 >
                   <Plus size={21} aria-hidden="true" />
                 </button>

@@ -5,6 +5,7 @@ import {
   MessageCircleHeart
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { conversationGroupForPath } from "../lib/conversationGroups";
 
 const items = [
   { path: "/chat", label: "智能问药", icon: MessageCircleHeart },
@@ -16,6 +17,10 @@ const items = [
 export function DiscoveryNav() {
   const navigate = useNavigate();
   const location = useLocation();
+  const currentGroup = conversationGroupForPath(
+    location.pathname,
+    new URLSearchParams(location.search)
+  );
   return (
     <nav className="discovery-nav" aria-label="识药与问药功能">
       {items.map(({ path, label, icon: Icon }) => {
@@ -28,7 +33,13 @@ export function DiscoveryNav() {
             className={active ? "active" : ""}
             aria-current={active ? "page" : undefined}
             key={path}
-            onClick={() => navigate(path)}
+            onClick={() =>
+              navigate(
+                path === "/chat"
+                  ? `/chat?group=${encodeURIComponent(currentGroup)}`
+                  : path
+              )
+            }
           >
             <Icon size={19} aria-hidden="true" />
             {label}

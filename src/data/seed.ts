@@ -7,6 +7,10 @@ import type {
 import { createFamilyCode, createId } from "../lib/ids";
 import { nowIso } from "../lib/time";
 import { DEFAULT_VOICE_MODE } from "../lib/voiceDefaults";
+import {
+  createDefaultConversationGroups,
+  DEFAULT_CONVERSATION_GROUP_ID
+} from "../lib/conversationGroups";
 
 const createdAt = nowIso();
 
@@ -59,6 +63,7 @@ export function createInitialState(options?: {
       {
         id: initialConversationId,
         title: "新的用药咨询",
+        groupId: DEFAULT_CONVERSATION_GROUP_ID,
         createdAt,
         updatedAt: createdAt,
         messages: [
@@ -72,6 +77,7 @@ export function createInitialState(options?: {
         ]
       }
     ],
+    conversationGroups: createDefaultConversationGroups(createdAt),
     activeConversationId: initialConversationId,
     auditEvents: [auditEvent],
     familyAlerts: [],

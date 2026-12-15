@@ -39,6 +39,14 @@ import {
   isTrackableRiskCheck
 } from "../lib/riskTracking";
 import {
+  DEFAULT_CONVERSATION_GROUP_ID,
+  limitRecentConversations,
+  mergeConversationGroups,
+  normalizeConversationGroups,
+  normalizeConversations,
+  resolveConversationGroupId
+} from "../lib/conversationGroups";
+import {
   captureWorkspace,
   createBlankWorkspace,
   getLinkedFamilyCodes,
@@ -56,6 +64,7 @@ import type {
   ChatMessage,
   CloudSnapshot,
   Conversation,
+  ConversationGroup,
   ConsentSettings,
   DoseEvent,
   DoseStatus,
@@ -88,14 +97,18 @@ function auditEvent(
   };
 }
 
-function createConversationRecord(title = "新对话"): Conversation {
+function createConversationRecord(
+  title = "新对话",
+  groupId = DEFAULT_CONVERSATION_GROUP_ID
+): Conversation {
   const createdAt = nowIso();
   return {
     id: createId("conversation"),
     title,
     createdAt,
     updatedAt: createdAt,
-    messages: []
+    messages: [],
+    groupId
   };
 }
 
@@ -290,7 +303,9 @@ interface AppActions {
     message: ChatMessage,
     conversationId?: string
   ) => void;
-  createConversation: () => string;
+  createConversation: (groupId?: string) => string;
+  ensureGroupConversation: (groupId: string) => string;
+  createConversationGroup: (name: string) => string;
   setActiveConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   deleteChatMessage: (messageId: string, conversationId?: string) => void;
@@ -1395,13 +1410,23 @@ export const useAppStore = create<AppStore>()(
         }),
       addChatMessage: (message, requestedConversationId) =>
         setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
           const activeId =
             requestedConversationId ||
             state.activeConversationId ||
             state.conversations[0]?.id;
           const existing =
             state.conversations.find((item) => item.id === activeId) ??
-            createConversationRecord();
+            createConversationRecord(
+              "新对话",
+              DEFAULT_CONVERSATION_GROUP_ID
+            );
+          const existingGroupId = resolveConversationGroupId(
+            existing.groupId,
+            conversationGroups
+          );
           const shouldRename =
             message.role === "user" &&
             (existing.title === "新对话" ||
@@ -1409,21 +1434,29 @@ export const useAppStore = create<AppStore>()(
               existing.messages.length === 0);
           const updated: Conversation = {
             ...existing,
+            groupId: existingGroupId,
             title: shouldRename
               ? titleFromQuestion(message.content)
               : existing.title,
             updatedAt: message.createdAt,
             messages: [...existing.messages, message].slice(-120)
           };
-          const conversations = [
+          const conversations = limitRecentConversations([
             updated,
             ...state.conversations.filter((item) => item.id !== updated.id)
-          ];
-          return {
-            conversations,
-            activeConversationId: requestedConversationId
+          ]);
+          const activeConversationId = requestedConversationId
+            ? conversations.some(
+                (conversation) =>
+                  conversation.id === state.activeConversationId
+              )
               ? state.activeConversationId
-              : updated.id,
+              : updated.id
+            : updated.id;
+          return {
+            conversationGroups,
+            conversations,
+            activeConversationId,
             riskChecks:
               message.riskCheck &&
               isTrackableRiskCheck(message.riskCheck)
@@ -1432,32 +1465,136 @@ export const useAppStore = create<AppStore>()(
           };
         }),
       replaceChatMessage: (id, message, requestedConversationId) =>
-        setState((state) => ({
-          conversations: state.conversations.map((conversation) =>
-            conversation.id ===
-            (requestedConversationId || state.activeConversationId)
-              ? {
-                  ...conversation,
-                  updatedAt: nowIso(),
-                  messages: conversation.messages.map((item) =>
-                    item.id === id ? message : item
-                  )
-                }
-              : conversation
-          ),
-          riskChecks:
-            message.riskCheck &&
-            isTrackableRiskCheck(message.riskCheck)
-            ? [message.riskCheck, ...state.riskChecks].slice(0, 100)
-            : state.riskChecks
-        })),
-      createConversation: () => {
-        const conversation = createConversationRecord();
-        setState((state) => ({
-          conversations: [conversation, ...state.conversations],
-          activeConversationId: conversation.id
-        }));
-        return conversation.id;
+        setState((state) => {
+          const targetId =
+            requestedConversationId || state.activeConversationId;
+          const updated = state.conversations
+            .map((conversation) =>
+              conversation.id === targetId
+                ? {
+                    ...conversation,
+                    updatedAt: nowIso(),
+                    messages: conversation.messages.map((item) =>
+                      item.id === id ? message : item
+                    )
+                  }
+                : conversation
+            )
+            .sort((left, right) => {
+              if (left.id === targetId) return -1;
+              if (right.id === targetId) return 1;
+              return (
+                (Date.parse(right.updatedAt) || 0) -
+                (Date.parse(left.updatedAt) || 0)
+              );
+            });
+          return {
+            conversations: limitRecentConversations(updated),
+            riskChecks:
+              message.riskCheck &&
+              isTrackableRiskCheck(message.riskCheck)
+                ? [message.riskCheck, ...state.riskChecks].slice(0, 100)
+                : state.riskChecks
+          };
+        }),
+      createConversation: (requestedGroupId) => {
+        let createdId = "";
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const activeGroupId = state.conversations.find(
+            (conversation) => conversation.id === state.activeConversationId
+          )?.groupId;
+          const groupId = resolveConversationGroupId(
+            requestedGroupId || activeGroupId,
+            conversationGroups
+          );
+          const conversation = createConversationRecord(
+            "新对话",
+            groupId
+          );
+          createdId = conversation.id;
+          return {
+            conversationGroups,
+            conversations: limitRecentConversations([
+              conversation,
+              ...state.conversations
+            ]),
+            activeConversationId: conversation.id
+          };
+        });
+        return createdId;
+      },
+      ensureGroupConversation: (requestedGroupId) => {
+        let targetId = "";
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const groupId = resolveConversationGroupId(
+            requestedGroupId,
+            conversationGroups
+          );
+          const existing = limitRecentConversations(
+            state.conversations.filter(
+              (conversation) =>
+                resolveConversationGroupId(
+                  conversation.groupId,
+                  conversationGroups
+                ) === groupId
+            )
+          )[0];
+          const target =
+            existing ?? createConversationRecord("新对话", groupId);
+          targetId = target.id;
+          const conversations = existing
+            ? state.conversations
+            : limitRecentConversations([target, ...state.conversations]);
+          return {
+            conversationGroups,
+            conversations,
+            activeConversationId: target.id
+          };
+        });
+        return targetId;
+      },
+      createConversationGroup: (requestedName) => {
+        let groupId = "";
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const name =
+            String(requestedName || "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 24) || "新建分组";
+          const existing = conversationGroups.find(
+            (group) => group.name === name
+          );
+          if (existing) {
+            groupId = existing.id;
+            return { conversationGroups };
+          }
+          const group: ConversationGroup = {
+            id: createId("group"),
+            name,
+            system: false,
+            createdAt: nowIso()
+          };
+          groupId = group.id;
+          return {
+            conversationGroups: [...conversationGroups, group],
+            auditEvents: [
+              auditEvent("settings-updated", "新建问药对话分组", {
+                group: name
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        });
+        return groupId;
       },
       setActiveConversation: (id) =>
         setState((state) =>
@@ -1471,8 +1608,16 @@ export const useAppStore = create<AppStore>()(
             (conversation) => conversation.id !== id
           );
           const replacement =
-            remaining[0] ?? createConversationRecord();
-          const conversations = remaining.length ? remaining : [replacement];
+            remaining[0] ??
+            createConversationRecord(
+              "新对话",
+              state.conversations.find(
+                (conversation) => conversation.id === id
+              )?.groupId || DEFAULT_CONVERSATION_GROUP_ID
+            );
+          const conversations = remaining.length
+            ? limitRecentConversations(remaining)
+            : [replacement];
           return {
             conversations,
             activeConversationId:
@@ -1502,14 +1647,30 @@ export const useAppStore = create<AppStore>()(
           };
         }),
       setConversationMedicineContext: (draft, conversationId) =>
-        setState((state) => ({
-          conversations: state.conversations.map((conversation) =>
-            conversation.id ===
-            (conversationId || state.activeConversationId)
-              ? { ...conversation, medicineContext: draft }
-              : conversation
-          )
-        })),
+        setState((state) => {
+          const targetId = conversationId || state.activeConversationId;
+          const updated = state.conversations
+            .map((conversation) =>
+              conversation.id === targetId
+                ? {
+                    ...conversation,
+                    medicineContext: draft,
+                    updatedAt: nowIso()
+                  }
+                : conversation
+            )
+            .sort((left, right) => {
+              if (left.id === targetId) return -1;
+              if (right.id === targetId) return 1;
+              return (
+                (Date.parse(right.updatedAt) || 0) -
+                (Date.parse(left.updatedAt) || 0)
+              );
+            });
+          return {
+            conversations: limitRecentConversations(updated)
+          };
+        }),
       addAuditEvent: (type, summary, metadata) =>
         setState((state) => ({
           auditEvents: [
@@ -1617,8 +1778,15 @@ export const useAppStore = create<AppStore>()(
           familyAlerts: state.consent.shareEmergency
             ? pruneHandledAlerts(state.familyAlerts).slice(0, 100)
             : [],
-          conversations: state.conversations.map((conversation) => ({
+          conversationGroups: state.conversationGroups,
+          conversations: limitRecentConversations(
+            state.conversations
+          ).map((conversation) => ({
             ...conversation,
+            groupId: resolveConversationGroupId(
+              conversation.groupId,
+              state.conversationGroups
+            ),
             messages: conversation.messages.map((message) => ({
               ...message,
               imageDataUrls: undefined
@@ -1641,11 +1809,17 @@ export const useAppStore = create<AppStore>()(
           const familyAlerts = pruneHandledAlerts(
             snapshot.familyAlerts ?? state.familyAlerts
           );
-          const conversations =
+          const conversationGroups = mergeConversationGroups(
+            state.conversationGroups,
+            snapshot.conversationGroups
+          );
+          const conversations = normalizeConversations(
             preserveLocalConversationImages(
               snapshot.conversations,
               state.conversations
-            ) ?? state.conversations;
+            ) ?? state.conversations,
+            conversationGroups
+          );
           const activeConversationId = conversations.some(
             (conversation) =>
               conversation.id === state.activeConversationId
@@ -1698,6 +1872,7 @@ export const useAppStore = create<AppStore>()(
           emergencyContacts: snapshot.emergencyContacts,
           familyAlerts,
           consent: snapshot.consent,
+          conversationGroups,
           conversations,
           activeConversationId,
           preferences: snapshot.preferences
@@ -1761,33 +1936,64 @@ export const useAppStore = create<AppStore>()(
         const migratedConversation = createConversationRecord(
           legacyFirstQuestion
             ? titleFromQuestion(legacyFirstQuestion)
-            : "新的用药咨询"
+            : "新的用药咨询",
+          DEFAULT_CONVERSATION_GROUP_ID
         );
         migratedConversation.messages = legacyMessages ?? [];
-        const conversations =
+        const conversationGroups = normalizeConversationGroups(
+          saved.conversationGroups ?? current.conversationGroups
+        );
+        const conversations = normalizeConversations(
           saved.conversations?.length
-            ? saved.conversations.map((conversation) => ({
-                ...conversation,
-                messages: Array.isArray(conversation.messages)
-                  ? conversation.messages
-                  : []
-              }))
+            ? saved.conversations
             : legacyMessages?.length
               ? [migratedConversation]
-              : current.conversations;
+              : current.conversations,
+          conversationGroups
+        );
         const activeConversationId = conversations.some(
           (conversation) =>
             conversation.id === saved.activeConversationId
         )
           ? saved.activeConversationId!
           : conversations[0].id;
+        const workspaces = Object.fromEntries(
+          Object.entries(saved.workspaces ?? current.workspaces).map(
+            ([key, workspace]) => {
+              const workspaceGroups = normalizeConversationGroups(
+                workspace.conversationGroups ?? conversationGroups
+              );
+              const workspaceConversations = normalizeConversations(
+                workspace.conversations,
+                workspaceGroups
+              );
+              return [
+                key,
+                {
+                  ...workspace,
+                  conversationGroups: workspaceGroups,
+                  conversations: workspaceConversations,
+                  activeConversationId:
+                    workspaceConversations.some(
+                      (conversation) =>
+                        conversation.id === workspace.activeConversationId
+                    )
+                      ? workspace.activeConversationId
+                      : workspaceConversations[0]?.id ||
+                        DEFAULT_CONVERSATION_GROUP_ID
+                }
+              ];
+            }
+          )
+        );
         return {
           ...current,
           ...saved,
+          conversationGroups,
           conversations,
           activeConversationId,
           accounts: (saved.accounts ?? current.accounts).map(normalizeAccount),
-          workspaces: saved.workspaces ?? current.workspaces,
+          workspaces,
           preferences: sanitizeVoicePreferences({
             ...current.preferences,
             ...saved.preferences,

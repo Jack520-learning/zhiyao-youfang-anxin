@@ -16,6 +16,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { RiskCheck } from "../types";
 import { getAppLocale, tr } from "../lib/i18n";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import { chatPathForGroup } from "../lib/conversationGroups";
 import {
   localizeMedicationValue,
   useLocalizedDrugNames,
@@ -167,7 +168,13 @@ export function ReminderPage() {
                     {tr("联系 {name}", { name: displayContactName })}
                   </a>
                 ) : null}
-                <button className="btn btn-large" type="button" onClick={() => navigate("/chat")}>
+                <button
+                  className="btn btn-large"
+                  type="button"
+                  onClick={() =>
+                    navigate(chatPathForGroup("medications"))
+                  }
+                >
                   {tr("继续问药")}
                 </button>
               </div>

@@ -4,6 +4,11 @@ import {
   isLocalSpeechSettingNewer,
   sanitizeVoicePreferences
 } from "./voiceDefaults";
+import {
+  mergeConversationGroups,
+  normalizeConversationGroups,
+  normalizeConversations
+} from "./conversationGroups";
 import type {
   AccountWorkspace,
   AppPreferences,
@@ -48,6 +53,7 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
     doseEvents: [...state.doseEvents],
     riskChecks: [...state.riskChecks],
     conversations: [...state.conversations],
+    conversationGroups: [...state.conversationGroups],
     activeConversationId: state.activeConversationId,
     intakeDraft: state.intakeDraft,
     auditEvents: [...state.auditEvents],
@@ -74,6 +80,7 @@ export function workspacePatch(
   | "doseEvents"
   | "riskChecks"
   | "conversations"
+  | "conversationGroups"
   | "activeConversationId"
   | "intakeDraft"
   | "auditEvents"
@@ -92,6 +99,9 @@ export function workspacePatch(
     doseEvents: workspace.doseEvents,
     riskChecks: workspace.riskChecks,
     conversations: workspace.conversations,
+    conversationGroups: normalizeConversationGroups(
+      workspace.conversationGroups
+    ),
     activeConversationId: workspace.activeConversationId,
     intakeDraft: workspace.intakeDraft,
     auditEvents: workspace.auditEvents,
@@ -131,6 +141,10 @@ export function workspaceFromCloud(
   const keepLocalSpeechSetting = isLocalSpeechSettingNewer(
     snapshot.preferences?.speechUpdatedAt,
     devicePreferences.speechUpdatedAt
+  );
+  const conversationGroups = mergeConversationGroups(
+    workspace.conversationGroups,
+    snapshot.conversationGroups
   );
   return {
     ...workspace,
@@ -175,7 +189,11 @@ export function workspaceFromCloud(
       snapshot.conversations || []
     ),
     familyAlerts: snapshot.familyAlerts || [],
-    conversations: snapshot.conversations || workspace.conversations,
+    conversationGroups,
+    conversations: normalizeConversations(
+      snapshot.conversations || workspace.conversations,
+      conversationGroups
+    ),
     preferences: snapshot.preferences
       ? sanitizeVoicePreferences({
           ...workspace.preferences,
