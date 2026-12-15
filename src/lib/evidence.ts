@@ -1,5 +1,6 @@
 import { findBestMedicine } from "../catalog/retrieval";
 import type { IntakeDraft } from "../types";
+import { tr } from "./i18n";
 
 export type EvidenceMergeResult = {
   draft: IntakeDraft;
@@ -64,7 +65,10 @@ export function mergeMedicationEvidence(
     return {
       draft: current,
       mergedFields: [],
-      rejectedReason: `补拍照片识别到“${evidence.name}”，与当前药物“${current.name}”不一致，未自动合并。`
+      rejectedReason: tr(
+        "补拍照片识别到“{evidence}”，与当前药物“{current}”不一致，未自动合并。",
+        { evidence: evidence.name, current: current.name }
+      )
     };
   }
 
@@ -112,7 +116,8 @@ export function mergeMedicationEvidence(
   ) {
     next.dosageSource = evidence.dosageSource || "label";
     next.dosageBasis =
-      evidence.dosageBasis || "补充照片中识别到的单次用量";
+      evidence.dosageBasis ||
+      tr("补充照片中识别到的单次用量");
   }
   if (
     (!next.times.length || next.times.join(",") === "08:00") &&

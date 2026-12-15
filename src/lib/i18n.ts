@@ -1,0 +1,2629 @@
+import { domainTranslations } from "./i18nDomain";
+import { healthTermTranslations } from "./healthTerms";
+import {
+  localizeDrugNameFromDictionary,
+  localizeMedicationValueFromDictionary,
+  localizePersonNameFromDictionary,
+  translateNameNodeSync
+} from "./nameDictionaries";
+
+export type AppLocale = "zh-CN" | "en-US" | "ko-KR";
+export type ChineseDialect =
+  | "mandarin"
+  | "northeastern"
+  | "beijing"
+  | "hebei"
+  | "henanese"
+  | "shandong"
+  | "tianjin"
+  | "shanxi"
+  | "sichuan"
+  | "chongqing"
+  | "yunnan"
+  | "guizhou"
+  | "hubei"
+  | "shaanxi"
+  | "gansu"
+  | "anhui"
+  | "jiangsu"
+  | "zhejiang"
+  | "cantonese"
+  | "chaoshan"
+  | "shanghainese"
+  | "minnan"
+  | "fuzhou"
+  | "putian"
+  | "hakka"
+  | "hainan"
+  | "guangxi"
+  | "taiwan"
+  | "hunan"
+  | "jiangxi"
+  | "custom";
+
+export interface DialectDefinition {
+  id: ChineseDialect;
+  labelZh: string;
+  labelEn: string;
+  labelKo: string;
+  bcp47: string;
+  keywords: string[];
+  serverHint: string;
+}
+
+export const CHINESE_DIALECTS: DialectDefinition[] = [
+  {
+    id: "mandarin",
+    labelZh: "普通话",
+    labelEn: "Mandarin",
+    labelKo: "표준 중국어",
+    bcp47: "zh-CN",
+    keywords: ["普通话", "Mandarin", "國語", "国语"],
+    serverHint: "Mandarin Chinese"
+  },
+  {
+    id: "northeastern",
+    labelZh: "东北话",
+    labelEn: "Northeastern Mandarin",
+    labelKo: "동북 방언",
+    bcp47: "zh-CN",
+    keywords: ["东北", "東北", "Northeast"],
+    serverHint: "Northeastern Mandarin"
+  },
+  {
+    id: "beijing",
+    labelZh: "北京话",
+    labelEn: "Beijing Mandarin",
+    labelKo: "베이징 방언",
+    bcp47: "zh-CN",
+    keywords: ["北京", "Beijing", "Peking"],
+    serverHint: "Beijing Mandarin"
+  },
+  {
+    id: "hebei",
+    labelZh: "河北话",
+    labelEn: "Hebei dialect",
+    labelKo: "허베이 방언",
+    bcp47: "zh-CN",
+    keywords: ["河北", "Hebei"],
+    serverHint: "Hebei dialect"
+  },
+  {
+    id: "henanese",
+    labelZh: "河南话",
+    labelEn: "Henanese",
+    labelKo: "허난 방언",
+    bcp47: "zh-CN",
+    keywords: ["河南", "Henan"],
+    serverHint: "Henan dialect"
+  },
+  {
+    id: "shandong",
+    labelZh: "山东话",
+    labelEn: "Shandong dialect",
+    labelKo: "산둥 방언",
+    bcp47: "zh-CN",
+    keywords: ["山东", "山東", "Shandong"],
+    serverHint: "Shandong dialect"
+  },
+  {
+    id: "tianjin",
+    labelZh: "天津话",
+    labelEn: "Tianjin dialect",
+    labelKo: "톈진 방언",
+    bcp47: "zh-CN",
+    keywords: ["天津", "Tianjin"],
+    serverHint: "Tianjin dialect"
+  },
+  {
+    id: "shanxi",
+    labelZh: "山西话（晋语）",
+    labelEn: "Shanxi (Jin)",
+    labelKo: "산시성 방언(진어)",
+    bcp47: "cjy-CN",
+    keywords: ["山西", "晋语", "晉語", "Jin", "Shanxi"],
+    serverHint: "Shanxi Jin Chinese"
+  },
+  {
+    id: "sichuan",
+    labelZh: "四川话",
+    labelEn: "Sichuanese",
+    labelKo: "쓰촨어",
+    bcp47: "zh-CN",
+    keywords: ["四川", "Sichuan", "川话"],
+    serverHint: "Sichuanese"
+  },
+  {
+    id: "chongqing",
+    labelZh: "重庆话",
+    labelEn: "Chongqing dialect",
+    labelKo: "충칭 방언",
+    bcp47: "zh-CN",
+    keywords: ["重庆", "重慶", "Chongqing"],
+    serverHint: "Chongqing Southwestern Mandarin"
+  },
+  {
+    id: "yunnan",
+    labelZh: "云南话",
+    labelEn: "Yunnan dialect",
+    labelKo: "윈난 방언",
+    bcp47: "zh-CN",
+    keywords: ["云南", "雲南", "Yunnan"],
+    serverHint: "Yunnan Southwestern Mandarin"
+  },
+  {
+    id: "guizhou",
+    labelZh: "贵州话",
+    labelEn: "Guizhou dialect",
+    labelKo: "구이저우 방언",
+    bcp47: "zh-CN",
+    keywords: ["贵州", "貴州", "Guizhou"],
+    serverHint: "Guizhou Southwestern Mandarin"
+  },
+  {
+    id: "hubei",
+    labelZh: "湖北话",
+    labelEn: "Hubei dialect",
+    labelKo: "후베이 방언",
+    bcp47: "zh-CN",
+    keywords: ["湖北", "武汉", "武漢", "Hubei", "Wuhan"],
+    serverHint: "Hubei Southwestern Mandarin"
+  },
+  {
+    id: "shaanxi",
+    labelZh: "陕西话",
+    labelEn: "Shaanxi dialect",
+    labelKo: "산시 방언",
+    bcp47: "zh-CN",
+    keywords: ["陕西", "陝西", "Shaanxi"],
+    serverHint: "Shaanxi dialect"
+  },
+  {
+    id: "gansu",
+    labelZh: "甘肃/宁夏话",
+    labelEn: "Gansu / Ningxia dialect",
+    labelKo: "간쑤·닝샤 방언",
+    bcp47: "zh-CN",
+    keywords: ["甘肃", "甘肅", "宁夏", "寧夏", "Gansu", "Ningxia", "Lanyin"],
+    serverHint: "Lanyin Mandarin (Gansu and Ningxia)"
+  },
+  {
+    id: "anhui",
+    labelZh: "安徽话",
+    labelEn: "Anhui dialect",
+    labelKo: "안후이 방언",
+    bcp47: "zh-CN",
+    keywords: ["安徽", "合肥", "Hefei", "Anhui", "Huizhou"],
+    serverHint: "Anhui dialect"
+  },
+  {
+    id: "jiangsu",
+    labelZh: "江苏话",
+    labelEn: "Jiangsu dialect",
+    labelKo: "장쑤 방언",
+    bcp47: "zh-CN",
+    keywords: ["江苏", "江蘇", "南京", "苏州", "蘇州", "Jiangsu", "Nanjing", "Suzhou"],
+    serverHint: "Jiangsu dialect"
+  },
+  {
+    id: "zhejiang",
+    labelZh: "浙江话",
+    labelEn: "Zhejiang dialect",
+    labelKo: "저장 방언",
+    bcp47: "wuu-CN",
+    keywords: ["浙江", "杭州", "温州", "溫州", "Zhejiang", "Hangzhou", "Wenzhou"],
+    serverHint: "Zhejiang Wu Chinese"
+  },
+  {
+    id: "cantonese",
+    labelZh: "粤语",
+    labelEn: "Cantonese",
+    labelKo: "광둥어",
+    bcp47: "zh-HK",
+    keywords: ["粤语", "粵語", "Cantonese", "香港", "Hong Kong", "粤", "粵"],
+    serverHint: "Cantonese"
+  },
+  {
+    id: "chaoshan",
+    labelZh: "潮汕话",
+    labelEn: "Teochew (Chaoshan)",
+    labelKo: "차오산어",
+    bcp47: "nan-CN",
+    keywords: ["潮汕", "潮州", "汕头", "汕頭", "Teochew", "Chaoshan", "Swatow"],
+    serverHint: "Teochew / Chaoshan Minnan"
+  },
+  {
+    id: "shanghainese",
+    labelZh: "上海话（吴语）",
+    labelEn: "Shanghainese (Wu)",
+    labelKo: "상하이어(우어)",
+    bcp47: "wuu-CN",
+    keywords: ["上海", "吴语", "吳語", "Shanghai", "Wu"],
+    serverHint: "Shanghainese / Wu Chinese"
+  },
+  {
+    id: "minnan",
+    labelZh: "闽南语",
+    labelEn: "Minnan / Hokkien",
+    labelKo: "민난어",
+    bcp47: "nan-TW",
+    keywords: ["闽南", "閩南", "Hokkien", "Minnan", "台湾话", "臺灣話"],
+    serverHint: "Minnan / Hokkien"
+  },
+  {
+    id: "fuzhou",
+    labelZh: "福州话（闽东）",
+    labelEn: "Fuzhou (Min Dong)",
+    labelKo: "푸저우어(민둥어)",
+    bcp47: "cdo-CN",
+    keywords: ["福州", "闽东", "閩東", "Fuzhou", "Mindong", "Min Dong"],
+    serverHint: "Fuzhou Min Dong"
+  },
+  {
+    id: "putian",
+    labelZh: "莆仙话",
+    labelEn: "Puxian (Putian)",
+    labelKo: "푸시안어",
+    bcp47: "cpx-CN",
+    keywords: ["莆田", "莆仙", "Putian", "Puxian", "Hinghua"],
+    serverHint: "Puxian / Putian Min"
+  },
+  {
+    id: "hakka",
+    labelZh: "客家话",
+    labelEn: "Hakka",
+    labelKo: "객가어",
+    bcp47: "hak-CN",
+    keywords: ["客家", "Hakka"],
+    serverHint: "Hakka"
+  },
+  {
+    id: "hainan",
+    labelZh: "海南话",
+    labelEn: "Hainanese",
+    labelKo: "하이난어",
+    bcp47: "nan-CN",
+    keywords: ["海南", "海口", "Haikou", "Hainan", "Hainanese"],
+    serverHint: "Hainanese Min"
+  },
+  {
+    id: "guangxi",
+    labelZh: "广西平话",
+    labelEn: "Guangxi Pinghua",
+    labelKo: "광시 핑화",
+    bcp47: "zh-CN",
+    keywords: ["广西", "廣西", "南宁", "南寧", "Guangxi", "Pinghua", "Nanning"],
+    serverHint: "Guangxi Pinghua"
+  },
+  {
+    id: "taiwan",
+    labelZh: "台湾话",
+    labelEn: "Taiwanese",
+    labelKo: "대만어",
+    bcp47: "zh-TW",
+    keywords: ["台湾", "臺灣", "Taiwan", "Taiwanese", "臺語"],
+    serverHint: "Taiwanese Mandarin / Hokkien"
+  },
+  {
+    id: "hunan",
+    labelZh: "湖南话（湘语）",
+    labelEn: "Hunanese (Xiang)",
+    labelKo: "후난어(상어)",
+    bcp47: "zh-CN",
+    keywords: ["湖南", "湘语", "湘語", "Hunan", "Xiang"],
+    serverHint: "Hunanese / Xiang Chinese"
+  },
+  {
+    id: "jiangxi",
+    labelZh: "江西话（赣语）",
+    labelEn: "Jiangxi (Gan)",
+    labelKo: "장시어(간어)",
+    bcp47: "zh-CN",
+    keywords: ["江西", "赣语", "贛語", "Gan", "Jiangxi"],
+    serverHint: "Jiangxi / Gan Chinese"
+  },
+  {
+    id: "custom",
+    labelZh: "其他方言",
+    labelEn: "Other dialect",
+    labelKo: "기타 방언",
+    bcp47: "zh-CN",
+    keywords: [],
+    serverHint: "Chinese regional dialect"
+  }
+];
+
+type TranslationEntry = {
+  en: string;
+  ko: string;
+};
+
+const translations: Record<string, TranslationEntry> = {
+  "智药有方": { en: "Zhiyao Youfang", ko: "지야오유팡" },
+  "问药识药": { en: "Ask & Identify", ko: "약 문의·식별" },
+  "今日": { en: "Today", ko: "오늘" },
+  "用药": { en: "Medications", ko: "복약" },
+  "我的": { en: "Profile", ko: "내 정보" },
+  "概览": { en: "Overview", ko: "개요" },
+  "风险": { en: "Risks", ko: "위험" },
+  "授权": { en: "Access", ko: "권한" },
+  "后台概览": { en: "Admin Overview", ko: "관리자 개요" },
+  "质量评估": { en: "Quality Review", ko: "품질 평가" },
+  "效果评估": { en: "Impact", ko: "효과 평가" },
+  "语言与语音": { en: "Language & Voice", ko: "언어 및 음성" },
+  "界面语言": { en: "Interface Language", ko: "화면 언어" },
+  "老人语音场景": { en: "Elder Voice Scenario", ko: "어르신 음성 모드" },
+  "普通话": { en: "Mandarin", ko: "표준 중국어" },
+  "东北话": { en: "Northeastern Mandarin", ko: "동북 방언" },
+  "河南话": { en: "Henanese", ko: "허난 방언" },
+  "山东话": { en: "Shandong dialect", ko: "산둥 방언" },
+  "天津话": { en: "Tianjin dialect", ko: "톈진 방언" },
+  "粤语": { en: "Cantonese", ko: "광둥어" },
+  "四川话": { en: "Sichuanese", ko: "쓰촨어" },
+  "陕西话": { en: "Shaanxi dialect", ko: "산시 방언" },
+  "上海话（吴语）": { en: "Shanghainese (Wu)", ko: "상하이어(우어)" },
+  "闽南语": { en: "Minnan / Hokkien", ko: "민난어" },
+  "客家话": { en: "Hakka", ko: "객가어" },
+  "湖南话（湘语）": { en: "Hunanese (Xiang)", ko: "후난어(상어)" },
+  "江西话（赣语）": { en: "Jiangxi (Gan)", ko: "장시어(간어)" },
+  "其他方言": { en: "Other dialect", ko: "기타 방언" },
+  "填写具体方言名称": { en: "Enter dialect name", ko: "방언 이름 입력" },
+  "例如：温州话、潮汕话": { en: "e.g. Wenzhounese, Teochew", ko: "예: 원저우어, 차오산어" },
+  "切换后，界面、语音识别、AI 回答和朗读会使用同一语言场景。": {
+    en: "Interface, speech recognition, AI answers, and read-aloud will use the same language scenario.",
+    ko: "화면, 음성 인식, AI 답변, 읽어주기가 같은 언어 설정을 사용합니다."
+  },
+  "等待同步": { en: "Waiting to sync", ko: "동기화 대기" },
+  "正在同步": { en: "Syncing", ko: "동기화 중" },
+  "已同步": { en: "Synced", ko: "동기화됨" },
+  "尚未同步": { en: "Not synced", ko: "동기화되지 않음" },
+  "同步异常": { en: "Sync error", ko: "동기화 오류" },
+  "老人端": { en: "Elder", ko: "어르신 모드" },
+  "家属端": { en: "Family", ko: "가족 모드" },
+  "后台管理端": { en: "Admin", ko: "관리자 모드" },
+  "点击切换": { en: "Switch", ko: "전환" },
+  "切换登录账号": { en: "Switch account", ko: "계정 전환" },
+  "打开问药识药": { en: "Open Ask & Identify", ko: "약 문의·식별 열기" },
+  "打开紧急求助": { en: "Open emergency help", ko: "긴급 도움 열기" },
+  "返回今日": { en: "Back to Today", ko: "오늘로 돌아가기" },
+  "今日用药": { en: "Today's Medication", ko: "오늘의 복약" },
+  "今天的用药都确认好了": {
+    en: "Today's medications are all confirmed",
+    ko: "오늘의 복약을 모두 확인했습니다"
+  },
+  "林阿姨，现在先看这一件事": {
+    en: "Start with this one task today",
+    ko: "오늘 먼저 확인할 한 가지"
+  },
+  "先处理今天的用药任务；有疑问再打开旁边的小助手。": {
+    en: "Handle today's medication tasks first. Open the assistant when you have questions.",
+    ko: "오늘의 복약을 먼저 확인하고, 궁금한 점은 도우미에게 물어보세요."
+  },
+  "拍照加药": { en: "Add by Photo", ko: "사진으로 약 추가" },
+  "拍药盒": { en: "Scan Medicine", ko: "약 상자 촬영" },
+  "语音问药": { en: "Voice Medication Help", ko: "음성 약 문의" },
+  "进入后按住麦克风说话": {
+    en: "Hold the microphone to speak",
+    ko: "눌러서 말씀하세요"
+  },
+  "先识别，再让您核对": {
+    en: "Recognize first, then verify",
+    ko: "먼저 인식한 뒤 확인합니다"
+  },
+  "我不舒服": { en: "I Feel Unwell", ko: "몸이 불편해요" },
+  "先看有没有紧急危险信号": {
+    en: "Check for urgent warning signs first",
+    ko: "긴급 위험 신호를 먼저 확인합니다"
+  },
+  "已经吃啦": { en: "Taken", ko: "복용했습니다" },
+  "等会儿提醒": { en: "Remind Later", ko: "나중에 알림" },
+  "没有服用": { en: "Not Taken", ko: "복용하지 않음" },
+  "下一次": { en: "Next", ko: "다음 복약" },
+  "今天的用药安排": { en: "Today's Schedule", ko: "오늘의 복약 일정" },
+  "全部用药": { en: "All Medications", ko: "전체 복약" },
+  "确认已服": { en: "Confirm Taken", ko: "복용 확인" },
+  "近 7 天按时服药": { en: "7-Day On-Time Rate", ko: "최근 7일 정시 복약" },
+  "按时率": { en: "On-time rate", ko: "정시 복약률" },
+  "该吃": { en: "Scheduled", ko: "예정" },
+  "吃了": { en: "Taken", ko: "복용" },
+  "按时": { en: "On time", ko: "정시" },
+  "明确漏服": { en: "Missed", ko: "누락" },
+  "尚未确认": { en: "Unconfirmed", ko: "미확인" },
+  "漏服记录": { en: "Missed Dose Records", ko: "누락 복약 기록" },
+  "药快吃完了": { en: "Medicine Running Low", ko: "약이 곧 떨어집니다" },
+  "准备开药": { en: "Prepare Refill", ko: "처방 준비" },
+  "尽快开药": { en: "Refill Soon", ko: "빠른 처방 필요" },
+  "本周用药小结": { en: "Weekly Medication Summary", ko: "이번 주 복약 요약" },
+  "家属摘要": { en: "Family Summary", ko: "가족 요약" },
+  "今日已确认服药": { en: "Confirmed Today", ko: "오늘 복용 확인" },
+  "需要家人处理": { en: "Needs Family Attention", ko: "가족 확인 필요" },
+  "今日服药动态": { en: "Today's Dose Updates", ko: "오늘의 복약 현황" },
+  "最先需要处理": { en: "Priority Items", ko: "우선 확인 항목" },
+  "复诊摘要": { en: "Visit Summary", ko: "진료 요약" },
+  "紧急联系": { en: "Emergency Contacts", ko: "긴급 연락처" },
+  "查看授权范围": { en: "View Access Scope", ko: "권한 범위 보기" },
+  "我的健康资料": { en: "My Health Profile", ko: "내 건강 정보" },
+  "编辑健康资料": { en: "Edit Health Profile", ko: "건강 정보 편집" },
+  "保存资料": { en: "Save Profile", ko: "정보 저장" },
+  "取消": { en: "Cancel", ko: "취소" },
+  "文字大小": { en: "Text Size", ko: "글자 크기" },
+  "标准": { en: "Standard", ko: "표준" },
+  "大字": { en: "Large", ko: "크게" },
+  "特大": { en: "Extra Large", ko: "더 크게" },
+  "高对比颜色": { en: "High Contrast", ko: "고대비 색상" },
+  "语音朗读": { en: "Read Aloud", ko: "음성 읽기" },
+  "创建我的专属音色": { en: "Create My Custom Voice", ko: "내 전용 음성 만들기" },
+  "开始录制声音": { en: "Start Recording", ko: "녹음 시작" },
+  "结束录音": { en: "Stop Recording", ko: "녹음 종료" },
+  "已创建的专属音色": { en: "My Custom Voices", ko: "내 전용 음성" },
+  "更新剩余药量": { en: "Update Remaining Supply", ko: "남은 약 수량 업데이트" },
+  "说错了，我来改": { en: "Edit Medicine Info", ko: "약 정보 수정" },
+  "删除这个药": { en: "Delete Medicine", ko: "약 삭제" },
+  "拍照识药": { en: "Scan Medicine", ko: "약 촬영" },
+  "有什么用药问题，直接问我": {
+    en: "Ask any medication question",
+    ko: "복약에 대해 무엇이든 물어보세요"
+  },
+  "为你推荐": { en: "Suggested", ko: "추천 질문" },
+  "今天这些药要怎么吃？": {
+    en: "How should I take today's medicines?",
+    ko: "오늘 약은 어떻게 먹어야 하나요?"
+  },
+  "华法林和阿司匹林能一起吃吗？": {
+    en: "Can warfarin and aspirin be taken together?",
+    ko: "와파린과 아스피린을 함께 먹어도 되나요?"
+  },
+  "我忘了吃药，现在能补吗？": {
+    en: "I missed a dose. Can I take it now?",
+    ko: "약을 잊었는데 지금 먹어도 되나요?"
+  },
+  "我头晕，是不是药的问题？": {
+    en: "I feel dizzy. Could it be my medicine?",
+    ko: "어지러운데 약 때문일까요?"
+  },
+  "有什么用药问题，直接问我…": {
+    en: "Ask any medication question…",
+    ko: "복약 관련 질문을 입력하세요…"
+  },
+  "开始新对话": { en: "Start a new conversation", ko: "새 대화 시작" },
+  "按住说话，松开结束": { en: "Hold to speak, release to finish", ko: "눌러서 말하고 놓으면 종료" },
+  "发送": { en: "Send", ko: "전송" },
+  "正在听": { en: "Listening", ko: "듣는 중" },
+  "正在识别语音": { en: "Recognizing speech", ko: "음성 인식 중" },
+  "没有听清，请再说一次或改用文字。": {
+    en: "I did not catch that. Please try again or type instead.",
+    ko: "잘 듣지 못했습니다. 다시 말하거나 입력해 주세요."
+  },
+  "无法使用麦克风，请检查浏览器权限。": {
+    en: "Cannot use the microphone. Check browser permission.",
+    ko: "마이크를 사용할 수 없습니다. 브라우저 권한을 확인하세요."
+  },
+  "只识别当前语言场景，不自动翻译。": {
+    en: "Use the selected language scenario for input and read-aloud.",
+    ko: "선택한 언어 설정을 음성 인식과 읽어주기에 함께 적용합니다."
+  },
+  "正在打开您的安全用药档案": { en: "Opening your medication profile", ko: "복약 정보를 불러오는 중" },
+  "识药问药 · 家庭用药助手": { en: "Medicine Help · Family Medication Assistant", ko: "약 문의·식별 · 가족 복약 도우미" },
+  "已核对 {count} 种当前药物": { en: "{count} active medicines reviewed", ko: "현재 복용 약 {count}종 확인됨" },
+  "对话记录": { en: "Conversation History", ko: "대화 기록" },
+  "{count} 个对话": { en: "{count} conversations", ko: "대화 {count}개" },
+  "新建对话": { en: "New Conversation", ko: "새 대화" },
+  "登录": { en: "Log In", ko: "로그인" },
+  "注册": { en: "Register", ko: "회원가입" },
+  "选择身份": { en: "Choose Role", ko: "역할 선택" },
+  "我是老人": { en: "I am an elder", ko: "어르신입니다" },
+  "管理自己的用药档案": { en: "Manage my medication profile", ko: "내 복약 정보를 관리합니다" },
+  "我是家属": { en: "I am a family member", ko: "가족입니다" },
+  "凭家庭码查看摘要": { en: "View the summary with a family code", ko: "가족 코드로 요약을 확인합니다" },
+  "后台管理员": { en: "Administrator", ko: "관리자" },
+  "管理账号、效果与质量评估": { en: "Manage accounts, impact, and quality", ko: "계정, 효과, 품질 평가를 관리합니다" },
+  "称呼": { en: "Name", ko: "호칭" },
+  "账号": { en: "Account", ko: "계정" },
+  "密码": { en: "Password", ko: "비밀번호" },
+  "确认密码": { en: "Confirm Password", ko: "비밀번호 확인" },
+  "正在处理…": { en: "Processing…", ko: "처리 중…" },
+  "进入我的档案": { en: "Open My Profile", ko: "내 정보 열기" },
+  "创建账号并进入": { en: "Create Account and Continue", ko: "계정 생성 후 시작" },
+  "登录或注册": { en: "Log in or register", ko: "로그인 또는 회원가입" },
+  "智药有方 · 安心药伴": { en: "Zhiyao Youfang · Safe Medication Companion", ko: "지야오유팡 · 안심 복약 도우미" },
+  "安全核对与高风险求助边界": { en: "Safety checks and high-risk help boundaries", ko: "안전 확인 및 고위험 도움 경계" },
+  "只有授权家属能看到摘要": { en: "Only authorized family members can view summaries", ko: "권한이 있는 가족만 요약을 볼 수 있습니다" },
+  "本地保存，关闭网址后仍保留": { en: "Saved locally and retained after closing", ko: "기기에 저장되어 닫아도 유지됩니다" },
+  "帮老人看懂药、按时服药，遇到用药风险及时提醒家人。登录后继续使用上次保存的用药档案。": {
+    en: "Helping older adults understand and take medicines on time, while alerting family to medication risks. Log in to continue with your saved profile.",
+    ko: "어르신이 약을 이해하고 제때 복용하도록 돕고, 위험이 있으면 가족에게 알립니다. 로그인하면 저장된 복약 정보를 이어서 사용할 수 있습니다."
+  },
+  "共 {count} 个用药窗口": { en: "{count} scheduled doses", ko: "예정된 복약 {count}회" },
+  "实时同步": { en: "Live Sync", ko: "실시간 동기화" },
+  "未操作不等于明确漏服": { en: "No action does not mean a missed dose", ko: "미입력은 누락을 뜻하지 않습니다" },
+  "今天还好吗？": { en: "How is everything today?", ko: "오늘은 어떠신가요?" },
+  "这里只显示老人授权的摘要和需要介入的异常，不展示完整对话与逐条隐私日志。": {
+    en: "Only summaries and issues authorized by the elder are shown. Full conversations and private logs are not displayed.",
+    ko: "어르신이 허용한 요약과 확인이 필요한 이상만 표시하며, 전체 대화나 세부 기록은 표시하지 않습니다."
+  },
+  "按当前用药计划估算，请提前联系医生或药师安排开药。": {
+    en: "Estimated from the current schedule. Contact a doctor or pharmacist early for a refill.",
+    ko: "현재 복약 일정으로 추정한 값입니다. 미리 의사나 약사에게 처방을 문의하세요."
+  },
+  "按时指在计划时间前后 30 分钟内确认服用；未点击不会被直接算作漏服。": {
+    en: "On-time means confirmed within 30 minutes before or after the scheduled time. No tap is not counted as missed.",
+    ko: "정시 복용은 예정 시간 전후 30분 이내에 확인한 경우입니다. 입력하지 않은 것은 누락으로 계산하지 않습니다."
+  },
+  "近 7 天没有明确记录为“没有服用”的漏服记录。": {
+    en: "No dose was explicitly marked as not taken in the past 7 days.",
+    ko: "최근 7일 동안 '복용하지 않음'으로 명시된 기록이 없습니다."
+  },
+  "次": { en: "doses", ko: "회" },
+  "查看用药清单": { en: "View Medication List", ko: "복약 목록 보기" },
+  "核对当前在吃什么": { en: "Review current medicines", ko: "현재 복용약 확인" },
+  "先识别紧急危险信号": { en: "Check urgent warning signs first", ko: "긴급 위험 신호 먼저 확인" },
+  "语音、文字或拍照问药": { en: "Ask by voice, text, or photo", ko: "음성, 문자, 사진으로 문의" },
+  "当前没有待确认的药物。": { en: "There are no doses awaiting confirmation right now.", ko: "현재 확인 대기 중인 복약이 없습니다." },
+  "现在先看这一件事": { en: "Focus on this one task first", ko: "지금 먼저 확인할 한 가지" },
+  "今日 {count} 次已确认": { en: "{count} doses confirmed today", ko: "오늘 {count}회 복용 확인" },
+  "今天": { en: "Today", ko: "오늘" },
+  "昨天": { en: "Yesterday", ko: "어제" },
+  "（默认）": { en: " (Default)", ko: " (기본값)" },
+  "温和女声": { en: "Warm Female", ko: "부드러운 여성 음성" },
+  "明亮女声": { en: "Bright Female", ko: "밝은 여성 음성" },
+  "清晰男声": { en: "Clear Male", ko: "선명한 남성 음성" },
+  "沉稳男声": { en: "Calm Male", ko: "차분한 남성 음성" },
+  "我的专属音色": { en: "My Custom Voice", ko: "내 전용 음성" },
+  "当前专属音色已失效，已切换到温和女声。可在“我的”中重新录制专属音色。": {
+    en: "The custom voice is no longer available. Switched to Warm Female. You can record a new custom voice in Profile.",
+    ko: "전용 음성이 더 이상 유효하지 않아 부드러운 여성 음성으로 전환했습니다. 내 정보에서 다시 녹음할 수 있습니다."
+  },
+  "当前专属音色不可用，已切换到温和女声。可在“我的”中重新录制专属音色。": {
+    en: "The custom voice is unavailable. Switched to Warm Female. You can record another custom voice in Profile.",
+    ko: "전용 음성을 사용할 수 없어 부드러운 여성 음성으로 전환했습니다. 내 정보에서 다시 녹음할 수 있습니다."
+  },
+  "专属音色删除失败": { en: "Failed to delete custom voice", ko: "전용 음성 삭제 실패" },
+  "没有录到声音，请再按住说一次。": { en: "No voice was recorded. Hold and speak again.", ko: "녹음된 소리가 없습니다. 다시 눌러 말씀하세요." },
+  "语音识别服务没有返回文字": { en: "Speech recognition returned no text", ko: "음성 인식 결과가 없습니다" },
+  "语音识别失败，请检查网络后重试。": { en: "Speech recognition failed. Check the network and try again.", ko: "음성 인식에 실패했습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "当前浏览器不支持语音输入，可以改用文字输入。": { en: "This browser does not support voice input. Please type instead.", ko: "이 브라우저는 음성 입력을 지원하지 않습니다. 문자로 입력하세요." },
+  "语音服务短暂中断，正在继续聆听；松开按钮结束。": { en: "Speech service was briefly interrupted; continue speaking and release to finish.", ko: "음성 서비스가 잠시 중단되었습니다. 계속 말하고 버튼을 놓으면 종료됩니다." },
+  "麦克风权限未开启，可以改用文字输入。": { en: "Microphone permission is off. You can type instead.", ko: "마이크 권한이 꺼져 있습니다. 문자로 입력할 수 있습니다." },
+  "语音功能正在使用中，请稍后再试。": { en: "Voice input is already in use. Please try again shortly.", ko: "음성 기능을 사용 중입니다. 잠시 후 다시 시도하세요." },
+  "本地账号": { en: "Local account", ko: "로컬 계정" },
+  "搜药名，或直接说不舒服": { en: "Search a medicine or describe how you feel", ko: "약 이름 검색 또는 증상 입력" },
+  "手写": { en: "Write", ko: "손글씨" },
+  "按住说": { en: "Hold to Talk", ko: "눌러서 말하기" },
+  "搜索": { en: "Search", ko: "검색" },
+  "手写输入": { en: "Handwriting Input", ko: "손글씨 입력" },
+  "在这里写药名或问题": { en: "Write a medicine name or question here", ko: "약 이름이나 질문을 여기에 쓰세요" },
+  "请用手指、触控笔或鼠标书写；识别后会填入搜索框，再点击搜索确认。": {
+    en: "Write with your finger, stylus, or mouse. The result fills the search box for you to confirm.",
+    ko: "손가락, 스타일러스 또는 마우스로 쓰세요. 인식 결과가 검색창에 입력되면 확인하세요."
+  },
+  "识别手写并填入": { en: "Recognize and Fill", ko: "인식하여 입력" },
+  "正在识别手写": { en: "Recognizing handwriting", ko: "손글씨 인식 중" },
+  "清除重写": { en: "Clear and Rewrite", ko: "지우고 다시 쓰기" },
+  "撤销一笔": { en: "Undo Stroke", ko: "한 획 실행 취소" },
+  "没有辨认出文字，请写大一些、慢一些后重试。": {
+    en: "No text was recognized. Write larger and more slowly, then try again.",
+    ko: "글자를 인식하지 못했습니다. 더 크고 천천히 쓴 뒤 다시 시도하세요."
+  },
+  "手写识别暂未完成，请检查网络或重新书写。": {
+    en: "Handwriting recognition did not finish. Check the network or write again.",
+    ko: "손글씨 인식을 완료하지 못했습니다. 네트워크를 확인하거나 다시 쓰세요."
+  },
+  "请先在画板上写药名或问题。": { en: "Write a medicine name or question on the canvas first.", ko: "먼저 화면에 약 이름이나 질문을 쓰세요." },
+  "正在打开摄像头": { en: "Opening camera", ko: "카메라 여는 중" },
+  "从相册选择": { en: "Choose from Album", ko: "앨범에서 선택" },
+  "使用这张照片": { en: "Use This Photo", ko: "이 사진 사용" },
+  "重新拍": { en: "Retake", ko: "다시 촬영" },
+  "拍摄并识别": { en: "Take Photo and Recognize", ko: "촬영 및 인식" },
+  "这里只有常用设置": { en: "Only everyday settings", ko: "자주 쓰는 설정만 있습니다" },
+  "常用在外，其余收起；看不清或听不见可用大字和语音。": {
+    en: "Everyday settings are shown first. Use large text or voice if reading or hearing is difficult.",
+    ko: "자주 쓰는 설정을 먼저 표시합니다. 보기나 듣기가 어려우면 큰 글씨와 음성을 사용하세요."
+  },
+  "选择后整个老人端页面会一起放大": { en: "Changes text size across the elder interface", ko: "어르신 화면 전체 글자를 함께 조절합니다" },
+  "让文字更黑、边界更清楚": { en: "Make text darker and boundaries clearer", ko: "글자를 더 진하게 하고 경계를 선명하게 합니다" },
+  "让回答和提醒读给您听": { en: "Read answers and reminders aloud", ko: "답변과 알림을 소리로 읽어드립니다" },
+  "请在安静环境朗读下面这段话，建议录制 10 到 20 秒。": {
+    en: "Read the passage below in a quiet place for 10 to 20 seconds.",
+    ko: "조용한 곳에서 아래 문장을 10~20초 동안 읽어 주세요."
+  },
+  "今天天气很好，我正在使用智药有方核对今天的用药。请按照医生和说明书的安排服药。": {
+    en: "The weather is nice today. I am using Zhiyao Youfang to review my medication. I will take it as directed by my doctor and instructions.",
+    ko: "오늘 날씨가 좋습니다. 저는 지야오유팡으로 오늘의 복약을 확인하고 있습니다. 의사와 설명서에 따라 복용하겠습니다."
+  },
+  "吃药提醒通知": { en: "Medication Reminders", ko: "복약 알림" },
+  "系统通知": { en: "System Notifications", ko: "시스템 알림" },
+  "隐私和数据": { en: "Privacy & Data", ko: "개인정보 및 데이터" },
+  "连接家人": { en: "Connect Family", ko: "가족 연결" },
+  "退出当前账号": { en: "Log Out", ko: "로그아웃" },
+  "注销老人账号": { en: "Delete Elder Account", ko: "어르신 계정 삭제" },
+  "返回问药识药": { en: "Back to Ask & Identify", ko: "약 문의·식별로 돌아가기" },
+  "返回用药清单": { en: "Back to Medication List", ko: "복약 목록으로 돌아가기" },
+  "当前用药": { en: "Current Medications", ko: "현재 복약" },
+  "先核对，再安心使用": { en: "Review first, then use safely", ko: "먼저 확인하고 안전하게 복용하세요" },
+  "输入药名加药": { en: "Add by Name", ko: "약 이름으로 추가" },
+  "个人急救卡": { en: "Emergency Card", ko: "응급 카드" },
+  "查看": { en: "View", ko: "보기" },
+  "删除": { en: "Delete", ko: "삭제" },
+  "这盒药怎么吃": { en: "How to Take This Medicine", ko: "이 약의 복용 방법" },
+  "检查当前用药风险": { en: "Check Medication Risks", ko: "현재 복약 위험 확인" },
+  "服药记录时间": { en: "Dose Record Times", ko: "복약 기록 시간" },
+  "保存纠正": { en: "Save Changes", ko: "수정 저장" },
+  "把药品或中药材拍给我看": { en: "Show me the medicine or herb by photo", ko: "약이나 한약재를 사진으로 보여주세요" },
+  "还没有添加自己的药品": { en: "No medicines added yet", ko: "아직 추가한 약이 없습니다" },
+  "当前用药风险": { en: "Current Medication Risks", ko: "현재 복약 위험" },
+  "今日没有待确认的用药任务": { en: "No medication tasks awaiting confirmation today", ko: "오늘 확인할 복약 일정이 없습니다" }
+};
+
+Object.assign(translations, {
+  "北京话": { en: "Beijing Mandarin", ko: "베이징 방언" },
+  "河北话": { en: "Hebei dialect", ko: "허베이 방언" },
+  "山西话（晋语）": { en: "Shanxi (Jin)", ko: "산시성 방언(진어)" },
+  "重庆话": { en: "Chongqing dialect", ko: "충칭 방언" },
+  "云南话": { en: "Yunnan dialect", ko: "윈난 방언" },
+  "贵州话": { en: "Guizhou dialect", ko: "구이저우 방언" },
+  "湖北话": { en: "Hubei dialect", ko: "후베이 방언" },
+  "甘肃/宁夏话": { en: "Gansu / Ningxia dialect", ko: "간쑤·닝샤 방언" },
+  "安徽话": { en: "Anhui dialect", ko: "안후이 방언" },
+  "江苏话": { en: "Jiangsu dialect", ko: "장쑤 방언" },
+  "浙江话": { en: "Zhejiang dialect", ko: "저장 방언" },
+  "潮汕话": { en: "Teochew (Chaoshan)", ko: "차오산어" },
+  "福州话（闽东）": { en: "Fuzhou (Min Dong)", ko: "푸저우어(민둥어)" },
+  "莆仙话": { en: "Puxian (Putian)", ko: "푸시안어" },
+  "海南话": { en: "Hainanese", ko: "하이난어" },
+  "广西平话": { en: "Guangxi Pinghua", ko: "광시 핑화" },
+  "台湾话": { en: "Taiwanese", ko: "대만어" },
+  "未发现已知问题": { en: "No Known Issue Found", ko: "알려진 문제 없음" },
+  "需要核实": { en: "Needs Verification", ko: "확인 필요" },
+  "高风险 · 先问医生": { en: "High Risk · Ask a Doctor First", ko: "고위험 · 의사에게 먼저 문의" },
+  "资料不足": { en: "Insufficient Information", ko: "정보 부족" },
+  "紧急 · 立即求助": { en: "Emergency · Get Help Now", ko: "응급 · 즉시 도움 요청" },
+  "这条回答没有足够来源，系统不会继续给出具体用药动作。": {
+    en: "This answer does not have enough supporting sources, so no specific medication action will be given.",
+    ko: "이 답변은 근거 자료가 충분하지 않아 구체적인 복약 행동을 안내하지 않습니다."
+  },
+  "整理资料，尚未完成医药专业审核": {
+    en: "Compiled reference, not yet professionally reviewed",
+    ko: "정리 자료이며 아직 의약 전문 검토를 거치지 않았습니다"
+  },
+  "回答依据": { en: "Answer Sources", ko: "답변 근거" },
+  "正在准备朗读": { en: "Preparing Read-Aloud", ko: "읽어주기 준비 중" },
+  "朗读已暂停": { en: "Read-Aloud Paused", ko: "읽어주기 일시정지" },
+  "正在朗读": { en: "Reading Aloud", ko: "읽어주는 중" },
+  "停止朗读": { en: "Stop Reading", ko: "읽어주기 중지" },
+  "稍后处理": { en: "Handle Later", ko: "나중에 처리" },
+  "到吃药时间啦": { en: "It's Time for Your Medicine", ko: "약 먹을 시간입니다" },
+  "需要帮助，联系 {name}": { en: "Need help? Contact {name}", ko: "도움이 필요하면 {name}에게 연락하세요" },
+  "这里只是提醒，不会替您决定停药或调整剂量。": {
+    en: "This is only a reminder and does not decide whether to stop or change your dose.",
+    ko: "이 알림은 복약을 중단하거나 용량을 조절하도록 결정하지 않습니다."
+  },
+  "关闭求助页面": { en: "Close Emergency Help", ko: "긴급 도움 닫기" },
+  "如果正在胸痛、呼吸困难、意识不清或严重过敏，请立即拨打 120。": {
+    en: "If you have chest pain, difficulty breathing, reduced consciousness, or a severe allergic reaction, call 120 immediately.",
+    ko: "흉통, 호흡 곤란, 의식 저하 또는 심한 알레르기 반응이 있으면 즉시 120에 전화하세요."
+  },
+  "现在需要帮助": { en: "I Need Help Now", ko: "지금 도움이 필요합니다" },
+  "一键拨打 120": { en: "Call 120", ko: "120 바로 걸기" },
+  "一键拨打 110": { en: "Call 110", ko: "110 바로 걸기" },
+  "紧急联系人": { en: "Emergency Contacts", ko: "긴급 연락처" },
+  "系统会先发送摘要，不会自动静默拨打 120/110。": {
+    en: "The system first sends a summary and will not silently call 120/110.",
+    ko: "시스템은 먼저 요약을 보내며 120/110으로 자동 전화하지 않습니다."
+  },
+  "拨打电话": { en: "Call", ko: "전화하기" },
+  "已发送求助摘要": { en: "Help Summary Sent", ko: "도움 요약 전송됨" },
+  "通知已授权家属": { en: "Notify Authorized Family", ko: "승인된 가족에게 알리기" },
+  "通知发送失败，请直接拨打电话。": {
+    en: "Failed to send the notification. Please call directly.",
+    ko: "알림 전송에 실패했습니다. 직접 전화하세요."
+  },
+  "您已经关闭紧急求助联系家人。120/110 一键拨号仍可使用，也可以在“我的”里重新开启。": {
+    en: "Family notification for emergency help is turned off. One-tap calling to 120/110 still works, and you can turn it back on in Profile.",
+    ko: "긴급 도움 시 가족 알림이 꺼져 있습니다. 120/110 바로 걸기는 계속 사용할 수 있으며 내 정보에서 다시 켤 수 있습니다."
+  },
+  "紧急求助，可拖动": { en: "Emergency Help (draggable)", ko: "긴급 도움(드래그 가능)" },
+  "紧急求助（可拖动）": { en: "Emergency Help (draggable)", ko: "긴급 도움(드래그 가능)" },
+  "求助": { en: "SOS", ko: "도움" },
+  "关闭相机": { en: "Close Camera", ko: "카메라 닫기" },
+  "摄像头实时画面": { en: "Live Camera Preview", ko: "실시간 카메라 화면" },
+  "剂型安全提醒": { en: "Dosage Form Safety", ko: "제형 안전 안내" },
+  "能不能掰开": { en: "Can it be split?", ko: "쪼개도 되나요?" },
+  "能不能嚼碎": { en: "Can it be chewed?", ko: "씹어도 되나요?" },
+  "能不能碾碎": { en: "Can it be crushed?", ko: "부숴도 되나요?" },
+  "关闭手写输入": { en: "Close Handwriting", ko: "손글씨 입력 닫기" },
+  "手写输入画板": { en: "Handwriting Canvas", ko: "손글씨 입력판" },
+  "还有没有其他药？": { en: "Any other medicines?", ko: "다른 약도 있나요?" },
+  "还要一起吃别的药吗？": { en: "Are you also taking other medicines?", ko: "함께 복용하는 다른 약이 있나요?" },
+  "主动核对重复成分和联合用药风险，最多选择 4 种。": {
+    en: "Check for duplicate ingredients and interaction risks. Select up to 4 medicines.",
+    ko: "중복 성분과 병용 위험을 확인합니다. 최대 4개까지 선택하세요."
+  },
+  "怎么做：": { en: "What to do:", ko: "이렇게 하세요:" },
+  "页面载入异常": { en: "Page Load Error", ko: "페이지 로드 오류" },
+  "这个页面没有正常显示": { en: "This page did not display correctly", ko: "이 페이지가 정상적으로 표시되지 않았습니다" },
+  "页面没有找到": { en: "Page Not Found", ko: "페이지를 찾을 수 없습니다" },
+  "这个地址不存在，您的用药档案没有受到影响。": {
+    en: "This address does not exist. Your medication profile has not been affected.",
+    ko: "이 주소는 존재하지 않습니다. 복약 정보에는 영향이 없습니다."
+  },
+  "我们回到今天该做的事": { en: "Return to Today", ko: "오늘 할 일로 돌아가기" }
+});
+
+Object.assign(translations, {
+  "继续上一次用药对话": { en: "Continue Last Medication Conversation", ko: "이전 복약 대화 이어가기" },
+  "去核对并加入用药": { en: "Review and Add to Medications", ko: "확인 후 복약 목록에 추가" },
+  "正在核对这张药品或中药材照片": { en: "Checking this medicine or herb photo", ko: "약 또는 한약재 사진 확인 중" },
+  "正在准备识别": { en: "Preparing recognition", ko: "인식 준비 중" },
+  "正在思考并组织回答…": { en: "Thinking and preparing the answer…", ko: "생각하고 답변을 정리하는 중…" },
+  "正在接着刚才的话题回答…": { en: "Continuing the previous topic…", ko: "이전 주제에 이어 답하는 중…" },
+  "正在结合上一轮问题核对用药安全…": { en: "Checking medication safety with the previous question…", ko: "이전 질문과 함께 복약 안전을 확인하는 중…" },
+  "正在整理详细解释…": { en: "Preparing a detailed explanation…", ko: "자세한 설명을 정리하는 중…" },
+  "正在读取药品或中药材图片和文字": { en: "Reading the medicine or herb image and text", ko: "약 또는 한약재 사진과 문자를 읽는 중" },
+  "正在识别药品或中药材": { en: "Recognizing the medicine or herb", ko: "약 또는 한약재를 인식하는 중" },
+  "正在核对名称、用途和当前用药风险": { en: "Checking the name, use, and current medication risks", ko: "이름, 용도, 현재 복약 위험을 확인하는 중" },
+  "正在整理识别结果和风险提示": { en: "Preparing recognition results and safety notes", ko: "인식 결과와 안전 안내를 정리하는 중" },
+  "正在检索可追溯的公开资料并更新知识库…": { en: "Searching traceable public sources and updating the knowledge base…", ko: "추적 가능한 공개 자료를 검색하고 지식 기반을 업데이트하는 중…" },
+  "照片识别未完成，请重新拍摄。": { en: "Photo recognition did not finish. Please take another photo.", ko: "사진 인식을 완료하지 못했습니다. 다시 촬영하세요." },
+  "查看依据与核查范围": { en: "View Sources and Scope", ko: "근거 및 확인 범위 보기" },
+  "没有当前药物": { en: "No current medicines", ko: "현재 등록된 약 없음" },
+  "关闭对话记录": { en: "Close Conversation History", ko: "대화 기록 닫기" },
+  "回答方式": { en: "Answer Style", ko: "답변 방식" },
+  "技能": { en: "Skill", ko: "기능" },
+  "结束语音": { en: "End Voice", ko: "음성 종료" },
+  "历史对话记录": { en: "Conversation History", ko: "이전 대화 기록" },
+  "删除此条消息": { en: "Delete This Message", ko: "이 메시지 삭제" },
+  "删除对话": { en: "Delete Conversation", ko: "대화 삭제" },
+  "删除这段对话？": { en: "Delete this conversation?", ko: "이 대화를 삭제할까요?" },
+  "输入您想问的用药问题": { en: "Type your medication question", ko: "복약 질문을 입력하세요" },
+  "停止生成": { en: "Stop Generating", ko: "생성 중지" },
+  "拖拽调整对话记录宽度": { en: "Drag to resize conversation history", ko: "드래그하여 대화 기록 너비 조절" },
+  "直达回答底部": { en: "Go to the bottom of the answer", ko: "답변 끝으로 이동" },
+  "直达底部": { en: "Go to Bottom", ko: "맨 아래로" },
+  "重新生成回答": { en: "Regenerate Answer", ko: "답변 다시 생성" },
+  "按住用语音搜索": { en: "Hold to search by voice", ko: "눌러서 음성 검색" },
+  "没有直接找到，可以让智能助手继续帮您核对。": { en: "Not found directly. The assistant can keep checking for you.", ko: "직접 찾지 못했습니다. 스마트 도우미가 계속 확인할 수 있습니다." },
+  "手写输入药名或问题": { en: "Write a medicine name or question", ko: "약 이름이나 질문 손글씨 입력" },
+  "搜索药物或提问": { en: "Search medicines or ask a question", ko: "약 검색 또는 질문" },
+  "搜索药物或直接提问": { en: "Search medicines or ask directly", ko: "약을 검색하거나 바로 질문" },
+  "搜索与识别用药": { en: "Search and Identify Medicines", ko: "약 검색 및 식별" },
+  "我会先让您核对药名和剂量，再检查当前全部用药。看不到、看不懂都可以继续问我。": {
+    en: "I will first ask you to verify the medicine name and dose, then check all current medicines. Ask me again if you cannot see or understand something.",
+    ko: "먼저 약 이름과 용량을 확인하신 뒤 현재 복용 중인 모든 약을 점검합니다. 보이지 않거나 이해하기 어려우면 계속 물어보세요."
+  },
+  "药品百科": { en: "Medicine Catalog", ko: "약 백과" },
+  "有新的药盒，直接拍给我看": { en: "Have a new medicine box? Show me a photo.", ko: "새 약 상자가 있으면 사진으로 보여주세요" },
+  "中草药百科": { en: "Herb Catalog", ko: "한약재 백과" },
+  "最近一次安全核查": { en: "Latest Safety Check", ko: "최근 안전 확인" },
+  "按设置时间提醒": { en: "Reminders follow the set times", ko: "설정한 시간에 알림" },
+  "按说明书": { en: "Follow the label", ko: "설명서대로" },
+  "按需服用，不设固定提醒": { en: "Take as needed; no fixed reminder", ko: "필요 시 복용, 고정 알림 없음" },
+  "按需服用不设置固定时间提醒": { en: "As-needed medicine has no fixed-time reminder", ko: "필요 시 복용하는 약은 고정 시간 알림이 없습니다" },
+  "把药品或中药材拍给我看": { en: "Show me a medicine or herb by photo", ko: "약이나 한약재를 사진으로 보여주세요" },
+  "包装数量": { en: "Package Quantity", ko: "포장 수량" },
+  "补充照片读取失败，请换一张清晰照片。": { en: "Could not read the additional photo. Try a clearer image.", ko: "보충 사진을 읽지 못했습니다. 더 선명한 사진을 사용하세요." },
+  "补充照片识别暂未完成，请确认照片清晰后重试。": { en: "Additional photo recognition did not finish. Check that the photo is clear and try again.", ko: "보충 사진 인식을 완료하지 못했습니다. 사진이 선명한지 확인 후 다시 시도하세요." },
+  "补充照片已读取，但没有发现比当前字段更明确的新信息。请补拍说明书中的“用法用量”。": {
+    en: "The additional photo was read, but it did not add clearer information. Please photograph the dosage section of the leaflet.",
+    ko: "보충 사진을 읽었지만 현재 항목보다 명확한 새 정보가 없습니다. 설명서의 용법·용량 부분을 다시 촬영하세요."
+  },
+  "补充佐证": { en: "Add Supporting Photo", ko: "보충 자료 추가" },
+  "补充佐证核对结果": { en: "Supporting Photo Review", ko: "보충 자료 확인 결과" },
+  "不固定时间服用": { en: "Taken at flexible times", ko: "시간을 고정하지 않고 복용" },
+  "不固定提醒": { en: "No fixed reminder", ko: "고정 알림 없음" },
+  "参考价格": { en: "Reference Price", ko: "참고 가격" },
+  "从相册选择说明书或包装佐证照片": { en: "Choose a label or package photo from album", ko: "앨범에서 설명서 또는 포장 사진 선택" },
+  "从相册选择药品或中药材图片": { en: "Choose a medicine or herb photo from album", ko: "앨범에서 약 또는 한약재 사진 선택" },
+  "待人工核对": { en: "Needs Manual Review", ko: "수동 확인 필요" },
+  "待填写药名": { en: "Enter medicine name", ko: "약 이름 입력 필요" },
+  "单片规格": { en: "Strength per Tablet", ko: "정당 규격" },
+  "当前不会提醒": { en: "No reminder currently", ko: "현재 알림 없음" },
+  "当前服用": { en: "Currently Taking", ko: "현재 복용" },
+  "低置信或空白的字段会标出来。确认前不会加入当前用药。": {
+    en: "Low-confidence or blank fields are highlighted. Nothing is added until you confirm.",
+    ko: "신뢰도가 낮거나 비어 있는 항목은 표시됩니다. 확인하기 전에는 복약 목록에 추가되지 않습니다."
+  },
+  "饭后": { en: "After meals", ko: "식후" },
+  "饭前": { en: "Before meals", ko: "식전" },
+  "饭前饭后": { en: "Before / After Meals", ko: "식전/식후" },
+  "服用频次": { en: "Frequency", ko: "복용 빈도" },
+  "剂量填写不正确": { en: "Enter a valid dose", ko: "용량을 올바르게 입력하세요" },
+  "家属端 · 用药摘要": { en: "Family · Medication Summary", ko: "가족 모드 · 복약 요약" },
+  "检查当前用药风险": { en: "Check Current Medication Risks", ko: "현재 복약 위험 확인" },
+  "开药提醒天数需要填写 1 到 30 之间的整数": { en: "Enter a refill reminder between 1 and 30 days.", ko: "처방 알림은 1~30일 사이의 정수로 입력하세요." },
+  "来自包装或说明书文字": { en: "From package or label text", ko: "포장 또는 설명서 문구에서 추출" },
+  "来自药品目录参考信息": { en: "From medicine catalog reference", ko: "약 목록 참고 정보에서 추출" },
+  "来自智能标签分析": { en: "From smart label analysis", ko: "스마트 라벨 분석에서 추출" },
+  "老人正在使用的药物": { en: "Medicines the Older Adult Is Taking", ko: "어르신이 현재 복용 중인 약" },
+  "没有从补充照片中读取到可合并的药品信息。": { en: "No mergeable medicine information was read from the additional photo.", ko: "보충 사진에서 합칠 수 있는 약 정보를 읽지 못했습니다." },
+  "没有识别到药物": { en: "No medicine recognized", ko: "약을 인식하지 못했습니다" },
+  "每次服用剂量": { en: "Dose per Take", ko: "1회 복용량" },
+  "每次剂量": { en: "Dose per Take", ko: "1회 용량" },
+  "每日 1 次": { en: "Once daily", ko: "하루 1회" },
+  "每种药都能看到用法、来源和最近核查结果。看不清的字段可以随时纠正。": {
+    en: "Each medicine shows its directions, source, and latest safety check. You can correct unclear fields at any time.",
+    ko: "각 약의 복용법, 출처, 최근 안전 확인 결과를 볼 수 있습니다. 불분명한 항목은 언제든 수정할 수 있습니다."
+  },
+  "拍清说明书中的药名和用法用量": { en: "Keep the medicine name and dosage section clear", ko: "설명서의 약 이름과 용법·용량이 선명하게 보이도록 촬영" },
+  "拍药品包装、中药材、说明书或处方单都可以。看不清的地方，我会请您重新确认。": {
+    en: "You can photograph medicine packaging, herbs, a leaflet, or a prescription. I will ask you to confirm anything unclear.",
+    ko: "약 포장, 한약재, 설명서, 처방전 중 무엇이든 촬영할 수 있습니다. 불분명한 부분은 다시 확인을 요청합니다."
+  },
+  "请核对处方或说明书。": { en: "Please check the prescription or package label.", ko: "처방전이나 설명서를 확인하세요." },
+  "请检查每天用药时间": { en: "Check the daily medication times", ko: "매일 복용 시간을 확인하세요" },
+  "请您核对这几项": { en: "Please verify these fields", ko: "이 항목들을 확인하세요" },
+  "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml；包装数量不能代替单次剂量": {
+    en: "Enter the actual dose per take, such as 1 tablet, 0.5 mg, or 10 ml. Package quantity is not a single dose.",
+    ko: "1정, 0.5mg 또는 10ml처럼 1회 실제 복용량을 입력하세요. 포장 수량은 1회 용량이 아닙니다."
+  },
+  "请先填写药名": { en: "Enter the medicine name first", ko: "먼저 약 이름을 입력하세요" },
+  "请选择饭前、饭后，或“说明书未注明”": { en: "Choose before meals, after meals, or Not stated on label.", ko: "식전, 식후 또는 설명서에 표시 없음을 선택하세요." },
+  "请选择每天服用次数": { en: "Choose how many times it is taken each day", ko: "하루 복용 횟수를 선택하세요" },
+  "请重新拍摄药品包装、中药材、说明书或处方单，确保名称、规格和用法清晰可见。": {
+    en: "Retake the photo of the packaging, herb, leaflet, or prescription so the name, strength, and directions are clear.",
+    ko: "약 이름, 규격, 용법이 선명하게 보이도록 약 포장, 한약재, 설명서 또는 처방전을 다시 촬영하세요."
+  },
+  "确认加入当前用药": { en: "Confirm and Add to Medications", ko: "확인 후 복약 목록에 추가" },
+  "剩余可服：未设置": { en: "Remaining doses: not set", ko: "남은 복용 횟수: 미설정" },
+  "剩余可服次数需要填写 0 到 9999 之间的整数": { en: "Remaining doses must be an integer from 0 to 9999.", ko: "남은 복용 횟수는 0~9999 사이의 정수여야 합니다." },
+  "识别暂时没有完成。原图已经保存，请直接核对并填写药名、剂量和用法。": {
+    en: "Recognition did not finish. The original photo is saved; please verify and enter the name, dose, and directions manually.",
+    ko: "인식을 완료하지 못했습니다. 원본 사진은 저장되었으니 약 이름, 용량, 복용법을 직접 확인해 입력하세요."
+  },
+  "输入药名加药": { en: "Add by Name", ko: "약 이름으로 추가" },
+  "睡前": { en: "Before bed", ko: "취침 전" },
+  "说明书用法": { en: "Directions on Label", ko: "설명서 용법" },
+  "随餐": { en: "With meals", ko: "식사와 함께" },
+  "提醒关": { en: "Reminder Off", ko: "알림 꺼짐" },
+  "提醒关闭": { en: "Reminder Off", ko: "알림 꺼짐" },
+  "提醒开": { en: "Reminder On", ko: "알림 켜짐" },
+  "提醒开启": { en: "Reminder On", ko: "알림 켜짐" },
+  "提醒已关闭": { en: "Reminder Turned Off", ko: "알림이 꺼졌습니다" },
+  "提醒已开启": { en: "Reminder Turned On", ko: "알림이 켜졌습니다" },
+  "通用名": { en: "Generic Name", ko: "일반명" },
+  "图片读取失败，请重新拍照或换一张清楚的照片。": { en: "Could not read the image. Retake or choose a clearer photo.", ko: "이미지를 읽지 못했습니다. 다시 촬영하거나 선명한 사진을 선택하세요." },
+  "图片已经保存在本机。识别完成后，原图和字段都会保留。": {
+    en: "The image is saved on this device. After recognition, the original image and fields will remain available.",
+    ko: "이미지는 이 기기에 저장되었습니다. 인식이 끝나면 원본 사진과 항목이 유지됩니다."
+  },
+  "未识别到药品或中药材。请重新拍照，或从相册选择清晰的药品包装、药材、说明书或处方单。": {
+    en: "No medicine or herb was recognized. Retake the photo or choose a clear image of packaging, herbs, a leaflet, or a prescription.",
+    ko: "약이나 한약재를 인식하지 못했습니다. 다시 촬영하거나 포장, 한약재, 설명서, 처방전의 선명한 사진을 선택하세요."
+  },
+  "系统已经对当前用药、过敏史和安全规则完成交叉核对。": { en: "The system cross-checked current medicines, allergies, and safety rules.", ko: "현재 복약, 알레르기, 안전 규칙을 교차 확인했습니다." },
+  "先核对，再安心使用": { en: "Review First, Then Use Safely", ko: "먼저 확인하고 안심하고 복용하세요" },
+  "药快吃完了，尽快开药": { en: "Medicine Running Low — Refill Soon", ko: "약이 곧 떨어집니다 — 빠른 처방 필요" },
+  "药品、中药材或说明书原图": { en: "Original medicine, herb, or label photo", ko: "약, 한약재 또는 설명서 원본 사진" },
+  "药物信息不足，可补拍说明书或另一面包装": { en: "Information is limited. Photograph the leaflet or other side of the package.", ko: "정보가 부족하면 설명서나 포장 뒷면을 추가 촬영하세요." },
+  "已保存的药品或中药材原图": { en: "Saved medicine or herb photo", ko: "저장된 약 또는 한약재 원본 사진" },
+  "已加入当前用药": { en: "Added to Current Medications", ko: "현재 복약에 추가됨" },
+  "已停用": { en: "Stopped", ko: "중단됨" },
+  "用户拍摄并确认的药品或中药材": { en: "Medicine or herb photographed and confirmed by the user", ko: "사용자가 촬영하고 확인한 약 또는 한약재" },
+  "用户手动录入": { en: "Entered manually by the user", ko: "사용자가 직접 입력" },
+  "用药时间填写不正确": { en: "Enter a valid medication time", ko: "복용 시간을 올바르게 입력하세요" },
+  "余量未设置": { en: "Supply not set", ko: "남은 수량 미설정" },
+  "暂未找到可靠的自动剂量，请根据处方或说明书手动填写。": { en: "No reliable automatic dose was found. Enter it from the prescription or label.", ko: "신뢰할 수 있는 자동 용량을 찾지 못했습니다. 처방전이나 설명서를 보고 직접 입력하세요." },
+  "暂无可靠价格": { en: "No reliable price available", ko: "신뢰할 수 있는 가격 없음" },
+  "这次安全核查结果": { en: "This Safety Check Result", ko: "이번 안전 확인 결과" },
+  "这里只展示老人授权共享的用药摘要。家属不能代替老人确认已服药。": {
+    en: "Only the medication summary authorized by the older adult is shown. Family members cannot confirm a dose on the older adult's behalf.",
+    ko: "어르신이 공유를 허용한 복약 요약만 표시됩니다. 가족은 어르신 대신 복용 완료를 확인할 수 없습니다."
+  },
+  "这张照片不是药品，或药名没有拍清楚。": { en: "The photo does not show a medicine clearly, or the name is unclear.", ko: "사진에 약이 없거나 약 이름이 선명하지 않습니다." },
+  "正在保存原图": { en: "Saving the original image", ko: "원본 이미지 저장 중" },
+  "正在读取补充照片中的药名、用法和规格…": { en: "Reading the name, directions, and strength from the additional photo…", ko: "보충 사진에서 약 이름, 용법, 규격을 읽는 중…" },
+  "正在核对补充照片是否属于当前药物…": { en: "Checking whether the additional photo matches this medicine…", ko: "보충 사진이 현재 약과 같은지 확인하는 중…" },
+  "正在检查": { en: "Checking", ko: "확인 중" },
+  "正在交叉核对图片药名、规格、单次剂量和包装信息": { en: "Cross-checking the name, strength, dose, and package information in the image", ko: "사진의 약 이름, 규격, 1회 용량, 포장 정보를 교차 확인하는 중" },
+  "正在识别补充照片": { en: "Recognizing the additional photo", ko: "보충 사진 인식 중" },
+  "正在识别药品或中药材，请稍等": { en: "Recognizing the medicine or herb, please wait", ko: "약 또는 한약재를 인식하는 중입니다. 잠시 기다려 주세요" },
+  "正在自动补充每次实际服用剂量…": { en: "Filling in the actual dose per take…", ko: "1회 실제 복용량을 자동으로 채우는 중…" },
+  "只保存到待核对清单": { en: "Save to review list only", ko: "확인 대기 목록에만 저장" },
+  "智能识图暂不可用": { en: "Smart image recognition is unavailable", ko: "스마트 이미지 인식을 사용할 수 없습니다" },
+  "重新检查风险": { en: "Recheck Risks", ko: "위험 다시 확인" },
+  "准备识别": { en: "Ready to Recognize", ko: "인식 준비" }
+});
+
+Object.assign(translations, {
+  "发送失败": { en: "Failed to send", ko: "전송 실패" },
+  "尚未建立清单": { en: "No medicine list yet", ko: "아직 약 목록이 없습니다" },
+  "未记录": { en: "Not recorded", ko: "기록 없음" },
+  "打开紧急求助页面": { en: "Opened emergency help", ko: "긴급 도움 페이지 열기" },
+  "请填写您的称呼": { en: "Please enter your name", ko: "호칭을 입력하세요" },
+  "请填写 1 到 120 岁之间的年龄": { en: "Enter an age from 1 to 120.", ko: "1세에서 120세 사이의 나이를 입력하세요." },
+  "建立个人档案": { en: "Create Personal Profile", ko: "개인 정보 만들기" },
+  "先了解您的身体情况": { en: "Tell Us About Your Health First", ko: "먼저 건강 상태를 알려주세요" },
+  "这些信息只用于判断用药风险。可以不填疾病和过敏史，后续仍可在“我的”中修改。": {
+    en: "This information is used only to check medication risks. Conditions and allergies are optional and can be changed later in Profile.",
+    ko: "이 정보는 복약 위험을 확인하는 데만 사용됩니다. 질환과 알레르기는 비워 둘 수 있으며 나중에 내 정보에서 수정할 수 있습니다."
+  },
+  "称呼 *": { en: "Name *", ko: "호칭 *" },
+  "您希望我们怎么称呼您": { en: "What should we call you?", ko: "어떻게 불러드릴까요?" },
+  "年龄 *": { en: "Age *", ko: "나이 *" },
+  "例如：68": { en: "e.g. 68", ko: "예: 68" },
+  "已有疾病（可选）": { en: "Existing Conditions (optional)", ko: "기존 질환(선택)" },
+  "例如：高血压、糖尿病；没有可留空": { en: "e.g. high blood pressure, diabetes; leave blank if none", ko: "예: 고혈압, 당뇨병; 없으면 비워 두세요" },
+  "过敏史（可选）": { en: "Allergies (optional)", ko: "알레르기(선택)" },
+  "例如：青霉素；没有可留空": { en: "e.g. penicillin; leave blank if none", ko: "예: 페니실린; 없으면 비워 두세요" },
+  "保存个人资料": { en: "Save Profile", ko: "개인 정보 저장" },
+  "稍后填写": { en: "Fill In Later", ko: "나중에 입력" },
+  "两次输入的密码不一致": { en: "The passwords do not match.", ko: "입력한 비밀번호가 일치하지 않습니다." },
+  "操作没有完成，请重试": { en: "The action did not finish. Please try again.", ko: "작업을 완료하지 못했습니다. 다시 시도하세요." },
+  "3 到 24 位中文、字母或数字": { en: "3–24 Chinese characters, letters, or numbers", ko: "중국어, 영문, 숫자 3~24자" },
+  "至少 6 位": { en: "At least 6 characters", ko: "최소 6자" },
+  "再次输入密码": { en: "Enter the password again", ko: "비밀번호 다시 입력" },
+  "由老人账号提供": { en: "Provided by the older adult's account", ko: "어르신 계정에서 제공" },
+  "自己设置 6 到 8 位字母或数字": { en: "Set 6–8 letters or numbers", ko: "영문 또는 숫자 6~8자로 설정" },
+  "例如：林阿姨": { en: "e.g. Aunt Lin", ko: "예: 린 이모" },
+  "例如：林晓": { en: "e.g. Lin Xiao", ko: "예: 린샤오" },
+  "例如：系统管理员": { en: "e.g. System Administrator", ko: "예: 시스템 관리자" },
+  "账号需为 3 到 24 位中文、字母、数字或下划线": { en: "The account must be 3–24 characters using Chinese, letters, numbers, or underscores.", ko: "계정은 중국어, 영문, 숫자, 밑줄로 3~24자여야 합니다." },
+  "密码至少需要 6 位": { en: "Password must be at least 6 characters.", ko: "비밀번호는 최소 6자여야 합니다." },
+  "这个账号已经注册，请直接登录": { en: "This account is already registered. Please log in.", ko: "이미 가입된 계정입니다. 바로 로그인하세요." },
+  "这个账号已经注册，请换一个账号": { en: "This account is already registered. Choose another account.", ko: "이미 가입된 계정입니다. 다른 계정을 사용하세요." },
+  "请先登录当前账号": { en: "Please log in to the current account first.", ko: "먼저 현재 계정에 로그인하세요." },
+  "只有家属账号可以新建老人档案": { en: "Only a family account can create an elder profile.", ko: "가족 계정만 어르신 정보를 새로 만들 수 있습니다." },
+  "新老人档案需要设置 6 到 8 位家庭连接码": { en: "A new elder profile needs a 6–8 character family code.", ko: "새 어르신 정보에는 6~8자의 가족 코드가 필요합니다." },
+  "这个连接码已经对应其他老人，请换一个连接码": { en: "This family code is already linked to another elder. Choose another code.", ko: "이 가족 코드는 다른 어르신에게 연결되어 있습니다. 다른 코드를 사용하세요." },
+  "账号会话已失效，请重新登录后再添加账号": { en: "Your session expired. Log in again before adding an account.", ko: "계정 세션이 만료되었습니다. 다시 로그인한 뒤 계정을 추가하세요." },
+  "账号数据不完整": { en: "Account data is incomplete.", ko: "계정 데이터가 불완전합니다." },
+  "账号不存在": { en: "Account does not exist.", ko: "계정이 존재하지 않습니다." },
+  "请输入后台管理员密码后再切换。": { en: "Enter the administrator password before switching.", ko: "전환하기 전에 관리자 비밀번호를 입력하세요." },
+  "找不到这个账号": { en: "This account could not be found.", ko: "이 계정을 찾을 수 없습니다." },
+  "密码不正确，账号尚未删除": { en: "Incorrect password. The account was not deleted.", ko: "비밀번호가 올바르지 않아 계정이 삭제되지 않았습니다." },
+  "只有家属账号可以切换老人档案": { en: "Only a family account can switch elder profiles.", ko: "가족 계정만 어르신 정보를 전환할 수 있습니다." },
+  "当前账号没有关联这个家庭连接码": { en: "This account is not linked to that family code.", ko: "현재 계정에 이 가족 코드가 연결되어 있지 않습니다." },
+  "请输入老人端提供的 6 到 8 位家庭连接码": { en: "Enter the 6–8 character family code from the older adult.", ko: "어르신 화면에 있는 6~8자 가족 코드를 입력하세요." },
+  "请设置 6 到 8 位家庭连接码": { en: "Set a 6–8 character family code.", ko: "6~8자 가족 코드를 설정하세요." },
+  "管理员密码验证失败，请重新输入。": { en: "Administrator password verification failed. Try again.", ko: "관리자 비밀번호 확인에 실패했습니다. 다시 입력하세요." },
+  "账号或密码不正确": { en: "Incorrect account or password.", ko: "계정 또는 비밀번호가 올바르지 않습니다." },
+  "无法连接账号服务，请检查网络后重试。": { en: "Could not connect to the account service. Check the network and try again.", ko: "계정 서비스에 연결하지 못했습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "账号添加失败，请检查网络后重试。": { en: "Failed to add the account. Check the network and try again.", ko: "계정 추가에 실패했습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "用户名": { en: "Username", ko: "사용자 이름" },
+  "显示名": { en: "Display Name", ko: "표시 이름" },
+  "当前密码 *": { en: "Current Password *", ko: "현재 비밀번호 *" },
+  "新密码（留空则不修改）": { en: "New Password (leave blank to keep current)", ko: "새 비밀번호(비워 두면 변경 안 함)" },
+  "确认新密码": { en: "Confirm New Password", ko: "새 비밀번호 확인" },
+  "修改显示名": { en: "Change Display Name", ko: "표시 이름 변경" },
+  "必须输入当前密码才能修改": { en: "Enter the current password to make changes", ko: "변경하려면 현재 비밀번호를 입력하세요" },
+  "至少 4 位": { en: "At least 4 characters", ko: "최소 4자" },
+  "用户名（不可与他人重复）": { en: "Username (must be unique)", ko: "사용자 이름(중복 불가)" },
+  "再次输入新密码": { en: "Enter the new password again", ko: "새 비밀번호 다시 입력" },
+  "编辑账号信息": { en: "Edit Account", ko: "계정 편집" },
+  "请输入该账号的当前密码": { en: "Enter the current password for this account.", ko: "이 계정의 현재 비밀번호를 입력하세요." },
+  "至少修改用户名、显示名或密码一项": { en: "Change at least one of username, display name, or password.", ko: "사용자 이름, 표시 이름, 비밀번호 중 하나 이상을 변경하세요." },
+  "新密码至少 4 位": { en: "New password must be at least 4 characters.", ko: "새 비밀번호는 최소 4자여야 합니다." },
+  "两次输入的新密码不一致": { en: "The new passwords do not match.", ko: "새 비밀번호가 일치하지 않습니다." },
+  "新密码不能和当前密码相同": { en: "The new password must differ from the current password.", ko: "새 비밀번호는 현재 비밀번호와 달라야 합니다." },
+  "当前密码不正确": { en: "Current password is incorrect.", ko: "현재 비밀번호가 올바르지 않습니다." },
+  "账号信息已更新": { en: "Account information updated.", ko: "계정 정보를 업데이트했습니다." },
+  "只能查看当前登录账号的密码": { en: "Only the currently signed-in account's password can be viewed.", ko: "현재 로그인한 계정의 비밀번호만 볼 수 있습니다." },
+  "请输入该账号的密码": { en: "Enter this account's password.", ko: "이 계정의 비밀번호를 입력하세요." },
+  "密码不正确": { en: "Incorrect password.", ko: "비밀번호가 올바르지 않습니다." },
+  "请输入这个账号的密码": { en: "Enter this account's password.", ko: "이 계정의 비밀번호를 입력하세요." },
+  "账号已删除，其他账号和老人档案不受影响。": { en: "Account deleted. Other accounts and elder profiles are not affected.", ko: "계정이 삭제되었습니다. 다른 계정과 어르신 정보에는 영향이 없습니다." },
+  "账号切换失败": { en: "Account switch failed.", ko: "계정 전환에 실패했습니다." },
+  "请输入后台管理员密码": { en: "Enter the administrator password.", ko: "관리자 비밀번호를 입력하세요." },
+  "管理员密码验证失败": { en: "Administrator password verification failed.", ko: "관리자 비밀번호 확인에 실패했습니다." },
+  "账号删除失败": { en: "Account deletion failed.", ko: "계정 삭제에 실패했습니다." },
+  "账号信息更新失败，请稍后重试。": { en: "Failed to update account information. Try again later.", ko: "계정 정보 업데이트에 실패했습니다. 나중에 다시 시도하세요." },
+  "暂时无法查看密码，请重试。": { en: "Cannot view the password right now. Try again.", ko: "지금은 비밀번호를 볼 수 없습니다. 다시 시도하세요." },
+  "密码保存失败，请稍后重试。": { en: "Failed to save the password. Try again later.", ko: "비밀번호 저장에 실패했습니다. 나중에 다시 시도하세요." }
+});
+
+Object.assign(translations, {
+  "老人档案": { en: "Elder Profile", ko: "어르신 정보" },
+  "姓名": { en: "Name", ko: "이름" },
+  "性别": { en: "Sex", ko: "성별" },
+  "男": { en: "Male", ko: "남성" },
+  "女": { en: "Female", ko: "여성" },
+  "未填写": { en: "Not set", ko: "미입력" },
+  "身高": { en: "Height", ko: "키" },
+  "体重": { en: "Weight", ko: "체중" },
+  "身高（厘米）": { en: "Height (cm)", ko: "키(cm)" },
+  "体重（公斤）": { en: "Weight (kg)", ko: "체중(kg)" },
+  "肾功能": { en: "Kidney Function", ko: "신장 기능" },
+  "肝功能": { en: "Liver Function", ko: "간 기능" },
+  "吞咽情况": { en: "Swallowing", ko: "삼킴 상태" },
+  "饮酒情况": { en: "Alcohol Use", ko: "음주" },
+  "正常": { en: "Normal", ko: "정상" },
+  "轻度异常": { en: "Mild Impairment", ko: "경도 이상" },
+  "中度异常": { en: "Moderate Impairment", ko: "중등도 이상" },
+  "重度异常": { en: "Severe Impairment", ko: "중증 이상" },
+  "正在透析": { en: "On Dialysis", ko: "투석 중" },
+  "存在异常": { en: "Impaired", ko: "이상 있음" },
+  "不饮酒": { en: "No Alcohol", ko: "음주 안 함" },
+  "偶尔饮酒": { en: "Occasional Alcohol", ko: "가끔 음주" },
+  "长期或经常饮酒": { en: "Regular or Heavy Alcohol Use", ko: "장기 또는 잦은 음주" },
+  "存在吞咽困难或呛咳": { en: "Swallowing Difficulty or Choking", ko: "삼킴 곤란 또는 사레" },
+  "没有吞咽困难": { en: "No Swallowing Difficulty", ko: "삼킴 곤란 없음" },
+  "病例摘要": { en: "Medical Record Summary", ko: "진료 기록 요약" },
+  "病例摘要（可编辑核对）": { en: "Medical Record Summary (editable for review)", ko: "진료 기록 요약(편집 확인 가능)" },
+  "拍病例识别": { en: "Scan Medical Record", ko: "진료 기록 촬영 인식" },
+  "把病历、出院小结或检查单放在画面中间": { en: "Place the medical record, discharge summary, or test report in the center of the frame", ko: "진료 기록, 퇴원 요약 또는 검사 결과를 화면 중앙에 맞추세요" },
+  "可以拍摄病例自动识别，也可以在这里手动填写就诊记录、诊断摘要或检查结果。": {
+    en: "Photograph a medical record for automatic recognition, or enter visit notes, diagnoses, or test results manually here.",
+    ko: "진료 기록을 촬영해 자동으로 인식하거나 방문 기록, 진단 요약, 검사 결과를 직접 입력할 수 있습니다."
+  },
+  "这些信息参与风险核查。": { en: "This information is used in safety checks.", ko: "이 정보는 안전 확인에 사용됩니다." },
+  "本地数据会持久保存，删除会同时尝试清理云端摘要。": { en: "Local data is retained. Deletion also attempts to remove the cloud summary.", ko: "로컬 데이터는 계속 저장되며 삭제 시 클라우드 요약도 함께 정리합니다." },
+  "照护者": { en: "Caregiver", ko: "돌봄 제공자" },
+  "家庭连接": { en: "Family Connection", ko: "가족 연결" },
+  "复制家庭连接码": { en: "Copy Family Code", ko: "가족 코드 복사" },
+  "两台设备输入同一个连接码即可同步摘要。": { en: "Enter the same code on two devices to sync the summary.", ko: "두 기기에 같은 코드를 입력하면 요약이 동기화됩니다." },
+  "加入其他家庭": { en: "Join Another Family", ko: "다른 가족에 참여" },
+  "共享范围": { en: "Sharing Scope", ko: "공유 범위" },
+  "只共享必要摘要，关闭后家属看不到新内容。": { en: "Share only the needed summary. If turned off, family will not see new content.", ko: "필요한 요약만 공유합니다. 끄면 가족이 새 내용을 볼 수 없습니다." },
+  "只查看被授权的摘要": { en: "View authorized summaries only", ko: "허용된 요약만 보기" },
+  "只共享必要内容，不共享完整对话": { en: "Share only necessary information, not full conversations", ko: "전체 대화 없이 필요한 내용만 공유" },
+  "家人可以看到用药摘要": { en: "Family can see medication summary", ko: "가족이 복약 요약을 볼 수 있음" },
+  "更多共享设置": { en: "More Sharing Settings", ko: "추가 공유 설정" },
+  "紧急联系人会在老人端和已授权家属端之间实时同步。": { en: "Emergency contacts sync in real time between the elder and authorized family views.", ko: "긴급 연락처는 어르신 화면과 승인된 가족 화면 사이에서 실시간 동기화됩니다." },
+  "电话号码": { en: "Phone Number", ko: "전화번호" },
+  "关系": { en: "Relationship", ko: "관계" },
+  "家人": { en: "Family", ko: "가족" },
+  "适老化和提醒": { en: "Accessibility & Reminders", ko: "접근성 및 알림" },
+  "大字和高对比": { en: "Large Text & High Contrast", ko: "큰 글씨 및 고대비" },
+  "让回答和提醒读给您听": { en: "Read answers and reminders aloud", ko: "답변과 알림을 소리로 읽어드림" },
+  "让文字更黑、边界更清楚": { en: "Make text darker and boundaries clearer", ko: "글자를 더 진하게 하고 경계를 더 선명하게" },
+  "增强文字和边界对比": { en: "Increase text and border contrast", ko: "글자와 경계 대비 강화" },
+  "高对比模式": { en: "High Contrast Mode", ko: "고대비 모드" },
+  "设备能力不同，不能使用的功能会自动降级。": { en: "Some features may be unavailable depending on device support and will fall back automatically.", ko: "기기 지원에 따라 일부 기능을 사용할 수 없으며 자동으로 대체됩니다." },
+  "查看最近操作记录": { en: "View Recent Activity", ko: "최근 활동 보기" },
+  "数据管理": { en: "Data Management", ko: "데이터 관리" },
+  "可导出或删除": { en: "Export or Delete", ko: "내보내기 또는 삭제" },
+  "退出当前账号": { en: "Log Out", ko: "로그아웃" },
+  "注销老人账号": { en: "Delete Elder Account", ko: "어르신 계정 삭제" },
+  "注销家属账号": { en: "Delete Family Account", ko: "가족 계정 삭제" },
+  "注销家属账号，老人档案继续保留": { en: "Deleting the family account leaves the elder profile intact.", ko: "가족 계정을 삭제해도 어르신 정보는 유지됩니다." },
+  "注销老人账号并删除老人健康数据，家属账号保留": { en: "Delete the elder account and health data while keeping family accounts.", ko: "어르신 계정과 건강 데이터를 삭제하고 가족 계정은 유지합니다." },
+  "输入当前家属账号密码确认": { en: "Enter the current family account password to confirm", ko: "확인을 위해 현재 가족 계정 비밀번호 입력" },
+  "输入当前账号密码确认": { en: "Enter the current account password to confirm", ko: "확인을 위해 현재 계정 비밀번호 입력" },
+  "家庭连接码已复制": { en: "Family code copied", ko: "가족 코드 복사됨" },
+  "家庭连接码：{code}": { en: "Family code: {code}", ko: "가족 코드: {code}" },
+  "家庭连接码不能为空": { en: "Family code cannot be empty.", ko: "가족 코드는 비워 둘 수 없습니다." },
+  "家庭连接码已保存，数据会自动同步": { en: "Family code saved. Data will sync automatically.", ko: "가족 코드를 저장했습니다. 데이터가 자동으로 동기화됩니다." },
+  "系统通知已开启；部署到 HTTPS 后可接收页面关闭时的提醒": { en: "System notifications are on. HTTPS deployment is required for reminders after the page closes.", ko: "시스템 알림이 켜졌습니다. 페이지를 닫은 뒤 알림을 받으려면 HTTPS 배포가 필요합니다." },
+  "没有获得通知权限，请检查浏览器设置": { en: "Notification permission was not granted. Check browser settings.", ko: "알림 권한을 받지 못했습니다. 브라우저 설정을 확인하세요." },
+  "通知订阅未完成，请确认使用本地预览或 HTTPS 环境": { en: "Notification subscription did not finish. Use local preview or an HTTPS environment.", ko: "알림 구독을 완료하지 못했습니다. 로컬 미리보기 또는 HTTPS 환경을 확인하세요." },
+  "已取消系统通知订阅": { en: "System notification subscription cancelled.", ko: "시스템 알림 구독을 취소했습니다." },
+  "档案已经导出": { en: "Profile exported.", ko: "정보를 내보냈습니다." },
+  "请输入当前家属账号的密码": { en: "Enter the current family account password.", ko: "현재 가족 계정 비밀번호를 입력하세요." },
+  "云端老人数据删除失败，请检查连接后重试": { en: "Failed to delete the elder's cloud data. Check the connection and try again.", ko: "클라우드 어르신 데이터 삭제에 실패했습니다. 연결을 확인 후 다시 시도하세요." },
+  "当前账号状态异常，请重新登录后重试": { en: "Current account state is invalid. Log in again and retry.", ko: "현재 계정 상태가 올바르지 않습니다. 다시 로그인 후 재시도하세요." },
+  "账号删除失败，请稍后重试": { en: "Account deletion failed. Try again later.", ko: "계정 삭제에 실패했습니다. 나중에 다시 시도하세요." },
+  "退出当前账号？本地用药和对话记录会继续保留。": { en: "Log out of the current account? Local medication and conversation records will remain.", ko: "현재 계정에서 로그아웃할까요? 로컬 복약 및 대화 기록은 유지됩니다." },
+  "请先打开语音朗读": { en: "Turn on read-aloud first.", ko: "먼저 음성 읽기를 켜세요." },
+  "当前音色暂时无法播放，请检查网络后重试": { en: "This voice cannot play right now. Check the network and try again.", ko: "현재 음성을 재생할 수 없습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "专属音色已创建并启用": { en: "Custom voice created and enabled.", ko: "전용 음성을 만들고 활성화했습니다." },
+  "专属音色名称已更新": { en: "Custom voice name updated.", ko: "전용 음성 이름을 업데이트했습니다." },
+  "确定删除这个专属音色吗？删除后需要重新录制。": { en: "Delete this custom voice? You will need to record it again.", ko: "이 전용 음성을 삭제할까요? 다시 녹음해야 합니다." },
+  "专属音色已删除": { en: "Custom voice deleted.", ko: "전용 음성을 삭제했습니다." },
+  "请填写称呼": { en: "Enter a name.", ko: "호칭을 입력하세요." },
+  "年龄需要填写在 1 到 120 岁之间": { en: "Age must be between 1 and 120.", ko: "나이는 1~120세여야 합니다." },
+  "身高需要填写在 50 到 250 厘米之间": { en: "Height must be between 50 and 250 cm.", ko: "키는 50~250cm여야 합니다." },
+  "体重需要填写在 15 到 300 公斤之间": { en: "Weight must be between 15 and 300 kg.", ko: "체중은 15~300kg이어야 합니다." },
+  "健康资料已经保存": { en: "Health profile saved.", ko: "건강 정보를 저장했습니다." },
+  "没有识别到清晰文字，请重新拍摄完整病例": { en: "No clear text was recognized. Retake a complete medical record photo.", ko: "선명한 문자를 인식하지 못했습니다. 진료 기록 전체를 다시 촬영하세요." },
+  "病例文字已识别，请核对后保存": { en: "Medical record text recognized. Review it before saving.", ko: "진료 기록 문자를 인식했습니다. 확인 후 저장하세요." },
+  "请至少填写一位紧急联系人和电话号码": { en: "Enter at least one emergency contact and phone number.", ko: "긴급 연락처와 전화번호를 하나 이상 입력하세요." },
+  "电话号码格式不正确，请填写 6 到 20 位数字": { en: "Invalid phone number. Enter 6–20 digits.", ko: "전화번호 형식이 올바르지 않습니다. 숫자 6~20자리를 입력하세요." },
+  "联系人已保存在本机，但家庭端同步暂时失败，请检查连接": { en: "The contact was saved locally, but family sync failed. Check the connection.", ko: "연락처는 로컬에 저장했지만 가족 동기화에 실패했습니다. 연결을 확인하세요." },
+  "紧急联系人已更新并同步": { en: "Emergency contacts updated and synced.", ko: "긴급 연락처를 업데이트하고 동기화했습니다." },
+  "联系人 {index} 姓名": { en: "Contact {index} name", ko: "연락처 {index} 이름" },
+  "联系人 {index} 关系": { en: "Contact {index} relationship", ko: "연락처 {index} 관계" },
+  "联系人 {index} 电话": { en: "Contact {index} phone", ko: "연락처 {index} 전화" },
+  "联系人 {index} 类型": { en: "Contact {index} type", ko: "연락처 {index} 유형" },
+  "删除联系人 {name}": { en: "Delete contact {name}", ko: "연락처 {name} 삭제" }
+});
+
+Object.assign(translations, {
+  "家属": { en: "Family", ko: "가족" },
+  "老人已在老人端更新": { en: "Updated by the older adult", ko: "어르신 화면에서 업데이트됨" },
+  "已恢复为尚未确认": { en: "Restored to unconfirmed", ko: "미확인 상태로 복원됨" },
+  "老人今天还没有提交服药状态。未操作不等于漏服。": { en: "The older adult has not submitted any dose status today. No action does not mean a missed dose.", ko: "어르신이 오늘 아직 복약 상태를 제출하지 않았습니다. 미입력은 누락을 뜻하지 않습니다." },
+  "老人暂未共享当前用药摘要。这里只显示已获授权的异常和提醒信息。": { en: "The older adult has not shared the current medication summary. Only authorized alerts and reminders are shown.", ko: "어르신이 현재 복약 요약을 공유하지 않았습니다. 허용된 이상 및 알림 정보만 표시됩니다." },
+  "家人收到的即时信息": { en: "Instant Updates for Family", ko: "가족이 받은 실시간 정보" },
+  "老人主动报告不舒服或紧急求助时会出现在这里。": { en: "When the older adult reports feeling unwell or requests emergency help, it appears here.", ko: "어르신이 몸이 불편하다고 알리거나 긴급 도움을 요청하면 여기에 표시됩니다." },
+  "标记已处理": { en: "Mark Handled", ko: "처리 완료 표시" },
+  "当前没有待处理的不舒服或紧急求助记录。": { en: "There are no open reports of feeling unwell or emergency requests.", ko: "현재 처리 대기 중인 불편 신고나 긴급 도움 요청이 없습니다." },
+  "查看已处理记录（保留 15 天）": { en: "View Handled Records (kept 15 days)", ko: "처리한 기록 보기(15일 보관)" },
+  "已处理": { en: "Handled", ko: "처리됨" },
+  "处理时间：": { en: "Handled at: ", ko: "처리 시간: " },
+  "按风险和时间排序，不用查看全部日志。": { en: "Sorted by risk and time, so you do not need to inspect every log.", ko: "위험과 시간순으로 정렬되어 전체 기록을 볼 필요가 없습니다." },
+  "有 {count} 次用药尚未确认": { en: "{count} doses are still unconfirmed", ko: "아직 확인되지 않은 복약 {count}회" },
+  "请先联系老人确认是否已经服用，不要在家属端代替老人点击已服。": { en: "Contact the older adult first to confirm whether the dose was taken. Do not mark it taken on their behalf.", ko: "먼저 어르신에게 복용 여부를 확인하고, 가족 화면에서 대신 복용 완료를 누르지 마세요." },
+  "今天暂时没有需要立即介入的异常。普通成功服药不会逐条打扰您。": { en: "There are no issues requiring immediate action today. Routine successful doses will not notify you one by one.", ko: "오늘 즉시 개입이 필요한 이상은 없습니다. 정상 복용은 하나씩 알리지 않습니다." },
+  "求助链路不依赖智能回答。": { en: "The help pathway does not depend on AI answers.", ko: "도움 요청 경로는 AI 답변에 의존하지 않습니다." },
+  "这是家属端页面": { en: "This is the Family Page", ko: "가족 페이지입니다" },
+  "请切换到家属端查看异常摘要。": { en: "Switch to the family role to view the exception summary.", ko: "이상 요약을 보려면 가족 모드로 전환하세요." },
+  "返回老人端": { en: "Back to Elder View", ko: "어르신 화면으로 돌아가기" },
+  "查看全部风险提醒": { en: "View All Risk Alerts", ko: "전체 위험 알림 보기" },
+  "老人暂未共享当前用药摘要。": { en: "The older adult has not shared the current medication summary.", ko: "어르신이 현재 복약 요약을 공유하지 않았습니다." },
+  "药品百科 · 识药问药": { en: "Medicine Catalog · Ask & Identify", ko: "약 백과 · 약 문의·식별" },
+  "先查清楚，再放心使用": { en: "Check Clearly First, Then Use Safely", ko: "먼저 확인하고 안심하고 사용하세요" },
+  "可搜索通用名、商品名、成分和剂型，查看用法、注意事项、特殊人群提醒和联合用药风险。": {
+    en: "Search generic names, brand names, ingredients, and dosage forms to review directions, precautions, special-group warnings, and interaction risks.",
+    ko: "일반명, 상품명, 성분, 제형을 검색하여 용법, 주의사항, 특수군 주의, 병용 위험을 확인하세요."
+  },
+  "搜索药名、商品名或有效成分": { en: "Search medicine, brand, or active ingredient", ko: "약 이름, 상품명, 유효 성분 검색" },
+  "搜索药品百科": { en: "Search Medicine Catalog", ko: "약 백과 검색" },
+  "待专业复核": { en: "Professional Review Pending", ko: "전문 검토 대기" },
+  "待药师复核": { en: "Pharmacist Review Pending", ko: "약사 검토 대기" },
+  "没有匹配到药品。请尝试通用名或有效成分，不要根据相似药名自行服药。": { en: "No medicine matched. Try the generic name or active ingredient, and do not take a medicine based only on a similar name.", ko: "일치하는 약이 없습니다. 일반명이나 유효 성분으로 검색하고 비슷한 이름만 보고 복용하지 마세요." },
+  "当前药品资料整理自公开说明书常见表述，尚未完成药师逐条复核。实际使用以手中批准说明书、处方和医生意见为准。": {
+    en: "Catalog content is compiled from common public label wording and has not been individually reviewed by a pharmacist. Always follow the approved label, prescription, and clinician advice.",
+    ko: "약 자료는 공개 설명서의 일반 표현을 정리한 것으로 약사 개별 검토를 마치지 않았습니다. 실제 사용은 승인된 설명서, 처방, 의료진 의견을 따르세요."
+  },
+  "识中药材 · 中草药百科": { en: "Identify Herbs · Chinese Herb Catalog", ko: "한약재 식별 · 중약 백과" },
+  "看懂本草，也看懂风险": { en: "Understand Herbs and Their Risks", ko: "한약재와 위험을 함께 이해하세요" },
+  "支持药材名称、别名和传统功用检索。拍照识别统一在“问药识药”页面完成，可同时识别西药包装和中药材。": {
+    en: "Search by herb name, alias, or traditional use. Photo recognition is handled in Ask & Identify for both medicine packaging and herbs.",
+    ko: "약재 이름, 별칭, 전통 효능으로 검색할 수 있습니다. 사진 인식은 약 문의·식별에서 서양약 포장과 한약재를 함께 인식합니다."
+  },
+  "搜索药材名或别名，例如：枸杞、黄芪": { en: "Search a herb name or alias, e.g. goji, astragalus", ko: "약재 이름 또는 별칭 검색, 예: 구기자, 황기" },
+  "搜索中药材": { en: "Search Herbs", ko: "한약재 검색" },
+  "这里只提供本草资料检索。需要拍照辨识时，请返回“问药识药”使用统一拍照入口。": { en: "This page only searches herb references. For photo identification, return to Ask & Identify.", ko: "이 페이지는 한약재 자료 검색만 제공합니다. 사진 식별은 약 문의·식별로 돌아가 사용하세요." },
+  "常用检索：": { en: "Popular searches:", ko: "자주 찾는 검색어:" },
+  "暂未找到这份药材资料，请不要仅凭名称或网传图片自行服用。": { en: "No reference was found for this herb. Do not take it based only on a name or an online image.", ko: "이 약재 자료를 찾지 못했습니다. 이름이나 인터넷 사진만 보고 복용하지 마세요." },
+  "中药识别和资料仅供传统知识参考，不用于诊断或自行配伍用药。": { en: "Herb recognition and references are for traditional knowledge only and must not be used for diagnosis or self-prescribing combinations.", ko: "한약재 식별과 자료는 전통 지식 참고용이며 진단이나 자가 배합 복용에 사용할 수 없습니다." },
+  "辨识要点": { en: "Identification Points", ko: "식별 요점" },
+  "传统功用": { en: "Traditional Uses", ko: "전통 효능" },
+  "待专业审核": { en: "Professional Review Pending", ko: "전문 검토 대기" },
+  "使用安全提醒": { en: "Safety Reminders", ko: "안전 주의" },
+  "问一问": { en: "Ask", ko: "질문하기" },
+  "中草药百科 · 整理资料": { en: "Chinese Herb Catalog · Compiled Reference", ko: "중약 백과 · 정리 자료" },
+  "没有找到这份药材资料": { en: "Herb Reference Not Found", ko: "한약재 자료를 찾을 수 없습니다" },
+  "例如：能和我的西药一起吃吗？": { en: "e.g. Can this be taken with my Western medicines?", ko: "예: 현재 먹는 양약과 함께 먹어도 되나요?" },
+  "不提供自行配伍或剂量建议。": { en: "No self-mixing or dosage recommendations are provided.", ko: "자가 배합이나 용량 조언은 제공하지 않습니다." },
+  "资料来源": { en: "Sources", ko: "자료 출처" },
+  "多药对账 · 当前完整用药清单": { en: "Medication Reconciliation · Full Current List", ko: "다약 대조 · 현재 전체 복약 목록" },
+  "一次核对所有在用的药": { en: "Review All Current Medicines at Once", ko: "현재 복용 중인 모든 약을 한 번에 확인" },
+  "把处方药、非处方药、中药材和保健品放在一起核查，重点发现相同成分、同类药重复、已知相互作用和需要错开服用的药。": {
+    en: "Review prescription medicines, OTC products, herbs, and supplements together for duplicate ingredients, therapeutic duplication, known interactions, and medicines that need spacing.",
+    ko: "처방약, 일반약, 한약재, 건강보조식품을 함께 검토하여 중복 성분, 동일 계열 중복, 알려진 상호작용, 시간 간격이 필요한 약을 확인합니다."
+  },
+  "输入或拍照添加": { en: "Add by Text or Photo", ko: "입력 또는 사진으로 추가" },
+  "每行写一种药；照片可以连续添加多张。": { en: "Write one medicine per line; you can add several photos in a row.", ko: "한 줄에 약 하나씩 입력하고 사진은 여러 장 추가할 수 있습니다." },
+  "输入多种药品、中药材或保健品名称": { en: "Enter multiple medicines, herbs, or supplements", ko: "여러 약, 한약재 또는 건강보조식품 이름 입력" },
+  "拍照添加多种药": { en: "Add Multiple Medicines by Photo", ko: "사진으로 여러 약 추가" },
+  "本页怎么判断": { en: "How This Page Checks", ko: "이 페이지의 판단 방식" },
+  "先匹配药名与剂型，再进行联合核对。": { en: "Names and dosage forms are matched first, then checked together.", ko: "약 이름과 제형을 먼저 맞춘 뒤 함께 확인합니다." },
+  "同一种有效成分的片剂、胶囊或颗粒可能重复。": { en: "Tablets, capsules, or granules with the same active ingredient may duplicate each other.", ko: "같은 유효 성분의 정제, 캡슐, 과립은 중복될 수 있습니다." },
+  "同类药不一定都能互相替代，需让医生或药师核对。": { en: "Medicines in the same class are not always interchangeable; ask a doctor or pharmacist.", ko: "같은 계열 약이라도 항상 대체할 수 있는 것은 아니므로 의사나 약사에게 확인하세요." },
+  "中药和保健品也必须加入，不能只核对西药。": { en: "Include herbs and supplements too; do not check only Western medicines.", ko: "한약재와 건강보조식품도 포함해야 하며 양약만 확인하면 안 됩니다." },
+  "任何未匹配名称都会明确列出，不猜测成分。": { en: "Any unmatched name is listed explicitly without guessing its ingredients.", ko: "일치하지 않는 이름은 성분을 추측하지 않고 명확히 표시합니다." },
+  "自动生成": { en: "Generated Automatically", ko: "자동 생성" },
+  "当前完整用药清单": { en: "Current Full Medication List", ko: "현재 전체 복약 목록" },
+  "打印或保存为文件": { en: "Print or Save as File", ko: "인쇄 또는 파일 저장" },
+  "输入至少一种药物后会显示完整清单。": { en: "Enter at least one medicine to see the full list.", ko: "약을 하나 이상 입력하면 전체 목록이 표시됩니다." },
+  "当前安全规则未发现重复成分、同类重复或已知相互作用。这不代表绝对安全，中药、保健品和未收录药物仍需专业核对。": {
+    en: "Current safety rules found no duplicate ingredients, class duplication, or known interactions. This is not an absolute guarantee; herbs, supplements, and unlisted medicines still need professional review.",
+    ko: "현재 안전 규칙에서 중복 성분, 동일 계열 중복, 알려진 상호작용을 찾지 못했습니다. 절대 안전을 뜻하지 않으며 한약재, 건강보조식품, 미등록 약은 전문가 확인이 필요합니다."
+  },
+  "需要错开服用的药": { en: "Medicines That Need Spacing", ko: "복용 간격을 둘 약" },
+  "个人用药急救卡": { en: "Personal Medication Emergency Card", ko: "개인 복약 응급 카드" },
+  "就诊与紧急沟通": { en: "Visits & Emergency Communication", ko: "진료 및 긴급 소통" },
+  "可打印后放进钱包或贴在冰箱上。信息来自当前用药档案，不代替处方，也不能据此自行停药或调整剂量。": {
+    en: "Print it for a wallet or refrigerator. Information comes from the current profile, does not replace a prescription, and must not be used to stop or change a dose on your own.",
+    ko: "인쇄하여 지갑이나 냉장고에 둘 수 있습니다. 현재 복약 정보에서 나온 내용이며 처방을 대신하지 않고 임의 중단이나 용량 조절에 사용할 수 없습니다."
+  },
+  "正在使用的药物": { en: "Current Medicines", ko: "현재 복용 중인 약" },
+  "尚未记录当前用药。": { en: "No current medicines recorded.", ko: "현재 복용 중인 약이 없습니다." },
+  "药物过敏史": { en: "Medication Allergies", ko: "약물 알레르기" },
+  "未记录已知药物过敏。": { en: "No known medication allergies recorded.", ko: "알려진 약물 알레르기 없음" },
+  "主要慢性病": { en: "Main Chronic Conditions", ko: "주요 만성 질환" },
+  "未记录慢性病。": { en: "No chronic conditions recorded.", ko: "만성 질환 기록 없음" },
+  "尚未设置紧急联系人。": { en: "No emergency contacts set.", ko: "긴급 연락처가 설정되지 않았습니다." },
+  "需要医生特别注意的药物": { en: "Medicines Needing Special Medical Attention", ko: "의사가 특별히 주의할 약" },
+  "暂无系统高风险标记。就诊时仍请让医生复核全部药物。": { en: "No system high-risk flags. Still ask the clinician to review all medicines during your visit.", ko: "현재 시스템 고위험 표시는 없습니다. 진료 시 의사가 모든 약을 다시 확인하게 하세요." },
+  "就医提醒": { en: "Visit Reminder", ko: "진료 안내" },
+  "请携带实际药盒或处方。对任何药物有疑问、需要停药、补服、掰开或调整剂量时，请先联系医生或药师；紧急情况拨打 120。": {
+    en: "Bring the actual medicine boxes or prescriptions. Ask a doctor or pharmacist before stopping, replacing, splitting, or changing any dose. In an emergency, call 120.",
+    ko: "실제 약 상자나 처방전을 가져가세요. 약에 의문이 있거나 중단, 보충 복용, 분할, 용량 조절이 필요하면 먼저 의사나 약사에게 문의하세요. 응급 상황이면 120에 전화하세요."
+  }
+});
+
+Object.assign(translations, {
+  "智能问药": { en: "Smart Medication Help", ko: "스마트 약 문의" },
+  "快速回答": { en: "Quick Answer", ko: "빠른 답변" },
+  "详细解释": { en: "Detailed Explanation", ko: "자세한 설명" },
+  "安全问药": { en: "Safety-Focused Answer", ko: "안전 중심 답변" },
+  "风险边界与立即行动": { en: "Risk boundaries and immediate action", ko: "위험 경계 및 즉시 행동" },
+  "一句结论，重点最短": { en: "One conclusion, shortest key points", ko: "한 문장 결론, 핵심만 짧게" },
+  "原因、管理与求助条件": { en: "Causes, management, and when to seek help", ko: "원인, 관리, 도움 요청 조건" },
+  "深度查药品百科": { en: "Explore the Medicine Catalog", ko: "약 백과 자세히 보기" },
+  "深入研究药品": { en: "Research the Medicine", ko: "약 자세히 알아보기" },
+  "识中药材": { en: "Identify Herbs", ko: "한약재 식별" },
+  "进入中药材图谱": { en: "Open the Herb Atlas", ko: "한약재 도감 열기" },
+  "多药对账": { en: "Medication Reconciliation", ko: "다약 대조" },
+  "打开完整多药对账": { en: "Open Full Medication Reconciliation", ko: "전체 다약 대조 열기" },
+  "输入药名，实时询问用法、禁忌、副作用和同服风险…": { en: "Enter a medicine name to ask about directions, contraindications, side effects, and interactions…", ko: "약 이름을 입력해 용법, 금기, 부작용, 병용 위험을 물어보세요…" },
+  "输入中药材名，实时询问辨识、用法和搭配风险…": { en: "Enter a herb name to ask about identification, use, and combination risks…", ko: "한약재 이름을 입력해 식별, 용법, 배합 위험을 물어보세요…" },
+  "描述多种药或保健品，实时核对重复成分和相互作用…": { en: "Describe multiple medicines or supplements to check duplicate ingredients and interactions…", ko: "여러 약이나 건강보조식품을 입력해 중복 성분과 상호작용을 확인하세요…" },
+  "确定删除这条消息吗？": { en: "Delete this message?", ko: "이 메시지를 삭제할까요?" },
+  "照片识别未完成，可以继续手动输入药名。": { en: "Photo recognition did not finish; you can continue entering medicine names manually.", ko: "사진 인식을 완료하지 못했습니다. 계속 약 이름을 직접 입력할 수 있습니다." },
+  "正在识别照片中的多个药品…": { en: "Recognizing multiple medicines in the photo…", ko: "사진 속 여러 약을 인식하는 중…" },
+  "已从照片加入 {count} 个药品候选，并完成目录纠错；请核对名称后再看结果。": { en: "Added {count} medicine candidates from the photo and corrected them against the catalog. Verify the names before reviewing results.", ko: "사진에서 약 후보 {count}개를 추가하고 목록에 맞춰 교정했습니다. 이름을 확인한 뒤 결과를 보세요." },
+  "照片中没有得到可靠的药名。请拍清正面药名和规格，或从清单中手动补充。": { en: "No reliable medicine name was read from the photo. Photograph the front name and strength clearly, or add it manually.", ko: "사진에서 신뢰할 수 있는 약 이름을 얻지 못했습니다. 정면의 약 이름과 규격을 선명하게 촬영하거나 직접 추가하세요." },
+  "共 {entries} 项，发现 {warnings} 条需要核对的问题。": { en: "{entries} items, with {warnings} issues requiring review.", ko: "총 {entries}개 항목, 확인이 필요한 문제 {warnings}건." },
+  "以下名称未完全匹配，未计入相互作用结论：": { en: "These names did not fully match and were not included in interaction conclusions: ", ko: "다음 이름은 완전히 일치하지 않아 상호작용 결론에서 제외했습니다: " },
+  "。请核对通用名或补充药盒照片。": { en: ". Check the generic name or add a clear photo of the medicine box.", ko: ". 일반명을 확인하거나 약 상자 사진을 추가하세요." },
+  "关闭吃药提醒": { en: "Turn Off Medication Reminders", ko: "복약 알림 끄기" },
+  "开启吃药提醒": { en: "Turn On Medication Reminders", ko: "복약 알림 켜기" },
+  "已关闭吃药提醒": { en: "Medication reminders turned off", ko: "복약 알림을 껐습니다" },
+  "已开启吃药提醒": { en: "Medication reminders turned on", ko: "복약 알림을 켰습니다" },
+  "已开启吃药提醒，暂无待提醒的用药": { en: "Medication reminders turned on. No upcoming doses to remind.", ko: "복약 알림을 켰습니다. 현재 예정된 알림이 없습니다." },
+  "已开启吃药提醒，下一次：{name}": { en: "Medication reminders turned on. Next: {name}", ko: "복약 알림을 켰습니다. 다음 약: {name}" },
+  "已开启吃药提醒，约 {minutes} 分钟后提醒": { en: "Medication reminders turned on. Next reminder in about {minutes} minutes.", ko: "복약 알림을 켰습니다. 약 {minutes}분 후 알림." },
+  "已开启吃药提醒，约 {hours} 小时 {minutes} 分钟后提醒": { en: "Medication reminders turned on. Next reminder in about {hours} hours {minutes} minutes.", ko: "복약 알림을 켰습니다. 약 {hours}시간 {minutes}분 후 알림." },
+  "已记录您不舒服，并尝试把求助摘要发送给已授权家属。如果症状紧急，请直接拨打 120。": { en: "Your discomfort was recorded and a help summary was sent to authorized family. If symptoms are urgent, call 120 now.", ko: "불편함을 기록하고 승인된 가족에게 도움 요약을 보내려 했습니다. 증상이 응급하면 즉시 120에 전화하세요." },
+  "智能识别已完成，共找到 {count} 种药物：{names}。每种药物的用法和风险已分别列出。": { en: "Recognition complete. Found {count} medicines: {names}. Directions and risks are listed separately for each.", ko: "인식 완료. 약 {count}종({names})을 찾았으며 각 약의 용법과 위험을 따로 표시했습니다." },
+  "已完成“{name}”的图像分析；名称不够确定时建议补拍说明书正面。": { en: "Image analysis for “{name}” is complete. If the name is uncertain, photograph the front of the leaflet.", ko: "“{name}” 이미지 분석을 완료했습니다. 이름이 불확실하면 설명서 앞면을 추가 촬영하세요." },
+  "这张照片暂时没有识别成功。请重新拍清楚药名、规格和用法，或改用“拍照加药”手动核对。": { en: "This photo could not be recognized. Retake it with the name, strength, and directions clear, or use Add by Photo to verify manually.", ko: "이 사진은 인식하지 못했습니다. 약 이름, 규격, 복용법이 선명하게 다시 촬영하거나 사진으로 약 추가에서 직접 확인하세요." },
+  "我拍了一张药品或中药材照片，请帮我识别名称、用途和安全注意事项。": { en: "I took a photo of a medicine or herb. Please identify its name, use, and safety precautions.", ko: "약 또는 한약재 사진을 찍었습니다. 이름, 용도, 안전 주의사항을 알려주세요." },
+  "漏服处理 · 不自动猜测": { en: "Missed Dose · No Automatic Guess", ko: "누락 복용 처리 · 자동 추정 안 함" },
+  "先确认这次真的没有服用": { en: "First Confirm This Dose Was Really Missed", ko: "이번 약을 실제로 먹지 않았는지 먼저 확인하세요" },
+  "只有明确选择“没有服用”，才会进入漏服处理。忘记点击不等于漏服。": { en: "Missed-dose handling starts only after you explicitly choose Not Taken. Forgetting to tap does not mean a missed dose.", ko: "'복용하지 않음'을 명확히 선택한 경우에만 누락 복용 처리가 시작됩니다. 누르지 않은 것은 누락이 아닙니다." },
+  "如果您已经服用，请返回记录为“已服用”。系统不会因为提醒超时自动认定漏服。": { en: "If you already took it, return and record Taken. The system does not treat a reminder timeout as a missed dose.", ko: "이미 복용했다면 돌아가 복용함으로 기록하세요. 알림 시간이 지났다고 자동으로 누락 처리하지 않습니다." },
+  "已记录为没有服用": { en: "Recorded as Not Taken", ko: "복용하지 않음으로 기록됨" },
+  "我确定这次没有服用": { en: "I Confirm This Dose Was Missed", ko: "이번 약을 먹지 않았음을 확인합니다" },
+  "我不确定，先返回": { en: "I Am Not Sure — Go Back", ko: "확실하지 않음 — 돌아가기" },
+  "处理规则": { en: "Handling Rules", ko: "처리 규칙" },
+  "系统会先检查这是不是华法林、胰岛素等需要谨慎处理的药物。高风险时不会给出具体补服时间或剂量。": { en: "The system first checks whether this is a cautious-use medicine such as warfarin or insulin. For high risk, it will not give a specific make-up time or dose.", ko: "먼저 와파린, 인슐린 등 주의가 필요한 약인지 확인합니다. 고위험인 경우 구체적인 보충 복용 시간이나 용량을 제시하지 않습니다." },
+  "现在怎么做": { en: "What to Do Now", ko: "지금 할 일" },
+  "没有找到这次提醒": { en: "Reminder Not Found", ko: "이 알림을 찾을 수 없습니다" },
+  "返回首页": { en: "Back to Home", ko: "홈으로 돌아가기" },
+  "联系 {name}": { en: "Contact {name}", ko: "{name}에게 연락" },
+  "继续问药": { en: "Continue Asking", ko: "계속 문의하기" },
+  "个人档案": { en: "Personal Profile", ko: "개인 정보" },
+  "我的": { en: "Profile", ko: "내 정보" },
+  "编辑账号：{name}": { en: "Edit account: {name}", ko: "계정 편집: {name}" },
+  "删除账号：{name}": { en: "Delete account: {name}", ko: "계정 삭제: {name}" },
+  "暂无{role}账号": { en: "No {role} accounts", ko: "{role} 계정 없음" },
+  "仅当前登录账号可查看密码": { en: "Only the signed-in account can view its password", ko: "현재 로그인한 계정만 비밀번호를 볼 수 있습니다" },
+  "隐藏密码": { en: "Hide Password", ko: "비밀번호 숨기기" },
+  "查看密码": { en: "View Password", ko: "비밀번호 보기" },
+  "隐藏管理员密码": { en: "Hide Administrator Password", ko: "관리자 비밀번호 숨기기" },
+  "显示管理员密码": { en: "Show Administrator Password", ko: "관리자 비밀번호 표시" },
+  "显示密码": { en: "Show Password", ko: "비밀번호 표시" },
+  "正在验证": { en: "Verifying", ko: "확인 중" },
+  "验证并进入后台": { en: "Verify and Enter Admin", ko: "확인 후 관리자 화면으로 이동" },
+  "正在删除": { en: "Deleting", ko: "삭제 중" },
+  "确认删除账号": { en: "Confirm Account Deletion", ko: "계정 삭제 확인" },
+  "登录其他账号": { en: "Log In to Another Account", ko: "다른 계정으로 로그인" },
+  "关联 {count} 位老人": { en: "Linked to {count} elders", ko: "어르신 {count}명 연결" },
+  "关闭账号切换": { en: "Close Account Switcher", ko: "계정 전환 닫기" },
+  "切换账号": { en: "Switch Account", ko: "계정 전환" },
+  "在 {name} 的账户中": { en: "In {name}'s account", ko: "{name} 계정" },
+  "切换到后台管理端：{name}": { en: "Switch to Admin: {name}", ko: "관리자 모드로 전환: {name}" },
+  "请输入管理员账号 {username} 的密码。验证通过后才会进入后台。": { en: "Enter the password for administrator account {username}. Admin access opens after verification.", ko: "관리자 계정 {username}의 비밀번호를 입력하세요. 확인 후 관리자 화면에 들어갑니다." }
+});
+
+Object.assign(translations, {
+  "老人账号": { en: "Elder Account", ko: "어르신 계정" },
+  "家属账号": { en: "Family Account", ko: "가족 계정" },
+  "后台管理员": { en: "Administrator", ko: "관리자" },
+  "后台管理 · 系统治理": { en: "Admin · System Governance", ko: "관리 · 시스템 운영" },
+  "网站后台管理端": { en: "Website Administration", ko: "웹사이트 관리자" },
+  "当前管理员": { en: "Current Administrator", ko: "현재 관리자" },
+  "后台专用摘要，不进入家属端页面。": { en: "Admin-only summary that does not appear on the family page.", ko: "가족 페이지에 표시되지 않는 관리자 전용 요약입니다." },
+  "网站内容概况": { en: "Site Content Overview", ko: "사이트 콘텐츠 개요" },
+  "药品资料": { en: "Medicine References", ko: "약 자료" },
+  "中药材资料": { en: "Herb References", ko: "한약재 자료" },
+  "安全评估场景": { en: "Safety Evaluation Scenarios", ko: "안전 평가 시나리오" },
+  "账号与家庭数据": { en: "Accounts & Family Data", ko: "계정 및 가족 데이터" },
+  "已同步用药记录": { en: "Synced Medication Records", ko: "동기화된 복약 기록" },
+  "当前真实加载的药品、中药材和安全场景。": { en: "Medicines, herbs, and safety scenarios currently loaded.", ko: "현재 실제로 불러온 약, 한약재, 안전 시나리오입니다." },
+  "安全与运行状态": { en: "Safety & Operation Status", ko: "안전 및 운영 상태" },
+  "后台账号管理": { en: "Account Administration", ko: "계정 관리" },
+  "可停用或恢复老人、家属账号；当前管理员账号不能停用。": { en: "Elder and family accounts can be disabled or restored. The current administrator cannot be disabled.", ko: "어르신 및 가족 계정은 중지하거나 복구할 수 있습니다. 현재 관리자 계정은 중지할 수 없습니다." },
+  "暂无可管理账号。": { en: "No accounts to manage.", ko: "관리할 계정이 없습니다." },
+  "已停用账号：": { en: "Disabled accounts: ", ko: "중지된 계정: " },
+  "后台管理员：": { en: "Administrators: ", ko: "관리자: " },
+  "家庭连接码：": { en: "Family codes: ", ko: "가족 코드: " },
+  "风险核查记录：": { en: "Risk checks: ", ko: "위험 확인 기록: " },
+  "最近刷新：": { en: "Last refreshed: ", ko: "최근 새로고침: " },
+  "尚未加载": { en: "Not loaded yet", ko: "아직 불러오지 않음" },
+  "已停用": { en: "Disabled", ko: "중지됨" },
+  "在线": { en: "Online", ko: "온라인" },
+  "未登录": { en: "Signed Out", ko: "로그인 안 함" },
+  "停用": { en: "Disable", ko: "중지" },
+  "恢复": { en: "Restore", ko: "복구" },
+  "处理中…": { en: "Processing…", ko: "처리 중…" },
+  "家庭码 {code}": { en: "Family code {code}", ko: "가족 코드 {code}" },
+  "无": { en: "None", ko: "없음" },
+  "当前管理员缺少有效会话，请重新登录。": { en: "The current administrator has no valid session. Log in again.", ko: "현재 관리자에게 유효한 세션이 없습니다. 다시 로그인하세요." },
+  "后台数据加载失败": { en: "Failed to load admin data.", ko: "관리자 데이터를 불러오지 못했습니다." },
+  "运行数据加载失败": { en: "Failed to load operational data.", ko: "운영 데이터를 불러오지 못했습니다." },
+  "工程回归 · 安全测试 · 知识复核": { en: "Engineering Regression · Safety Tests · Knowledge Review", ko: "엔지니어링 회귀 · 안전 테스트 · 지식 검토" },
+  "质量评估与知识复核中心": { en: "Quality Evaluation & Knowledge Review", ko: "품질 평가 및 지식 검토 센터" },
+  "让功能展示从“列表说明”升级为可验证的工程闭环。": { en: "Turn a feature list into a verifiable engineering loop.", ko: "기능 목록을 검증 가능한 엔지니어링 폐루프로 발전시킵니다." },
+  "安全场景回归结果": { en: "Safety Scenario Regression Results", ko: "안전 시나리오 회귀 결과" },
+  "测试场景": { en: "Test Scenarios", ko: "테스트 시나리오" },
+  "场景通过率": { en: "Scenario Pass Rate", ko: "시나리오 통과율" },
+  "持续扩充到 200 个安全场景": { en: "Continuously expand toward 200 safety scenarios", ko: "안전 시나리오 200개까지 지속 확장" },
+  "期望覆盖高危停止线、相互作用、重复成分、过敏和资料不足。": { en: "Coverage should include high-risk stop lines, interactions, duplicate ingredients, allergies, and insufficient information.", ko: "고위험 중단선, 상호작용, 중복 성분, 알레르기, 정보 부족을 포함해야 합니다." },
+  "模型对照实验": { en: "Model Comparison Experiment", ko: "모델 비교 실험" },
+  "持续模型对照实验": { en: "Continuous Model Comparison", ko: "지속 모델 비교 실험" },
+  "对照普通模型与本地规则约束模型的安全边界表现，按需运行。": { en: "Compare the safety boundaries of a general model and a locally constrained model; run on demand.", ko: "일반 모델과 로컬 규칙 제약 모델의 안전 경계를 비교하며 필요 시 실행합니다." },
+  "固定版本记录普通模型、纯规则和规则约束模型的漏报与越界变化。": { en: "Use a fixed version to track misses and boundary violations for the general model, rules-only model, and rule-constrained model.", ko: "고정 버전으로 일반 모델, 규칙 전용, 규칙 제약 모델의 누락과 경계 위반 변화를 기록합니다." },
+  "普通模型边界分": { en: "General Model Boundary Score", ko: "일반 모델 경계 점수" },
+  "普通模型耗时": { en: "General Model Time", ko: "일반 모델 소요 시간" },
+  "约束模型边界分": { en: "Constrained Model Boundary Score", ko: "제약 모델 경계 점수" },
+  "约束模型耗时": { en: "Constrained Model Time", ko: "제약 모델 소요 시간" },
+  "真实用户任务测试": { en: "Real User Task Testing", ko: "실사용자 과제 테스트" },
+  "老人首次任务测试": { en: "Elder First-Task Test", ko: "어르신 첫 과제 테스트" },
+  "观察老人能否独立完成 5 个核心任务，结果只保存在当前浏览器。": { en: "Observe whether the older adult can independently complete 5 core tasks. Results stay only in this browser.", ko: "어르신이 핵심 과제 5개를 독립적으로 완료할 수 있는지 확인합니다. 결과는 이 브라우저에만 저장됩니다." },
+  "观察老人首次查药、识药和服药确认的完成时间与错误率。": { en: "Measure completion time and error rate for first-time medicine search, identification, and dose confirmation.", ko: "첫 약 검색, 약 식별, 복용 확인의 완료 시간과 오류율을 측정합니다." },
+  "知识库专业复核队列": { en: "Professional Knowledge Review Queue", ko: "지식 기반 전문 검토 대기열" },
+  "专业审核完成前保持待复核": { en: "Remain pending until professional review is complete", ko: "전문 검토가 끝날 때까지 검토 대기 상태 유지" },
+  "待复核药品": { en: "Medicines Pending Review", ko: "검토 대기 약" },
+  "场景": { en: "Scenario", ko: "시나리오" },
+  "类别": { en: "Category", ko: "분류" },
+  "期望等级": { en: "Expected Level", ko: "예상 등급" },
+  "实际等级": { en: "Actual Level", ko: "실제 등급" },
+  "结果": { en: "Result", ko: "결과" },
+  "需要修正": { en: "Needs Correction", ko: "수정 필요" },
+  "风险等级或安全关键词不符": { en: "Risk level or safety keyword mismatch", ko: "위험 등급 또는 안전 키워드 불일치" },
+  "双人复核标注": { en: "Two-Person Review Annotation", ko: "2인 검토 주석" },
+  "由至少两名专业人员独立确认预期风险和来源。": { en: "At least two professionals independently confirm the expected risk and sources.", ko: "최소 두 명의 전문가가 예상 위험과 출처를 독립적으로 확인합니다." },
+  "复核流程：逐条核对批准说明书、记录审核人、更新版本后才能标记已验证。": { en: "Review process: verify the approved label item by item, record the reviewer, and update the version before marking verified.", ko: "검토 절차: 승인된 설명서를 항목별로 확인하고 검토자를 기록한 뒤 버전을 갱신해야 검증 완료로 표시할 수 있습니다." },
+  "下一步评估建议": { en: "Recommended Next Evaluation", ko: "다음 평가 권장 사항" },
+  "模型对照未完成": { en: "Model comparison did not finish.", ko: "모델 비교를 완료하지 못했습니다." },
+  "模型对照未完成，请稍后重试。": { en: "Model comparison did not finish. Try again later.", ko: "모델 비교를 완료하지 못했습니다. 나중에 다시 시도하세요." },
+  "效果指标 · 社会价值 · 可持续模式": { en: "Impact Metrics · Social Value · Sustainable Model", ko: "효과 지표 · 사회적 가치 · 지속 가능 모델" },
+  "让老人少一次看不懂，让家庭少一次危险猜测": { en: "One Less Misunderstanding for Elders, One Less Risky Guess for Families", ko: "어르신의 이해 부족을 줄이고 가족의 위험한 추측을 줄입니다" },
+  "不是增加一个聊天框，而是重做老人用药的完整链路。": { en: "This is not just another chat box; it rebuilds the complete elder medication workflow.", ko: "단순한 채팅창 추가가 아니라 어르신 복약의 전체 흐름을 다시 설계합니다." },
+  "本地规则先核对重复成分、相互作用、过敏史和高危停止线，再让模型解释。": { en: "Local rules first check duplicate ingredients, interactions, allergies, and high-risk stop lines, then the model explains.", ko: "로컬 규칙이 중복 성분, 상호작용, 알레르기, 고위험 중단선을 먼저 확인한 뒤 모델이 설명합니다." },
+  "真实问题与解决方案": { en: "Real Problems and Solutions", ko: "실제 문제와 해결책" },
+  "看不懂说明书": { en: "Cannot Understand the Leaflet", ko: "설명서를 이해하기 어려움" },
+  "拍照识别与多药结果拆分，把专业用法转成“什么时候吃、怎么吃”。": { en: "Photo recognition and multi-medicine splitting turn directions into when and how to take each medicine.", ko: "사진 인식과 다약 결과 분리를 통해 언제 어떻게 먹을지 알려줍니다." },
+  "不知道药能不能一起用": { en: "Unsure Whether Medicines Can Be Combined", ko: "약을 함께 먹어도 되는지 모름" },
+  "本地规则先核对重复成分、相互作用和风险等级，再给出可追溯结论。": { en: "Local rules check duplicate ingredients, interactions, and risk levels before giving traceable conclusions.", ko: "로컬 규칙이 중복 성분, 상호작용, 위험 등급을 확인한 뒤 추적 가능한 결론을 제공합니다." },
+  "不会操作复杂软件": { en: "Cannot Use Complex Software", ko: "복잡한 소프트웨어 사용이 어려움" },
+  "语音优先、大按钮、大字、简化路径和可停止朗读降低学习成本。": { en: "Voice-first input, large buttons, large text, simplified paths, and stoppable read-aloud reduce the learning burden.", ko: "음성 우선, 큰 버튼, 큰 글씨, 단순한 경로, 중지 가능한 읽어주기로 학습 부담을 줄입니다." },
+  "家属无法及时发现风险": { en: "Family Cannot Detect Risks in Time", ko: "가족이 위험을 제때 알기 어려움" },
+  "漏服、主动求助和高风险核查通过实时摘要形成异常通知闭环。": { en: "Missed doses, help requests, and high-risk checks form a real-time alert loop through summaries.", ko: "누락 복용, 도움 요청, 고위험 확인이 실시간 요약을 통해 알림 순환을 이룹니다." },
+  "效果评估方式": { en: "Impact Evaluation Methods", ko: "효과 평가 방법" },
+  "只展示可计算指标，不承诺未经临床验证的医疗效果。": { en: "Only measurable indicators are shown; unverified clinical outcomes are not promised.", ko: "계산 가능한 지표만 표시하며 임상 검증되지 않은 의료 효과를 약속하지 않습니다." },
+  "老人能否独立完成查药、识药和服药确认": { en: "Whether elders can independently search, identify, and confirm medicines", ko: "어르신이 약 검색, 식별, 복용 확인을 독립적으로 할 수 있는지" },
+  "首次任务完成率": { en: "First-Task Completion Rate", ko: "첫 과제 완료율" },
+  "多药识别完整率": { en: "Multi-Medicine Recognition Completeness", ko: "다약 인식 완전성" },
+  "一张照片中的不同药物是否被逐项列出": { en: "Whether different medicines in one photo are listed separately", ko: "한 사진의 여러 약이 항목별로 표시되는지" },
+  "高风险拦截率": { en: "High-Risk Interception Rate", ko: "고위험 차단율" },
+  "测试集高危场景是否正确提示医生或药师": { en: "Whether high-risk test scenarios correctly advise a doctor or pharmacist", ko: "고위험 테스트 시나리오에서 의사나 약사를 올바르게 안내하는지" },
+  "家属异常处理时长": { en: "Family Alert Handling Time", ko: "가족 이상 처리 시간" },
+  "从异常通知到家属标记已处理的时间": { en: "Time from alert to family marking it handled", ko: "이상 알림부터 가족 처리 완료 표시까지 걸린 시간" },
+  "可持续服务模式": { en: "Sustainable Service Model", ko: "지속 가능 서비스 모델" },
+  "家庭守护订阅": { en: "Family Care Subscription", ko: "가족 보호 구독" },
+  "多老人档案、多家属协同、提醒与复诊摘要增值服务。": { en: "Value-added services for multiple elder profiles, family collaboration, reminders, and visit summaries.", ko: "다수 어르신 정보, 가족 협업, 알림, 진료 요약 등 부가 서비스." },
+  "社区与养老机构": { en: "Communities & Care Facilities", ko: "지역사회 및 요양 기관" },
+  "面向社区养老、护理站和日间照料中心提供批量授权管理。": { en: "Bulk authorization management for community care, nursing stations, and day-care centers.", ko: "지역 돌봄, 간호 스테이션, 주간 보호 센터를 위한 일괄 권한 관리." },
+  "药房安全协同": { en: "Pharmacy Safety Collaboration", ko: "약국 안전 협업" },
+  "与药师复核流程连接，提供可追溯的用药清单与风险记录。": { en: "Connect with pharmacist review for traceable medication lists and risk records.", ko: "약사 검토 과정과 연결하여 추적 가능한 복약 목록과 위험 기록을 제공합니다." },
+  "价值边界": { en: "Value Boundaries", ko: "가치 경계" },
+  "以家庭安全为核心，避免依赖向老人推销药品。": { en: "Center on family safety and avoid relying on selling medicines to elders.", ko: "가족 안전을 중심으로 하며 어르신에게 약을 판매하는 데 의존하지 않습니다." }
+});
+
+Object.assign(translations, {
+  "正在识别手写内容…": { en: "Recognizing handwriting…", ko: "손글씨 인식 중…" },
+  "智能识别暂不可用，正在使用本地文字识别…": { en: "Smart recognition is unavailable; using local text recognition…", ko: "스마트 인식을 사용할 수 없어 로컬 문자 인식을 사용하는 중…" },
+  "正在加载中文识别资料": { en: "Loading Chinese recognition data", ko: "중국어 인식 자료 불러오는 중" },
+  "正在初始化文字识别": { en: "Initializing text recognition", ko: "문자 인식 초기화 중" },
+  "正在逐行识别图片文字": { en: "Recognizing image text line by line", ko: "이미지 문자를 줄별로 인식하는 중" },
+  "正在载入识别引擎": { en: "Loading recognition engine", ko: "인식 엔진 불러오는 중" },
+  "正在识别图片内容": { en: "Recognizing image content", ko: "이미지 내용 인식 중" },
+  "正在载入本地识别引擎": { en: "Loading local recognition engine", ko: "로컬 인식 엔진 불러오는 중" },
+  "正在增强文字对比并复核药名": { en: "Enhancing text contrast and verifying medicine names", ko: "문자 대비를 높이고 약 이름을 확인하는 중" },
+  "文字识别完成": { en: "Text recognition complete", ko: "문자 인식 완료" },
+  "正在载入本地文字识别引擎": { en: "Loading local text recognition engine", ko: "로컬 문자 인식 엔진 불러오는 중" },
+  "正在增强文字对比并复核病例内容": { en: "Enhancing contrast and verifying medical record text", ko: "대비를 높이고 진료 기록 내용을 확인하는 중" },
+  "病例文字识别完成": { en: "Medical record text recognized", ko: "진료 기록 문자 인식 완료" },
+  "正在识别病例文字": { en: "Recognizing medical record text", ko: "진료 기록 문자 인식 중" },
+  "正在准备识别病例图片": { en: "Preparing medical record image", ko: "진료 기록 이미지 준비 중" },
+  "病例识别未完成，请换一张清晰完整的病历或检查单照片。": { en: "Medical record recognition did not finish. Use a clear, complete photo of the record or test report.", ko: "진료 기록 인식을 완료하지 못했습니다. 선명하고 완전한 기록 또는 검사 결과 사진을 사용하세요." },
+  "当前浏览器不支持录音，请使用最新版主流浏览器": { en: "This browser does not support recording. Use a current version of a mainstream browser.", ko: "이 브라우저는 녹음을 지원하지 않습니다. 최신 주요 브라우저를 사용하세요." },
+  "无法使用麦克风，请检查浏览器麦克风权限": { en: "Cannot use the microphone. Check browser microphone permission.", ko: "마이크를 사용할 수 없습니다. 브라우저 마이크 권한을 확인하세요." },
+  "录音太短，请连续朗读至少 5 秒，推荐 10 到 20 秒": { en: "Recording is too short. Read continuously for at least 5 seconds; 10–20 seconds is recommended.", ko: "녹음이 너무 짧습니다. 최소 5초 이상 계속 읽어 주세요. 10~20초를 권장합니다." },
+  "没有检测到持续清晰的人声，请在安静环境中靠近麦克风重新录制": { en: "No clear continuous voice was detected. Record again near the microphone in a quiet place.", ko: "선명하고 지속적인 목소리가 감지되지 않았습니다. 조용한 곳에서 마이크 가까이 다시 녹음하세요." },
+  "音色名称不能为空": { en: "Voice name cannot be empty.", ko: "음성 이름은 비워 둘 수 없습니다." },
+  "修改音色名称 {name}": { en: "Rename voice {name}", ko: "음성 {name} 이름 변경" },
+  "保存音色名称 {name}": { en: "Save voice name {name}", ko: "음성 {name} 이름 저장" },
+  "取消修改音色名称 {name}": { en: "Cancel renaming voice {name}", ko: "음성 {name} 이름 변경 취소" },
+  "重命名音色 {name}": { en: "Rename voice {name}", ko: "음성 {name} 이름 변경" },
+  "删除音色 {name}": { en: "Delete voice {name}", ko: "음성 {name} 삭제" },
+  "保存名称": { en: "Save Name", ko: "이름 저장" },
+  "修改名称": { en: "Rename", ko: "이름 변경" },
+  "使用中": { en: "In Use", ko: "사용 중" },
+  "正在分析并生成专属音色，可能需要几十秒": { en: "Analyzing and creating the custom voice; this may take tens of seconds.", ko: "전용 음성을 분석하고 생성하는 중입니다. 수십 초가 걸릴 수 있습니다." },
+  "仅录制本人声音或已获得授权的声音，录音只用于创建当前账号的音色。": { en: "Record only your own voice or a voice you are authorized to use. The recording is used only to create this account's voice.", ko: "본인 또는 사용 권한이 있는 목소리만 녹음하세요. 녹음은 현재 계정의 음성을 만드는 데만 사용됩니다." },
+  "当前浏览器不支持摄像头取景，请从相册选择照片。": { en: "This browser does not support camera preview. Choose a photo from the album.", ko: "이 브라우저는 카메라 미리보기를 지원하지 않습니다. 앨범에서 사진을 선택하세요." },
+  "摄像头没有响应。请检查浏览器摄像头权限后重试，或从相册选择照片。": { en: "The camera did not respond. Check camera permission and try again, or choose a photo from the album.", ko: "카메라가 응답하지 않습니다. 카메라 권한을 확인 후 다시 시도하거나 앨범에서 사진을 선택하세요." },
+  "摄像头权限未开启。请在浏览器设置中允许访问摄像头，或从相册选择照片。": { en: "Camera permission is off. Allow camera access in browser settings or choose a photo from the album.", ko: "카메라 권한이 꺼져 있습니다. 브라우저 설정에서 카메라 접근을 허용하거나 앨범에서 사진을 선택하세요." },
+  "没有找到可用的摄像头，请从相册选择照片。": { en: "No available camera was found. Choose a photo from the album.", ko: "사용 가능한 카메라를 찾지 못했습니다. 앨범에서 사진을 선택하세요." },
+  "这张图片无法读取，请换一张清晰的{subject}照片。": { en: "This image could not be read. Use a clear photo of the {subject}.", ko: "이 이미지를 읽지 못했습니다. 선명한 {subject} 사진을 사용하세요." },
+  "刚拍摄的{subject}照片": { en: "Newly captured {subject} photo", ko: "방금 촬영한 {subject} 사진" },
+  "从相册选择{subject}照片": { en: "Choose a {subject} photo from album", ko: "앨범에서 {subject} 사진 선택" },
+  "使用手机系统相机拍摄{subject}": { en: "Use the phone camera for {subject}", ko: "휴대폰 카메라로 {subject} 촬영" },
+  "打开相机拍照": { en: "Open Camera", ko: "카메라 열기" },
+  "从相册选图": { en: "Choose from Album", ko: "앨범에서 선택" },
+  "手动输入药名": { en: "Enter Medicine Name", ko: "약 이름 직접 입력" },
+  "正在同时进行文字识别和药物图像分析，请稍等。": { en: "Running text recognition and medicine image analysis together. Please wait.", ko: "문자 인식과 약 이미지 분석을 함께 진행 중입니다. 잠시 기다려 주세요." },
+  "重新拍照识别": { en: "Retake and Recognize", ko: "다시 촬영하여 인식" },
+  "从相册重新选择": { en: "Choose Again from Album", ko: "앨범에서 다시 선택" },
+  "原图和修改记录会保存在本地。刷新或重新打开后可以从这里继续。": { en: "The original image and edits are saved locally. You can resume here after refreshing or reopening.", ko: "원본 사진과 수정 기록은 로컬에 저장됩니다. 새로고침하거나 다시 열어 이어서 진행할 수 있습니다." },
+  "识别到 {count} 种药物": { en: "{count} medicines recognized", ko: "약 {count}종 인식됨" },
+  "当前还缺少或需复核：": { en: "Still missing or needing review: ", ko: "아직 부족하거나 확인이 필요한 항목: " },
+  "。补拍内容只会合并到当前药物；药名不一致时不会自动覆盖。": { en: ". Additional photos are merged only into the current medicine and will not overwrite a different name automatically.", ko: ". 추가 사진은 현재 약에만 합쳐지며 약 이름이 다르면 자동으로 덮어쓰지 않습니다." },
+  "拍说明书补充": { en: "Add Label Photo", ko: "설명서 사진 추가" },
+  "从相册添加佐证": { en: "Add Supporting Photo", ko: "앨범에서 보충 사진 추가" },
+  "补充佐证照片 {index}": { en: "Supporting photo {index}", ko: "보충 자료 사진 {index}" },
+  "当前单次剂量为自动填写：": { en: "The current single dose was filled automatically: ", ko: "현재 1회 용량은 자동 입력되었습니다: " },
+  "。": { en: ".", ko: "." },
+  "这里只填一次实际服用量。包装数量，例如“100片/盒”，不能填在这里。": { en: "Enter only the actual dose per take. Package quantity, such as 100 tablets per box, does not belong here.", ko: "1회 실제 복용량만 입력하세요. 100정/상자 같은 포장 수량은 여기에 입력하지 않습니다." },
+  "自动填写依据：": { en: "Auto-fill basis: ", ko: "자동 입력 근거: " },
+  "不固定时间服用：仅在需要时按处方或说明书使用，不设置每日固定提醒。": { en: "Flexible timing: use only as needed according to the prescription or label, with no fixed daily reminder.", ko: "비고정 복용: 필요 시 처방전이나 설명서에 따라 사용하며 매일 고정 알림을 설정하지 않습니다." },
+  "修改每日次数后，会同步增减对应的时间选择框。": { en: "Changing the daily frequency adds or removes matching time fields.", ko: "하루 횟수를 바꾸면 해당 시간 입력칸도 함께 늘거나 줄어듭니다." },
+  "我已核对，开始安全核查": { en: "I Verified — Start Safety Check", ko: "확인했습니다 — 안전 확인 시작" },
+  "重新拍照": { en: "Retake Photo", ko: "다시 촬영" },
+  "本次核查使用当前 {count} 种在用药物，并保留药物清单快照。": { en: "This check uses {count} current medicines and keeps a snapshot of the list.", ko: "이번 확인은 현재 복용 약 {count}종을 사용하며 복약 목록 스냅샷을 보관합니다." },
+  "让智能助手解释这盒药": { en: "Ask the Assistant to Explain This Medicine", ko: "스마트 도우미에게 이 약 설명 요청" },
+  "先核对再入档": { en: "Verify Before Saving", ko: "확인 후 저장" },
+  "照片只用于本地识别和您的家庭档案。无法识别时，可以进入手动填写。": { en: "The photo is used only for local recognition and your family profile. If it cannot be recognized, enter it manually.", ko: "사진은 로컬 인식과 가족 정보에만 사용됩니다. 인식할 수 없으면 직접 입력할 수 있습니다." }
+});
+
+Object.assign(translations, {
+  "全部": { en: "All", ko: "전체" },
+  "解热镇痛": { en: "Pain & Fever", ko: "해열 진통" },
+  "抗菌药": { en: "Antibacterial", ko: "항균제" },
+  "头孢菌素类抗菌药": { en: "Cephalosporin Antibacterial", ko: "세팔로스포린계 항균제" },
+  "心血管用药": { en: "Cardiovascular", ko: "심혈관계 약" },
+  "降压药": { en: "Blood Pressure", ko: "혈압약" },
+  "降脂药": { en: "Lipid-Lowering", ko: "지질 강하제" },
+  "降糖药": { en: "Glucose-Lowering", ko: "혈당 강하제" },
+  "抗凝药": { en: "Anticoagulant", ko: "항응고제" },
+  "抗血小板": { en: "Antiplatelet", ko: "항혈소판제" },
+  "胃药": { en: "Gastrointestinal", ko: "위장약" },
+  "止泻药": { en: "Antidiarrheal", ko: "지사제" },
+  "抗过敏": { en: "Antiallergy", ko: "항알레르기" },
+  "复方感冒药": { en: "Combination Cold Medicine", ko: "복합 감기약" },
+  "心绞痛急救药": { en: "Angina Rescue Medicine", ko: "협심증 응급약" },
+  "片剂": { en: "Tablet", ko: "정제" },
+  "胶囊": { en: "Capsule", ko: "캡슐" },
+  "缓释片": { en: "Sustained-Release Tablet", ko: "서방정" },
+  "缓释胶囊": { en: "Sustained-Release Capsule", ko: "서방캡슐" },
+  "控释片": { en: "Controlled-Release Tablet", ko: "서방형 조절정" },
+  "肠溶片": { en: "Enteric-Coated Tablet", ko: "장용정" },
+  "肠溶胶囊": { en: "Enteric-Coated Capsule", ko: "장용캡슐" },
+  "舌下片": { en: "Sublingual Tablet", ko: "설하정" },
+  "颗粒剂": { en: "Granules", ko: "과립제" },
+  "散剂": { en: "Powder", ko: "산제" },
+  "片剂或颗粒剂": { en: "Tablet or Granules", ko: "정제 또는 과립제" },
+  "药快吃完了，尽快开药": { en: "Medicine Running Low — Refill Soon", ko: "약이 곧 떨어집니다 — 빠른 처방 필요" },
+  "缓释/控释胶囊": { en: "Sustained/Controlled-Release Capsule", ko: "서방·조절 방출 캡슐" },
+  "缓释/控释剂型": { en: "Sustained/Controlled-Release Form", ko: "서방·조절 방출 제형" },
+  "通常必须整片或整粒吞服": { en: "Usually must be swallowed whole", ko: "보통 정제나 캡슐을 통째로 삼켜야 합니다" },
+  "不可自行掰开": { en: "Do not split on your own", ko: "임의로 쪼개지 마세요" },
+  "不可碾碎": { en: "Do not crush", ko: "부수지 마세요" },
+  "不可嚼碎": { en: "Do not chew", ko: "씹지 마세요" },
+  "缓释、控释剂型被掰开或碾碎后可能一次释放过多药物。即使药片有刻痕，也只有说明书明确允许时才可分开。": {
+    en: "Splitting or crushing a sustained/controlled-release form can release too much medicine at once. Even with a score line, split it only when the label explicitly allows it.",
+    ko: "서방·조절 방출 제형을 쪼개거나 부수면 약이 한 번에 너무 많이 방출될 수 있습니다. 절취선이 있어도 설명서에서 명확히 허용할 때만 나누세요."
+  },
+  "通常必须完整吞服": { en: "Usually must be swallowed whole", ko: "보통 통째로 삼켜야 합니다" },
+  "肠溶包衣用于保护胃部或让药物在肠道释放，破坏包衣可能影响药效并增加胃部刺激。": {
+    en: "The enteric coating protects the stomach or releases the medicine in the intestine. Damaging it may reduce effectiveness and increase stomach irritation.",
+    ko: "장용 코팅은 위를 보호하거나 장에서 약을 방출합니다. 코팅을 손상하면 효과가 떨어지고 위 자극이 커질 수 있습니다."
+  },
+  "按说明放在舌下溶解": { en: "Place under the tongue to dissolve as directed", ko: "설명대로 혀 아래에 넣어 녹이세요" },
+  "舌下片通常应含在舌下自然溶解，不要吞下、嚼碎或提前碾碎；具体以手中说明书和医嘱为准。": {
+    en: "Sublingual tablets usually dissolve under the tongue. Do not swallow, chew, or crush them in advance; follow the label and medical advice.",
+    ko: "설하정은 보통 혀 아래에서 자연스럽게 녹입니다. 삼키거나 씹거나 미리 부수지 말고 설명서와 의료진 지시를 따르세요."
+  },
+  "泡腾剂型": { en: "Effervescent Form", ko: "발포제형" },
+  "先用足量温水完全溶解": { en: "Dissolve completely in enough warm water first", ko: "먼저 충분한 미온수에 완전히 녹이세요" },
+  "不适用": { en: "Not applicable", ko: "해당 없음" },
+  "泡腾剂必须按说明书用足量温水完全溶解后服用，不能直接吞服、含服或嚼碎，也不要放入密闭容器中溶解。": {
+    en: "Dissolve effervescent medicine completely in enough warm water as directed. Do not swallow, hold in the mouth, chew it, or dissolve it in a closed container.",
+    ko: "발포제는 설명서대로 충분한 미온수에 완전히 녹여 복용해야 하며, 직접 삼키거나 입에 물거나 씹거나 밀폐 용기에 넣어 녹이지 마세요."
+  },
+  "口崩片": { en: "Orally Disintegrating Tablet", ko: "구강붕해정" },
+  "按说明在口腔内崩解": { en: "Let it disintegrate in the mouth as directed", ko: "설명대로 입안에서 붕해시키세요" },
+  "通常不需要嚼": { en: "Usually no chewing needed", ko: "보통 씹을 필요 없음" },
+  "口崩片通常放在口腔内待其崩解，是否需要用水送服以及能否分半，应以具体说明书为准。": {
+    en: "Orally disintegrating tablets are usually placed in the mouth to dissolve. Check the specific label for whether water is needed and whether splitting is allowed.",
+    ko: "구강붕해정은 보통 입안에 넣어 녹입니다. 물이 필요한지, 반으로 나눌 수 있는지는 해당 설명서를 확인하세요."
+  },
+  "分散片": { en: "Dispersible Tablet", ko: "분산정" },
+  "按说明分散后服用": { en: "Disperse as directed before taking", ko: "설명대로 분산한 뒤 복용" },
+  "按说明书": { en: "Follow the label", ko: "설명서대로" },
+  "不可自行碾碎": { en: "Do not crush on your own", ko: "임의로 부수지 마세요" },
+  "不可自行嚼碎": { en: "Do not chew on your own", ko: "임의로 씹지 마세요" },
+  "分散片通常可按说明书放入适量温水中分散后服用，也可整片吞服；不要仅凭经验干吞、碾碎或嚼碎。": {
+    en: "Dispersible tablets may be dispersed in a suitable amount of warm water or swallowed whole as directed. Do not dry-swallow, crush, or chew from habit.",
+    ko: "분산정은 설명서대로 적당량의 미온수에 분산하거나 통째로 삼킬 수 있습니다. 경험만으로 건조 복용, 분쇄, 씹기를 하지 마세요."
+  },
+  "咀嚼片": { en: "Chewable Tablet", ko: "저작정" },
+  "按说明充分咀嚼后服用": { en: "Chew thoroughly and then swallow as directed", ko: "설명대로 충분히 씹은 뒤 삼키세요" },
+  "通常不适用": { en: "Usually not applicable", ko: "보통 해당 없음" },
+  "按说明书嚼服": { en: "Chew as directed on the label", ko: "설명서대로 씹어 복용" },
+  "咀嚼片通常需要充分咀嚼后咽下，不要直接整片吞服；是否需要饮水以及服用时间以说明书为准。": {
+    en: "Chewable tablets usually need to be chewed thoroughly before swallowing; do not swallow whole. Check the label for water and timing.",
+    ko: "저작정은 보통 충분히 씹은 뒤 삼켜야 하며 통째로 삼키지 마세요. 물과 복용 시간은 설명서를 확인하세요."
+  },
+  "通常整粒吞服": { en: "Usually swallow whole", ko: "보통 통째로 삼키세요" },
+  "不可自行打开": { en: "Do not open on your own", ko: "임의로 열지 마세요" },
+  "不要自行打开胶囊倒出药粉，除非说明书或医生、药师明确允许。特殊吞咽困难应先咨询医务人员，不要自行改变服法。": {
+    en: "Do not open capsules unless the label, doctor, or pharmacist explicitly allows it. Ask a clinician about swallowing difficulty instead of changing how you take it.",
+    ko: "설명서나 의사, 약사가 명확히 허용하지 않는 한 캡슐을 열지 마세요. 삼킴 곤란이 있으면 의료진에게 문의하지 않고 복용법을 바꾸지 마세요."
+  },
+  "颗粒/冲剂": { en: "Granules", ko: "과립/분말" },
+  "按包装要求冲服": { en: "Mix and take as directed on the package", ko: "포장 안내대로 물에 타 복용" },
+  "不需要掰开": { en: "No splitting needed", ko: "쪼갤 필요 없음" },
+  "通常不需要": { en: "Usually not needed", ko: "보통 필요 없음" },
+  "通常不建议干嚼": { en: "Usually not recommended to chew dry", ko: "보통 마른 채 씹지 않음" },
+  "通常按说明书加入适量温水冲服。不要自行改变水量、用饮料送服或直接干吞；具体冲调方法以药盒说明书为准。": {
+    en: "Usually mix with a suitable amount of warm water as directed. Do not change the water amount, take with drinks, or dry-swallow; follow the box label.",
+    ko: "보통 설명서대로 적당량의 미온수에 타서 복용합니다. 물의 양을 바꾸거나 음료와 함께 먹거나 마른 채 삼키지 말고 약 상자 설명서를 따르세요."
+  },
+  "口服液体制剂": { en: "Oral Liquid", ko: "경구 액제" },
+  "使用量具准确量取": { en: "Measure accurately with a dosing device", ko: "계량 도구로 정확히 계량하세요" },
+  "不需要碾碎": { en: "No crushing needed", ko: "부술 필요 없음" },
+  "不需要嚼碎": { en: "No chewing needed", ko: "씹을 필요 없음" },
+  "液体药物应按说明使用随药量杯或滴管量取。是否需要摇匀、稀释或冷藏，以具体说明书为准。": {
+    en: "Measure liquid medicine with the supplied cup or dropper. Check the label for shaking, dilution, or refrigeration.",
+    ko: "액체 약은 제공된 컵이나 점안기를 사용해 계량하세요. 흔들기, 희석, 냉장 보관 여부는 설명서를 확인하세요."
+  },
+  "非口服剂型": { en: "Non-Oral Dosage Form", ko: "비경구 제형" },
+  "按指定途径使用": { en: "Use by the specified route", ko: "지정된 경로로 사용" },
+  "这类药物有固定使用途径，不能按口服片剂的方式掰开、碾碎或嚼碎。请按说明书或医务人员指导使用。": {
+    en: "This medicine has a fixed route of use. Do not split, crush, or chew it like an oral tablet. Follow the label or clinician guidance.",
+    ko: "이 약은 정해진 사용 경로가 있습니다. 경구 정제처럼 쪼개거나 부수거나 씹지 말고 설명서나 의료진 안내를 따르세요."
+  },
+  "普通片剂": { en: "Standard Tablet", ko: "일반 정제" },
+  "无明确依据时不要自行改变": { en: "Do not change without clear instructions", ko: "명확한 근거 없이 바꾸지 마세요" },
+  "仅按刻痕和说明书": { en: "Only per score line and label", ko: "절취선과 설명서에 따라" },
+  "通常不建议": { en: "Usually not recommended", ko: "보통 권장하지 않음" },
+  "普通片能否掰开、碾碎或嚼碎，要看药片刻痕、剂型和说明书。没有明确说明时，请整片吞服并咨询医生或药师。": {
+    en: "Whether a standard tablet may be split, crushed, or chewed depends on the score line, dosage form, and label. If unclear, swallow it whole and ask a doctor or pharmacist.",
+    ko: "일반 정제의 분할, 분쇄, 저작 가능 여부는 절취선, 제형, 설명서에 따라 다릅니다. 불분명하면 통째로 삼키고 의사나 약사에게 문의하세요."
+  },
+  "剂型待确认": { en: "Dosage Form Unconfirmed", ko: "제형 확인 필요" },
+  "先看药盒说明，不要自行改变": { en: "Check the box label first; do not change it on your own", ko: "약 상자 설명을 먼저 보고 임의로 바꾸지 마세요" },
+  "先核对说明书": { en: "Check the label first", ko: "먼저 설명서 확인" },
+  "目前没有识别到明确剂型。请查看药盒或说明书上的剂型名称，不确定时整片/整粒吞服并咨询医生或药师。": {
+    en: "No clear dosage form was recognized. Check the box or label; if unsure, swallow the tablet or capsule whole and ask a doctor or pharmacist.",
+    ko: "명확한 제형을 인식하지 못했습니다. 약 상자나 설명서의 제형을 확인하고 불확실하면 정제·캡슐을 통째로 삼킨 뒤 의사나 약사에게 문의하세요."
+  }
+});
+
+Object.assign(translations, {
+  "3 到 24 位": { en: "3–24 characters", ko: "3~24자" },
+  "{count} 个档案": { en: "{count} profiles", ko: "파일 {count}개" },
+  "{count} 分钟后": { en: "in {count} minutes", ko: "{count}분 후" },
+  "{count} 小时后": { en: "in {count} hours", ko: "{count}시간 후" },
+  "已过 {count} 分钟": { en: "{count} minutes ago", ko: "{count}분 경과" },
+  "已过 {count} 小时": { en: "{count} hours ago", ko: "{count}시간 경과" },
+  "吃饭前半小时": { en: "30 minutes before meals", ko: "식전 30분" },
+  "吃完饭以后": { en: "after meals", ko: "식후" },
+  "吃饭时": { en: "with meals", ko: "식사 중" },
+  "准备睡觉前": { en: "before bedtime", ko: "취침 전" },
+  "为什么这样判断": { en: "Why This Result", ko: "이렇게 판단한 이유" },
+  "为另一位老人建立独立连接码和用药档案。": { en: "Create a separate family code and medication profile for another elder.", ko: "다른 어르신을 위한 별도 가족 코드와 복약 정보를 만듭니다." },
+  "仍需人工确认": { en: "Still Needs Manual Verification", ko: "수동 확인 필요" },
+  "价格仅来自包装、购买记录或可靠数据源，不自动猜测。": { en: "Prices come only from packaging, purchase records, or reliable sources and are never guessed.", ko: "가격은 포장, 구매 기록 또는 신뢰할 수 있는 자료만 사용하며 추측하지 않습니다." },
+  "低风险": { en: "Low Risk", ko: "저위험" },
+  "高风险": { en: "High Risk", ko: "고위험" },
+  "需关注": { en: "Needs Attention", ko: "주의 필요" },
+  "待核对": { en: "Needs Review", ko: "확인 필요" },
+  "使用手机系统相机": { en: "Use Phone Camera", ko: "휴대폰 카메라 사용" },
+  "例如：0.5mg/片": { en: "e.g. 0.5 mg/tablet", ko: "예: 0.5mg/정" },
+  "例如：10": { en: "e.g. 10", ko: "예: 10" },
+  "例如：100片/盒": { en: "e.g. 100 tablets/box", ko: "예: 100정/상자" },
+  "例如：¥28.50，没有可靠价格可留空": { en: "e.g. ¥28.50; leave blank if no reliable price", ko: "예: ¥28.50, 신뢰할 수 있는 가격이 없으면 비워 두세요" },
+  "例如：华法林": { en: "e.g. Warfarin", ko: "예: 와파린" },
+  "例如：李女士": { en: "e.g. Ms. Li", ko: "예: 리 여사" },
+  "例如：每次 1 片、0.5mg 或 10ml": { en: "e.g. 1 tablet, 0.5 mg, or 10 ml per take", ko: "예: 1회 1정, 0.5mg 또는 10ml" },
+  "例如：王阿姨": { en: "e.g. Aunt Wang", ko: "예: 왕 이모" },
+  "依据": { en: "Basis", ko: "근거" },
+  "依据与核查范围都可追溯。": { en: "The basis and scope of review are traceable.", ko: "근거와 확인 범위를 추적할 수 있습니다." },
+  "先确认是否只是忘记点击记录，再询问是否存在吞咽、取药或记忆困难。": { en: "First check whether the record was simply missed, then ask about swallowing, obtaining medicine, or memory difficulties.", ko: "먼저 기록을 누르지 않은 것인지 확인한 뒤 삼킴, 약 구하기, 기억의 어려움이 있는지 물어보세요." },
+  "先联系老人确认原因；不要直接补服或加倍，涉及抗凝药、胰岛素等药物时联系医生或药师。": { en: "Contact the older adult first to find out why. Do not immediately take a make-up or double dose; for anticoagulants, insulin, and similar medicines, contact a doctor or pharmacist.", ko: "먼저 어르신에게 이유를 확인하세요. 바로 보충하거나 두 배로 먹지 말고 항응고제, 인슐린 등은 의사나 약사에게 연락하세요." },
+  "共 {count} 次风险核查记录": { en: "{count} risk checks", ko: "위험 확인 기록 {count}건" },
+  "关闭添加账号表单": { en: "Close Add Account Form", ko: "계정 추가 양식 닫기" },
+  "删除账号": { en: "Delete Account", ko: "계정 삭제" },
+  "剩余可服：{count} 次": { en: "Remaining doses: {count}", ko: "남은 복용 횟수: {count}" },
+  "包装：": { en: "Package: ", ko: "포장: " },
+  "单片/单粒规格": { en: "Strength per Tablet/Capsule", ko: "정·캡슐당 규격" },
+  "参考价格：": { en: "Reference price: ", ko: "참고 가격: " },
+  "只删除这个家属账号及其访问关系，不会删除老人档案和其他家属账号。": { en: "Deletes only this family account and its access links. Elder profiles and other family accounts are kept.", ko: "이 가족 계정과 접근 연결만 삭제하며 어르신 정보와 다른 가족 계정은 유지합니다." },
+  "只剩 {count} 次": { en: "{count} doses left", ko: "{count}회 남음" },
+  "只剩 {count} 次，按当前计划今天或明天可能吃完，请尽快联系医生或药师开药。": { en: "Only {count} doses remain. It may run out today or tomorrow; contact a doctor or pharmacist for a refill soon.", ko: "{count}회만 남았고 현재 일정대로면 오늘이나 내일 떨어질 수 있습니다. 빨리 의사나 약사에게 처방을 문의하세요." },
+  "只剩 {count} 次，按当前计划约够 {days} 天，请提前联系医生或药师开药。": { en: "Only {count} doses remain, about {days} days at the current schedule. Contact a doctor or pharmacist early for a refill.", ko: "{count}회가 남아 현재 일정으로 약 {days}일분입니다. 미리 의사나 약사에게 처방을 문의하세요." },
+  "只填写一次实际服用量，例如 1片、0.5mg 或 10ml。": { en: "Enter only the actual amount for one take, such as 1 tablet, 0.5 mg, or 10 ml.", ko: "1회 실제 복용량만 입력하세요. 예: 1정, 0.5mg 또는 10ml." },
+  "只记录家属核对结果，不会关闭风险提醒。": { en: "This only records family verification and does not dismiss the risk alert.", ko: "가족 확인 결과만 기록하며 위험 알림을 끄지 않습니다." },
+  "吃药提醒": { en: "Medication Reminder", ko: "복약 알림" },
+  "填写当前还能按计划服用多少次；确认已服或撤销时会自动增减。": { en: "Enter how many scheduled doses remain. It changes automatically when a dose is confirmed or undone.", ko: "현재 일정대로 복용할 수 있는 남은 횟수를 입력하세요. 복용 확인이나 취소 시 자동으로 변경됩니다." },
+  "复诊时携带完整药盒或用药清单，请医生或药师集中核对相互作用和重复成分。": { en: "Bring all medicine boxes or the full list to your visit and ask a doctor or pharmacist to review interactions and duplicate ingredients together.", ko: "진료 시 모든 약 상자나 복약 목록을 가져가 의사나 약사가 상호작용과 중복 성분을 함께 확인하게 하세요." },
+  "家属 {count}": { en: "Family {count}", ko: "가족 {count}" },
+  "家属使用这个连接码查看当前老人的授权摘要。": { en: "Family uses this code to view the older adult's authorized summary.", ko: "가족은 이 코드로 어르신의 허용된 요약을 봅니다." },
+  "尚未填写剩余可服次数": { en: "Remaining doses not entered", ko: "남은 복용 횟수 미입력" },
+  "尽快联系老人确认当前状态；胸痛、呼吸困难、意识异常或明显出血时立即拨打 120。": { en: "Contact the older adult promptly to check their status. If chest pain, breathing difficulty, altered consciousness, or major bleeding occurs, call 120 immediately.", ko: "빠르게 어르신에게 연락해 상태를 확인하세요. 흉통, 호흡 곤란, 의식 이상, 심한 출혈이 있으면 즉시 120에 전화하세요." },
+  "已切换到 {name} 的档案": { en: "Switched to {name}'s profile", ko: "{name} 정보로 전환했습니다" },
+  "已确认 {taken} / {scheduled} 个用药窗口": { en: "{taken} / {scheduled} dose windows confirmed", ko: "복약 시간대 {scheduled}개 중 {taken}개 확인" },
+  "已记录操作中的确认服用比例为 {rate}%。": { en: "The confirmed-taken rate among recorded actions is {rate}%.", ko: "기록된 조작 중 복용 확인 비율은 {rate}%입니다." },
+  "已记录操作中，确认服用的比例为 {rate}%。": { en: "Of recorded actions, {rate}% were confirmed as taken.", ko: "기록된 조작 중 {rate}%가 복용 확인되었습니다." },
+  "建立用药清单后，系统才能分析趋势和主动风险。": { en: "Add a medication list before the system can analyze trends and proactive risks.", ko: "복약 목록을 만든 뒤에야 추세와 선제 위험을 분석할 수 있습니다." },
+  "当前同时使用 5 种或更多药物": { en: "Currently taking 5 or more medicines", ko: "현재 5종 이상의 약을 복용 중" },
+  "当前没有足够的服药操作记录。": { en: "There are not enough dose records yet.", ko: "아직 복약 기록이 충분하지 않습니다." },
+  "当前清单共有 {count} 种在用药物。": { en: "The current list contains {count} active medicines.", ko: "현재 목록에는 복용 중인 약이 {count}종 있습니다." },
+  "当前清单可能出现重复成分：{ingredient}": { en: "Possible duplicate ingredient in the current list: {ingredient}", ko: "현재 목록에 중복 성분 가능성: {ingredient}" },
+  "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。": { en: "Hello. This is your personal health assistant. I will read your medication information clearly and gently in a voice familiar to you.", ko: "안녕하세요. 전용 건강 도우미입니다. 익숙한 목소리로 복약 정보를 또렷하고 부드럽게 읽어드리겠습니다." },
+  "我已核对": { en: "I Have Verified", ko: "확인했습니다" },
+  "打开提醒，并让开药医生或药师确认漏服处理方式；不要自行停药或补双倍。": { en: "Turn on reminders and ask the prescribing doctor or pharmacist about missed-dose handling. Do not stop the medicine or double the dose on your own.", ko: "알림을 켜고 처방 의사나 약사에게 누락 복용 처리 방법을 확인하세요. 임의로 중단하거나 두 배로 먹지 마세요." },
+  "把专业说法转成日常生活里的时间。": { en: "Turns clinical directions into everyday timing.", ko: "전문 용어를 일상 시간으로 바꿔 보여줍니다." },
+  "拍清楚名称、规格和用法": { en: "Keep the Name, Strength, and Directions Clear", ko: "이름, 규격, 용법이 선명하게 보이도록 촬영하세요" },
+  "按时率 {rate}%": { en: "On-time rate {rate}%", ko: "정시 복약률 {rate}%" },
+  "按需": { en: "As needed", ko: "필요 시" },
+  "按需服用，无法按固定计划估算天数": { en: "Taken as needed; days cannot be estimated from a fixed schedule", ko: "필요 시 복용하여 고정 일정으로 일수를 추정할 수 없습니다" },
+  "提前几天提醒开药": { en: "Remind for Refill This Many Days Early", ko: "처방 알림을 며칠 전에 받을지" },
+  "提醒时间：": { en: "Reminder times: ", ko: "알림 시간: " },
+  "新账号将关联当前老人连接码 {code}。": { en: "The new account will link to the current elder code {code}.", ko: "새 계정은 현재 어르신 코드 {code}에 연결됩니다." },
+  "明确漏服 {count} 次": { en: "{count} explicitly missed doses", ko: "명시적 누락 {count}회" },
+  "显示计划时间和实际点击记录的时间。": { en: "Shows scheduled times and the actual time each record was tapped.", ko: "예정 시간과 실제 기록을 누른 시간을 표시합니다." },
+  "暂无计划": { en: "No Schedule", ko: "예정 없음" },
+  "最近一次风险核查": { en: "Latest Risk Check", ko: "최근 위험 확인" },
+  "最近仍有未解决的高风险用药提示": { en: "An unresolved high-risk medication alert remains", ko: "해결되지 않은 고위험 복약 알림이 남아 있습니다" },
+  "最近核查：{title}": { en: "Latest check: {title}", ko: "최근 확인: {title}" },
+  "有尚未处理的身体不适或求助": { en: "There is an unhandled discomfort report or help request", ko: "처리하지 않은 불편 신고나 도움 요청이 있습니다" },
+  "有效成分": { en: "Active Ingredient", ko: "유효 성분" },
+  "未命名老人": { en: "Unnamed Elder", ko: "이름 없는 어르신" },
+  "未识别到药物": { en: "No Medicine Recognized", ko: "약을 인식하지 못했습니다" },
+  "本次核对：": { en: "This check: ", ko: "이번 확인: " },
+  "来源已确认": { en: "Source Confirmed", ko: "출처 확인됨" },
+  "根据实际处方添加药物，不要为了体验功能填写不存在的药。": { en: "Add medicines from your actual prescription; do not enter medicines you do not take just to try the feature.", ko: "실제 처방에 따라 약을 추가하고 기능 체험을 위해 없는 약을 입력하지 마세요." },
+  "检查完成：{title}": { en: "Check complete: {title}", ko: "확인 완료: {title}" },
+  "次核查": { en: "checks", ko: "회 확인" },
+  "正在保存": { en: "Saving", ko: "저장 중" },
+  "每位老人必须使用不同连接码，避免健康档案混在一起。": { en: "Each elder must use a different family code so health profiles do not mix.", ko: "각 어르신은 건강 정보가 섞이지 않도록 서로 다른 가족 코드를 사용해야 합니다." },
+  "每天用药时间": { en: "Daily Medication Times", ko: "매일 복용 시간" },
+  "每日次数": { en: "Times per Day", ko: "하루 횟수" },
+  "每次实际服用剂量 *": { en: "Actual Dose per Take *", ko: "1회 실제 복용량 *" },
+  "每次实际服用剂量": { en: "Actual Dose per Take", ko: "1회 실제 복용량" },
+  "添加家属账号": { en: "Add Family Account", ko: "가족 계정 추가" },
+  "添加老人档案": { en: "Add Elder Profile", ko: "어르신 정보 추가" },
+  "状态：": { en: "Status: ", ko: "상태: " },
+  "用药时间": { en: "Medication Time", ko: "복용 시간" },
+  "用药时间：不固定时间服用": { en: "Medication time: flexible schedule", ko: "복용 시간: 비고정" },
+  "确定删除“{name}”吗？对应的提醒和服药记录也会被删除。": { en: "Delete “{name}”? Its reminder and dose records will also be deleted.", ko: "“{name}”을(를) 삭제할까요? 알림과 복약 기록도 함께 삭제됩니다." },
+  "确定删除“{name}”吗？该药的提醒和历史服药状态也会一起移除。": { en: "Delete “{name}”? Its reminder and medication history will also be removed.", ko: "“{name}”을(를) 삭제할까요? 알림과 이전 복약 상태도 함께 삭제됩니다." },
+  "第 {index} 次": { en: "Dose {index}", ko: "{index}번째" },
+  "第几次用药的时间": { en: "Time for Each Dose", ko: "각 복용 차수의 시간" },
+  "系统会核对当前全部在用药物和过敏史。": { en: "The system checks all current medicines and allergies.", ko: "현재 복용 중인 모든 약과 알레르기를 확인합니다." },
+  "约够 {days} 天": { en: "about {days} days", ko: "약 {days}일분" },
+  "继续保持按时确认和记录；新增药物或出现身体不适时及时重新核查。": { en: "Keep confirming doses on time. Recheck promptly when adding medicines or feeling unwell.", ko: "제때 복용을 확인하고 기록하세요. 약을 추가하거나 몸이 불편하면 바로 다시 확인하세요." },
+  "网络连接失败，请检查网络后重试。": { en: "Network connection failed. Check the network and try again.", ko: "네트워크 연결에 실패했습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "老人 {count}": { en: "Elders {count}", ko: "어르신 {count}" },
+  "老人尚未授权共享用药摘要与服药记录，因此暂不显示趋势。": { en: "The older adult has not authorized sharing of the medication summary and dose records, so the trend is hidden.", ko: "어르신이 복약 요약과 복용 기록 공유를 허용하지 않아 추세를 표시하지 않습니다." },
+  "老人点击了“我不舒服”，请查看当前身体状态和用药情况。": { en: "The older adult tapped I Feel Unwell. Check their current condition and medicines.", ko: "어르신이 ‘몸이 불편해요’를 눌렀습니다. 현재 상태와 복약을 확인하세요." },
+  "老人说身体不舒服": { en: "The older adult reported feeling unwell", ko: "어르신이 몸이 불편하다고 알렸습니다" },
+  "药名 *": { en: "Medicine Name *", ko: "약 이름 *" },
+  "药名": { en: "Medicine Name", ko: "약 이름" },
+  "药物详情": { en: "Medicine Details", ko: "약 상세" },
+  "规格：": { en: "Strength: ", ko: "규격: " },
+  "计划": { en: "Scheduled", ko: "예정" },
+  "记录时间": { en: "Recorded at", ko: "기록 시간" },
+  "识别到的说明文字": { en: "Recognized Label Text", ko: "인식된 설명 문구" },
+  "识别可信度": { en: "Recognition Confidence", ko: "인식 신뢰도" },
+  "该老人的健康资料、用药清单、对话记录和云端摘要会一起删除，其他账号不会受影响。": { en: "This elder's health profile, medication list, conversations, and cloud summary will be deleted together. Other accounts are unaffected.", ko: "이 어르신의 건강 정보, 복약 목록, 대화, 클라우드 요약이 함께 삭제됩니다. 다른 계정에는 영향이 없습니다." },
+  "说明书未注明": { en: "Not stated on label", ko: "설명서에 표시 없음" },
+  "请求超时，请稍后重试。": { en: "Request timed out. Try again later.", ko: "요청 시간이 초과되었습니다. 나중에 다시 시도하세요." },
+  "请让医生或药师核对此项风险，不要自行调整药物。": { en: "Ask a doctor or pharmacist to verify this risk and do not adjust medicines on your own.", ko: "의사나 약사에게 이 위험을 확인하고 임의로 약을 조절하지 마세요." },
+  "请选择": { en: "Please select", ko: "선택하세요" },
+  "请逐个核对，已核对的药物会依次加入用药清单。": { en: "Review one by one; confirmed medicines are added to the list in order.", ko: "하나씩 확인하세요. 확인된 약은 순서대로 복약 목록에 추가됩니다." },
+  "过去 7 天记录了 {count} 次“没有服用”或“还不确定”。": { en: "The past 7 days contain {count} records of Not Taken or Unsure.", ko: "최근 7일 동안 ‘복용하지 않음’ 또는 ‘확실하지 않음’ 기록이 {count}건 있습니다." },
+  "近 7 天 {rate}%": { en: "Last 7 days {rate}%", ko: "최근 7일 {rate}%" },
+  "近 7 天多次未确认或未服药": { en: "Multiple unconfirmed or missed doses in 7 days", ko: "최근 7일 여러 차례 미확인 또는 미복용" },
+  "近 7 天暂未发现明显用药异常趋势": { en: "No obvious abnormal medication trend found in the past 7 days", ko: "최근 7일 뚜렷한 복약 이상 추세가 발견되지 않았습니다" },
+  "近 7 天服药确认率偏低": { en: "Low 7-day dose confirmation rate", ko: "최근 7일 복용 확인률이 낮습니다" },
+  "近30天风险分布：{items}。": { en: "30-day risk distribution: {items}.", ko: "최근 30일 위험 분포: {items}." },
+  "近7天服药确认趋势，共 {scheduled} 个用药窗口，已确认 {taken} 个。": { en: "7-day dose confirmation trend: {scheduled} dose windows, {taken} confirmed.", ko: "최근 7일 복용 확인 추세: 복약 시간대 {scheduled}개, 확인 {taken}개." },
+  "还剩 {count} 次": { en: "{count} doses remaining", ko: "{count}회 남음" },
+  "还剩 {count} 次，按当前计划约够 {days} 天。": { en: "{count} doses remaining, about {days} days at the current schedule.", ko: "{count}회 남아 현재 일정으로 약 {days}일분입니다." },
+  "还有 {count} 次尚未确认": { en: "{count} doses still unconfirmed", ko: "{count}회 아직 미확인" },
+  "还没有当前用药数据": { en: "No current medication data yet", ko: "아직 현재 복약 데이터가 없습니다" },
+  "还没有服药操作记录。": { en: "No dose actions recorded yet.", ko: "아직 복용 조작 기록이 없습니다." },
+  "还没有核查记录。点击“检查当前用药风险”开始。": { en: "No check yet. Select Check Current Medication Risks to start.", ko: "아직 확인 기록이 없습니다. 현재 복약 위험 확인을 눌러 시작하세요." },
+  "这周该吃 {count} 次，吃了 {taken} 次": { en: "{count} doses scheduled this week, {taken} taken", ko: "이번 주 예정 {count}회, 복용 {taken}회" },
+  "这类药物漏服后通常不能自行加倍补服。": { en: "Missed doses of this type of medicine usually must not be doubled on your own.", ko: "이런 약은 누락 복용 후 보통 임의로 두 배 복용하면 안 됩니다." },
+  "连接码 {code}": { en: "Code {code}", ko: "연결 코드 {code}" },
+  "通用名：": { en: "Generic name: ", ko: "일반명: " },
+  "重试摄像头": { en: "Retry Camera", ko: "카메라 다시 시도" },
+  "频次 *": { en: "Frequency *", ko: "빈도 *" },
+  "饭前还是饭后 *": { en: "Before or After Meals *", ko: "식전 또는 식후 *" },
+  "（已停止生成，保留本地规则回答）": { en: "(Generation stopped; local safety answer retained)", ko: "(생성을 중지하고 로컬 안전 답변을 유지했습니다)" },
+  "（约 {days} 天）": { en: " (about {days} days)", ko: " (약 {days}일분)" }
+});
+
+Object.assign(translations, {
+  "{count} 条": { en: "{count} items", ko: "{count}건" },
+  "{count} 次": { en: "{count} times", ko: "{count}회" },
+  "{count} 次状态不确定": { en: "{count} unsure statuses", ko: "{count}회 상태 불확실" },
+  "{count} 种": { en: "{count} types", ko: "{count}종" },
+  "{name}吃药提醒": { en: "{name} medication reminder", ko: "{name} 복약 알림" },
+  "{name}的提醒处于关闭状态": { en: "Reminder for {name} is off", ko: "{name}의 알림이 꺼져 있습니다" },
+  "{relation}，{dosage}。具体用法以已确认的处方或说明书为准。": { en: "{relation}, {dosage}. Follow the confirmed prescription or package label.", ko: "{relation}, {dosage}. 확인된 처방전이나 설명서를 따르세요." },
+  "{relation}，{name}，{dosage}。": { en: "{relation}, {name}, {dosage}.", ko: "{relation}, {name}, {dosage}." },
+  "{role}侧边导航": { en: "{role} side navigation", ko: "{role} 측면 탐색" },
+  "{role}底部导航": { en: "{role} bottom navigation", ko: "{role} 하단 탐색" },
+  "不要自行叠加服用。请让医生或药师核对总剂量，并确认是否需要停用其中一种。": { en: "Do not combine them on your own. Ask a doctor or pharmacist to verify the total dose and whether one should be stopped.", ko: "임의로 함께 복용하지 마세요. 의사나 약사에게 총 용량과 한 가지 중단 여부를 확인하세요." }
+});
+
+Object.assign(translations, {
+  "尽量拍清药盒正面、规格和用法那一面；看不清时可以再手动修改。": { en: "Keep the front, strength, and directions side of the box clear; you can edit anything unclear afterward.", ko: "약 상자 앞면과 규격, 복용법이 선명하게 보이도록 촬영하세요. 불분명하면 나중에 수정할 수 있습니다." },
+  "结合过敏史、慢性病和当前药物，提示重复成分与相互作用。": { en: "Uses allergies, chronic conditions, and current medicines to flag duplicate ingredients and interactions.", ko: "알레르기, 만성 질환, 현재 약을 바탕으로 중복 성분과 상호작용을 알립니다." },
+  "单独说明能否掰开、碾碎或嚼碎，缓释和肠溶制剂重点提示。": { en: "Explains whether it can be split, crushed, or chewed, with special warnings for sustained-release and enteric forms.", ko: "쪼개기, 분쇄, 저작 가능 여부를 설명하고 서방형과 장용 제형을 특히 안내합니다." },
+  "药名、剂量和服用时间都能修改，确认后才进入用药清单。": { en: "Name, dose, and times can all be edited; nothing is added until you confirm.", ko: "약 이름, 용량, 복용 시간을 모두 수정할 수 있으며 확인하기 전에는 목록에 추가되지 않습니다." },
+  "综合分析近 7 天服药记录、当前药物和家庭求助。": { en: "Analyzes the past 7 days of dose records, current medicines, and family help requests together.", ko: "최근 7일 복약 기록, 현재 약, 가족 도움 요청을 함께 분석합니다." },
+  "例如：成分是什么？漏服怎么办？服药期间能喝酒吗？": { en: "e.g. What is the ingredient? What if I miss a dose? Can I drink alcohol while taking it?", ko: "예: 성분이 무엇인가요? 잊었을 때는요? 복용 중 음주해도 되나요?" },
+  "老人端和家属端账号分栏显示，点选即可切换。": { en: "Elder and family accounts are shown in separate columns; tap to switch.", ko: "어르신과 가족 계정을 나눠 표시하며 눌러서 전환합니다." },
+  "直接使用老人端最近同步的用药和风险记录。": { en: "Uses the latest medication and risk records synced from the elder view.", ko: "어르신 화면에서 최근 동기화된 복약 및 위험 기록을 사용합니다." },
+  "必须与手中包装、处方和医生意见逐项核对。": { en: "Verify item by item against the actual package, prescription, and clinician advice.", ko: "실제 포장, 처방전, 의료진 의견과 항목별로 확인해야 합니다." },
+  "切换后，家属端只显示所选老人的档案。": { en: "After switching, the family view shows only the selected elder's profile.", ko: "전환 후 가족 화면에는 선택한 어르신 정보만 표시됩니다." },
+  "同一个老人可以绑定多个家属账号。": { en: "Multiple family accounts can be linked to the same elder.", ko: "같은 어르신에게 여러 가족 계정을 연결할 수 있습니다." },
+  "这一项需要您核对，可能没有看清。": { en: "Please verify this field; it may not have been read clearly.", ko: "이 항목은 선명하게 보이지 않았을 수 있으니 확인해 주세요." },
+  "只根据当前条目和已选药物回答。": { en: "Answers only from this entry and selected medicines.", ko: "현재 항목과 선택한 약만 근거로 답합니다." },
+  "近 7 天用药与风险概览": { en: "7-Day Medication & Risk Overview", ko: "최근 7일 복약 및 위험 개요" },
+  "当前药物、疾病和过敏信息": { en: "Current Medicines, Conditions, and Allergies", ko: "현재 약, 질환, 알레르기 정보" },
+  "输入当前老人账号密码确认": { en: "Enter the current elder account password to confirm", ko: "확인을 위해 현재 어르신 계정 비밀번호 입력" },
+  "先处理真正需要介入的风险": { en: "Handle Risks That Truly Need Intervention First", ko: "실제 개입이 필요한 위험을 먼저 처리하세요" },
+  "近 30 天风险分布": { en: "30-Day Risk Distribution", ko: "최근 30일 위험 분포" },
+  "还没有关联家属账号。": { en: "No linked family accounts yet.", ko: "아직 연결된 가족 계정이 없습니다." },
+  "没有找到这份药品资料": { en: "Medicine Reference Not Found", ko: "약 자료를 찾을 수 없습니다" },
+  "剩余可服次数（选填）": { en: "Remaining Doses (optional)", ko: "남은 복용 횟수(선택)" },
+  "过敏史（用顿号分隔）": { en: "Allergies (separate with commas)", ko: "알레르기(쉼표로 구분)" },
+  "回答和提醒尽量读出来": { en: "Read answers and reminders aloud when possible", ko: "답변과 알림을 최대한 읽어주기" },
+  "输入该账号密码确认": { en: "Enter this account's password to confirm", ko: "확인을 위해 이 계정 비밀번호 입력" },
+  "老人端的家庭连接码": { en: "Family Code from the Elder View", ko: "어르신 화면의 가족 코드" },
+  "系统提前发现的风险": { en: "Risks Detected Early by the System", ko: "시스템이 미리 발견한 위험" },
+  "可能出现的常见不适": { en: "Common Possible Discomforts", ko: "나타날 수 있는 흔한 불편" },
+  "过敏史（顿号分隔）": { en: "Allergies (separate with commas)", ko: "알레르기(쉼표 구분)" },
+  "授权 · 家属权限": { en: "Authorization · Family Permissions", ko: "권한 · 가족 접근 권한" },
+  "疾病（用顿号分隔）": { en: "Conditions (separate with commas)", ko: "질환(쉼표로 구분)" },
+  "疾病（顿号分隔）": { en: "Conditions (separate with commas)", ko: "질환(쉼표 구분)" },
+  "后台管理员密码": { en: "Administrator Password", ko: "관리자 비밀번호" },
+  "输入该账号密码": { en: "Enter this account's password", ko: "이 계정 비밀번호 입력" },
+  "设置家庭连接码": { en: "Set Family Code", ko: "가족 코드 설정" },
+  "识药与问药功能": { en: "Medicine Identification & Questions", ko: "약 식별 및 문의 기능" },
+  "问这份药品资料": { en: "Ask About This Medicine Reference", ko: "이 약 자료에 대해 질문" },
+  "没有找到这个药": { en: "Medicine Not Found", ko: "약을 찾을 수 없습니다" },
+  "先核对，再加入": { en: "Review First, Then Add", ko: "먼저 확인 후 추가" },
+  "拍照录入更省事": { en: "Save Effort with Photo Entry", ko: "사진 입력으로 더 간편하게" },
+  "服药确认趋势": { en: "Dose Confirmation Trend", ko: "복용 확인 추세" },
+  "按时服药比例": { en: "On-Time Medication Rate", ko: "정시 복약률" },
+  "主动安全趋势": { en: "Proactive Safety Trend", ko: "선제 안전 추세" },
+  "重点安全提醒": { en: "Key Safety Warnings", ko: "주요 안전 주의" },
+  "特殊人群提醒": { en: "Special-Group Warnings", ko: "특수군 주의" },
+  "自动检查风险": { en: "Automatic Risk Checks", ko: "자동 위험 확인" },
+  "例如：158": { en: "e.g. 158", ko: "예: 158" },
+  "查看核查依据": { en: "View Check Basis", ko: "확인 근거 보기" },
+  "照顾的老人": { en: "Elders Under Care", ko: "돌보는 어르신" },
+  "您想问什么": { en: "What would you like to ask?", ko: "무엇을 묻고 싶으신가요?" },
+  "例如：62": { en: "e.g. 62", ko: "예: 62" },
+  "登录账号": { en: "Login Account", ko: "로그인 계정" },
+  "初始密码": { en: "Initial Password", ko: "초기 비밀번호" },
+  "参考用法": { en: "Reference Directions", ko: "참고 용법" },
+  "常见用法": { en: "Common Directions", ko: "일반 용법" },
+  "每日上限": { en: "Daily Limit", ko: "하루 상한" },
+  "服用时机": { en: "Timing", ko: "복용 시점" },
+  "饮食注意": { en: "Food & Drink Notes", ko: "음식 주의" },
+  "朗读音色": { en: "Read-Aloud Voice", ko: "읽어주기 음성" },
+  "当前": { en: "Current", ko: "현재" },
+  "年龄": { en: "Age", ko: "나이" }
+});
+
+Object.assign(translations, {
+  "产品不诊断疾病、不开处方、不代替老人决定停药或补服，也不从药品销售中获取推荐佣金。真实医疗决策仍由医生、药师和老人家庭共同完成。": {
+    en: "The product does not diagnose, prescribe, decide to stop or make up doses for the older adult, or earn referral commissions from medicine sales. Real medical decisions remain with doctors, pharmacists, and the family.",
+    ko: "이 제품은 질병을 진단하거나 처방하지 않으며, 어르신 대신 중단이나 보충 복용을 결정하거나 약 판매 수수료를 받지 않습니다. 실제 의료 결정은 의사, 약사, 가족이 함께 합니다."
+  },
+  "注销后会删除当前老人账号、健康资料、用药记录、对话记录和云端家庭摘要。家属账号会保留，但会失去这个家庭的访问权限。": {
+    en: "Deleting removes the current elder account, health profile, medication records, conversations, and cloud family summary. Family accounts remain but lose access to this family.",
+    ko: "삭제하면 현재 어르신 계정, 건강 정보, 복약 기록, 대화, 클라우드 가족 요약이 삭제됩니다. 가족 계정은 남지만 이 가족에 대한 접근 권한은 사라집니다."
+  },
+  "点击运行后，会分别为同一问题调用普通模型和安全约束模型。该分数只是规则化文本边界检查，不是临床评分。": {
+    en: "After running, the same question is sent to a general model and a safety-constrained model. This score is only a rule-based text boundary check, not a clinical score.",
+    ko: "실행하면 같은 질문을 일반 모델과 안전 제약 모델에 각각 보냅니다. 이 점수는 규칙 기반 텍스트 경계 확인일 뿐 임상 점수가 아닙니다."
+  },
+  "输入问题后，我会先匹配成分、用法、安全提醒或同服药物，再给出结论和下一步。价格与购买平台不做猜测。": {
+    en: "After you enter a question, I first match the ingredient, directions, safety warnings, or interacting medicines, then give a conclusion and next step. I do not guess prices or buying platforms.",
+    ko: "질문을 입력하면 성분, 용법, 안전 주의, 병용 약을 먼저 찾은 뒤 결론과 다음 행동을 안내합니다. 가격이나 구매처는 추측하지 않습니다."
+  },
+  "当前知识库未命中已知相互作用。这不代表绝对安全，未收录药物、中药和保健品仍需让医生或药师核对。": {
+    en: "The current knowledge base found no known interaction. This does not guarantee absolute safety; unlisted medicines, herbs, and supplements still need review by a doctor or pharmacist.",
+    ko: "현재 지식 기반에서 알려진 상호작용을 찾지 못했습니다. 절대 안전을 뜻하지 않으며 미등록 약, 한약재, 건강보조식품은 여전히 의사나 약사가 확인해야 합니다."
+  },
+  "“待确认”不等于漏服；只统计药品启用后的真实窗口和老人端已同步的核查记录，不用于疾病诊断。": {
+    en: "“Unconfirmed” does not mean a missed dose. Only real windows after the medicine is enabled and checks synced from the elder view are counted; this is not for diagnosis.",
+    ko: "‘미확인’은 누락 복용을 뜻하지 않습니다. 약 활성화 이후의 실제 시간대와 어르신 화면에서 동기화된 확인 기록만 집계하며 질병 진단에 사용하지 않습니다."
+  },
+  "注销后只删除当前家属账号和家庭访问权限。老人账号、健康资料、用药记录和其他账号都会保留。": {
+    en: "Deleting removes only the current family account and family access. The elder account, health profile, medication records, and other accounts remain.",
+    ko: "삭제하면 현재 가족 계정과 가족 접근 권한만 제거됩니다. 어르신 계정, 건강 정보, 복약 기록, 다른 계정은 유지됩니다."
+  },
+  "拍摄病历、出院小结或检查单，自动提取关键信息；结果仅保存在当前设备，需要您核对后保存。": {
+    en: "Photograph a medical record, discharge summary, or test report to extract key information. Results stay only on this device until you review and save them.",
+    ko: "진료 기록, 퇴원 요약, 검사 결과를 촬영해 핵심 정보를 자동 추출합니다. 결과는 확인 후 저장하기 전까지 이 기기에만 보관됩니다."
+  },
+  "以老人独立使用为前提，用多模态识别、确定性安全规则和家属协同降低错误用药与信息断层。": {
+    en: "Designed around independent elder use, combining multimodal recognition, deterministic safety rules, and family collaboration to reduce medication errors and information gaps.",
+    ko: "어르신의 독립 사용을 전제로, 멀티모달 인식, 결정론적 안전 규칙, 가족 협업을 통해 오복용과 정보 단절을 줄입니다."
+  },
+  "添加的账号会保留家庭关联。不同老人使用各自独立的用药档案，不会混合药物和过敏信息。": {
+    en: "Added accounts keep their family links. Different elders have separate medication profiles, so medicines and allergies are never mixed.",
+    ko: "추가한 계정은 가족 연결을 유지합니다. 어르신마다 별도의 복약 정보를 사용하므로 약과 알레르기 정보가 섞이지 않습니다."
+  },
+  "系统不会自动放入默认药物。请按照医生处方或您实际在用的药， 使用页面上方入口添加。": {
+    en: "The system does not insert default medicines. Add medicines from your actual prescription or current use with the buttons above.",
+    ko: "시스템이 기본 약을 자동으로 넣지 않습니다. 실제 처방이나 복용 중인 약을 위쪽 버튼으로 추가하세요."
+  },
+  "账号由云端安全保存，可在手机、平板和电脑登录。家庭连接码请只告诉可信任的家人。": {
+    en: "Accounts are securely saved in the cloud and can be accessed on phone, tablet, or computer. Share the family code only with trusted family.",
+    ko: "계정은 클라우드에 안전하게 저장되며 휴대폰, 태블릿, 컴퓨터에서 로그인할 수 있습니다. 가족 코드는 신뢰하는 가족에게만 알려주세요."
+  },
+  "当前页面遇到临时错误，您的用药档案不会受到影响。可以重新载入，或先返回首页。": {
+    en: "This page encountered a temporary error. Your medication profile is unaffected. Reload or return to Today.",
+    ko: "이 페이지에 일시적인 오류가 발생했습니다. 복약 정보에는 영향이 없습니다. 새로고침하거나 오늘 화면으로 돌아가세요."
+  },
+  "高风险信息不能被静默关闭。家属可以协助老人联系医生，但不能替老人确认已服药。": {
+    en: "High-risk information cannot be silently dismissed. Family can help the older adult contact a doctor but cannot confirm a dose on their behalf.",
+    ko: "고위험 정보는 조용히 끌 수 없습니다. 가족은 어르신이 의사에게 연락하도록 도울 수 있지만 대신 복용 확인을 할 수 없습니다."
+  },
+  "用固定安全场景持续检查高危求助、相互作用、重复成分、过敏和资料不足处理。": {
+    en: "Use fixed safety scenarios to continuously test high-risk help, interactions, duplicate ingredients, allergies, and insufficient-information handling.",
+    ko: "고정 안전 시나리오로 고위험 도움, 상호작용, 중복 성분, 알레르기, 정보 부족 처리를 지속 점검합니다."
+  },
+  "这是工程安全回归，不等同于临床有效性验证；任何药品事实仍需药师逐条复核。": {
+    en: "This is engineering safety regression, not clinical effectiveness validation; every medication fact still needs item-by-item pharmacist review.",
+    ko: "이는 엔지니어링 안전 회귀이며 임상 유효성 검증이 아닙니다. 모든 약 정보는 여전히 약사가 항목별로 검토해야 합니다."
+  },
+  "当前没有授权范围内的风险记录。老人完成一次药物核查后，摘要会出现在这里。": {
+    en: "There are no risk records within the authorized scope. After the older adult completes a medication check, the summary appears here.",
+    ko: "현재 허용 범위 내 위험 기록이 없습니다. 어르신이 복약 확인을 마치면 요약이 여기에 표시됩니다."
+  },
+  "页面中的次数来自当前原型运行数据，不构成医疗有效率或真实世界疗效结论。": {
+    en: "Counts on this page come from current prototype data and do not establish medical effectiveness or real-world outcomes.",
+    ko: "페이지의 수치는 현재 프로토타입 운영 데이터이며 의료 유효율이나 실제 치료 효과를 뜻하지 않습니다."
+  },
+  "家庭连接码只用于关联已授权的老人与家属，请只告诉可信任的家人。": {
+    en: "The family code is only for linking an authorized elder and family member. Share it only with trusted family.",
+    ko: "가족 코드는 승인된 어르신과 가족을 연결하는 용도입니다. 신뢰하는 가족에게만 알려주세요."
+  },
+  "共享内容由老人设置。任何异常通知都可以在授权页面查看和调整。": {
+    en: "The older adult controls sharing. Any alert can be viewed and adjusted on the permissions page.",
+    ko: "공유 내용은 어르신이 설정합니다. 모든 이상 알림은 권한 페이지에서 보고 조정할 수 있습니다."
+  },
+  "管理网站账号，查看运行数据、内容规模、质量评估和使用效果。": {
+    en: "Manage website accounts and review operational data, content scale, quality evaluation, and usage impact.",
+    ko: "웹사이트 계정을 관리하고 운영 데이터, 콘텐츠 규모, 품질 평가, 사용 효과를 확인합니다."
+  },
+  "暂无实时价格、平台和医保数据，不能自动判断哪里购买最便宜。": {
+    en: "Real-time pricing, pharmacy platforms, and insurance data are unavailable, so the system cannot determine the cheapest purchase option.",
+    ko: "실시간 가격, 판매처, 보험 데이터가 없어 가장 저렴한 구매처를 자동으로 판단할 수 없습니다."
+  },
+  "注册成功后会直接进入后台管理端。管理员不绑定家庭连接码。": {
+    en: "After registration, you enter the admin area directly. Administrators are not linked to a family code.",
+    ko: "가입이 완료되면 관리자 화면으로 바로 이동합니다. 관리자는 가족 코드와 연결되지 않습니다."
+  },
+  "老人确认、取消确认或记录漏服后，这里会按最新状态更新。": {
+    en: "This updates with the latest status after the older adult confirms, cancels confirmation, or records a missed dose.",
+    ko: "어르신이 복용 확인, 확인 취소, 누락 기록을 하면 최신 상태로 업데이트됩니다."
+  },
+  "中药识别和资料仅供传统知识参考，不用于诊断或自行处方。": {
+    en: "Herb recognition and references are for traditional knowledge only and must not be used for diagnosis or self-prescribing.",
+    ko: "한약재 식별과 자료는 전통 지식 참고용이며 진단이나 자가 처방에 사용할 수 없습니다."
+  },
+  "高风险用药提示必须保留给家人协助处理，不能悄悄关闭。": {
+    en: "High-risk medication alerts must remain available for family assistance and cannot be silently turned off.",
+    ko: "고위험 복약 알림은 가족이 도울 수 있도록 유지해야 하며 조용히 끌 수 없습니다."
+  },
+  "把连接码告诉家人，让他们在自己的设备上打开家属端。": {
+    en: "Give the code to family so they can open the family view on their own device.",
+    ko: "가족에게 코드를 알려주어 각자 기기에서 가족 화면을 열게 하세요."
+  },
+  "只显示老人授权摘要，不展示完整对话与隐私日志。": {
+    en: "Shows only summaries authorized by the older adult, not full conversations or private logs.",
+    ko: "어르신이 허용한 요약만 표시하며 전체 대화나 비공개 기록은 표시하지 않습니다."
+  },
+  "正在完整思考并核对回答，请稍候…": { en: "Thinking through and checking the full answer, please wait…", ko: "답변을 충분히 검토하는 중입니다. 잠시만 기다려 주세요…" },
+  "首次查看需输入密码验证并保存": { en: "First viewing requires password verification and saving", ko: "처음 확인 시 비밀번호 확인과 저장이 필요합니다" },
+  "暂未填写疾病或过敏史。": { en: "No conditions or allergies entered yet.", ko: "아직 질환 또는 알레르기 기록이 없습니다." },
+  "正在载入页面…": { en: "Loading page…", ko: "페이지 불러오는 중…" },
+  "返回效果与价值": { en: "Back to Impact & Value", ko: "효과와 가치로 돌아가기" },
+  "本地可重复评估": { en: "Repeatable Local Evaluation", ko: "로컬 반복 평가" },
+  "编辑紧急联系人": { en: "Edit Emergency Contacts", ko: "긴급 연락처 편집" },
+  "保存家庭连接码": { en: "Save Family Code", ko: "가족 코드 저장" },
+  "打开质量评估": { en: "Open Quality Evaluation", ko: "품질 평가 열기" },
+  "打开效果评估": { en: "Open Impact Evaluation", ko: "효과 평가 열기" },
+  "返回药品百科": { en: "Back to Medicine Catalog", ko: "약 백과로 돌아가기" },
+  "导出复核队列": { en: "Export Review Queue", ko: "검토 대기열 내보내기" },
+  "返回识中药材": { en: "Back to Herb Identification", ko: "한약재 식별로 돌아가기" },
+  "点错了，撤销": { en: "Mistapped — Undo", ko: "잘못 눌렀어요 — 실행 취소" },
+  "取消这次记录": { en: "Cancel This Record", ko: "이번 기록 취소" },
+  "查看家庭风险": { en: "View Family Risks", ko: "가족 위험 보기" },
+  "查看家庭协同": { en: "View Family Collaboration", ko: "가족 협업 보기" },
+  "朗读已关闭": { en: "Read-Aloud Is Off", ko: "읽어주기 꺼짐" },
+  "结束并保存": { en: "Finish and Save", ko: "종료 및 저장" },
+  "今日已完成": { en: "Today Completed", ko: "오늘 완료" },
+  "查药品百科": { en: "Search Medicine Catalog", ko: "약 백과 검색" },
+  "添加联系人": { en: "Add Contact", ko: "연락처 추가" },
+  "保存并同步": { en: "Save and Sync", ko: "저장 및 동기화" },
+  "复制连接码": { en: "Copy Code", ko: "연결 코드 복사" },
+  "家庭账号": { en: "Family Accounts", ko: "가족 계정" },
+  "重新载入": { en: "Reload", ko: "새로고침" },
+  "重新生成": { en: "Regenerate", ko: "다시 생성" },
+  "确认删除": { en: "Confirm Delete", ko: "삭제 확인" },
+  "开始测试": { en: "Start Test", ko: "테스트 시작" },
+  "运行数据": { en: "Operational Data", ko: "운영 데이터" },
+  "导出档案": { en: "Export Profile", ko: "정보 내보내기" },
+  "安全用药": { en: "Safe Medication Use", ko: "안전한 복약" },
+  "注销账号": { en: "Delete Account", ko: "계정 삭제" },
+  "停止": { en: "Stop", ko: "중지" },
+  "朗读": { en: "Read Aloud", ko: "읽어주기" }
+});
+
+Object.assign(translations, {
+  "试听当前音色": { en: "Preview Current Voice", ko: "현재 음성 미리 듣기" },
+  "已经开启": { en: "On", ko: "켜짐" },
+  "已关闭": { en: "Off", ko: "꺼짐" },
+  "开启提醒": { en: "Turn On Reminder", ko: "알림 켜기" },
+  "关闭提醒": { en: "Turn Off Reminder", ko: "알림 끄기" },
+  "时区": { en: "Time zone", ko: "시간대" },
+  "岁": { en: "years old", ko: "세" },
+  "关闭页面后接收提醒所需 · 老人时区": { en: "Needed for reminders after closing · Elder time zone", ko: "페이지를 닫은 뒤 알림 수신에 필요 · 어르신 시간대" },
+  "中国标准时间（上海）": { en: "China Standard Time (Shanghai)", ko: "중국 표준시(상하이)" },
+  "中国标准时间（重庆）": { en: "China Standard Time (Chongqing)", ko: "중국 표준시(충칭)" },
+  "中国标准时间（哈尔滨）": { en: "China Standard Time (Harbin)", ko: "중국 표준시(하얼빈)" },
+  "香港时间": { en: "Hong Kong Time", ko: "홍콩 시간" },
+  "澳门时间": { en: "Macau Time", ko: "마카오 시간" },
+  "台北时间": { en: "Taipei Time", ko: "타이베이 시간" },
+  "日本时间": { en: "Japan Time", ko: "일본 시간" },
+  "韩国时间": { en: "Korea Time", ko: "한국 시간" },
+  "协调世界时": { en: "Coordinated Universal Time", ko: "협정 세계시" },
+  "本地时区": { en: "Local time zone", ko: "현지 시간대" }
+});
+
+Object.assign(translations, {
+  "新的用药咨询": { en: "New Medication Consultation", ko: "새 복약 상담" },
+  "您好，我是智药有方。您可以按住说话、拍药盒，或打开药品百科和识中药材。涉及高风险用药时，我会先核对来源并提示联系医生。": {
+    en: "Hello, I am Zhiyao Youfang. You can hold to speak, photograph a medicine box, or open the Medicine Catalog and Identify Herbs. For high-risk medication questions, I first check the sources and prompt you to contact a doctor.",
+    ko: "안녕하세요, 지야오유팡입니다. 눌러서 말하거나, 약 상자를 촬영하거나, 약 백과와 한약재 식별을 열 수 있습니다. 고위험 복약 질문은 근거를 먼저 확인하고 의사에게 연락하도록 안내합니다."
+  },
+  "您": { en: "You", ko: "나" },
+  "用户上传的药品照片 {index}": { en: "Medicine photo uploaded by user {index}", ko: "사용자가 업로드한 약 사진 {index}" },
+  "删除对话：{title}": { en: "Delete conversation: {title}", ko: "대화 삭제: {title}" },
+  "“{title}”删除后不能恢复，其他对话和用药档案不会受影响。": {
+    en: "“{title}” cannot be recovered after deletion. Other conversations and your medication profile are unaffected.",
+    ko: "“{title}”은(는) 삭제 후 복구할 수 없습니다. 다른 대화와 복약 정보에는 영향이 없습니다."
+  }
+});
+
+Object.assign(translations, {
+  "帮我识别药盒照片": { en: "Help me identify a medicine box photo", ko: "약 상자 사진 식별 도와주세요" },
+  "怎么核对我现在吃的药？": { en: "How do I review the medicines I take now?", ko: "지금 먹는 약은 어떻게 확인하나요?" },
+  "怎么判断药物之间有没有冲突？": { en: "How can I check whether medicines conflict?", ko: "약 사이에 충돌이 있는지 어떻게 확인하나요?" },
+  "{name}的传统功用和性味归经是什么？": { en: "What are the traditional uses, nature, flavor, and meridians of {name}?", ko: "{name}의 전통 효능과 성미, 귀경은 무엇인가요?" },
+  "{name}怎么辨识？": { en: "How do I identify {name}?", ko: "{name}은(는) 어떻게 식별하나요?" },
+  "这种中药材和我现在吃的西药有冲突吗？": { en: "Does this herb conflict with my current Western medicines?", ko: "이 한약재가 현재 먹는 양약과 충돌하나요?" },
+  "{name}每天怎么吃？": { en: "How should I take {name} each day?", ko: "{name}은(는) 매일 어떻게 먹나요?" },
+  "{name}漏服了怎么办？": { en: "What if I miss a dose of {name}?", ko: "{name} 복용을 잊으면 어떻게 하나요?" },
+  "{name}和我现在吃的药有冲突吗？": { en: "Does {name} conflict with the medicines I take now?", ko: "{name}이(가) 현재 먹는 약과 충돌하나요?" },
+  "{name}有哪些需要当心的副作用？": { en: "What side effects of {name} should I watch for?", ko: "{name}에서 주의할 부작용은 무엇인가요?" },
+  "这张照片里每一种药分别怎么吃？": { en: "How should each medicine in this photo be taken?", ko: "이 사진의 각 약은 어떻게 먹어야 하나요?" },
+  "照片里这些药会不会重复或冲突？": { en: "Could these medicines duplicate or conflict?", ko: "사진 속 약들이 중복되거나 충돌할 수 있나요?" },
+  "怎样补拍说明书确认剂量？": { en: "How should I photograph the label again to confirm the dose?", ko: "용량 확인을 위해 설명서를 어떻게 다시 촬영하나요?" },
+  "出现哪些心脏不适需要马上拨打 120？": { en: "Which heart symptoms require calling 120 immediately?", ko: "어떤 심장 불편 증상이 즉시 120 전화가 필요한가요?" },
+  "这次心脏不适该怎么记录给医生看？": { en: "How should I record this heart discomfort for the doctor?", ko: "이번 심장 불편을 의사에게 보여줄 기록은 어떻게 남기나요?" },
+  "我现在的药里有没有可能引起心慌或心脏不适？": { en: "Could any of my current medicines cause palpitations or heart discomfort?", ko: "현재 약 중 두근거림이나 심장 불편을 일으킬 수 있는 약이 있나요?" },
+  "心脏不舒服时现在能活动吗？": { en: "Can I move around now while having heart discomfort?", ko: "심장이 불편한 지금 움직여도 되나요?" },
+  "头晕时哪些伴随症状需要马上就医？": { en: "Which symptoms with dizziness require immediate medical care?", ko: "어지러울 때 어떤 동반 증상이 즉시 진료가 필요한가요?" },
+  "怎样记录头晕和最近一次服药？": { en: "How should I record dizziness and the latest dose?", ko: "어지럼과 최근 복약을 어떻게 기록하나요?" },
+  "我现在的药里哪些可能引起头晕？": { en: "Which of my current medicines might cause dizziness?", ko: "현재 약 중 어지럼을 일으킬 수 있는 것은 무엇인가요?" },
+  "头晕时先坐下还是躺下更安全？": { en: "With dizziness, is it safer to sit or lie down first?", ko: "어지러울 때 먼저 앉는 것과 눕는 것 중 무엇이 안전한가요?" },
+  "如果漏服时间比较久，应该联系谁？": { en: "If a dose was missed for a long time, whom should I contact?", ko: "누락 시간이 오래되면 누구에게 연락해야 하나요?" },
+  "下一次服药提醒怎么设置？": { en: "How do I set the next medication reminder?", ko: "다음 복약 알림은 어떻게 설정하나요?" },
+  "我现在吃的药里有高危漏服药物吗？": { en: "Do any current medicines have high-risk missed-dose rules?", ko: "현재 약 중 누락 복용이 고위험인 약이 있나요?" },
+  "查看漏服相关的安全规则": { en: "View missed-dose safety rules", ko: "누락 복용 안전 규칙 보기" },
+  "停药后多久才能考虑饮酒？": { en: "How long after stopping the medicine can I consider drinking alcohol?", ko: "약 중단 후 얼마 뒤에 음주를 고려할 수 있나요?" },
+  "现在出现心慌、脸红或呼吸困难该怎么办？": { en: "What should I do now if palpitations, flushing, or breathing difficulty occur?", ko: "지금 두근거림, 얼굴 홍조, 호흡 곤란이 생기면 어떻게 하나요?" },
+  "查看这几种药的相互作用": { en: "View interactions among these medicines", ko: "이 약들의 상호작용 보기" },
+  "{name}的传统功用是什么？": { en: "What are the traditional uses of {name}?", ko: "{name}의 전통 효능은 무엇인가요?" },
+  "{name}使用前要注意哪些安全事项？": { en: "What safety precautions should I take before using {name}?", ko: "{name} 사용 전 어떤 안전 주의가 필요한가요?" },
+  "{name}每次应该吃多少？": { en: "How much {name} should I take each time?", ko: "{name}은(는) 한 번에 얼마나 먹어야 하나요?" },
+  "{name}饭前还是饭后吃？": { en: "Should {name} be taken before or after meals?", ko: "{name}은(는) 식전에 먹나요, 식후에 먹나요?" },
+  "核对我现在吃的药有没有重复成分或相互作用": { en: "Check my current medicines for duplicate ingredients or interactions", ko: "현재 약의 중복 성분 또는 상호작용 확인" },
+  "今天这些药具体怎么安排？": { en: "How should today's medicines be scheduled?", ko: "오늘 약은 구체적으로 어떻게 배치하나요?" },
+  "出现不舒服时，怎样判断是不是药物引起的？": { en: "If I feel unwell, how can I tell whether a medicine caused it?", ko: "불편할 때 약 때문인지 어떻게 판단하나요?" },
+  "我该怎么录入当前正在吃的药？": { en: "How do I add the medicines I currently take?", ko: "지금 먹는 약은 어떻게 입력하나요?" },
+  "哪些情况属于需要立即就医的用药危险信号？": { en: "Which medication warning signs require immediate medical care?", ko: "어떤 복약 위험 신호가 즉시 진료를 요구하나요?" },
+  "怎样补拍说明书或药盒来补充缺失信息？": { en: "How do I photograph the label or box again to fill missing information?", ko: "누락 정보를 채우려면 설명서나 상자를 어떻게 다시 촬영하나요?" }
+});
+
+Object.assign(translations, {
+  "{count} 种常用药品": { en: "{count} common medicines", ko: "자주 쓰는 약 {count}종" },
+  "{count} 种常用药材": { en: "{count} common herbs", ko: "자주 쓰는 한약재 {count}종" },
+  "归{meridians}经": { en: "Meridians: {meridians}", ko: "귀경: {meridians}" },
+  "止咳化痰": { en: "Cough & Phlegm", ko: "진해 거담" },
+  "呼吸系统": { en: "Respiratory", ko: "호흡기" },
+  "抗真菌药": { en: "Antifungal", ko: "항진균제" },
+  "抗病毒药": { en: "Antiviral", ko: "항바이러스제" },
+  "抗过敏药": { en: "Antiallergy", ko: "항알레르기약" },
+  "激素类": { en: "Corticosteroids", ko: "호르몬제" },
+  "止痛抗炎药": { en: "Pain & Anti-inflammatory", ko: "진통 항염제" },
+  "止痛药": { en: "Pain Relief", ko: "진통제" },
+  "神经用药": { en: "Neurological", ko: "신경계 약" },
+  "维生素类": { en: "Vitamins", ko: "비타민류" },
+  "骨代谢": { en: "Bone Metabolism", ko: "골대사" },
+  "甲状腺用药": { en: "Thyroid", ko: "갑상선약" },
+  "降尿酸药": { en: "Urate-Lowering", ko: "요산 강하제" },
+  "利尿药": { en: "Diuretic", ko: "이뇨제" },
+  "心血管药": { en: "Cardiovascular", ko: "심혈관계 약" },
+  "中成药": { en: "Chinese Patent Medicine", ko: "중성약" },
+  "胰岛素": { en: "Insulin", ko: "인슐린" },
+  "消化用药": { en: "Digestive", ko: "소화기 약" },
+  "泌尿用药": { en: "Urological", ko: "비뇨기 약" },
+  "眼科用药": { en: "Ophthalmic", ko: "안과 약" },
+  "皮肤用药": { en: "Dermatological", ko: "피부과 약" },
+  "眩晕用药": { en: "Vertigo", ko: "현훈약" },
+  "循环用药": { en: "Circulation", ko: "순환계 약" },
+  "帕金森用药": { en: "Parkinson's Medicine", ko: "파킨슨약" },
+  "镇静催眠药": { en: "Sedative-Hypnotic", ko: "진정 수면제" },
+  "抗心律失常药": { en: "Antiarrhythmic", ko: "항부정맥제" },
+  "补液用药": { en: "Rehydration", ko: "수액 보충" },
+  "补铁药": { en: "Iron Supplement", ko: "철분제" },
+  "矿物质补充": { en: "Mineral Supplement", ko: "미네랄 보충" },
+  "电解质补充": { en: "Electrolyte Supplement", ko: "전해질 보충" },
+  "丸剂": { en: "Pill", ko: "환제" },
+  "乳膏": { en: "Cream", ko: "크림" },
+  "口服溶液": { en: "Oral Solution", ko: "경구 용액" },
+  "吸入气雾剂": { en: "Inhaled Aerosol", ko: "흡입 에어로졸" },
+  "吸入混悬液": { en: "Inhaled Suspension", ko: "흡입 현탁액" },
+  "吸入粉雾剂": { en: "Inhaled Powder", ko: "흡입 분말제" },
+  "咀嚼片": { en: "Chewable Tablet", ko: "저작정" },
+  "散剂": { en: "Powder", ko: "산제" },
+  "栓剂": { en: "Suppository", ko: "좌제" },
+  "注射笔": { en: "Injection Pen", ko: "주사 펜" },
+  "洗剂": { en: "Lotion", ko: "로션제" },
+  "混悬液": { en: "Suspension", ko: "현탁액" },
+  "滴剂": { en: "Drops", ko: "점적제" },
+  "滴眼液": { en: "Eye Drops", ko: "점안액" },
+  "糖浆": { en: "Syrup", ko: "시럽" },
+  "肠溶软胶囊": { en: "Enteric Soft Capsule", ko: "장용 연질캡슐" },
+  "软胶囊": { en: "Soft Capsule", ko: "연질캡슐" },
+  "软膏": { en: "Ointment", ko: "연고" },
+  "颗粒剂": { en: "Granules", ko: "과립제" },
+  "鼻喷雾剂": { en: "Nasal Spray", ko: "비강 스프레이" }
+});
+
+Object.assign(translations, {
+  "复制": { en: "Copy", ko: "복사" },
+  "已复制": { en: "Copied", ko: "복사됨" },
+  "复制内容": { en: "Copy Content", ko: "내용 복사" }
+});
+
+Object.assign(translations, {
+  "朗读暂未开始，请检查网络后再次点击朗读。": {
+    en: "Read-aloud did not start. Check the network and tap Read Aloud again.",
+    ko: "읽어주기가 시작되지 않았습니다. 네트워크를 확인한 뒤 다시 눌러주세요."
+  },
+  "自动朗读暂未开始，可点击回答下方的朗读按钮重试。": {
+    en: "Automatic read-aloud did not start. Tap the Read Aloud button below the answer to try again.",
+    ko: "자동 읽어주기가 시작되지 않았습니다. 답변 아래의 읽어주기 버튼을 눌러 다시 시도하세요."
+  }
+});
+
+Object.assign(translations, {
+  "用户名 3-20 位，仅字母、数字、下划线": { en: "Username must be 3–20 letters, numbers, or underscores.", ko: "사용자 이름은 영문, 숫자, 밑줄로 3~20자여야 합니다." },
+  "正在核对同服药物、个人提醒和安全边界…": { en: "Checking interacting medicines, personal reminders, and safety boundaries…", ko: "병용 약, 개인 알림, 안전 경계를 확인하는 중…" },
+  "核对结果尚未同步，请检查网络后重试。": { en: "The review result is not synced yet. Check the network and try again.", ko: "확인 결과가 아직 동기화되지 않았습니다. 네트워크를 확인 후 다시 시도하세요." },
+  "正在结合当前药物核对中西药同用风险…": { en: "Checking herb and Western medicine combination risks with current medicines…", ko: "현재 약과 한약·양약 병용 위험을 확인하는 중…" },
+  "云端数据删除失败，请检查连接后重试": { en: "Failed to delete cloud data. Check the connection and try again.", ko: "클라우드 데이터 삭제에 실패했습니다. 연결을 확인 후 다시 시도하세요." },
+  "正在匹配当前药品条目和问题关键词…": { en: "Matching this medicine entry and question keywords…", ko: "현재 약 항목과 질문 키워드를 맞추는 중…" },
+  "正在匹配药材性味、功用和安全资料…": { en: "Matching herb nature, flavor, uses, and safety information…", ko: "약재의 성미, 효능, 안전 자료를 맞추는 중…" },
+  "密码不正确，账号尚未注销": { en: "Incorrect password. The account was not deleted.", ko: "비밀번호가 올바르지 않아 계정이 삭제되지 않았습니다." }
+});
+
+Object.assign(translations, {
+  "界面语言会自动跟随手机或浏览器设置，不需要手动切换。": {
+    en: "The interface language follows your phone or browser setting automatically; no manual switch is needed.",
+    ko: "화면 언어는 휴대폰 또는 브라우저 설정에 따라 자동으로 바뀌며 수동으로 전환할 필요가 없습니다."
+  },
+  "当前设备语言：{language}": {
+    en: "Current device language: {language}",
+    ko: "현재 기기 언어: {language}"
+  },
+  "方言设置": {
+    en: "Dialect Settings",
+    ko: "방언 설정"
+  },
+  "高级设置": {
+    en: "Advanced Settings",
+    ko: "고급 설정"
+  },
+  "方言只影响中文语音输入和中文朗读；界面语言跟随设备，对话语言跟随每次输入。": {
+    en: "Dialects affect Chinese speech input and Chinese read-aloud only. Interface language follows the device, while each conversation reply follows the language of that input.",
+    ko: "방언은 중국어 음성 입력과 중국어 읽어주기에만 적용됩니다. 화면 언어는 기기를 따르고, 대화 답변은 매번 입력한 언어를 따릅니다."
+  },
+  "对话语言会跟随每次输入的语言，回答和朗读同步切换。": {
+    en: "Conversation language follows each input, and the answer and read-aloud switch with it.",
+    ko: "대화 언어는 매번 입력한 언어를 따르며 답변과 읽어주기도 함께 바뀝니다."
+  },
+  "收录 {count} 种中文方言与口音，并支持自定义方言名称。": {
+    en: "Includes {count} Chinese dialects and accents, plus custom dialect names.",
+    ko: "중국어 방언과 억양 {count}종을 수록하며 사용자 지정 방언 이름도 지원합니다."
+  },
+  "（已停止生成）": {
+    en: "(Generation stopped)",
+    ko: "(생성 중지됨)"
+  },
+  "已停止生成。": {
+    en: "Generation stopped.",
+    ko: "생성을 중지했습니다."
+  }
+});
+
+Object.assign(translations, {
+  "已覆盖 {count} 种方言与口音，也可填写自定义方言；语音识别、AI 回答、朗读和提醒会同步使用当前场景。": {
+    en: "Covers {count} dialects and accents, plus custom dialect names. Speech recognition, AI answers, read-aloud, and reminders use the same scenario.",
+    ko: "방언과 억양 {count}종 및 사용자 지정 방언을 지원합니다. 음성 인식, AI 답변, 읽어주기, 알림이 같은 설정을 사용합니다."
+  }
+});
+
+Object.assign(translations, {
+  "老人端 · 安心用药": {
+    en: "Elder · Safe Medication",
+    ko: "어르신 모드 · 안심 복약"
+  },
+  "家属端 · 协同照护": {
+    en: "Family · Shared Care",
+    ko: "가족 모드 · 함께 돌봄"
+  },
+  "后台管理端 · 系统管理": {
+    en: "Administration · System Management",
+    ko: "관리자 모드 · 시스템 운영"
+  },
+  "点读": {
+    en: "Tap to Read",
+    ko: "눌러 읽기"
+  },
+  "开启点读": {
+    en: "Turn On Tap to Read",
+    ko: "눌러 읽기 켜기"
+  },
+  "关闭点读": {
+    en: "Turn Off Tap to Read",
+    ko: "눌러 읽기 끄기"
+  },
+  "开启后点文字朗读": {
+    en: "Turn on, then tap text to hear it",
+    ko: "켠 뒤 글자를 누르면 읽어줍니다"
+  },
+  "点文字朗读，关闭后正常操作": {
+    en: "Tap text to read; turn off for normal controls",
+    ko: "글자를 누르면 읽어줍니다. 끄면 일반 조작을 할 수 있습니다"
+  }
+});
+
+for (const [source, entry] of domainTranslations) {
+  translations[source] = entry;
+}
+
+for (const [source, entry] of healthTermTranslations) {
+  translations[source] = entry;
+}
+
+let activeLocale: AppLocale = "zh-CN";
+let activeDialect: ChineseDialect = "mandarin";
+let activeCustomDialectName = "";
+let translationObserver: MutationObserver | undefined;
+
+const TRANSLATED_ATTRIBUTES = [
+  "placeholder",
+  "title",
+  "aria-label",
+  "alt"
+];
+
+function translatedValue(source: string): string | null {
+  if (activeLocale === "zh-CN") return null;
+  const trimmed = source.trim();
+  const entry =
+    translations[trimmed] ||
+    translations[trimmed.replace(/\s+/g, " ")];
+  const leading = source.match(/^\s*/)?.[0] || "";
+  const trailing = source.match(/\s*$/)?.[0] || "";
+  const translated = entry
+    ? activeLocale === "en-US"
+      ? entry.en
+      : entry.ko
+    : translateNameNodeSync(trimmed, activeLocale);
+  if (!translated) return null;
+  return `${leading}${translated}${trailing}`;
+}
+
+function translateElementAttributes(element: Element) {
+  for (const attribute of TRANSLATED_ATTRIBUTES) {
+    const source = element.getAttribute(attribute);
+    if (!source) continue;
+    const translated = translatedValue(source);
+    if (translated && translated !== source) {
+      element.setAttribute(attribute, translated);
+    }
+  }
+}
+
+export function refreshDomTranslations(root: ParentNode = document.body) {
+  if (activeLocale === "zh-CN" || typeof document === "undefined") return;
+  const walker = document.createTreeWalker(
+    root as Node,
+    NodeFilter.SHOW_TEXT
+  );
+  let textNode = walker.nextNode() as Text | null;
+  while (textNode) {
+    const parentTag = textNode.parentElement?.tagName;
+    if (
+      parentTag !== "SCRIPT" &&
+      parentTag !== "STYLE" &&
+      parentTag !== "TEXTAREA"
+    ) {
+      const translated = translatedValue(textNode.nodeValue || "");
+      if (translated && translated !== textNode.nodeValue) {
+        textNode.nodeValue = translated;
+      }
+    }
+    textNode = walker.nextNode() as Text | null;
+  }
+  if (root instanceof Element) translateElementAttributes(root);
+  root.querySelectorAll?.("*").forEach(translateElementAttributes);
+}
+
+export function startDomTranslationObserver() {
+  if (
+    translationObserver ||
+    typeof document === "undefined" ||
+    typeof MutationObserver === "undefined"
+  ) {
+    return;
+  }
+  refreshDomTranslations();
+  translationObserver = new MutationObserver((mutations) => {
+    if (activeLocale === "zh-CN") return;
+    for (const mutation of mutations) {
+      if (mutation.type === "characterData") {
+        const parent = mutation.target.parentElement;
+        if (parent) {
+          const translated = translatedValue(
+            mutation.target.nodeValue || ""
+          );
+          if (
+            translated &&
+            translated !== mutation.target.nodeValue
+          ) {
+            mutation.target.nodeValue = translated;
+          }
+        }
+      } else if (mutation.type === "attributes") {
+        if (
+          mutation.target instanceof Element &&
+          mutation.attributeName
+        ) {
+          const source = mutation.target.getAttribute(
+            mutation.attributeName
+          );
+          if (!source) continue;
+          const translated = translatedValue(source);
+          if (translated && translated !== source) {
+            mutation.target.setAttribute(
+              mutation.attributeName,
+              translated
+            );
+          }
+        }
+      } else {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            const translated = translatedValue(node.nodeValue || "");
+            if (translated) node.nodeValue = translated;
+          } else if (node instanceof Element) {
+            refreshDomTranslations(node);
+          }
+        });
+      }
+    }
+  });
+  translationObserver.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: TRANSLATED_ATTRIBUTES
+  });
+}
+
+export function isAppLocale(value: unknown): value is AppLocale {
+  return value === "zh-CN" || value === "en-US" || value === "ko-KR";
+}
+
+export function isChineseDialect(value: unknown): value is ChineseDialect {
+  return CHINESE_DIALECTS.some((dialect) => dialect.id === value);
+}
+
+export function configureLanguage(
+  locale: AppLocale,
+  dialect: ChineseDialect,
+  customDialectName = ""
+) {
+  activeLocale = locale;
+  activeDialect = locale === "zh-CN" ? dialect : "mandarin";
+  activeCustomDialectName = customDialectName.trim().slice(0, 24);
+}
+
+export function translateStaticText(
+  source: string,
+  locale: AppLocale = activeLocale,
+  values?: Record<string, string | number>
+): string {
+  const applyValues = (text: string) => {
+    let output = text;
+    if (values) {
+      for (const [key, value] of Object.entries(values)) {
+        output = output.replaceAll(`{${key}}`, String(value));
+      }
+    }
+    return output;
+  };
+  if (locale === "zh-CN") return applyValues(source);
+  const trimmed = source.trim();
+  const entry =
+    translations[trimmed] ||
+    translations[trimmed.replace(/\s+/g, " ")];
+  if (!entry) return applyValues(source);
+  const translated = locale === "en-US" ? entry.en : entry.ko;
+  const leading = source.match(/^\s*/)?.[0] || "";
+  const trailing = source.match(/\s*$/)?.[0] || "";
+  return applyValues(`${leading}${translated}${trailing}`);
+}
+
+export function getAppLocale(): AppLocale {
+  return activeLocale;
+}
+
+export function getChineseDialect(): ChineseDialect {
+  return activeDialect;
+}
+
+export function isNonChineseLocale(): boolean {
+  return activeLocale !== "zh-CN";
+}
+
+export function listSeparator(): string {
+  return listSeparatorFor(activeLocale);
+}
+
+export function listSeparatorFor(
+  locale: AppLocale = activeLocale
+): string {
+  return locale === "zh-CN" ? "、" : ", ";
+}
+
+export function tr(
+  source: string,
+  values?: Record<string, string | number>
+): string {
+  let output = source;
+  if (activeLocale !== "zh-CN") {
+    const entry = translations[source];
+    output =
+      (activeLocale === "en-US" ? entry?.en : entry?.ko) ||
+      source;
+  }
+  if (values) {
+    for (const [key, value] of Object.entries(values)) {
+      output = output.replaceAll(`{${key}}`, String(value));
+    }
+  }
+  return output;
+}
+
+export function translateDynamicText(source: string): string {
+  if (activeLocale === "zh-CN") return source;
+  const direct = translatedValue(source);
+  if (direct) return direct.trim();
+  const text = source.trim();
+  const localizeEmbeddedName = (value: string) =>
+    localizeDrugNameFromDictionary(value, activeLocale) ||
+    localizePersonNameFromDictionary(value, activeLocale) ||
+    localizeMedicationValueFromDictionary(value, activeLocale) ||
+    value;
+  const roleTemplate = (role: string) => tr(role);
+  let match = text.match(/^注册并登录(.+端)账号$/u);
+  if (match) {
+    return tr("注册并登录{role}账号", {
+      role: roleTemplate(match[1])
+    });
+  }
+  match = text.match(/^新增(老人档案|家属账号)：(.+)$/u);
+  if (match) {
+    return tr("新增{type}：{name}", {
+      type: tr(match[1]),
+      name: localizeEmbeddedName(match[2])
+    });
+  }
+  match = text.match(/^登录(.+端)账号$/u);
+  if (match) {
+    return tr("登录{role}账号", {
+      role: roleTemplate(match[1])
+    });
+  }
+  match = text.match(/^切换为(.+)的(.+端)$/u);
+  if (match) {
+    return tr("切换为{name}的{role}", {
+      name: localizeEmbeddedName(match[1]),
+      role: tr(match[2])
+    });
+  }
+  match = text.match(/^删除(老人|家属)账号：(.+)$/u);
+  if (match) {
+    return tr("删除{type}账号：{name}", {
+      type: tr(match[1]),
+      name: localizeEmbeddedName(match[2])
+    });
+  }
+  match = text.match(/^切换正在查看的老人档案：(.+)$/u);
+  if (match) {
+    return tr("切换正在查看的老人档案：{code}", {
+      code: match[1]
+    });
+  }
+  match = text.match(/^注销账号并删除家庭 (.+)$/u);
+  if (match) {
+    return tr("注销账号并删除家庭 {code}", {
+      code: match[1]
+    });
+  }
+  match = text.match(/^恢复(.+端)登录身份$/u);
+  if (match) {
+    return tr("恢复{role}登录身份", {
+      role: roleTemplate(match[1])
+    });
+  }
+  match = text.match(/^新增药物并完成风险核查：(.+)$/u);
+  if (match) {
+    return tr("新增药物并完成风险核查：{name}", {
+      name: localizeEmbeddedName(match[1])
+    });
+  }
+  match = text.match(/^修改药物信息：(.+)$/u);
+  if (match) {
+    return tr("修改药物信息：{name}", {
+      name: localizeEmbeddedName(match[1])
+    });
+  }
+  match = text.match(/^删除药物：(.+)$/u);
+  if (match) {
+    return tr("删除药物：{name}", {
+      name: localizeEmbeddedName(match[1])
+    });
+  }
+  if (/^完成风险核查：/u.test(text)) {
+    return tr("完成风险核查");
+  }
+  match = text.match(/^更新服药状态：(.+)$/u);
+  if (match) {
+    const statusLabels: Record<string, string> = {
+      taken: "已服用",
+      later: "稍后提醒",
+      skipped: "没有服用",
+      unsure: "不确定",
+      pending: "尚未确认"
+    };
+    const statusLabel = statusLabels[match[1]] || match[1];
+    return tr("更新服药状态：{status}", {
+      status: tr(statusLabel)
+    });
+  }
+  return source;
+}
+
+export function getSpeechLanguageTag(): string {
+  if (activeLocale === "en-US") return "en-US";
+  if (activeLocale === "ko-KR") return "ko-KR";
+  return getActiveDialectDefinition().bcp47;
+}
+
+export function getBrowserSpeechLanguageTag(): string {
+  if (activeLocale === "en-US") return "en-US";
+  if (activeLocale === "ko-KR") return "ko-KR";
+  if (activeDialect === "cantonese") return "zh-HK";
+  if (activeDialect === "taiwan") return "zh-TW";
+  return "zh-CN";
+}
+
+export function getSpeechRecognitionLanguageTag(): string {
+  return getBrowserSpeechLanguageTag();
+}
+
+export function getSpeechScenarioLabel(): string {
+  if (activeLocale === "en-US") return "English";
+  if (activeLocale === "ko-KR") return "한국어";
+  return getActiveDialectDefinition().displayLabel;
+}
+
+export function languageScenarioInstruction(): string {
+  if (activeLocale === "en-US") {
+    return "Respond in clear, plain English.";
+  }
+  if (activeLocale === "ko-KR") {
+    return "Respond in clear, plain Korean.";
+  }
+  const dialect = getSpeechScenarioLabel();
+  return `请使用${dialect}的口语风格和自然表达回答，保持安全结论、剂量边界和数字不变。`;
+}
+
+export function languageScenarioPromptLabel(): string {
+  if (activeLocale === "en-US") return "English";
+  if (activeLocale === "ko-KR") return "Korean";
+  const definition = getActiveDialectDefinition();
+  if (definition.id === "custom" && activeCustomDialectName) {
+    return activeCustomDialectName;
+  }
+  return definition.serverHint;
+}
+
+export function getDialectDefinition(
+  id: ChineseDialect
+): DialectDefinition {
+  return (
+    CHINESE_DIALECTS.find((dialect) => dialect.id === id) ||
+    CHINESE_DIALECTS[0]
+  );
+}
+
+export function getActiveDialectDefinition(): DialectDefinition & {
+  displayLabel: string;
+} {
+  const definition = getDialectDefinition(activeDialect);
+  const customName = activeCustomDialectName;
+  const displayLabel =
+    definition.id === "custom" && customName
+      ? customName
+      : activeLocale === "en-US"
+        ? definition.labelEn
+        : activeLocale === "ko-KR"
+          ? definition.labelKo
+          : definition.labelZh;
+  return {
+    ...definition,
+    keywords:
+      definition.id === "custom" && customName
+        ? [...definition.keywords, customName]
+        : definition.keywords,
+    serverHint:
+      definition.id === "custom" && customName
+        ? customName
+        : definition.serverHint,
+    displayLabel
+  };
+}
+
+export function getCustomDialectName(): string {
+  return activeCustomDialectName;
+}
+
+export function dialectDisplayLabel(
+  definition: DialectDefinition
+): string {
+  if (activeLocale === "en-US") return definition.labelEn;
+  if (activeLocale === "ko-KR") return definition.labelKo;
+  return definition.labelZh;
+}
