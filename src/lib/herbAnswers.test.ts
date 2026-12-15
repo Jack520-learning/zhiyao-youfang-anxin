@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { herbs } from "../catalog/herbs";
 import { buildHerbChatResponse } from "./herbAnswers";
 import { isKnowledgeGap } from "./knowledgeLookup";
+import { isAnswerModeCompliant } from "./assistantAnswer";
 
 const herb = herbs.find((item) => item.name === "蒲公英")!;
 const profile = {
@@ -51,5 +52,37 @@ describe("Chinese herb chat answers", () => {
     expect(response.message).toContain("中西药");
     expect(response.message).toContain("医生或药师");
     expect(response.message).not.toContain("传统功用：清热解毒");
+  });
+
+  it("implements quick, safety and detailed modes instead of returning the same answer", () => {
+    const quick = buildHerbChatResponse(
+      herb,
+      "蒲公英的传统功用是什么？",
+      [],
+      profile,
+      "quick"
+    );
+    const safety = buildHerbChatResponse(
+      herb,
+      "蒲公英的传统功用是什么？",
+      [],
+      profile,
+      "safety"
+    );
+    const detailed = buildHerbChatResponse(
+      herb,
+      "蒲公英的传统功用是什么？",
+      [],
+      profile,
+      "detailed"
+    );
+    expect(isAnswerModeCompliant(quick.message, "quick")).toBe(true);
+    expect(isAnswerModeCompliant(safety.message, "safety")).toBe(true);
+    expect(isAnswerModeCompliant(detailed.message, "detailed")).toBe(true);
+    expect(quick.message).not.toContain("\n## ");
+    expect(detailed.message).toContain("原因与判断依据");
+    expect(detailed.message).toContain("何时联系医生或药师");
+    expect(quick.message.length).toBeLessThan(safety.message.length);
+    expect(safety.message.length).toBeLessThan(detailed.message.length);
   });
 });

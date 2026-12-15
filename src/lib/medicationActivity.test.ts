@@ -4,6 +4,7 @@ import {
   isMedicationActivityQuery
 } from "./medicationActivity";
 import type { DoseEvent, ElderProfile, Medication } from "../types";
+import { isAnswerModeCompliant } from "./assistantAnswer";
 
 const profile: ElderProfile = {
   name: "测试老人",
@@ -66,5 +67,39 @@ describe("medication activity answers", () => {
     expect(response.message).toContain("已确认服用 1 个");
     expect(response.message).not.toContain("公开资料");
     expect(response.groundingOnly).toBe(true);
+  });
+
+  it("uses the selected answer mode for daily medication records", () => {
+    const now = new Date("2026-11-16T04:00:00.000Z");
+    const quick = buildMedicationActivityResponse(
+      "今天吃了哪些药了",
+      [medication],
+      [],
+      profile,
+      now,
+      "quick"
+    );
+    const safety = buildMedicationActivityResponse(
+      "今天吃了哪些药了",
+      [medication],
+      [],
+      profile,
+      now,
+      "safety"
+    );
+    const detailed = buildMedicationActivityResponse(
+      "今天吃了哪些药了",
+      [medication],
+      [],
+      profile,
+      now,
+      "detailed"
+    );
+    expect(isAnswerModeCompliant(quick.message, "quick")).toBe(true);
+    expect(isAnswerModeCompliant(safety.message, "safety")).toBe(true);
+    expect(isAnswerModeCompliant(detailed.message, "detailed")).toBe(true);
+    expect(quick.message).not.toContain("###");
+    expect(detailed.message).toContain("原因与判断依据");
+    expect(detailed.message).toContain("何时联系医生或药师");
   });
 });

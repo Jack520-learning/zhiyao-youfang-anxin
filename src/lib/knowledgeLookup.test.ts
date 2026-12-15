@@ -4,6 +4,7 @@ import {
   isKnowledgeGap
 } from "./knowledgeLookup";
 import type { AssistantResponse } from "../types";
+import { isAnswerModeCompliant } from "./assistantAnswer";
 
 const gapResponse: AssistantResponse = {
   message: "资料不足",
@@ -84,5 +85,36 @@ describe("dynamic public knowledge", () => {
     expect(response.message).toContain("搜索增强资料");
     expect(response.message).toContain("知识库已根据公开资料完成更新");
     expect(response.riskCheck.level).toBe("medium");
+  });
+
+  it("uses the selected answer mode for sourced public knowledge", () => {
+    const result = {
+      found: true,
+      query: "测试问题",
+      title: "已补充的公开资料",
+      summary: "这是基于公开资料整理的说明。",
+      plainText: "补充说明内容。",
+      nextStep: "如有不适请咨询医生或药师。",
+      sources: [
+        { title: "公开来源", url: "https://example.org" }
+      ],
+      fetchedAt: "2026-11-16T00:00:00.000Z",
+      cached: false
+    };
+    const quick = buildPublicKnowledgeResponse(result, {
+      answerMode: "quick"
+    });
+    const safety = buildPublicKnowledgeResponse(result, {
+      answerMode: "safety"
+    });
+    const detailed = buildPublicKnowledgeResponse(result, {
+      answerMode: "detailed"
+    });
+    expect(isAnswerModeCompliant(quick.message, "quick")).toBe(true);
+    expect(isAnswerModeCompliant(safety.message, "safety")).toBe(true);
+    expect(isAnswerModeCompliant(detailed.message, "detailed")).toBe(true);
+    expect(detailed.message).toContain("原因与判断依据");
+    expect(detailed.message).toContain("何时联系医生或药师");
+    expect(detailed.message).toContain("https://example.org");
   });
 });

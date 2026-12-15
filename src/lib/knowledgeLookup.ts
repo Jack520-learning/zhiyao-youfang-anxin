@@ -1,6 +1,12 @@
 import type { AssistantResponse, RiskCheck } from "../types";
 import { nowIso } from "./time";
 import { buildUnavailableAnswer } from "./unavailableAnswer";
+import {
+  buildDetailedModeAnswer,
+  buildQuickModeAnswer,
+  buildSafetyModeAnswer,
+  type AnswerMode
+} from "./assistantAnswer";
 
 export interface PublicKnowledgeSource {
   title: string;
@@ -57,13 +63,17 @@ export function buildPublicKnowledgeResponse(
     conditions?: string[];
     allergies?: string[];
     medicationNames?: string[];
+    answerMode?: AnswerMode;
   }
 ): AssistantResponse {
   const sources = (result.sources || [])
     .filter((source) => /^https:\/\//i.test(source.url))
     .slice(0, 4);
   if (!result.found) {
-    const message = buildUnavailableAnswer(result.query);
+    const message = buildUnavailableAnswer(
+      result.query,
+      context?.answerMode || "quick"
+    );
     return {
       message,
       riskCheck: {
@@ -129,22 +139,62 @@ export function buildPublicKnowledgeResponse(
   const profileLine = profileFactors.length
     ? `结合您的档案（${profileFactors.join("、")}），以下内容按老年人安全视角整理。`
     : "以下内容按老年人一般安全视角整理，未填写的年龄和慢病情况仍需补充。";
+  const updateLine = result.cached
+    ? "知识库中已有这一主题的动态资料，本次直接复用并更新了回答。"
+    : "知识库已根据公开资料完成更新，本次回答已同步使用新增内容。";
+  const sourceLines = sources.length
+    ? [
+        `- ${cleanVisibleText(sources[0].title)}：${sources[0].url}`,
+        ...sources
+          .slice(1)
+          .map((source) => `- ${cleanVisibleText(source.title)}：${source.url}`)
+      ]
+    : ["- 本次使用了搜索增强资料，但服务未返回可点击链接。"];
+  const modeMessage =
+    context?.answerMode === "quick"
+      ? buildQuickModeAnswer(riskCheck.summary, riskCheck.nextStep)
+      : context?.answerMode === "detailed"
+        ? [
+            buildDetailedModeAnswer({
+              heading: riskCheck.title,
+              levelLabel: "中",
+              conclusion: riskCheck.summary,
+              reasons: [...riskCheck.reasons, profileLine],
+              management: result.plainText
+                ? cleanVisibleText(result.plainText)
+                : updateLine,
+              seekHelp: riskCheck.nextStep
+            }),
+            "### 公开资料来源",
+            ...sourceLines
+          ].join("\n\n")
+        : context?.answerMode === "safety"
+          ? buildSafetyModeAnswer({
+              heading: riskCheck.title,
+              levelLabel: "中",
+              conclusion: riskCheck.summary,
+              riskBoundary: `${profileLine} ${updateLine}`,
+              nextStep: riskCheck.nextStep
+            })
+          : "";
   return {
-    message: [
-      `## ${riskCheck.title}`,
-      cleanVisibleText(result.summary),
-      profileLine,
-      result.plainText ? `### 补充说明\n${cleanVisibleText(result.plainText)}` : "",
-      "### 下一步",
-      riskCheck.nextStep,
-      ...sourceBlock,
-      "",
-      result.cached
-        ? "知识库中已有这一主题的动态资料，本次直接复用并更新了回答。"
-        : "知识库已根据公开资料完成更新，本次回答已同步使用新增内容。"
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
+    message:
+      modeMessage ||
+      [
+        `## ${riskCheck.title}`,
+        cleanVisibleText(result.summary),
+        profileLine,
+        result.plainText
+          ? `### 补充说明\n${cleanVisibleText(result.plainText)}`
+          : "",
+        "### 下一步",
+        riskCheck.nextStep,
+        ...sourceBlock,
+        "",
+        updateLine
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     riskCheck,
     stages: [
       { id: "knowledge-gap", label: "发现本地知识缺口", status: "done" },

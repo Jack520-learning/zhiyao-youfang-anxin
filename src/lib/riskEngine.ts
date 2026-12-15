@@ -17,6 +17,12 @@ import {
 } from "../catalog/conditionGuidance";
 import { buildUnavailableAnswer } from "./unavailableAnswer";
 import { buildAssistantIdentityReply } from "./dailyConversation";
+import {
+  buildDetailedModeAnswer,
+  buildQuickModeAnswer,
+  buildSafetyModeAnswer,
+  type AnswerMode
+} from "./assistantAnswer";
 
 export const knowledge = knowledgeData as SharedKnowledgeBase;
 
@@ -276,7 +282,7 @@ function findArticle(query: string) {
   );
 }
 
-export type AnswerMode = "quick" | "safety" | "detailed";
+export type { AnswerMode } from "./assistantAnswer";
 
 function questionHeading(query: string): string {
   const normalized = normalize(query);
@@ -339,46 +345,49 @@ export function buildRulesMessage(
           : "未明确";
 
   if (mode === "quick") {
-    const firstSentence = check.summary.split(/[。！？\n]/)[0] || check.summary;
-    const firstStep = check.nextStep.split(/[。！？\n]/)[0] || check.nextStep;
-    return `直接回答：${firstSentence}。${firstStep}。`.trim();
+    return buildQuickModeAnswer(check.summary, check.nextStep);
   }
 
   if (mode === "detailed") {
-    const reasonsBlock = check.reasons?.length
-      ? check.reasons.map((r) => `- ${r}`).join("\n")
-      : "";
-    return [
-      options.hideHeading ? "" : `## ${questionHeading(query)}的详细说明`,
-      `**风险等级：${levelLabel}**`,
-      check.summary,
-      "### 判断依据",
-      reasonsBlock,
-      "### 现在应该做什么",
-      check.nextStep,
-      "### 需要注意",
-      "以上内容基于当前档案、说明书信息和确定性安全规则生成；个体诊断、停药和剂量调整仍需医生或药师确认。"
-    ]
-      .filter((block) => (options.hideHeading ? Boolean(block) : true))
-      .join("\n\n");
+    const seekHelp =
+      check.level === "emergency" || check.level === "high"
+        ? "请立即联系医生或药师，并让身边的人协助；不要等待症状自行缓解。"
+        : check.level === "medium"
+          ? "症状持续、加重或影响进食、行走和睡眠时，尽快联系医生或药师。"
+          : check.level === "low"
+            ? "按说明或处方处理即可；如果出现新的不适或对用法仍有疑问，再联系医生或药师。"
+            : "资料不足时不自行试药；请先向医生或药师确认药名、剂量和禁忌。";
+    return buildDetailedModeAnswer({
+      heading: questionHeading(query),
+      levelLabel,
+      conclusion: check.summary,
+      reasons: check.reasons || [],
+      management: check.nextStep || "不要自行加量、减量、停药或与其他药同服。",
+      seekHelp,
+      hideHeading: options.hideHeading
+    });
   }
 
-  const urgent =
-    check.level === "high" || check.level === "emergency"
-      ? "**需要优先处理：**"
-      : "";
-  const safetyReason = check.reasons?.[0]
-    ? `\n\n### 为什么\n- ${check.reasons[0]}`
-    : "";
-  return [
-    options.hideHeading ? "" : `## ${questionHeading(query)}的安全要点`,
-    `${urgent}${check.summary}`,
-    safetyReason.trim(),
-    "### 现在先做",
-    `- ${check.nextStep}`
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  const riskBoundary =
+    check.level === "emergency" || check.level === "high"
+      ? "这属于需要优先处理的用药风险。不要自行加量、减量、停药、补服双倍剂量或与其他药同服，先按要求求助。"
+      : check.level === "medium"
+        ? "目前有需要核实的风险。未经医生或药师确认，不要自行改变剂量、停药或合用其他药物。"
+        : check.level === "low"
+          ? check.reasons?.[0] ||
+            "当前资料没有发现高风险，但资料未覆盖的风险不能被当成绝对安全。"
+          : "当前资料不足，不能把“未发现风险”当成安全。请先核对药名、规格、剂量和正在同服的药物。";
+  return buildSafetyModeAnswer({
+    heading: options.hideHeading
+      ? undefined
+      : `${questionHeading(query)}的安全要点`,
+    levelLabel,
+    conclusion: check.summary,
+    riskBoundary,
+    nextStep:
+      check.nextStep ||
+      "先核对药盒、说明书和处方，不要自行改变当前用药。"
+  });
 }
 
 export function answerWithRules(

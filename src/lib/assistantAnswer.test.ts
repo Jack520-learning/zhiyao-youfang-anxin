@@ -46,6 +46,27 @@ describe("assistant answer validation", () => {
     expect(isAnswerModeCompliant(quick, "detailed")).toBe(false);
   });
 
+  it("rejects answers that only look different but miss the selected mode purpose", () => {
+    expect(
+      isAnswerModeCompliant(
+        "## 快速回答\n\n不要自行加量。",
+        "quick"
+      )
+    ).toBe(false);
+    expect(
+      isAnswerModeCompliant(
+        "## 结论\n\n不要自行加量。\n\n## 说明\n\n资料有限。",
+        "safety"
+      )
+    ).toBe(false);
+    expect(
+      isAnswerModeCompliant(
+        "## 详细说明\n\n先看原因。\n\n### 判断依据\n- 资料有限。\n\n### 下一步\n- 先观察。",
+        "detailed"
+      )
+    ).toBe(false);
+  });
+
   it("rejects an emotional question answered as a medication side effect", () => {
     expect(
       isResponseRelevantToQuestion(

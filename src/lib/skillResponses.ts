@@ -17,6 +17,11 @@ import type {
 import { createId } from "./ids";
 import type { AnswerMode } from "./riskEngine";
 import { nowIso } from "./time";
+import {
+  buildDetailedModeAnswer,
+  buildQuickModeAnswer,
+  buildSafetyModeAnswer
+} from "./assistantAnswer";
 
 export type ChatSkill = "photo" | "catalog" | "herbs" | "multi-drug";
 
@@ -116,52 +121,56 @@ function buildMultiDrugMessage(
     : result.unresolved.length
       ? `有 ${result.unresolved.length} 个名称未能可靠匹配，暂时不能完成全部对账。`
       : `当前资料中未发现重复成分或已知相互作用，但仍需以完整包装和医生或药师核对为准。`;
+  const action =
+    firstWarning?.action ||
+    (result.warnings.length
+      ? "不要自行同时加用、停用或调整任何药物，请让医生或药师统一核对。"
+      : "继续按现有处方使用，并把所有药盒、中药和保健品交给医生或药师统一核对。");
 
   if (answerMode === "quick") {
-    return `直接回答：已核对 ${names.length} 项，${conclusion}${
-      result.warnings.length ? "不要自行同时加用或停用任何药。" : "继续按现有处方使用。"
-    }`.slice(0, 460);
+    return buildQuickModeAnswer(
+      `多药对账已核对 ${names.length} 项，${conclusion}`,
+      action
+    );
   }
 
   if (answerMode === "detailed") {
-    return [
-      "## 多药对账的详细说明",
-      `**风险等级：${riskLabel(level)}**`,
-      "### 已核对范围",
-      `本次逐项核对 ${names.length} 项：${names.join("、")}。`,
-      "### 发现的问题",
-      ...(warningLines.length
-        ? warningLines.map((line) => `- ${line}`)
-        : ["- 当前知识库中未发现重复成分、同类药重复或已知直接相互作用。"]),
-      ...(spacingLines.length
-        ? ["### 需要错开服用", ...spacingLines.map((line) => `- ${line}`)]
-        : []),
-      ...(unresolvedLine ? ["### 仍需核对", unresolvedLine] : []),
-      "### 下一步",
-      firstWarning?.action ||
-        "请保留所有药盒和完整成分表；新增、停用或调整剂量前，让医生或药师统一核对。",
-      "以上对账只依据当前知识库和您提供的名称，未匹配项不会被猜测成安全。"
-    ].join("\n\n");
+    return buildDetailedModeAnswer({
+      heading: "多药对账",
+      levelLabel: riskLabel(level),
+      conclusion,
+      reasons: [
+        `本次逐项核对 ${names.length} 项：${names.join("、")}。`,
+        ...(warningLines.length
+          ? warningLines
+          : ["当前知识库中未发现重复成分、同类药重复或已知直接相互作用。"]),
+        ...(unresolvedLine ? [unresolvedLine] : [])
+      ],
+      management: [
+        ...spacingLines,
+        action,
+        "以上对账只依据当前知识库和您提供的名称，未匹配项不会被猜测成安全。"
+      ].join("\n"),
+      seekHelp:
+        "新增、停用或调整任何药物前，请先让医生或药师核对；若出现出血、严重头晕、胸闷或呼吸困难，请及时就医。"
+    });
   }
 
-  return [
-    "## 多药对账结果",
-    `**风险等级：${riskLabel(level)}**`,
-    `已逐项核对 ${names.length} 项：${names.join("、")}。`,
-    ...(warningLines.length
-      ? ["", "### 发现的问题", ...warningLines.map((line) => `- ${line}`)]
-      : ["", conclusion]),
-    ...(spacingLines.length
-      ? ["", "### 错开服用", ...spacingLines.map((line) => `- ${line}`)]
-      : []),
-    ...(unresolvedLine ? ["", "### 仍需核对", unresolvedLine] : []),
-    "",
-    "### 现在先做",
-    `- ${
-      firstWarning?.action ||
-      "继续按处方或说明书使用，并把所有药盒、中药和保健品交给医生或药师统一核对。"
-    }`
-  ].join("\n");
+  const riskBoundary = [
+    warningLines[0],
+    unresolvedLine,
+    spacingLines[0]
+  ]
+    .filter(Boolean)
+    .join(" ") ||
+    "当前资料未命中已知冲突，但不代表绝对安全；新增或调整药物前仍需医生或药师核对。";
+  return buildSafetyModeAnswer({
+    heading: "多药对账结果",
+    levelLabel: riskLabel(level),
+    conclusion: `已逐项核对 ${names.length} 项：${names.join("、")}。${conclusion}`,
+    riskBoundary,
+    nextStep: action
+  });
 }
 
 function buildMultiDrugResponse(
@@ -205,7 +214,36 @@ function buildMultiDrugResponse(
   return {
     message:
       names.length < 2
-        ? "## 多药对账还缺用药信息\n\n请至少补充两种药、中药材或保健品的名称。只写“这些药”而没有具体名称时，我不能猜测成分或给出安全结论。"
+        ? context.answerMode === "quick"
+          ? buildQuickModeAnswer(
+              "还不能完成多药对账：需要至少两种具体用药名称。",
+              "请逐项写出药、中药材或保健品名称；也可以拍照添加多个药盒后再核对。"
+            )
+          : context.answerMode === "detailed"
+            ? buildDetailedModeAnswer({
+                heading: "多药对账还缺用药信息",
+                levelLabel: "未明确",
+                conclusion:
+                  "只写“这些药”而没有具体名称时，我不能猜测成分或给出安全结论。",
+                reasons: [
+                  "多药对账需要至少两种可识别的药物、中药材或保健品名称。",
+                  "名称不足时无法核对重复成分、同类药重复或相互作用。"
+                ],
+                management:
+                  "请逐项写出完整名称；也可以拍照添加多个药盒后再核对。",
+                seekHelp:
+                  "如果正在同时服用多种处方药、抗凝药、降糖药或中药，请让医生或药师核对完整清单。"
+              })
+            : buildSafetyModeAnswer({
+                heading: "多药对账还缺用药信息",
+                levelLabel: "未明确",
+                conclusion:
+                  "只写“这些药”而没有具体名称时，我不能猜测成分或给出安全结论。",
+                riskBoundary:
+                  "名称不足时不能把当前资料未命中冲突当成安全。",
+                nextStep:
+                  "请至少补充两种药、中药材或保健品的名称；也可以拍照添加多个药盒后再核对。"
+              })
         : buildMultiDrugMessage(result, names, context.answerMode),
     riskCheck: {
       id: createId("skill-multi"),
@@ -259,60 +297,52 @@ function buildCatalogSkillMessage(
   ].map((line) => line.trim());
 
   if (answerMode === "quick") {
-    return `直接回答：${introduction}${riskCheck.summary
-      .split(/[。！？\n]/)[0]
-      .trim()}。${riskCheck.nextStep.trim()}`.slice(
-      0,
-      460
+    return buildQuickModeAnswer(
+      `${medicine.displayName}：${riskCheck.summary}`,
+      riskCheck.nextStep
     );
   }
 
   if (answerMode === "detailed") {
     return [
-      `## ${medicine.displayName}详细说明`,
-      `**风险等级：${riskLabel(riskCheck.level)}**`,
-      `### 药品基本信息`,
-      introduction,
-      `### 用法用量与时间`,
-      ...usageLines,
-      "### 当前问题结论",
-      riskCheck.summary,
-      "### 可能的副作用",
-      ...medicine.sideEffects.map((item) => `- ${item}`),
-      "### 重要安全提醒",
-      ...medicine.keyWarnings.map((item) => `- ${item}`),
-      "### 老年人特别注意",
-      personalNote,
-      "### 下一步",
-      riskCheck.nextStep,
+      buildDetailedModeAnswer({
+        heading: `${medicine.displayName}介绍`,
+        levelLabel: riskLabel(riskCheck.level),
+        conclusion: `${introduction}${riskCheck.summary}`,
+        reasons: [
+          `已匹配：${medicine.displayName}。`,
+          ...medicine.keyWarnings,
+          ...medicine.sideEffects.map((item) => `可能的不良反应：${item}`)
+        ],
+        management: [
+          ...usageLines,
+          personalNote,
+          riskCheck.nextStep
+        ].join("\n"),
+        seekHelp:
+          "出现持续或加重的不适、疑似过敏、明显出血或其他异常时，请及时联系医生或药师。"
+      }),
       "### 本次技能依据",
-      matchedLine,
-      `- 药品知识版本：${medicine.knowledgeVersion}（待专业复核）`
+      `${matchedLine}\n- 药品知识版本：${medicine.knowledgeVersion}（待专业复核）`
     ].join("\n\n");
   }
 
-  return [
-    `## ${medicine.displayName}介绍`,
-    `**风险等级：${riskLabel(riskCheck.level)}**`,
-    introduction,
-    `### 具体使用方法`,
-    ...usageLines,
-    "### 本问题要点",
-    riskCheck.summary,
-    "### 常见不适",
-    medicine.sideEffects.slice(0, 5).map((item) => `- ${item}`).join("\n"),
-    "### 老年人注意",
-    personalNote,
-    "### 现在先做",
-    `- ${riskCheck.nextStep}`,
-    "### 本次技能依据",
-    matchedLine
-  ].join("\n\n");
+  return buildSafetyModeAnswer({
+    heading: `${medicine.displayName}介绍与安全边界`,
+    levelLabel: riskLabel(riskCheck.level),
+    conclusion: `${introduction}${riskCheck.summary}（已匹配：${medicine.displayName}）`,
+    riskBoundary: [
+      ...medicine.keyWarnings.slice(0, 2),
+      personalNote
+    ].join("；"),
+    nextStep: riskCheck.nextStep
+  });
 }
 
 function buildMissingSkillInput(
   skill: "catalog" | "herbs",
-  query: string
+  query: string,
+  answerMode: AnswerMode
 ): AssistantResponse {
   const isCatalog = skill === "catalog";
   const subject = isCatalog ? "药品名称" : "中药材名称";
@@ -320,17 +350,36 @@ function buildMissingSkillInput(
   const summary = isCatalog
     ? "药品百科需要完整药名或通用名，不能只根据“这个药”猜测用法、禁忌或副作用。"
     : "中药材辨识需要药材名、别名或清晰照片，不能只根据“这个药材”猜测性味和搭配风险。";
+  const nextStep = isCatalog
+    ? "请告诉我药盒上的完整名称，例如“布洛芬颗粒”；也可以直接拍药盒。"
+    : "请输入药材名或常见别名，例如“黄芪”；也可以拍清根茎、叶、花或果实特征。";
+  const message =
+    answerMode === "quick"
+      ? buildQuickModeAnswer(summary, nextStep)
+      : answerMode === "detailed"
+        ? buildDetailedModeAnswer({
+            heading: title,
+            levelLabel: "未明确",
+            conclusion: summary,
+            reasons: [
+              `当前问题没有可唯一匹配的${subject}。`,
+              "只写“这个药”或“这个药材”时，不能猜测具体名称、成分或风险。"
+            ],
+            management: nextStep,
+            seekHelp:
+              "如果已经服用该药或出现不适，请携带实物包装直接咨询医生或药师。"
+          })
+        : buildSafetyModeAnswer({
+            heading: title,
+            levelLabel: "未明确",
+            conclusion: summary,
+            riskBoundary:
+              "名称不明确时不能猜测成分、剂量或禁忌，也不能把未发现风险当成安全。",
+            nextStep
+          });
 
   return {
-    message: [
-      `## ${title}`,
-      summary,
-      "",
-      "### 现在先做",
-      isCatalog
-        ? "- 请告诉我药盒上的完整名称，例如“布洛芬颗粒”；也可以直接拍药盒。"
-        : "- 请输入药材名或常见别名，例如“黄芪”；也可以拍清根茎、叶、花或果实特征。"
-    ].join("\n"),
+    message,
     riskCheck: {
       id: createId("skill-input"),
       level: "unknown",
@@ -354,18 +403,45 @@ function buildMissingSkillInput(
 function buildUnknownSkillKnowledgeGap(
   skill: "catalog" | "herbs",
   query: string,
-  candidateName: string
+  candidateName: string,
+  answerMode: AnswerMode
 ): AssistantResponse {
   const subject = skill === "catalog" ? "药品" : "中药材";
   const summary = `资料不足：本地${subject}资料中没有可靠命中“${candidateName}”，需要检索公开资料后再回答。`;
+  const nextStep =
+    "请核对名称是否正确；如名称无误，将以可追溯公开资料补充回答。";
+  const message =
+    answerMode === "quick"
+      ? buildQuickModeAnswer(summary, nextStep)
+      : answerMode === "detailed"
+        ? buildDetailedModeAnswer({
+            heading: `${candidateName}的资料正在核对`,
+            levelLabel: "未明确",
+            conclusion: summary,
+            reasons: [
+              `本地${subject}资料没有唯一匹配到“${candidateName}”。`,
+              "名称可能不完整、存在同音字，或尚未收录在当前知识库中。"
+            ],
+            management: nextStep,
+            seekHelp:
+              "如果这是正在服用的药物，请直接核对药盒并咨询医生或药师，不要等待资料补全后再处理。"
+          })
+        : buildSafetyModeAnswer({
+            heading: `${candidateName}的资料正在核对`,
+            levelLabel: "未明确",
+            conclusion: summary,
+            riskBoundary:
+              "资料不足时不能对用法、禁忌或相互作用给出确定性结论。",
+            nextStep
+          });
   return {
-    message: `## ${candidateName}的资料正在核对\n\n${summary}`,
+    message,
     riskCheck: {
       id: createId("skill-gap"),
       level: "unknown",
       title: `暂未收录这个${subject}`,
       summary,
-      nextStep: `请核对名称是否正确；如名称无误，将以可追溯公开资料补充回答。`,
+      nextStep,
       reasons: [`未在本地${subject}资料中可靠匹配`],
       sourceIds: ["src-no-evidence"],
       involvedMedicationIds: [],
@@ -422,8 +498,13 @@ export function buildSkillResponse(
     }
     const candidate = candidateForKnowledgeLookup(query, "catalog");
     return looksLikeConcreteName(candidate)
-      ? buildUnknownSkillKnowledgeGap("catalog", query, candidate)
-      : buildMissingSkillInput("catalog", query);
+      ? buildUnknownSkillKnowledgeGap(
+          "catalog",
+          query,
+          candidate,
+          context.answerMode
+        )
+      : buildMissingSkillInput("catalog", query, context.answerMode);
   }
 
   if (skill === "herbs") {
@@ -444,8 +525,13 @@ export function buildSkillResponse(
     if (!matchedHerbs.length) {
       const candidate = candidateForKnowledgeLookup(query, "herbs");
       return looksLikeConcreteName(candidate)
-        ? buildUnknownSkillKnowledgeGap("herbs", query, candidate)
-        : buildMissingSkillInput("herbs", query);
+        ? buildUnknownSkillKnowledgeGap(
+            "herbs",
+            query,
+            candidate,
+            context.answerMode
+          )
+        : buildMissingSkillInput("herbs", query, context.answerMode);
     }
     const hasAnticoagulant = context.currentMedicationNames.some((name) =>
       /华法林|阿司匹林|氯吡格雷|利伐沙班/.test(name)
@@ -465,9 +551,12 @@ export function buildSkillResponse(
     const herbNames = matchedHerbs.map((herb) => herb.name).join("、");
 
     if (matchedHerbs.length > 1) {
-      const quickAnswer = `直接回答：${matchedHerbs
-        .map((herb) => `${herb.name}的传统作用为${herb.functions.join("、")}`)
-        .join("；")}。这些作用不能替代医生对具体疾病的诊断和治疗。`;
+      const quickAnswer = buildQuickModeAnswer(
+        `${matchedHerbs
+          .map((herb) => `${herb.name}的传统作用为${herb.functions.join("、")}`)
+          .join("；")}。`,
+        "这些作用不能替代医生对具体疾病的诊断和治疗。"
+      );
       const herbSections = matchedHerbs.flatMap((herb) => [
         `### ${herb.name}`,
         `传统作用：${herb.functions.join("、")}`,
@@ -498,6 +587,7 @@ export function buildSkillResponse(
               : [
                   `## ${matchedHerbs.length} 种中药材安全问药`,
                   `**风险等级：${riskLabel(level)}**`,
+                  `风险边界：${hasAnticoagulant ? "您当前有需要关注凝血风险的处方药，不能自行把下列药材叠加进去。" : "下列药材各有禁忌和合用风险，不能仅凭传统功用自行长期服用。"}使用前请让医生或药师核对。`,
                   ...herbSections,
                   "### 现在先做",
                   `- ${nextStep}`
@@ -543,7 +633,10 @@ export function buildSkillResponse(
     const herb = matchedHerbs[0];
     const singleHerbMessage =
       context.answerMode === "quick"
-        ? `直接回答：${herb.name}的传统作用是${herb.functions.join("、")}。${herb.safety[0] || nextStep}`
+        ? buildQuickModeAnswer(
+            `${herb.name}的传统作用是${herb.functions.join("、")}。`,
+            herb.safety[0] || nextStep
+          )
         : context.answerMode === "detailed"
           ? [
               `## ${herb.name}的详细说明`,
@@ -562,16 +655,15 @@ export function buildSkillResponse(
               "### 下一步",
               `- ${nextStep}`
             ].join("\n\n")
-          : [
-              `## ${herb.name}安全问药`,
-              `**风险等级：${riskLabel(level)}**`,
-              `传统作用：${herb.functions.join("、")}`,
-              "",
-              "### 需要重点关注",
-              ...herb.safety.slice(0, 2).map((item) => `- ${item}`),
-              "### 现在先做",
-              `- ${nextStep}`
-            ].join("\n\n");
+          : buildSafetyModeAnswer({
+              heading: `${herb.name}安全问药`,
+              levelLabel: riskLabel(level),
+              conclusion: `${herb.name}的传统作用是${herb.functions.join("、")}。`,
+              riskBoundary:
+                herb.safety.slice(0, 2).join("；") ||
+                "使用前需要核对体质、用药和配伍风险。",
+              nextStep
+            });
     return {
       message: singleHerbMessage,
       riskCheck: {

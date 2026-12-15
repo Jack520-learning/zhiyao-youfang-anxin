@@ -5,6 +5,12 @@ import type {
   Medication
 } from "../types";
 import {
+  buildDetailedModeAnswer,
+  buildQuickModeAnswer,
+  buildSafetyModeAnswer,
+  type AnswerMode
+} from "./assistantAnswer";
+import {
   dateKey,
   formatTime,
   scheduledDateTime
@@ -22,7 +28,8 @@ export function buildMedicationActivityResponse(
   medications: Medication[],
   doseEvents: DoseEvent[],
   profile: ElderProfile,
-  now = new Date()
+  now = new Date(),
+  answerMode: AnswerMode = "safety"
 ): AssistantResponse {
   const active = medications.filter((item) => item.status === "active");
   const key = dateKey(now, profile.timeZone);
@@ -52,110 +59,114 @@ export function buildMedicationActivityResponse(
   const reminderOff = active.filter(
     (item) => item.reminderEnabled === false && item.frequency !== "按需服用"
   );
-  const lines: string[] = [];
-
-  if (!active.length) {
-    lines.push(
-      "当前用药档案中没有已确认的在用药物，因此无法判断今天服用过哪些药。"
+  const title = /提醒/.test(query)
+    ? "今天的用药与提醒状态"
+    : "今天的服药记录";
+  const summary = !active.length
+    ? "当前用药档案中没有已确认的在用药物，因此无法判断今天服用过哪些药。"
+    : !scheduled.length
+      ? "当前用药没有设置固定服用时间。"
+      : `今天共有 ${scheduled.length} 个固定用药窗口，已确认服用 ${taken.length} 个，尚未确认 ${pending.length} 个。`;
+  const nextStep =
+    "如果刚服用了药但还没有记录，请到“今日”页面确认；在确认前不要因为忘记是否服用而自行重复服药。";
+  const takenDetails = taken.map((item) => {
+    const planned = formatTime(
+      new Date(item.scheduledAt),
+      profile.timeZone
     );
-  } else if (!scheduled.length) {
-    lines.push("当前用药没有设置固定服用时间。");
-  } else {
-    lines.push(
-      `今天共有 ${scheduled.length} 个固定用药窗口，已确认服用 ${taken.length} 个，尚未确认 ${pending.length} 个。`
+    const recorded = item.recordedAt
+      ? formatTime(new Date(item.recordedAt), profile.timeZone)
+      : "未记录";
+    return `${item.medication.name}每次 ${item.medication.dosage}，计划 ${planned}，记录 ${recorded}`;
+  });
+  const pendingDetails = [...pending, ...later].map((item) => {
+    const planned = formatTime(
+      new Date(item.scheduledAt),
+      profile.timeZone
     );
-  }
-
-  if (taken.length) {
-    lines.push(
-      "",
-      "### 今天已确认服用",
-      ...taken.map((item) => {
-        const planned = formatTime(
-          new Date(item.scheduledAt),
-          profile.timeZone
-        );
-        const recorded = item.recordedAt
-          ? formatTime(new Date(item.recordedAt), profile.timeZone)
-          : "未记录";
-        return `- ${item.medication.name}：每次 ${item.medication.dosage}，计划 ${planned}，记录 ${recorded}`;
-      })
-    );
-  } else {
-    lines.push("", "### 今天已确认服用", "今天还没有已点击确认的服药记录。");
-  }
-
-  const unconfirmed = [...pending, ...later];
-  if (unconfirmed.length) {
-    lines.push(
-      "",
-      "### 尚未确认",
-      ...unconfirmed.map((item) => {
-        const planned = formatTime(
-          new Date(item.scheduledAt),
-          profile.timeZone
-        );
-        return `- ${item.medication.name}：计划 ${planned}，${item.status === "later" ? "已选择稍后提醒" : "尚未点击确认"}`;
-      })
-    );
-  }
-
-  if (skipped.length || unsure.length) {
-    lines.push(
-      "",
-      "### 特殊情况记录",
-      ...skipped.map(
-        (item) => `- ${item.medication.name}：记录为跳过本次`
-      ),
-      ...unsure.map(
-        (item) => `- ${item.medication.name}：记录为不确定是否服用`
-      )
-    );
-  }
-
-  if (asNeeded.length) {
-    lines.push(
-      "",
-      "### 按需服用",
-      ...asNeeded.map(
-        (item) => `- ${item.name}：不固定时间，不产生每日确认记录`
-      )
-    );
-  }
-
-  if (reminderOff.length) {
-    lines.push(
-      "",
-      "### 提醒状态",
-      ...reminderOff.map(
-        (item) => `- ${item.name}：固定提醒当前已关闭`
-      )
-    );
-  }
-
-  lines.push(
-    "",
-    "### 下一步",
-    "如果刚服用了药但还没有记录，请到“今日”页面确认；在确认前不要因为忘记是否服用而自行重复服药。"
-  );
+    return `${item.medication.name}计划 ${planned}，${
+      item.status === "later" ? "已选择稍后提醒" : "尚未点击确认"
+    }`;
+  });
+  const reasons = [
+    `读取日期：${key}`,
+    `今日固定用药窗口：${scheduled.length}`,
+    `已完成确认：${taken.length}`,
+    `尚未确认：${pending.length + later.length}`,
+    `提醒已关闭药物：${reminderOff.length}`
+  ];
+  const riskBoundary = !active.length
+    ? "当前没有已确认的在用药物，不能凭记忆猜测药物名称或剂量。"
+    : taken.length
+      ? `已确认的是：${takenDetails.join("；")}。未确认的剂量不要因为记不清而自行重复服用。`
+      : "今天还没有已确认的服药记录；未记录不等于没吃，也不要直接重复服用。";
+  const message =
+    answerMode === "quick"
+      ? buildQuickModeAnswer(
+          `${summary}${takenDetails.length ? `已确认：${takenDetails.join("；")}。` : ""}`,
+          nextStep
+        )
+      : answerMode === "detailed"
+        ? buildDetailedModeAnswer({
+            heading: title,
+            levelLabel: "低",
+            conclusion: summary,
+            reasons,
+            management: [
+              takenDetails.length
+                ? `已确认服用：${takenDetails.join("；")}。`
+                : "今天还没有已确认的服药记录。",
+              pendingDetails.length
+                ? `尚未确认：${pendingDetails.join("；")}。`
+                : "",
+              skipped.length
+                ? `跳过：${skipped
+                    .map((item) => item.medication.name)
+                    .join("、")}。`
+                : "",
+              unsure.length
+                ? `不确定是否服用：${unsure
+                    .map((item) => item.medication.name)
+                    .join("、")}。`
+                : "",
+              asNeeded.length
+                ? `按需服用：${asNeeded
+                    .map((item) => `${item.name}不产生固定提醒`)
+                    .join("；")}。`
+                : "",
+              reminderOff.length
+                ? `提醒已关闭：${reminderOff
+                    .map((item) => item.name)
+                    .join("、")}。`
+                : "",
+              nextStep
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            seekHelp:
+              "如果您确实记不清是否服药，或同时使用华法林、胰岛素等高风险药物，请先联系医生或药师，不要自行补双倍剂量。"
+          })
+        : buildSafetyModeAnswer({
+            heading: title,
+            levelLabel: "低",
+            conclusion: `${summary}${
+              takenDetails.length
+                ? `今天已确认：${takenDetails.join("；")}。`
+                : ""
+            }`,
+            riskBoundary,
+            nextStep
+          });
 
   return {
-    message: [
-      `## ${/提醒/.test(query) ? "今天的用药与提醒状态" : "今天的服药记录"}`,
-      ...lines
-    ].join("\n"),
+    message,
     riskCheck: {
       id: `medication-activity-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       level: "low",
       title: "已结合今日计划和服药确认记录",
-      summary: `当前档案有 ${active.length} 种在用药物，今日已确认 ${taken.length} 个服药窗口。`,
-      nextStep:
-        "未记录的服药不要直接重复服用，请先在今日页面核对或联系医生或药师。",
-      reasons: [
-        `读取日期：${key}`,
-        `今日固定用药窗口：${scheduled.length}`,
-        `提醒已关闭药物：${reminderOff.length}`
-      ],
+      summary,
+      nextStep,
+      reasons,
       sourceIds: ["src-user-profile"],
       involvedMedicationIds: active.map((item) => item.id),
       medicationSnapshot: active.map((item) => item.name),
