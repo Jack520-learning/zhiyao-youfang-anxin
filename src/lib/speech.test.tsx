@@ -227,7 +227,9 @@ describe("speech playback start", () => {
       voiceMode: "custom",
       customVoiceId: "qwen-audio-preview-sc"
     });
-    expect(String(requests[2].text)).toContain("莫慌");
+    expect(String(requests[2].text)).toBe(
+      "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。"
+    );
   });
 
   it("uses each message's input language for TTS independently of the interface language", async () => {
@@ -745,5 +747,58 @@ describe("speech playback start", () => {
       language: "en-US",
       dialectLabel: "English"
     });
+  });
+
+  it("does not substitute a Mandarin voice when the selected dialect voice is unavailable", async () => {
+    let spoken = 0;
+    class FakeUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      voice: { name?: string } | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    Object.assign(window, {
+      SpeechSynthesisUtterance: FakeUtterance,
+      speechSynthesis: {
+        paused: false,
+        cancel: () => undefined,
+        pause: () => undefined,
+        resume: () => undefined,
+        speak: (utterance: FakeUtterance) => {
+          spoken += 1;
+          utterance.onend?.();
+        },
+        getVoices: () => [
+          { lang: "zh-CN", name: "Microsoft Xiaoxiao" }
+        ]
+      }
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            error: "方言音色尚未配置",
+            code: "DIALECT_VOICE_UNAVAILABLE"
+          }),
+          {
+            status: 422,
+            headers: { "Content-Type": "application/json" }
+          }
+        )
+      )
+    );
+
+    configureLanguage("zh-CN", "sichuan", "");
+    await expect(
+      speakText("方言朗读不回退普通话", true, "warm")
+    ).resolves.toBe(false);
+    expect(spoken).toBe(0);
+    expect(consumeSpeechFallbackNotice()).toContain(
+      "不会用普通话替代"
+    );
   });
 });

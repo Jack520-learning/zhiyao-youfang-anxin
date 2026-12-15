@@ -2211,6 +2211,58 @@ Object.assign(translations, {
   "点文字朗读，关闭后正常操作": {
     en: "Tap text to read; turn off for normal controls",
     ko: "글자를 누르면 읽어줍니다. 끄면 일반 조작을 할 수 있습니다"
+  },
+  "今日问药": {
+    en: "Today's Medication Q&A",
+    ko: "오늘의 약 문의"
+  },
+  "用药核对": {
+    en: "Medication Check",
+    ko: "복약 확인"
+  },
+  "安全处理": {
+    en: "Safety Action",
+    ko: "안전 조치"
+  },
+  "新建分组": {
+    en: "New Group",
+    ko: "새 그룹"
+  },
+  "对话记录最多保留最近 {max} 条": {
+    en: "Conversation history keeps the latest {max} conversations",
+    ko: "대화 기록은 최근 {max}개까지 보관합니다"
+  },
+  "分组名称": {
+    en: "Group name",
+    ko: "그룹 이름"
+  },
+  "例如：高血压用药": {
+    en: "For example: Blood pressure medicines",
+    ko: "예: 고혈압 약"
+  },
+  "创建": {
+    en: "Create",
+    ko: "만들기"
+  },
+  "在“{group}”中新建对话": {
+    en: "Start a new chat in “{group}”",
+    ko: "‘{group}’에서 새 대화 시작"
+  },
+  "在此分组新建对话": {
+    en: "Start a new chat in this group",
+    ko: "이 그룹에서 새 대화 시작"
+  },
+  "这个分组还没有对话": {
+    en: "No conversations in this group yet",
+    ko: "이 그룹에는 아직 대화가 없습니다"
+  },
+  "请输入分组名称": {
+    en: "Enter a group name",
+    ko: "그룹 이름을 입력하세요"
+  },
+  "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。": {
+    en: "No voice is available for this dialect, so read-aloud stopped instead of substituting Mandarin. Configure the dialect voice on this device or server.",
+    ko: "이 방언에 사용할 수 있는 음성이 없어 표준 중국어로 대신하지 않고 읽기를 멈췄습니다. 기기나 서버에 해당 방언 음성을 설정하세요."
   }
 });
 

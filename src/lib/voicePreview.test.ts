@@ -40,25 +40,25 @@ describe("voice preview speech by language scenario", () => {
     );
   });
 
-  it("keeps Chinese previews and dialect previews in Chinese scenarios", () => {
-    expect(formatVoicePreviewSpeech("custom")).toContain(
-      "专属健康助手"
-    );
+  it("keeps the preview wording identical to Mandarin when a dialect is selected", () => {
+    const mandarinPreview = formatVoicePreviewSpeech("custom");
+    expect(mandarinPreview).toContain("专属健康助手");
     configureLanguage("zh-CN", "sichuan");
-    expect(formatVoicePreviewSpeech("custom")).toContain("莫慌");
+    expect(formatVoicePreviewSpeech("custom")).toBe(mandarinPreview);
     expect(formatVoicePreviewSpeech("warm")).toBe(
-      formatVoicePreviewSpeech("custom")
+      "您好，我会用温和清楚的声音陪您核对用药。"
     );
   });
 
-  it("uses the selected language or dialect for the custom-voice recording sample", () => {
+  it("uses the same recording sample wording as Mandarin in every Chinese dialect", () => {
+    configureLanguage("zh-CN", "mandarin");
+    const mandarinSample = formatVoiceRecordingSample();
+    expect(mandarinSample).toContain("今天天气很好");
     configureLanguage("en-US", "mandarin");
     expect(formatVoiceRecordingSample()).toContain("weather is nice");
     configureLanguage("ko-KR", "mandarin");
     expect(formatVoiceRecordingSample()).toContain("날씨가 좋습니다");
-    configureLanguage("zh-CN", "mandarin");
-    expect(formatVoiceRecordingSample()).toContain("今天天气很好");
     configureLanguage("zh-CN", "sichuan");
-    expect(formatVoiceRecordingSample()).toContain("莫慌");
+    expect(formatVoiceRecordingSample()).toBe(mandarinSample);
   });
 });

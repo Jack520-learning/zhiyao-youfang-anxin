@@ -179,7 +179,7 @@ describe("localized safety fallback", () => {
       "够钟食药啦"
     );
     expect(formatDoseConfirmationSpeech("氨氯地平", "taken")).toContain(
-      "已经吃过"
+      "食咗"
     );
   });
 

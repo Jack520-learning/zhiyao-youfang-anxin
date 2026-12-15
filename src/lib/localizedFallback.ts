@@ -16,6 +16,14 @@ import {
 } from "./i18n";
 import { localizeQueryForRuleAnalysis } from "./queryLanguage";
 import { localizeDrugNameFromDictionary } from "./nameDictionaries";
+import {
+  DIALECT_DOSE_CONFIRMATIONS,
+  dialectProfileForId
+} from "./dialectProfiles";
+import {
+  buildQuickModeAnswer,
+  type AnswerMode
+} from "./assistantAnswer";
 
 type LocalizedIntent =
   | "emergency"
@@ -46,9 +54,23 @@ interface DialectProfile {
   reminder: string;
   fallback: string;
   close: string;
+  medsPrefix: string;
+  riskBoundary: string;
+  action: string;
+  seekHelp: string;
+  headings: {
+    safety: string;
+    detailed: string;
+    reason: string;
+    management: string;
+    help: string;
+    emergency: string;
+  };
 }
 
-const DIALECT_PROFILES: Partial<Record<ChineseDialect, DialectProfile>> = {
+const DIALECT_PROFILES: Partial<
+  Record<ChineseDialect, Partial<DialectProfile>>
+> = {
   northeastern: {
     opening: "咱把话说清楚：",
     emergency: "可别耽搁，赶紧喊身边的人帮忙，打 120，尽快去医院。",
@@ -240,22 +262,22 @@ const DIALECT_PROFILE_ALIASES: Partial<Record<ChineseDialect, ChineseDialect>> =
 const DIALECT_REMINDER_PREFIXES: Partial<Record<ChineseDialect, string>> = {
   northeastern: "到吃药点儿了，",
   beijing: "到吃药点儿了，",
-  hebei: "到吃药点儿了，",
-  henanese: "到吃药点儿了，",
-  shandong: "到吃药点儿了，",
-  tianjin: "到吃药点儿了，",
-  shanxi: "到吃药点儿了，",
-  shaanxi: "到吃药点儿了，",
-  gansu: "到吃药点儿了，",
+  hebei: "到点儿咧，",
+  henanese: "到点儿咧，",
+  shandong: "到点儿了，",
+  tianjin: "到吃药点儿了您了，",
+  shanxi: "到吃药点儿咧，",
+  shaanxi: "到吃药点儿咧，",
+  gansu: "到吃药点儿咧，",
   sichuan: "该吃药了哈，",
   chongqing: "该吃药了哈，",
   yunnan: "该吃药咯，",
   guizhou: "该吃药咯，",
-  hubei: "该吃药了，",
+  hubei: "到吃药时候了，",
   hunan: "该吃药哒，",
   jiangxi: "该吃药哩，",
-  anhui: "该吃药了，",
-  jiangsu: "该吃药了，",
+  anhui: "到吃药时候了，",
+  jiangsu: "到吃药时候了，",
   zhejiang: "好吃药嘞，",
   shanghainese: "好吃药唻，",
   cantonese: "够钟食药啦，",
@@ -265,7 +287,7 @@ const DIALECT_REMINDER_PREFIXES: Partial<Record<ChineseDialect, string>> = {
   putian: "爱食药咯，",
   hakka: "好食药咧，",
   hainan: "爱食药咯，",
-  guangxi: "该吃药了，",
+  guangxi: "到食药时候了，",
   taiwan: "该吃药啊，"
 };
 
@@ -273,28 +295,7 @@ function dialectProfileFor(
   dialect: ChineseDialect,
   customDialectName: string
 ): DialectProfile {
-  const mapped = DIALECT_PROFILE_ALIASES[dialect] || dialect;
-  const existing = DIALECT_PROFILES[mapped];
-  if (existing) return existing;
-  const label =
-    dialect === "custom" && customDialectName
-      ? customDialectName
-      : getDialectDefinition(dialect).labelZh;
-  return {
-    opening: `按您选的${label}来说：`,
-    emergency: "别耽搁，马上喊身边的人帮忙，打 120，尽快去医院。",
-    highRisk: "这个药得先问医生或药师，别自己加量、减量、停药，也别自己搭配着吃。",
-    mediumRisk: "吃药前先跟医生或药师核对一下，别自己改剂量。",
-    missedDose: "漏吃了别自己补双倍，按处方问医生或药师怎么处理。",
-    interaction: "这几种药别自己合着吃，先让医生或药师核对清楚。",
-    sideEffect: "吃完不舒服，别自己停药或改量，赶紧问医生或药师；要是胸痛、喘不上气，马上打 120。",
-    usage: "按处方或说明书吃，药名、剂量和时间不清楚就先问医生或药师。",
-    storage: "按说明书保存，包装和说明留好，拿不准就问药师。",
-    price: "具体价钱这儿查不准，按药房价格或购买记录来。",
-    reminder: "到“用药”里选这个药，把提醒打开，核对次数和时间，再去“今日”看看。",
-    fallback: "用药安全最要紧，别自己加量、减量或停药，有疑问先问医生或药师。",
-    close: "安全最要紧。"
-  };
+  return dialectProfileForId(dialect, customDialectName);
 }
 
 function detectIntent(
@@ -429,13 +430,163 @@ function koreanBody(
   }
 }
 
+function firstLocalizedSentences(text: string, count: number): string {
+  return text
+    .replace(/\*\*/g, "")
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .slice(0, count)
+    .join(" ");
+}
+
+function englishActionForIntent(intent: LocalizedIntent): string {
+  switch (intent) {
+    case "emergency":
+      return "Call 120 or your local emergency number now and ask someone nearby for help; do not wait for the chat to finish.";
+    case "high-risk":
+      return "Contact a doctor or pharmacist now; do not add, double, stop, or change a dose on your own.";
+    case "medium-risk":
+      return "Verify this medicine with a doctor or pharmacist before taking or changing it.";
+    case "missed-dose":
+      return "Follow the prescription or package instructions and confirm with a doctor or pharmacist; do not take a double dose.";
+    case "interaction":
+      return "Do not combine these medicines until a doctor or pharmacist confirms it is safe.";
+    case "side-effect":
+      return "Avoid driving or risky activity, contact a doctor or pharmacist, and do not stop or change the dose on your own.";
+    case "usage":
+      return "Follow the prescription or package label; if anything is unclear, confirm with a doctor or pharmacist before taking it.";
+    case "storage":
+      return "Keep the medicine in its original package and follow the label; ask a pharmacist if anything is unclear.";
+    case "price":
+      return "Check the pharmacy receipt or confirmed purchase record for the reliable price.";
+    case "reminder":
+      return "Open Medications, turn on the reminder, confirm the times, and then check Today.";
+    case "general":
+      return "Provide more specific context so the question can be answered accurately.";
+    case "daily":
+      return "Use voice or text to continue medication safety checks whenever needed.";
+    default:
+      return "Keep your prescription unchanged and confirm any uncertainty with a doctor or pharmacist.";
+  }
+}
+
+function koreanActionForIntent(intent: LocalizedIntent): string {
+  switch (intent) {
+    case "emergency":
+      return "지금 바로 120 또는 현지 응급 번호로 전화하고 주변 사람에게 도움을 요청하세요. 답변을 기다리지 마세요.";
+    case "high-risk":
+      return "지금 의사나 약사에게 연락하고 임의로 용량 추가, 두 배 복용, 중단, 변경을 하지 마세요.";
+    case "medium-risk":
+      return "복용하거나 변경하기 전에 의사나 약사에게 확인하세요.";
+    case "missed-dose":
+      return "처방전이나 포장 설명을 따르고 의사나 약사에게 확인하세요. 두 배로 먹지 마세요.";
+    case "interaction":
+      return "의사나 약사가 안전하다고 확인하기 전까지 함께 복용하지 마세요.";
+    case "side-effect":
+      return "운전이나 위험한 일을 피하고 의사나 약사에게 연락하세요. 임의로 중단하거나 용량을 바꾸지 마세요.";
+    case "usage":
+      return "처방전이나 포장 설명대로 복용하고, 불분명하면 복용 전에 의사나 약사에게 확인하세요.";
+    case "storage":
+      return "원래 포장에 보관하고 라벨을 따르세요. 불분명하면 약사에게 확인하세요.";
+    case "price":
+      return "약국 영수증이나 확인된 구매 기록에서 정확한 가격을 확인하세요.";
+    case "reminder":
+      return "“복약”에서 알림을 켜고 시간을 확인한 뒤 “오늘”에서 다음 복약 시간을 확인하세요.";
+    case "general":
+      return "정확히 답하려면 질문의 배경이나 조건을 더 구체적으로 알려주세요.";
+    case "daily":
+      return "필요할 때 음성이나 문자로 복약 안전 확인을 계속 이용하세요.";
+    default:
+      return "처방을 임의로 바꾸지 말고 불확실한 내용은 의사나 약사에게 확인하세요.";
+  }
+}
+
+function englishBodyForMode(
+  intent: LocalizedIntent,
+  medications: Medication[],
+  answerMode: AnswerMode
+): string {
+  const core = englishBody(intent, medications).replace(/\*\*/g, "").trim();
+  const action = englishActionForIntent(intent);
+  if (answerMode === "quick") {
+    return buildQuickModeAnswer(core, action, "");
+  }
+  const summary = firstLocalizedSentences(core, 2);
+  const riskBoundary =
+    intent === "emergency" || intent === "high-risk"
+      ? "This needs priority attention. Do not make medication changes on your own."
+      : "This information cannot replace the prescription, package label, or advice from a doctor or pharmacist.";
+  if (answerMode === "detailed") {
+    return [
+      "## Detailed Explanation",
+      summary,
+      "### Why This Matters",
+      `- ${riskBoundary}`,
+      "### What to Manage",
+      `- ${core}`,
+      "### When to Seek Help",
+      `- ${action}`,
+      "### Emergency Signs",
+      "- If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately."
+    ].join("\n\n");
+  }
+  return [
+    "## Safety-Focused Answer",
+    summary,
+    "### Risk Boundary",
+    `- ${riskBoundary}`,
+    "### What to Do Now",
+    `- ${action}`
+  ].join("\n\n");
+}
+
+function koreanBodyForMode(
+  intent: LocalizedIntent,
+  medications: Medication[],
+  answerMode: AnswerMode
+): string {
+  const core = koreanBody(intent, medications).replace(/\*\*/g, "").trim();
+  const action = koreanActionForIntent(intent);
+  if (answerMode === "quick") {
+    return buildQuickModeAnswer(core, action, "");
+  }
+  const summary = firstLocalizedSentences(core, 2);
+  const riskBoundary =
+    intent === "emergency" || intent === "high-risk"
+      ? "우선 안전 확인이 필요한 상황입니다. 임의로 복용량을 바꾸거나 중단하지 마세요."
+      : "이 답변은 처방전, 포장 설명, 의사나 약사의 확인을 대신할 수 없습니다.";
+  if (answerMode === "detailed") {
+    return [
+      "## 자세한 설명",
+      summary,
+      "### 판단 근거",
+      `- ${riskBoundary}`,
+      "### 관리 방법",
+      `- ${core}`,
+      "### 도움을 받아야 할 때",
+      `- ${action}`,
+      "### 즉시 응급 도움이 필요한 증상",
+      "- 흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요."
+    ].join("\n\n");
+  }
+  return [
+    "## 안전 중심 답변",
+    summary,
+    "### 위험 경계",
+    `- ${riskBoundary}`,
+    "### 지금 할 일",
+    `- ${action}`
+  ].join("\n\n");
+}
+
 function dialectBody(
   intent: LocalizedIntent,
   profile: DialectProfile,
   medications: Medication[]
 ): string {
   const names = medicationNames(medications, "zh-CN");
-  const listLine = names ? `现在在用的药有：${names}。` : "";
+  const listLine = names ? `${profile.medsPrefix}${names}。` : "";
   switch (intent) {
     case "emergency":
       return `${profile.opening}${profile.emergency}`;
@@ -464,6 +615,40 @@ function dialectBody(
     default:
       return `${profile.opening}${profile.fallback}${listLine ? `\n${listLine}` : ""}${profile.close}`;
   }
+}
+
+function dialectBodyForMode(
+  intent: LocalizedIntent,
+  profile: DialectProfile,
+  medications: Medication[],
+  answerMode: AnswerMode
+): string {
+  const body = dialectBody(intent, profile, medications);
+  if (answerMode === "quick") {
+    return body;
+  }
+  if (answerMode === "detailed") {
+    return [
+      `## ${profile.headings.detailed}`,
+      body,
+      `### ${profile.headings.reason}`,
+      `- ${profile.riskBoundary}`,
+      `### ${profile.headings.management}`,
+      `- ${profile.action}`,
+      `### ${profile.headings.help}`,
+      `- ${profile.seekHelp}`,
+      `### ${profile.headings.emergency}`,
+      `- ${profile.emergency}`
+    ].join("\n\n");
+  }
+  return [
+    `## ${profile.headings.safety}`,
+    body,
+    `### ${profile.headings.management}`,
+    `- ${profile.riskBoundary}`,
+    `- ${profile.action}`,
+    `- ${profile.seekHelp}`
+  ].join("\n\n");
 }
 
 function localizedRiskCheck(
@@ -571,15 +756,21 @@ export function localizeFallbackResponse(
     medications: Medication[];
     generalKnowledge?: boolean;
     dailyConversation?: boolean;
+    answerMode?: AnswerMode;
   },
   scenarioOverride?: LocalizationScenarioOverride
 ): AssistantResponse {
   const { locale, dialect, customDialectName } =
     resolveLocalizationScenario(scenarioOverride);
   if (locale === "zh-CN" && dialect === "mandarin") return response;
+  const answerMode = options.answerMode || "safety";
   const intent = detectIntent(options.query, response.riskCheck, options);
   if (locale === "en-US") {
-    const message = englishBody(intent, options.medications);
+    const message = englishBodyForMode(
+      intent,
+      options.medications,
+      answerMode
+    );
     return {
       ...response,
       message,
@@ -587,7 +778,11 @@ export function localizeFallbackResponse(
     };
   }
   if (locale === "ko-KR") {
-    const message = koreanBody(intent, options.medications);
+    const message = koreanBodyForMode(
+      intent,
+      options.medications,
+      answerMode
+    );
     return {
       ...response,
       message,
@@ -595,7 +790,12 @@ export function localizeFallbackResponse(
     };
   }
   const profile = dialectProfileFor(dialect, customDialectName);
-  const message = dialectBody(intent, profile, options.medications);
+  const message = dialectBodyForMode(
+    intent,
+    profile,
+    options.medications,
+    answerMode
+  );
   return {
     ...response,
     message,
@@ -756,9 +956,15 @@ export function formatDoseConfirmationSpeech(
       dialect,
       getCustomDialectName()
     );
-    return action === "taken"
-      ? `${profile.opening}${localizedName}已经吃过了，给您记上了。`
-      : `${profile.opening}${localizedName}这次记录取消了，恢复成还没确认。`;
+    const confirmation =
+      dialect !== "custom"
+        ? DIALECT_DOSE_CONFIRMATIONS[dialect]
+        : {
+            taken: "已经吃过了，给您记上了。",
+            undo:
+              "这次记录取消了，恢复成还没确认。"
+          };
+    return `${profile.opening}${localizedName}${confirmation[action]}`;
   }
   return action === "taken"
     ? `好的，已经记录您吃过${localizedName}。`
@@ -808,9 +1014,6 @@ export function formatVoicePreviewSpeech(
     }
     return "안녕하세요. 차분한 남성 목소리로 천천히 읽어드리겠습니다.";
   }
-  if (getChineseDialect() !== "mandarin") {
-    return formatDialectVoicePreview();
-  }
   if (mode === "custom") {
     return "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。";
   }
@@ -830,11 +1033,5 @@ const VOICE_RECORDING_SAMPLE =
   "今天天气很好，我正在使用智药有方核对今天的用药。请按照医生和说明书的安排服药。";
 
 export function formatVoiceRecordingSample(): string {
-  if (
-    getAppLocale() === "zh-CN" &&
-    getChineseDialect() !== "mandarin"
-  ) {
-    return formatDialectVoicePreview();
-  }
   return tr(VOICE_RECORDING_SAMPLE);
 }

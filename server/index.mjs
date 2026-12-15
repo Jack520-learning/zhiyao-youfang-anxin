@@ -1277,6 +1277,67 @@ const DIALECT_PROMPT_LABELS = {
   jiangxi: "江西话（赣语）"
 };
 
+const DIALECT_STYLE_GUIDES = {
+  northeastern:
+    "用东北官话口语：咱、甭、咋、麻溜、整明白、不得劲、拿不准、搭把手；语序自然直爽。",
+  beijing:
+    "用北京话口语：您、甭、得嘞、麻利儿、门儿清、这儿、拿不准、搭把手；不要写成舞台腔或普通话书面语。",
+  hebei:
+    "用河北口语：咱、甭、自个儿、咋办、不得劲、拿不准、瞅瞅、掺着吃；避免通用普通话模板。",
+  henanese:
+    "用河南话口语：恁、俺、甭、咋弄、中不中、不得劲、先生、核对核计；不要夹普通话连接词。",
+  shandong:
+    "用山东口语：咱、甭、咋办、弄不明白、不得劲、拿不准、搭把手；保持朴实直白。",
+  tianjin:
+    "用天津话口语：您了、甭、嘛、介事、麻利儿、不得劲儿、掰扯、拿不准；不要演成北京话。",
+  shanxi:
+    "用山西方言（晋语）：咱、甭、甚、咋、甚会儿、不得劲、拿不准、核计；不要换成陕西话或普通话。",
+  sichuan:
+    "用四川话口语：莫、啥子、咋个、整不明白、不得劲、要得、稳当；不要写成重庆话或普通话书面语。",
+  chongqing:
+    "用重庆话口语：莫、啷个、整不明白、不得劲、斗、马上、稳当；不要混入成都腔的固定套话。",
+  yunnan:
+    "用云南话口语：莫、哪样、咋个整、款清楚、要得、板扎、不得劲；不要套用四川话模板。",
+  guizhou:
+    "用贵州话口语：莫、哪样、咋个搞、搞不清、不得劲、安逸；不要整段照搬普通话。",
+  hubei:
+    "用湖北话口语：莫、么事、么样、晓得、不得劲、搞不清、搭把手；不要混入四川话腔调。",
+  shaanxi:
+    "用陕西话口语：额、嫑、咋咧、弄不清、不得劲、克里马擦、拿不准；不要夹普通话套句。",
+  gansu:
+    "用甘肃/宁夏兰银官话口语：嫑、咋咧、先生、弄不清、不得劲、能成；不要照搬陕西话或普通话。",
+  anhui:
+    "用安徽口语：莫、么事、咋搞、先生、搞不清、不得劲、拿不准；不要只用普通话加语气词。",
+  jiangsu:
+    "用江苏日常口语：莫、阿要、多大事啊、先生、搞不清、不得劲、拿不准；不要冒充四川话或粤语。",
+  zhejiang:
+    "用浙江吴语口语：覅、勿、哪能、勿清爽、勿适意、药钿、一记；不要写成上海话或普通话。",
+  cantonese:
+    "用地道粤语书面口语：唔好、冇、点解、点做、食药、搵医生、睇、而家、唔清楚；不要把粤语词改回普通话。",
+  chaoshan:
+    "用潮汕话口语：汝、我、莫、爱、食、呾、做呢、底时、家己、无清楚、紧；不要混入普通话或广府粤语。",
+  shanghainese:
+    "用上海话口语：侬、覅、勿、哪能、清爽、适意、辰光、一记、药钿；不要用普通话书面词替换。",
+  minnan:
+    "用闽南语口语：汝、毋通、袂记、按怎、食、佮、紧、无清楚、囝；不要夹普通话长句。",
+  fuzhou:
+    "用福州话（闽东）口语：汝、伓通、食、共、其、乜候、勿清、紧；不要改成闽南话或普通话。",
+  putian:
+    "用莆仙话口语：汝、伓通、食、共、按怎、无清、紧；不要用闽南话混充莆仙话。",
+  hakka:
+    "用客家话口语：涯、你、唔好、做么个、仰般、食、黏紧、寻先生、共下；不要改成普通话或粤语。",
+  hainan:
+    "用海南话口语：汝、瓦、无通、做乜、乜时候、食、共、紧；不要混入普通话或闽南语模板。",
+  guangxi:
+    "用广西平话日常口语：你、唔好、做乜、点样、边时、食、共、拿唔准；不要整段照搬粤语。",
+  taiwan:
+    "用台湾闽南语口语：汝、毋通、袂记、按怎、欲按怎、当时、食、紧、予；不要改成普通话或泉州腔套话。",
+  hunan:
+    "用湖南湘语口语：你、莫、何解、咯样办、么子、晓得、不得劲、寻医生；不要夹普通话连接词。",
+  jiangxi:
+    "用江西赣语口语：你、莫、做么里、仰般搞、先生、晓得、不得劲、几时；不要照搬湖南话或普通话。"
+};
+
 function normalizeSpeechLocale(value) {
   return value === "en-US" || value === "ko-KR" ? value : "zh-CN";
 }
@@ -1507,7 +1568,7 @@ function resolveSystemVoice(voiceMode, locale, dialect) {
     return { voice: systemVoices[voiceMode], configured: true };
   }
   return {
-    voice: systemVoices[voiceMode],
+    voice: "",
     configured: false
   };
 }
@@ -1546,6 +1607,16 @@ async function callQwenTts(
   const resolvedVoice = isCustom
     ? { voice: customVoiceId, configured: true }
     : resolveSystemVoice(voiceMode, locale, dialect);
+  if (
+    !isCustom &&
+    !resolvedVoice.configured &&
+    locale === "zh-CN" &&
+    dialect !== "mandarin"
+  ) {
+    const error = new Error("DIALECT_VOICE_UNAVAILABLE");
+    error.code = "DIALECT_VOICE_UNAVAILABLE";
+    throw error;
+  }
   const voice = resolvedVoice.voice;
   if (!voice) throw new Error("没有找到对应的朗读音色");
   let response;
@@ -1779,7 +1850,7 @@ function assistantLanguageInstruction(payload) {
       : DIALECT_PROMPT_LABELS[dialect] || "普通话";
   return dialect === "mandarin"
     ? "必须使用简洁、温和的普通话回答。"
-    : `必须使用“${dialectLabel}”的口语风格和自然表达回答，不得改写成正式普通话；风险等级、剂量边界、药名、数字和求助动作必须保持准确，不能为了口音表达改变安全结论。`;
+    : `必须整段使用“${dialectLabel}”的方言口语回答。${DIALECT_STYLE_GUIDES[dialect] || "使用用户指定方言的真实词汇和语序。"} 除药名、剂量、数字、120 和必要医疗专名外，不得夹带普通话书面句、通用普通话模板或其他方言。标题、解释、过渡词和行动句也必须是本方言自然表达；风险等级、剂量边界和求助动作必须完整准确。`;
 }
 
 function answerLanguageStyleNote(payload) {
@@ -1797,7 +1868,7 @@ function answerLanguageStyleNote(payload) {
         ? String(payload.customDialectName || "").trim().slice(0, 24) ||
           "用户指定方言"
         : DIALECT_PROMPT_LABELS[dialect] || "普通话";
-    return `表达规则：正文自然使用“${dialectLabel}”口吻，但不改变药物名称、剂量数字、风险等级、禁忌和求助要求。`;
+    return `表达规则：全文使用“${dialectLabel}”。${DIALECT_STYLE_GUIDES[dialect] || "使用该方言真实词汇和语序。"} 不得只用普通话句子外加几个语气词，不得混入其他地区方言；药名、剂量数字、120、风险等级、禁忌和求助要求必须保持准确。`;
   }
   return "";
 }
@@ -4173,9 +4244,17 @@ const server = createServer(async (request, response) => {
         const customVoiceInvalid =
           body.voiceMode === "custom" &&
           /(InvalidParameter|Engine error|专属音色标识无效)/i.test(message);
-        return json(response, customVoiceInvalid ? 422 : 502, {
-          error: message,
-          code: customVoiceInvalid ? "CUSTOM_VOICE_INVALID" : "TTS_UNAVAILABLE"
+        const dialectVoiceUnavailable =
+          error?.code === "DIALECT_VOICE_UNAVAILABLE";
+        return json(response, customVoiceInvalid || dialectVoiceUnavailable ? 422 : 502, {
+          error: dialectVoiceUnavailable
+            ? "当前方言语料已切换，但服务端尚未配置该方言音色；不会用普通话冒充。"
+            : message,
+          code: customVoiceInvalid
+            ? "CUSTOM_VOICE_INVALID"
+            : dialectVoiceUnavailable
+              ? "DIALECT_VOICE_UNAVAILABLE"
+              : "TTS_UNAVAILABLE"
         });
       }
     }

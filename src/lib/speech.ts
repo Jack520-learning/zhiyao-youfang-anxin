@@ -215,6 +215,7 @@ const speechAudioRequests = new Map<
 >();
 const unavailableCustomVoiceIds = new Set<string>();
 let speechFallbackNotice = "";
+let speechFallbackResetsVoice = false;
 let browserSpeechActive = false;
 const expectedSystemVoices: Record<
   Exclude<VoiceMode, "custom">,
@@ -434,7 +435,8 @@ function findPreferredBrowserScenarioVoice(
 function playBrowserSpeech(
   text: string,
   requestVersion: number,
-  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario(),
+  specificOnly = false
 ): Promise<boolean> {
   if (
     typeof window === "undefined" ||
@@ -451,8 +453,13 @@ function playBrowserSpeech(
   utterance.pitch = 1;
   const voice = findBrowserVoice(
     scenario.browserLanguageTag,
-    scenario.dialectKeywords
+    scenario.dialectKeywords,
+    specificOnly
   );
+  if (!voice && specificOnly) {
+    finishSpeechSequence();
+    return Promise.resolve(false);
+  }
   if (voice) utterance.voice = voice;
 
   return new Promise((resolve) => {
@@ -533,7 +540,8 @@ export async function speakText(
       const browserPlayed = await playBrowserSpeech(
         text,
         requestVersion,
-        scenario
+        scenario,
+        scenario.locale === "zh-CN" && scenario.dialect !== "mandarin"
       );
       if (browserPlayed) return true;
     }
@@ -554,6 +562,12 @@ export function consumeSpeechFallbackNotice(): string {
   const notice = speechFallbackNotice;
   speechFallbackNotice = "";
   return notice;
+}
+
+export function consumeSpeechFallbackVoiceReset(): boolean {
+  const shouldReset = speechFallbackResetsVoice;
+  speechFallbackResetsVoice = false;
+  return shouldReset;
 }
 
 function getCachedSpeechAudio(
@@ -709,12 +723,26 @@ async function getSpeechAudioUrl(
       })
     });
     if (!response.ok) {
+      const errorPayload = (await response
+        .clone()
+        .json()
+        .catch(() => ({}))) as {
+        code?: string;
+      };
+      if (errorPayload.code === "DIALECT_VOICE_UNAVAILABLE") {
+        speechFallbackResetsVoice = false;
+        speechFallbackNotice = tr(
+          "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。"
+        );
+        throw new Error("方言音色尚未配置");
+      }
       if (
         voiceMode === "custom" &&
         customVoiceId &&
         response.status === 422
       ) {
         unavailableCustomVoiceIds.add(customVoiceId);
+        speechFallbackResetsVoice = true;
         speechFallbackNotice =
           tr(
             "当前专属音色已失效，已切换到温和女声。可在“我的”中重新录制专属音色。"
@@ -744,6 +772,7 @@ async function getSpeechAudioUrl(
       ) {
         if (customVoiceId) {
           unavailableCustomVoiceIds.add(customVoiceId);
+          speechFallbackResetsVoice = true;
           speechFallbackNotice =
             tr(
               "当前专属音色不可用，已切换到温和女声。可在“我的”中重新录制专属音色。"
@@ -764,6 +793,17 @@ async function getSpeechAudioUrl(
       }
     } else if (!payload.voice) {
       throw new Error("语音服务没有返回语言音色");
+    }
+    if (
+      scenario.locale === "zh-CN" &&
+      scenario.dialect !== "mandarin" &&
+      payload.dialectVoiceConfigured === false
+    ) {
+      speechFallbackResetsVoice = false;
+      speechFallbackNotice = tr(
+        "当前方言没有可用的方言音色，已停止朗读，不会用普通话替代。请在设备或服务端配置该方言音色。"
+      );
+      throw new Error("方言音色尚未配置");
     }
     return {
       audioUrl: payload.audioUrl,
