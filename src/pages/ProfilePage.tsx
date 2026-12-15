@@ -151,6 +151,7 @@ export function ProfilePage() {
     useState<SpeechPlaybackState>("idle");
   const [speechLoading, setSpeechLoading] = useState(false);
   const voicePreviewVersionRef = useRef(0);
+  const voicePreviewTimerRef = useRef<number | undefined>(undefined);
   const [notificationState, setNotificationState] = useState<
     "idle" | "loading" | "granted" | "denied"
   >("idle");
@@ -441,12 +442,24 @@ export function ProfilePage() {
       setSpeechPlayback("idle");
       return;
     }
-    const timer = window.setInterval(
-      () => setSpeechPlayback(getSpeechPlaybackState()),
-      250
-    );
-    return () => window.clearInterval(timer);
+    const syncPlayback = () =>
+      setSpeechPlayback(getSpeechPlaybackState());
+    syncPlayback();
+    window.addEventListener("speech-state-change", syncPlayback);
+    return () =>
+      window.removeEventListener("speech-state-change", syncPlayback);
   }, [preferences.soundEnabled]);
+
+  useEffect(
+    () => () => {
+      voicePreviewVersionRef.current += 1;
+      if (voicePreviewTimerRef.current) {
+        window.clearTimeout(voicePreviewTimerRef.current);
+      }
+      stopSpeaking();
+    },
+    []
+  );
 
   async function copyCode() {
     try {
@@ -575,14 +588,20 @@ export function ProfilePage() {
     }
     if (speechLoading) {
       voicePreviewVersionRef.current += 1;
+      if (voicePreviewTimerRef.current) {
+        window.clearTimeout(voicePreviewTimerRef.current);
+        voicePreviewTimerRef.current = undefined;
+      }
       stopSpeaking();
       setSpeechLoading(false);
       setSpeechPlayback("idle");
       return;
     }
     if (speechPlayback === "speaking") {
-      pauseSpeaking();
-      setSpeechPlayback("paused");
+      const paused = pauseSpeaking();
+      setSpeechPlayback(
+        paused ? "paused" : getSpeechPlaybackState()
+      );
       return;
     }
     if (speechPlayback === "paused") {
@@ -596,29 +615,54 @@ export function ProfilePage() {
     await previewVoice(preferences.voiceMode, preferences.customVoiceId);
   }
 
-  async function previewVoice(mode: VoiceMode, customVoiceId?: string) {
+  async function previewVoice(
+    mode: VoiceMode,
+    customVoiceId?: string,
+    delayMs = 0
+  ) {
     const requestVersion = ++voicePreviewVersionRef.current;
+    if (voicePreviewTimerRef.current) {
+      window.clearTimeout(voicePreviewTimerRef.current);
+      voicePreviewTimerRef.current = undefined;
+    }
     stopSpeaking();
     setSpeechPlayback("idle");
     setSpeechLoading(true);
-    try {
-      const started = await testVoiceMode(mode, customVoiceId);
+    const startPreview = async () => {
+      voicePreviewTimerRef.current = undefined;
       if (requestVersion !== voicePreviewVersionRef.current) return;
-      if (!started) {
-        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
-        return;
+      try {
+        const started = await testVoiceMode(mode, customVoiceId);
+        if (requestVersion !== voicePreviewVersionRef.current) return;
+        if (!started) {
+          setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+          return;
+        }
+        setSpeechPlayback("speaking");
+      } catch {
+        stopSpeaking();
+        if (requestVersion === voicePreviewVersionRef.current) {
+          setSpeechPlayback("idle");
+          setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+        }
+      } finally {
+        if (requestVersion === voicePreviewVersionRef.current) {
+          setSpeechLoading(false);
+        }
       }
-      setSpeechPlayback("speaking");
-    } catch {
-      if (requestVersion === voicePreviewVersionRef.current) {
-        setSpeechPlayback("idle");
-        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
-      }
-    } finally {
-      if (requestVersion === voicePreviewVersionRef.current) {
-        setSpeechLoading(false);
-      }
+    };
+    if (delayMs > 0) {
+      voicePreviewTimerRef.current = window.setTimeout(() => {
+        void startPreview();
+      }, delayMs);
+      return;
     }
+    await startPreview();
+  }
+
+  function selectSystemVoice(mode: VoiceMode) {
+    updatePreferences({ voiceMode: mode });
+    void previewVoice(mode, undefined, 160);
   }
 
   function addCustomVoice(voiceId: string, voiceName: string) {
@@ -1193,6 +1237,10 @@ export function ProfilePage() {
                   onChange={(event) => {
                     if (!event.target.checked) {
                       voicePreviewVersionRef.current += 1;
+                      if (voicePreviewTimerRef.current) {
+                        window.clearTimeout(voicePreviewTimerRef.current);
+                        voicePreviewTimerRef.current = undefined;
+                      }
                       setSpeechLoading(false);
                       stopSpeaking();
                     }
@@ -1236,12 +1284,7 @@ export function ProfilePage() {
                       }
                       aria-pressed={preferences.voiceMode === option.value}
                       key={option.value}
-                      onClick={() => {
-                        stopSpeaking();
-                        updatePreferences({ voiceMode: option.value });
-                        setSpeechPlayback("idle");
-                        void previewVoice(option.value);
-                      }}
+                      onClick={() => selectSystemVoice(option.value)}
                     >
                       {tr(option.label)}
                       {option.value === DEFAULT_VOICE_MODE
@@ -2022,6 +2065,10 @@ export function ProfilePage() {
                 onChange={(event) => {
                   if (!event.target.checked) {
                     voicePreviewVersionRef.current += 1;
+                    if (voicePreviewTimerRef.current) {
+                      window.clearTimeout(voicePreviewTimerRef.current);
+                      voicePreviewTimerRef.current = undefined;
+                    }
                     setSpeechLoading(false);
                     stopSpeaking();
                   }
@@ -2065,12 +2112,7 @@ export function ProfilePage() {
                     }
                     aria-pressed={preferences.voiceMode === option.value}
                     key={option.value}
-                    onClick={() => {
-                      stopSpeaking();
-                      updatePreferences({ voiceMode: option.value });
-                      setSpeechPlayback("idle");
-                      void previewVoice(option.value);
-                    }}
+                    onClick={() => selectSystemVoice(option.value)}
                   >
                     {tr(option.label)}
                     {option.value === DEFAULT_VOICE_MODE
