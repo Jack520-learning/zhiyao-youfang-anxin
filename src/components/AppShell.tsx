@@ -24,6 +24,7 @@ import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
 import { tr } from "../lib/i18n";
+import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { speakText, stopSpeaking } from "../lib/speech";
 import {
@@ -257,6 +258,30 @@ export function AppShell() {
   function navClass({ isActive }: { isActive: boolean }) {
     return isActive ? "active" : "";
   }
+  const elderSideNav =
+    role === "elder"
+      ? splitElderSideNavigation(nav)
+      : undefined;
+  const sideNavItems = elderSideNav?.beforeAssistant ?? nav;
+  const trailingSideNavItems = elderSideNav?.afterAssistant ?? [];
+  const renderSideNavItems = (items: NavItem[]) =>
+    items.map(({ to, label, icon: Icon, end }) => (
+      <NavLink
+        key={to}
+        to={to}
+        end={end}
+        className={({ isActive }) =>
+          (to === "/chat" && belongsToDiscovery(location.pathname)) ||
+          isActive ||
+          (to === "/" && location.pathname === "/")
+            ? "active"
+            : ""
+        }
+      >
+        <Icon size={21} aria-hidden="true" />
+        {tr(label)}
+      </NavLink>
+    ));
 
   return (
     <div className="app-frame">
@@ -307,35 +332,20 @@ export function AppShell() {
             </button>
           ) : null}
           <nav className="side-nav">
-            {nav.map(({ to, label, icon: Icon, end }) => (
+            {renderSideNavItems(sideNavItems)}
+            {role === "elder" ? (
               <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  (to === "/chat" && belongsToDiscovery(location.pathname)) ||
-                  isActive ||
-                  (to === "/" && location.pathname === "/")
-                    ? "active"
-                    : ""
-                }
+                to="/chat?group=assistant"
+                className={`assistant-shortcut ${
+                  belongsToDiscovery(location.pathname) ? "active" : ""
+                }`}
               >
-                <Icon size={21} aria-hidden="true" />
-                {tr(label)}
+                <MessageCircleHeart size={21} aria-hidden="true" />
+                {tr("问药识药")}
               </NavLink>
-            ))}
+            ) : null}
+            {renderSideNavItems(trailingSideNavItems)}
           </nav>
-          {role === "elder" ? (
-            <NavLink
-              to="/chat"
-              className={`assistant-shortcut ${
-                belongsToDiscovery(location.pathname) ? "active" : ""
-              }`}
-            >
-              <MessageCircleHeart size={21} aria-hidden="true" />
-              {tr("问药识药")}
-            </NavLink>
-          ) : null}
           <div className="side-bottom">
             <div className="sync-pill" aria-live="polite">
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -385,7 +395,7 @@ export function AppShell() {
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {role === "elder" && location.pathname !== "/chat" ? (
               <NavLink
-                to="/chat"
+                to="/chat?group=assistant"
                 className="icon-btn mobile-assistant-button"
                 aria-label={tr("打开问药识药")}
               >
