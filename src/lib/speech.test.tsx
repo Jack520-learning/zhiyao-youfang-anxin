@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   consumeSpeechFallbackNotice,
   getSpeechStatus,
+  pauseSpeaking,
   preloadSpeech,
+  resumeSpeaking,
   speakText,
   stopSpeaking,
   testVoiceMode,
@@ -846,5 +848,99 @@ describe("speech playback start", () => {
     ).resolves.toBe(true);
     expect(requests[0]).toMatchObject({ voiceMode: "clear" });
     expect(consumeSpeechFallbackNotice()).toBe("");
+  });
+
+  it("creates a fresh request instead of reusing an aborted request during rapid retries", async () => {
+    let fetchCount = 0;
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        fetchCount += 1;
+        if (fetchCount === 1) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () =>
+                reject(
+                  new DOMException("Aborted", "AbortError")
+                ),
+              { once: true }
+            );
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/retry.wav",
+            voice: "longanhuan_v3.1",
+            voiceSource: "language",
+            dialectVoiceConfigured: true
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+
+    const first = speakText("并发音色重试测试", true, "warm");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = speakText("并发音色重试测试", true, "warm");
+
+    await expect(second).resolves.toBe(true);
+    await expect(first).resolves.toBe(false);
+    expect(fetchCount).toBe(2);
+  });
+
+  it("handles pause/resume playback failures without throwing", async () => {
+    let playCount = 0;
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        playCount += 1;
+        if (playCount === 1) return Promise.resolve();
+        this.paused = false;
+        return Promise.reject(new Error("playback blocked"));
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/pause.wav",
+            voice: "longanhuan_v3.1",
+            voiceSource: "language",
+            dialectVoiceConfigured: true
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    await expect(
+      speakText("暂停继续异常测试", true, "warm")
+    ).resolves.toBe(true);
+    expect(pauseSpeaking()).toBe(true);
+    await expect(resumeSpeaking()).resolves.toBe(false);
   });
 });

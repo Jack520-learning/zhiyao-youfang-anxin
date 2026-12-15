@@ -536,6 +536,9 @@ export async function speakText(
       scenario
     );
   } catch {
+    if (requestVersion !== speechRequestVersion) {
+      return false;
+    }
     if (!isDefaultChineseScenario(scenario)) {
       const browserPlayed = await playBrowserSpeech(
         text,
@@ -844,18 +847,27 @@ export function getSpeechStatus(): SpeechStatus {
 
 export function pauseSpeaking(): boolean {
   if (currentAudio) {
-    currentAudio.pause();
-    emitSpeechState();
-    return true;
+    try {
+      currentAudio.pause();
+      emitSpeechState();
+      return true;
+    } catch {
+      return false;
+    }
   }
   return false;
 }
 
-export function resumeSpeaking(): boolean {
+export async function resumeSpeaking(): Promise<boolean> {
   if (currentAudio?.paused) {
-    void currentAudio.play();
-    emitSpeechState();
-    return true;
+    try {
+      await currentAudio.play();
+      emitSpeechState();
+      return true;
+    } catch {
+      emitSpeechState();
+      return false;
+    }
   }
   return false;
 }
@@ -864,15 +876,24 @@ export function stopSpeaking() {
   speechRequestVersion += 1;
   speechPending = false;
   speechSequenceActive = false;
+  speechAudioRequests.clear();
   speechAbortController?.abort();
   speechAbortController = null;
   if (browserSpeechActive && typeof window !== "undefined") {
-    window.speechSynthesis?.cancel();
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // Ignore browser speech-synthesis shutdown errors.
+    }
     browserSpeechActive = false;
   }
   if (currentAudio) {
-    currentAudio.pause();
-    currentAudio.currentTime = 0;
+    try {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {
+      // Ignore media teardown errors from expired or interrupted audio.
+    }
     currentAudio = null;
   }
   emitSpeechState();

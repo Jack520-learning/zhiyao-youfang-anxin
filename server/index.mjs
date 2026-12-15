@@ -1502,6 +1502,64 @@ async function callQwenTranscription(
   throw new Error(lastErrorMessage || "语音识别服务没有返回文字");
 }
 
+async function detectSpeechDialect(audioBase64, mimeType) {
+  const dialectLabels = [
+    ...new Set([
+      ...Object.values(DIALECT_PROMPT_LABELS).filter(
+        (label) => label !== "普通话"
+      ),
+      "普通话",
+      "English",
+      "Korean"
+    ])
+  ];
+  const model =
+    process.env.QWEN_DIALECT_MODEL ||
+    process.env.QWEN_OMNI_MODEL ||
+    "qwen3.5-omni-flash";
+  const response = await fetch(`${getAiBaseUrl()}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${getAiKey()}`,
+      "Content-Type": "application/json"
+    },
+    signal: AbortSignal.timeout(18_000),
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      max_tokens: 24,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `只听音频判断说话人的主要语言或中文方言，不要根据文字内容猜测。只输出一个最匹配的标签，不要解释。可选标签：${dialectLabels.join("、")}。`
+            },
+            {
+              type: "input_audio",
+              input_audio: {
+                data: `data:${mimeType};base64,${audioBase64}`
+              }
+            }
+          ]
+        }
+      ]
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`方言识别服务返回 ${response.status}`);
+  }
+  const payload = await response.json();
+  return String(
+    payload?.choices?.[0]?.message?.content || ""
+  )
+    .replace(/["'“”‘’。；;,.，]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+}
+
 const TTS_MODEL = process.env.QWEN_TTS_MODEL || "qwen-audio-3.1-tts-flash";
 const CUSTOM_TTS_MODEL =
   process.env.QWEN_CUSTOM_TTS_MODEL || "qwen-audio-3.1-tts-plus";
@@ -1615,49 +1673,93 @@ function dialectSpeechInstruction(
   return `请使用纯正、地道的${label}朗读。${styleGuide ? `${styleGuide} ` : ""}声调、发音、词汇、语气和语序必须保持${label}特点，不要使用普通话书面腔，也不要夹杂其他方言；药名、剂量和数字保持清楚准确。`;
 }
 
+function voiceModeInstruction(voiceMode, locale) {
+  const mode =
+    voiceMode === "clear" ||
+    voiceMode === "male" ||
+    voiceMode === "calm"
+      ? voiceMode
+      : "warm";
+  if (locale === "en-US") {
+    return {
+      warm: "Read gently, warmly, and naturally.",
+      clear: "Read in a bright, crisp, clearly articulated voice at a moderate pace.",
+      male: "Read in a clear, direct, natural male voice at a moderate pace.",
+      calm: "Read in a calm, steady, slightly slower male voice with a reassuring tone."
+    }[mode];
+  }
+  if (locale === "ko-KR") {
+    return {
+      warm: "따뜻하고 부드럽고 자연스럽게 읽어 주세요.",
+      clear: "밝고 또렷하게, 적당한 속도로 읽어 주세요.",
+      male: "선명하고 자연스러운 남성 목소리로 적당한 속도로 읽어 주세요.",
+      calm: "차분하고 안정적이며 조금 느린 남성 목소리로 읽어 주세요."
+    }[mode];
+  }
+  return {
+    warm: "请用温和亲切、自然舒缓的女声朗读。",
+    clear: "请用明亮清透、吐字清楚、语速适中的女声朗读。",
+    male: "请用清晰利落、有精神的男声朗读，语速适中。",
+    calm: "请用低沉、沉稳、从容、语速稍慢的男声朗读。"
+  }[mode];
+}
+
+function voiceModeTextPrefix(voiceMode) {
+  if (voiceMode === "warm") return "[empathetic]";
+  if (voiceMode === "calm") return "[serious]";
+  return "";
+}
+
 function resolveTtsDialectOptions(
   locale,
   dialect,
   customDialectName,
-  isCustom
+  isCustom,
+  voiceMode
 ) {
+  const tone = voiceModeInstruction(voiceMode, locale);
+  const textPrefix = voiceModeTextPrefix(voiceMode);
   if (locale === "en-US") {
-    return isCustom
-      ? {
-          languageHints: [],
-          instruction: "Please speak in natural, clear English."
-        }
-      : { languageHints: [], instruction: "" };
+    return {
+      languageHints: [],
+      textPrefix,
+      instruction: isCustom
+        ? `${tone} Please speak in natural, clear English.`
+        : tone
+    };
   }
   if (locale === "ko-KR") {
-    return isCustom
-      ? {
-          languageHints: [],
-          instruction: "请使用自然、清楚的韩语朗读。"
-        }
-      : { languageHints: ["ko"], instruction: "" };
+    return {
+      languageHints: isCustom ? [] : ["ko"],
+      textPrefix,
+      instruction: isCustom
+        ? `${tone} 자연스러운 한국어로 읽어 주세요.`
+        : tone
+    };
   }
   if (dialect === "mandarin") {
-    return { languageHints: [], instruction: "" };
+    return { languageHints: [], textPrefix: "", instruction: "" };
   }
   if (isCustom) {
     return {
       languageHints: [],
-      instruction: dialectSpeechInstruction(
+      textPrefix,
+      instruction: `${tone} ${dialectSpeechInstruction(
         dialect,
         customDialectName
-      )
+      )}`
     };
   }
   const hint = DIALECT_LANGUAGE_HINTS[dialect];
   return hint
-    ? { languageHints: [hint], instruction: "" }
+    ? { languageHints: [hint], textPrefix, instruction: tone }
     : {
         languageHints: [],
-        instruction: dialectSpeechInstruction(
+        textPrefix,
+        instruction: `${tone} ${dialectSpeechInstruction(
           dialect,
           customDialectName
-        )
+        )}`
       };
 }
 
@@ -1682,7 +1784,8 @@ async function requestTtsAudio({
   voice,
   model,
   languageHints = [],
-  instruction = ""
+  instruction = "",
+  textPrefix = ""
 }) {
   let lastError;
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -1700,7 +1803,10 @@ async function requestTtsAudio({
           body: JSON.stringify({
             model,
             input: {
-              text: String(text || "").slice(0, 2500),
+              text: `${textPrefix}${String(text || "").slice(
+                0,
+                Math.max(0, 2500 - textPrefix.length)
+              )}`,
               voice,
               format: "wav",
               sample_rate: 24000,
@@ -1799,7 +1905,8 @@ async function callQwenTts(
     locale,
     dialect,
     customDialectName,
-    Boolean(isCustom)
+    Boolean(isCustom),
+    voiceMode
   );
   const instructionFallbackOptions =
     locale === "zh-CN" &&
@@ -1808,10 +1915,14 @@ async function callQwenTts(
     primaryOptions.languageHints.length
       ? {
           languageHints: [],
-          instruction: dialectSpeechInstruction(
+          textPrefix: primaryOptions.textPrefix,
+          instruction: `${voiceModeInstruction(
+            voiceMode,
+            "zh-CN"
+          )} ${dialectSpeechInstruction(
             dialect,
             customDialectName
-          )
+          )}`
         }
       : undefined;
 
@@ -1821,7 +1932,8 @@ async function callQwenTts(
       voice,
       model,
       languageHints: options.languageHints,
-      instruction: options.instruction
+      instruction: options.instruction,
+      textPrefix: options.textPrefix || ""
     });
     return { voice, options, audioUrl };
   }
@@ -4415,13 +4527,22 @@ const server = createServer(async (request, response) => {
         return json(response, 400, { error: "没有收到有效语音。" });
       }
       try {
-        const result = await callQwenTranscription(match[2], match[1], {
-          locale: body.locale,
-          dialect: body.dialect,
-          customDialectName: body.customDialectName,
-          autoLanguage: body.autoLanguage === true
+        const [result, detectedDialect] = await Promise.all([
+          callQwenTranscription(match[2], match[1], {
+            locale: body.locale,
+            dialect: body.dialect,
+            customDialectName: body.customDialectName,
+            autoLanguage: body.autoLanguage === true
+          }),
+          body.detectDialect === true
+            ? detectSpeechDialect(match[2], match[1]).catch(() => "")
+            : Promise.resolve("")
+        ]);
+        return json(response, 200, {
+          ...result,
+          mode: "llm",
+          ...(detectedDialect ? { detectedDialect } : {})
         });
-        return json(response, 200, { ...result, mode: "llm" });
       } catch (error) {
         return json(response, 502, {
           error:
