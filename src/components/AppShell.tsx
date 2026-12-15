@@ -14,12 +14,23 @@ import {
   ShieldAlert,
   TrendingUp,
   UserRound,
-  UsersRound
+  UsersRound,
+  Volume2,
+  VolumeX
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
+import { subscribeToPush } from "../lib/cloud";
+import { tr } from "../lib/i18n";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { speakText, stopSpeaking } from "../lib/speech";
+import {
+  extractTapReadText,
+  isTapToReadExcluded,
+  tapToReadSpeechScenario
+} from "../lib/tapToRead";
 import { useAppStore } from "../store/useAppStore";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { AuthGate } from "./AuthGate";
@@ -37,8 +48,7 @@ interface NavItem {
 }
 
 const elderNav: NavItem[] = [
-  { to: "/chat", label: "问药识药", icon: MessageCircleHeart },
-  { to: "/today", label: "今日", icon: House },
+  { to: "/today", label: "今日", icon: House, end: true },
   { to: "/medications", label: "用药", icon: Pill },
   { to: "/profile", label: "我的", icon: UserRound }
 ];
@@ -58,11 +68,11 @@ const adminNav: NavItem[] = [
 
 function syncLabel(status: SyncStatus): string {
   const labels: Record<SyncStatus, string> = {
-    idle: "等待同步",
-    syncing: "正在同步",
-    synced: "已同步",
-    offline: "尚未同步",
-    error: "同步异常"
+    idle: tr("等待同步"),
+    syncing: tr("正在同步"),
+    synced: tr("已同步"),
+    offline: tr("尚未同步"),
+    error: tr("同步异常")
   };
   return labels[status];
 }
@@ -80,6 +90,7 @@ export function AppShell() {
   const role = useAppStore((state) => state.role);
   const hydrated = useAppStore((state) => state.hydrated);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
+  const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
   const preferences = useAppStore((state) => state.preferences);
   const syncStatus = useCloudSync();
@@ -87,11 +98,27 @@ export function AppShell() {
   const location = useLocation();
   const [sosOpen, setSosOpen] = useState(false);
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
+  const [tapToReadEnabled, setTapToReadEnabled] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("zhiyao-tap-to-read") === "1"
+  );
+  const account = accounts.find(
+    (item) => item.id === sessionAccountId
+  );
+  const localizedAccountNames = useLocalizedPersonNames([
+    account?.displayName || ""
+  ]);
+  const displayAccountName =
+    localizedAccountNames.values[0] ||
+    tr("本地账号");
 
-  document.body.dataset.theme = preferences.highContrast
-    ? "high-contrast"
-    : "standard";
-  document.body.dataset.fontSize = preferences.fontScale;
+  useLayoutEffect(() => {
+    document.body.dataset.theme = preferences.highContrast
+      ? "high-contrast"
+      : "standard";
+    document.body.dataset.fontSize = preferences.fontScale;
+  }, [preferences.fontScale, preferences.highContrast]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -109,7 +136,7 @@ export function AppShell() {
         location.pathname
       )
     ) {
-      navigate("/chat", { replace: true });
+      navigate("/today", { replace: true });
     } else if (
       role === "admin" &&
       !["/admin", "/evaluation", "/impact"].includes(location.pathname)
@@ -127,6 +154,64 @@ export function AppShell() {
     }
   }, [sessionAccountId, role]);
 
+  useEffect(() => {
+    const active = role !== "admin" && tapToReadEnabled;
+    document.body.classList.toggle("tap-to-read-active", active);
+    return () => {
+      document.body.classList.remove("tap-to-read-active");
+    };
+  }, [role, tapToReadEnabled]);
+
+  useEffect(() => {
+    if (role === "admin" || !tapToReadEnabled) return;
+    const handleTapToRead = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      if (isTapToReadExcluded(event.target)) return;
+      const text = extractTapReadText(event.target);
+      if (!text) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      void speakText(
+        text,
+        true,
+        preferences.voiceMode,
+        preferences.customVoiceId,
+        tapToReadSpeechScenario(text)
+      );
+    };
+    document.addEventListener("click", handleTapToRead, true);
+    return () =>
+      document.removeEventListener("click", handleTapToRead, true);
+  }, [
+    role,
+    tapToReadEnabled,
+    preferences.voiceMode,
+    preferences.customVoiceId
+  ]);
+
+  useEffect(() => {
+    if (
+      !sessionAccountId ||
+      role === "admin" ||
+      !preferences.notificationsEnabled
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void subscribeToPush(familyCode, role).catch(() => undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [
+    sessionAccountId,
+    role,
+    familyCode,
+    preferences.notificationsEnabled,
+    preferences.locale,
+    preferences.chineseDialect,
+    preferences.customDialectName
+  ]);
+
   if (!hydrated) {
     return (
       <div className="loading-screen" aria-live="polite">
@@ -134,7 +219,7 @@ export function AppShell() {
           <span className="loading-mark">
             <Pill size={38} aria-hidden="true" />
           </span>
-          <strong>正在打开您的安全用药档案</strong>
+          <strong>{tr("正在打开您的安全用药档案")}</strong>
         </div>
       </div>
     );
@@ -145,9 +230,30 @@ export function AppShell() {
   const nav =
     role === "elder" ? elderNav : role === "family" ? familyNav : adminNav;
   const roleName =
-    role === "elder" ? "老人端" : role === "family" ? "家属端" : "后台管理端";
-  const account = accounts.find((item) => item.id === sessionAccountId);
+    role === "elder"
+      ? tr("老人端")
+      : role === "family"
+        ? tr("家属端")
+        : tr("后台管理端");
+  const brandSubtitle =
+    role === "elder"
+      ? tr("老人端 · 安心用药")
+      : role === "family"
+        ? tr("家属端 · 协同照护")
+        : tr("后台管理端 · 系统管理");
+  const tapToReadActive = role !== "admin" && tapToReadEnabled;
 
+  function toggleTapToRead() {
+    setTapToReadEnabled((current) => {
+      const next = !current;
+      window.localStorage.setItem(
+        "zhiyao-tap-to-read",
+        next ? "1" : "0"
+      );
+      if (!next) stopSpeaking();
+      return next;
+    });
+  }
   function navClass({ isActive }: { isActive: boolean }) {
     return isActive ? "active" : "";
   }
@@ -155,16 +261,51 @@ export function AppShell() {
   return (
     <div className="app-frame">
       <div className="app-layout">
-        <aside className="side-panel" aria-label={`${roleName}侧边导航`}>
+        <aside
+          className="side-panel"
+          aria-label={tr("{role}侧边导航", { role: roleName })}
+        >
           <div className="brand">
             <span className="brand-mark">
               <Pill size={26} aria-hidden="true" />
             </span>
             <div>
-              <div className="brand-title">智药有方</div>
-              <div className="brand-subtitle">{roleName} · 识药问药与安全用药</div>
+              <div className="brand-title">{tr("智药有方")}</div>
+              <div className="brand-subtitle">
+                {brandSubtitle}
+              </div>
             </div>
           </div>
+          {role !== "admin" ? (
+            <button
+              type="button"
+              className={`tap-to-read-toggle ${
+                tapToReadActive ? "active" : ""
+              }`}
+              data-tap-read-toggle
+              aria-pressed={tapToReadActive}
+              aria-label={tr(
+                tapToReadActive ? "关闭点读" : "开启点读"
+              )}
+              onClick={toggleTapToRead}
+            >
+              {tapToReadActive ? (
+                <Volume2 size={19} aria-hidden="true" />
+              ) : (
+                <VolumeX size={19} aria-hidden="true" />
+              )}
+              <span>
+                <strong>{tr("点读")}</strong>
+                <small>
+                  {tr(
+                    tapToReadActive
+                      ? "点文字朗读，关闭后正常操作"
+                      : "开启后点文字朗读"
+                  )}
+                </small>
+              </span>
+            </button>
+          ) : null}
           <nav className="side-nav">
             {nav.map(({ to, label, icon: Icon, end }) => (
               <NavLink
@@ -180,10 +321,21 @@ export function AppShell() {
                 }
               >
                 <Icon size={21} aria-hidden="true" />
-                {label}
+                {tr(label)}
               </NavLink>
             ))}
           </nav>
+          {role === "elder" ? (
+            <NavLink
+              to="/chat"
+              className={`assistant-shortcut ${
+                belongsToDiscovery(location.pathname) ? "active" : ""
+              }`}
+            >
+              <MessageCircleHeart size={21} aria-hidden="true" />
+              {tr("问药识药")}
+            </NavLink>
+          ) : null}
           <div className="side-bottom">
             <div className="sync-pill" aria-live="polite">
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -205,12 +357,12 @@ export function AppShell() {
               className="role-switch"
               type="button"
               onClick={() => setAccountSwitcherOpen(true)}
-              aria-label="切换登录账号"
+              aria-label={tr("切换登录账号")}
             >
               <span>
                 <strong>{roleName}</strong>
                 <br />
-                {account?.displayName || "本地账号"} · 点击切换
+                {displayAccountName} · {tr("点击切换")}
               </span>
               <ArrowLeftRight size={20} aria-hidden="true" />
             </button>
@@ -226,15 +378,47 @@ export function AppShell() {
               <Pill size={23} aria-hidden="true" />
             </span>
             <span>
-              <span className="brand-title">智药有方</span>
+              <span className="brand-title">{tr("智药有方")}</span>
               <span className="brand-subtitle">{roleName}</span>
             </span>
           </NavLink>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {role === "elder" && location.pathname !== "/chat" ? (
+              <NavLink
+                to="/chat"
+                className="icon-btn mobile-assistant-button"
+                aria-label={tr("打开问药识药")}
+              >
+                <MessageCircleHeart size={21} aria-hidden="true" />
+              </NavLink>
+            ) : null}
+            {role !== "admin" ? (
+              <button
+                type="button"
+                className={`icon-btn tap-to-read-mobile ${
+                  tapToReadActive ? "active" : ""
+                }`}
+                data-tap-read-toggle
+                aria-pressed={tapToReadActive}
+                aria-label={tr(
+                  tapToReadActive ? "关闭点读" : "开启点读"
+                )}
+                title={tr(
+                  tapToReadActive ? "关闭点读" : "开启点读"
+                )}
+                onClick={toggleTapToRead}
+              >
+                {tapToReadActive ? (
+                  <Volume2 size={20} aria-hidden="true" />
+                ) : (
+                  <VolumeX size={20} aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
             <button
               type="button"
               className="icon-btn"
-              aria-label="切换登录账号"
+              aria-label={tr("切换登录账号")}
               onClick={() => setAccountSwitcherOpen(true)}
             >
               {role === "elder" ? (
@@ -246,7 +430,7 @@ export function AppShell() {
             <button
               type="button"
               className="icon-btn"
-              aria-label="打开紧急求助"
+              aria-label={tr("打开紧急求助")}
               onClick={() => setSosOpen(true)}
             >
               <BellRing size={20} />
@@ -269,7 +453,7 @@ export function AppShell() {
 
       <nav
         className="mobile-nav"
-        aria-label={`${roleName}底部导航`}
+        aria-label={tr("{role}底部导航", { role: roleName })}
         style={{
           gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))`
         }}
@@ -287,7 +471,7 @@ export function AppShell() {
             }
           >
             <Icon size={23} aria-hidden="true" />
-            <span>{label}</span>
+            <span>{tr(label)}</span>
           </NavLink>
         ))}
       </nav>
