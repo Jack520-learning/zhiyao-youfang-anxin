@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   dateKey,
   formatTimeZoneLabel,
+  getNextDose,
   scheduledDateTime
 } from "./time";
+import type { Medication } from "../types";
 
 describe("elder timezone calculations", () => {
   it("uses a Chinese label for the timezone shown in the interface", () => {
@@ -27,5 +29,40 @@ describe("elder timezone calculations", () => {
         "Asia/Shanghai"
       ).toISOString()
     ).toBe("2026-11-15T00:00:00.000Z");
+  });
+
+  it("keeps an overdue unconfirmed dose ahead of a later pending dose", () => {
+    const medication = {
+      id: "medication-am",
+      name: "苯磺酸氨氯地平片",
+      genericName: "氨氯地平",
+      ingredients: ["氨氯地平"],
+      dosage: "1片",
+      frequency: "每日两次",
+      times: ["08:00", "20:00"],
+      relation: "饭后",
+      instructions: "",
+      startDate: "2026-01-01",
+      status: "active",
+      reminderEnabled: true,
+      source: {
+        type: "prescription",
+        title: "已确认处方",
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z"
+    } satisfies Medication;
+
+    const nextDose = getNextDose(
+      [medication],
+      [],
+      new Date("2026-12-14T10:00:00.000Z"),
+      "Asia/Shanghai"
+    );
+
+    expect(nextDose?.scheduledAt).toBe("2026-12-14T00:00:00.000Z");
   });
 });

@@ -1,4 +1,5 @@
 import type { DoseEvent, DoseStatus, Medication } from "../types";
+import { getAppLocale, tr } from "./i18n";
 
 export function nowIso(): string {
   return new Date().toISOString();
@@ -20,7 +21,7 @@ export function formatTimeZoneLabel(timeZone: string): string {
     "Asia/Seoul": "韩国时间",
     UTC: "协调世界时"
   };
-  return labels[timeZone] || "本地时区";
+  return tr(labels[timeZone] || "本地时区");
 }
 
 function dateParts(date: Date, timeZone: string) {
@@ -73,7 +74,7 @@ export function formatChineseDate(
   date = new Date(),
   timeZone = localTimeZone()
 ): string {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getAppLocale(), {
     timeZone,
     month: "long",
     day: "numeric",
@@ -82,7 +83,7 @@ export function formatChineseDate(
 }
 
 export function formatTime(date: Date, timeZone = localTimeZone()): string {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getAppLocale(), {
     timeZone,
     hour: "2-digit",
     minute: "2-digit",
@@ -107,7 +108,7 @@ export function formatMessageTime(
     parts.year === nowParts.year &&
     parts.month === nowParts.month &&
     parts.day === nowParts.day;
-  if (sameDay) return `今天 ${time}`;
+  if (sameDay) return `${tr("今天")} ${time}`;
   // 昨天
   const yesterday = new Date(now.getTime() - 86_400_000);
   const yParts = dateParts(yesterday, timeZone);
@@ -116,11 +117,20 @@ export function formatMessageTime(
     parts.month === yParts.month &&
     parts.day === yParts.day
   )
-    return `昨天 ${time}`;
+    return `${tr("昨天")} ${time}`;
   // 同一年
   if (parts.year === nowParts.year)
-    return `${parts.month}月${parts.day}日 ${time}`;
-  return `${parts.year}年${parts.month}月${parts.day}日 ${time}`;
+    return `${new Intl.DateTimeFormat(getAppLocale(), {
+      timeZone,
+      month: "short",
+      day: "numeric"
+    }).format(date)} ${time}`;
+  return `${new Intl.DateTimeFormat(getAppLocale(), {
+    timeZone,
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  }).format(date)} ${time}`;
 }
 
 export function scheduledDateTime(
@@ -203,28 +213,32 @@ export function getNextDose(
   timeZone = localTimeZone()
 ) {
   const doses = getTodayDoses(medications, doseEvents, day, timeZone);
-  return (
-    doses.find(
-      (dose) =>
-        dose.status === "pending" &&
-        new Date(dose.scheduledAt).getTime() >= day.getTime() - 60 * 60 * 1000
-    ) ?? doses.find((dose) => dose.status === "pending")
-  );
+  return doses.find((dose) => dose.status === "pending");
 }
 
 export function humanizeRelation(relation: string, instructions = ""): string {
   const text = `${relation} ${instructions}`;
-  if (/饭前/.test(text)) return "吃饭前半小时";
-  if (/饭后/.test(text)) return "吃完饭以后";
-  if (/随餐/.test(text)) return "吃饭时";
-  if (/睡前/.test(text)) return "准备睡觉前";
-  return relation || "按说明书或处方使用";
+  if (/饭前/.test(text)) return tr("吃饭前半小时");
+  if (/饭后/.test(text)) return tr("吃完饭以后");
+  if (/随餐/.test(text)) return tr("吃饭时");
+  if (/睡前/.test(text)) return tr("准备睡觉前");
+  return tr(relation || "按说明书或处方使用");
 }
 
 export function relativeStatus(scheduledAt: string, now = new Date()): string {
   const diff = (new Date(scheduledAt).getTime() - now.getTime()) / 60000;
-  if (diff > 60) return `${Math.round(diff / 60)} 小时后`;
-  if (diff > 0) return `${Math.round(diff)} 分钟后`;
-  if (diff > -120) return `已过 ${Math.round(Math.abs(diff))} 分钟`;
-  return `已过 ${Math.round(Math.abs(diff) / 60)} 小时`;
+  if (diff > 60) {
+    return tr("{count} 小时后", { count: Math.round(diff / 60) });
+  }
+  if (diff > 0) {
+    return tr("{count} 分钟后", { count: Math.round(diff) });
+  }
+  if (diff > -120) {
+    return tr("已过 {count} 分钟", {
+      count: Math.round(Math.abs(diff))
+    });
+  }
+  return tr("已过 {count} 小时", {
+    count: Math.round(Math.abs(diff) / 60)
+  });
 }

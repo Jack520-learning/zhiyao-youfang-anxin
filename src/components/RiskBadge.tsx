@@ -6,6 +6,7 @@ import {
   TriangleAlert
 } from "lucide-react";
 import type { RiskLevel } from "../types";
+import { tr } from "../lib/i18n";
 
 const labels: Record<RiskLevel, string> = {
   low: "未发现已知问题",
@@ -29,7 +30,7 @@ export function RiskBadge({ level }: { level: RiskLevel }) {
   return (
     <span className={`risk-badge risk-${level}`}>
       <Icon size={17} aria-hidden="true" />
-      {labels[level]}
+      {tr(labels[level])}
     </span>
   );
 }

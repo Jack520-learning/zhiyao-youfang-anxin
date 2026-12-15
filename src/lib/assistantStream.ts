@@ -18,6 +18,9 @@ export interface AssistantStreamPayload {
   skill?: string;
   skillLabel?: string;
   answerMode: string;
+  locale?: string;
+  dialect?: string;
+  customDialectName?: string;
   agentTrace?: Array<{
     id: string;
     label: string;

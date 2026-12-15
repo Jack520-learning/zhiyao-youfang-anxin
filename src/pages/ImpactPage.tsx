@@ -16,6 +16,7 @@ import {
   type AdminOverview
 } from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
+import { tr } from "../lib/i18n";
 
 export function ImpactPage() {
   const navigate = useNavigate();
@@ -134,7 +135,7 @@ export function ImpactPage() {
 
       {error ? (
         <div className="notice warm" role="alert">
-          {error}
+          {tr(error)}
         </div>
       ) : null}
 

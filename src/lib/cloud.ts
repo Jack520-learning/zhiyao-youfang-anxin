@@ -1,4 +1,9 @@
 import type { CloudSnapshot, EmergencyContact } from "../types";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName
+} from "./i18n";
 
 export interface FamilySnapshotState {
   snapshot: CloudSnapshot;
@@ -193,7 +198,10 @@ export async function subscribeToPush(
     body: JSON.stringify({
       familyCode: familyCode.toUpperCase(),
       role,
-      subscription: subscription.toJSON()
+      subscription: subscription.toJSON(),
+      locale: getAppLocale(),
+      chineseDialect: getChineseDialect(),
+      customDialectName: getCustomDialectName()
     })
   });
   return response.ok;
