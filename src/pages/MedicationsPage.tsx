@@ -5,6 +5,7 @@ import {
   CircleCheck,
   Clock3,
   Eye,
+  PackageOpen,
   Pill,
   Printer,
   ShieldCheck,
@@ -15,7 +16,14 @@ import { useState } from "react";
 import { AddMedicationPage } from "./AddMedicationPage";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
 import { isAsNeededFrequency } from "../lib/dosage";
+import { getMedicationSupplyStatus } from "../lib/medicationSupply";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, listSeparator, tr } from "../lib/i18n";
+import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames
+} from "../lib/nameLocalization";
 
 export function MedicationsPage() {
   const navigate = useNavigate();
@@ -27,6 +35,13 @@ export function MedicationsPage() {
   const readOnly = role === "family";
   const [addMode, setAddMode] = useState<"photo" | "manual" | null>(null);
   const [addSession, setAddSession] = useState(0);
+  const localizedMedicationNames = useLocalizedDrugNames(
+    medications.map((medication) => medication.name)
+  );
+  const displayMedicationName = (name: string, index: number) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : localizedMedicationNames.values[index] || "…";
 
   function startAdding(mode: "photo" | "manual") {
     setAddMode(mode);
@@ -36,7 +51,17 @@ export function MedicationsPage() {
   function removeMedication(id: string, name: string) {
     if (
       window.confirm(
-        `确定删除“${name}”吗？该药的提醒和历史服药状态也会一起移除。`
+        tr("确定删除“{name}”吗？该药的提醒和历史服药状态也会一起移除。", {
+          name:
+            getAppLocale() === "zh-CN"
+              ? name
+              : displayMedicationName(
+                  name,
+                  medications.findIndex(
+                    (medication) => medication.name === name
+                  )
+                )
+        })
       )
     ) {
       deleteMedication(id);
@@ -47,12 +72,22 @@ export function MedicationsPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">{readOnly ? "家属端 · 用药摘要" : "当前用药"}</p>
-          <h1 className="page-title">{readOnly ? "老人正在使用的药物" : "先核对，再安心使用"}</h1>
+          <p className="eyebrow">
+            {readOnly ? tr("家属端 · 用药摘要") : tr("当前用药")}
+          </p>
+          <h1 className="page-title">
+            {readOnly
+              ? tr("老人正在使用的药物")
+              : tr("先核对，再安心使用")}
+          </h1>
           <p className="page-description">
             {readOnly
-              ? "这里只展示老人授权共享的用药摘要。家属不能代替老人确认已服药。"
-              : "每种药都能看到用法、来源和最近核查结果。看不清的字段可以随时纠正。"}
+              ? tr(
+                  "这里只展示老人授权共享的用药摘要。家属不能代替老人确认已服药。"
+                )
+              : tr(
+                  "每种药都能看到用法、来源和最近核查结果。看不清的字段可以随时纠正。"
+                )}
           </p>
         </div>
         <div className="header-actions">
@@ -67,7 +102,7 @@ export function MedicationsPage() {
                 onClick={() => startAdding("photo")}
               >
                 <Camera size={21} aria-hidden="true" />
-                拍照加药
+                {tr("拍照加药")}
               </button>
               <button
                 className={`btn btn-large medication-action-button ${
@@ -78,7 +113,7 @@ export function MedicationsPage() {
                 onClick={() => startAdding("manual")}
               >
                 <Pill size={21} aria-hidden="true" />
-                输入药名加药
+                {tr("输入药名加药")}
               </button>
             </>
           ) : null}
@@ -88,7 +123,7 @@ export function MedicationsPage() {
             onClick={() => navigate("/emergency-card")}
           >
             <Printer size={21} aria-hidden="true" />
-            个人急救卡
+            {tr("个人急救卡")}
           </button>
         </div>
       </header>
@@ -147,9 +182,16 @@ export function MedicationsPage() {
       ) : (
         <div className="medication-list">
           {medications.map((medication) => {
+          const medicationIndex = medications.findIndex(
+            (item) => item.id === medication.id
+          );
           const relatedRisk = riskChecks.find((riskCheck) =>
             riskCheck.involvedMedicationIds.includes(medication.id)
           );
+          const displayRisk = relatedRisk
+            ? localizeRiskCheckForScenario(relatedRisk, medications)
+            : undefined;
+          const supplyStatus = getMedicationSupplyStatus(medication);
           return (
             <article
               className="card medication-card"
@@ -159,30 +201,59 @@ export function MedicationsPage() {
                 <Pill size={28} aria-hidden="true" />
               </span>
               <span className="medication-info">
-                <h3>{medication.name}</h3>
+                <h3>
+                  {displayMedicationName(
+                    medication.name,
+                    medicationIndex
+                  )}
+                </h3>
                 <p>
-                  {medication.dosage} ·{" "}
+                  {localizeMedicationValue(medication.dosage)} ·{" "}
                   {isAsNeededFrequency(medication.frequency)
-                    ? "不固定时间服用"
-                    : medication.times.join("、")}{" "}
-                  · {medication.relation}
+                    ? tr("不固定时间服用")
+                    : medication.times.join(listSeparator())}{" "}
+                  · {tr(medication.relation)}
                 </p>
                 <span className="medication-meta">
                   <span className={medication.status === "active" ? "chip risk-low" : "chip"}>
                     <CircleCheck size={14} aria-hidden="true" />
                     {medication.status === "active"
-                      ? "当前服用"
+                      ? tr("当前服用")
                       : medication.status === "pending"
-                        ? "待核对"
-                        : "已停用"}
+                        ? tr("待核对")
+                        : tr("已停用")}
                   </span>
                   <span className="chip">
                     <Clock3 size={14} aria-hidden="true" />
-                    {medication.frequency}
+                    {tr(medication.frequency)}
                   </span>
-                  {relatedRisk ? (
-                    <span className={`chip risk-${relatedRisk.level}`}>
-                      最近核查：{relatedRisk.title}
+                  <span
+                    className={`chip ${
+                      supplyStatus.level === "urgent"
+                        ? "risk-high"
+                        : supplyStatus.level === "soon"
+                          ? "risk-medium"
+                          : ""
+                    }`}
+                  >
+                    <PackageOpen size={14} aria-hidden="true" />
+                    {supplyStatus.remainingDoses === undefined
+                      ? tr("余量未设置")
+                      : supplyStatus.level === "urgent"
+                        ? tr("只剩 {count} 次", {
+                            count: supplyStatus.remainingDoses
+                          })
+                        : supplyStatus.daysRemaining !== null
+                          ? tr("约够 {days} 天", {
+                              days: Math.ceil(supplyStatus.daysRemaining)
+                            })
+                          : tr("还剩 {count} 次", {
+                              count: supplyStatus.remainingDoses
+                            })}
+                  </span>
+                  {displayRisk ? (
+                    <span className={`chip risk-${displayRisk.level}`}>
+                      {tr("最近核查：{title}", { title: displayRisk.title })}
                     </span>
                   ) : null}
                 </span>
@@ -202,10 +273,10 @@ export function MedicationsPage() {
                     )}
                     <span>
                       {isAsNeededFrequency(medication.frequency)
-                        ? "不固定提醒"
+                        ? tr("不固定提醒")
                         : medication.reminderEnabled === false
-                          ? "提醒关"
-                          : "提醒开"}
+                          ? tr("提醒关")
+                          : tr("提醒开")}
                     </span>
                     <span className="switch">
                       <input
@@ -215,7 +286,12 @@ export function MedicationsPage() {
                         medication.reminderEnabled !== false
                       }
                       disabled={isAsNeededFrequency(medication.frequency)}
-                        aria-label={`${medication.name}吃药提醒`}
+                        aria-label={tr("{name}吃药提醒", {
+                          name: displayMedicationName(
+                            medication.name,
+                            medicationIndex
+                          )
+                        })}
                         onChange={(event) =>
                           updateMedication(medication.id, {
                             reminderEnabled: event.target.checked
@@ -227,7 +303,9 @@ export function MedicationsPage() {
                   </label>
                 ) : (
                   <span className="chip">
-                    {medication.reminderEnabled === false ? "提醒关闭" : "提醒开启"}
+                    {medication.reminderEnabled === false
+                      ? tr("提醒关闭")
+                      : tr("提醒开启")}
                   </span>
                 )}
                 <button
@@ -242,7 +320,12 @@ export function MedicationsPage() {
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={`删除${medication.name}`}
+                    aria-label={tr("删除{name}", {
+                      name: displayMedicationName(
+                        medication.name,
+                        medicationIndex
+                      )
+                    })}
                     onClick={() => removeMedication(medication.id, medication.name)}
                   >
                     <Trash2 size={20} aria-hidden="true" />

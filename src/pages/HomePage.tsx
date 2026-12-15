@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   ArrowRight,
   AlertTriangle,
   Bell,
@@ -23,6 +22,10 @@ import { useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { HandwritingPad } from "../components/HandwritingPad";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
+import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
+import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
+import { buildAdherenceReport } from "../lib/adherence";
+import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
@@ -32,6 +35,17 @@ import { matchMedicines } from "../catalog/retrieval";
 import { searchHerbs } from "../catalog/herbs";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import { buildDoseTimingNotice } from "../lib/doseTiming";
+import { getAppLocale, tr } from "../lib/i18n";
+import {
+  formatDoseConfirmationSpeech,
+  localizeRiskCheckForScenario
+} from "../lib/localizedFallback";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames,
+  useLocalizedHerbNames,
+  useLocalizedPersonNames
+} from "../lib/nameLocalization";
 import { useAppStore } from "../store/useAppStore";
 import type { DoseStatus } from "../types";
 
@@ -70,6 +84,47 @@ export function HomePage() {
     profile.timeZone
   );
   const latestRisk = trackableRiskChecks(riskChecks)[0];
+  const displayLatestRisk = latestRisk
+    ? localizeRiskCheckForScenario(latestRisk, medications)
+    : undefined;
+  const adherence = buildAdherenceReport(medications, doseEvents, {
+    days: 7,
+    now,
+    timeZone: profile.timeZone
+  });
+  const supplyAlerts = getMedicationSupplyAlerts(medications);
+  const activeMedicationNames = Array.from(
+    new Set([
+      ...(nextDose ? [nextDose.medication.name] : []),
+      ...todayDoses.map((dose) => dose.medication.name)
+    ])
+  );
+  const localizedMedicationNames = useLocalizedDrugNames(
+    activeMedicationNames
+  );
+  const localizedPeople = useLocalizedPersonNames([
+    profile.name,
+    ...(firstContact ? [firstContact.name] : [])
+  ]);
+  const medicationNameMap = new Map(
+    activeMedicationNames.map((name, index) => [
+      name,
+      localizedMedicationNames.values[index] || "…"
+    ])
+  );
+  const displayProfileName =
+    getAppLocale() === "zh-CN"
+      ? profile.name
+      : localizedPeople.values[0] || "…";
+  const displayContactName = firstContact
+    ? getAppLocale() === "zh-CN"
+      ? firstContact.name
+      : localizedPeople.values[1] || "…"
+    : undefined;
+  const displayMedicationName = (name: string) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : medicationNameMap.get(name) || "…";
   const [lastAction, setLastAction] = useState<{
     medicationId: string;
     scheduledAt: string;
@@ -108,7 +163,7 @@ export function HomePage() {
     );
     if (status === "taken") {
       speakText(
-        `好的，已经记录您吃过${dose.medication.name}。`,
+        formatDoseConfirmationSpeech(dose.medication.name, "taken"),
         preferences.soundEnabled && profile.voiceEnabled,
         preferences.voiceMode,
         preferences.customVoiceId
@@ -137,7 +192,7 @@ export function HomePage() {
     );
     setLastAction(undefined);
     speakText(
-      `已取消${dose.medication.name}这次记录，恢复为尚未确认。`,
+      formatDoseConfirmationSpeech(dose.medication.name, "undo"),
       preferences.soundEnabled && profile.voiceEnabled,
       preferences.voiceMode,
       preferences.customVoiceId
@@ -149,8 +204,10 @@ export function HomePage() {
     const alert = {
       id: createId("concern"),
       type: "concern" as const,
-      title: "老人说身体不舒服",
-      message: "老人点击了“我不舒服”，请查看当前身体状态和用药情况。",
+      title: tr("老人说身体不舒服"),
+      message: tr(
+        "老人点击了“我不舒服”，请查看当前身体状态和用药情况。"
+      ),
       createdAt: new Date().toISOString()
     };
     addFamilyAlert(alert);
@@ -158,7 +215,7 @@ export function HomePage() {
     try {
       await sendConcernAlert({
         familyCode,
-        elderName: profile.name,
+        elderName: displayProfileName,
         message: alert.message
       });
       setConcernStatus("sent");
@@ -171,22 +228,19 @@ export function HomePage() {
   if (!nextDose) {
     return (
       <div className="page">
-        <button className="btn btn-ghost page-back" type="button" onClick={() => navigate("/chat")}>
-          <ArrowLeft size={19} aria-hidden="true" />
-          返回问药识药
-        </button>
         <header className="page-header">
           <div>
-            <p className="eyebrow">今日用药</p>
-            <h1 className="page-title">今天的用药都确认好了</h1>
+            <p className="eyebrow">{tr("今日用药")}</p>
+            <h1 className="page-title">{tr("今天的用药都确认好了")}</h1>
             <p className="page-description">
-              {formatChineseDate(new Date(), profile.timeZone)}，当前没有待确认的药物。如果身体不舒服，可以直接告诉我。
+              {formatChineseDate(new Date(), profile.timeZone)} ·{" "}
+              {tr("当前没有待确认的药物。")}
             </p>
           </div>
         </header>
         <DiscomfortNotice
           status={concernStatus}
-          contactName={firstContact?.name}
+          contactName={displayContactName}
           contactPhone={firstContact?.phone}
         />
         {lastAction ? (
@@ -212,29 +266,38 @@ export function HomePage() {
               <button
                 type="button"
                 className="btn btn-primary btn-large"
-                onClick={() => navigate("/chat")}
+                onClick={() => navigate("/add-medication?from=today&capture=1")}
               >
-                <MessageCircleHeart size={21} aria-hidden="true" />
-                问药识药
+                <Camera size={21} aria-hidden="true" />
+                {tr("拍药盒")}
               </button>
               <button
                 type="button"
                 className="btn btn-large"
-                onClick={() => navigate("/add-medication?from=today&capture=1")}
+                onClick={() => navigate("/chat")}
               >
-                <Camera size={21} aria-hidden="true" />
-                拍药盒
+                <MessageCircleHeart size={21} aria-hidden="true" />
+                {tr("问药识药")}
               </button>
             </div>
           </section>
           <aside className="hero-secondary">
+            <button type="button" className="card quick-action" onClick={() => navigate("/chat")}>
+              <span className="quick-action-icon">
+                <MessageCircleHeart size={25} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>{tr("问药识药")}</strong>
+                <span>{tr("语音、文字或拍照问药")}</span>
+              </span>
+            </button>
             <button type="button" className="card quick-action" onClick={() => navigate("/medications")}>
               <span className="quick-action-icon">
                 <Pill size={25} aria-hidden="true" />
               </span>
               <span>
-                <strong>查看用药清单</strong>
-                <span>核对当前在吃什么</span>
+                <strong>{tr("查看用药清单")}</strong>
+                <span>{tr("核对当前在吃什么")}</span>
               </span>
             </button>
             <button
@@ -247,8 +310,8 @@ export function HomePage() {
                 <Stethoscope size={25} aria-hidden="true" />
               </span>
               <span>
-                <strong>我不舒服</strong>
-                <span>先识别紧急危险信号</span>
+                <strong>{tr("我不舒服")}</strong>
+                <span>{tr("先识别紧急危险信号")}</span>
               </span>
             </button>
           </aside>
@@ -256,6 +319,19 @@ export function HomePage() {
         <section className="home-search-lower" aria-label="搜索与识别用药">
           <HomeSearch />
         </section>
+        <MedicationAdherenceCard
+          report={adherence}
+          timeZone={profile.timeZone}
+          onOpenMedication={(medicationId) =>
+            navigate(`/medications/${medicationId}`)
+          }
+        />
+        <MedicationSupplyCard
+          alerts={supplyAlerts}
+          onOpenMedication={(medicationId) =>
+            navigate(`/medications/${medicationId}`)
+          }
+        />
         <ProactiveRiskPanel />
       </div>
     );
@@ -263,16 +339,17 @@ export function HomePage() {
 
   return (
     <div className="page">
-      <button className="btn btn-ghost page-back" type="button" onClick={() => navigate("/chat")}>
-        <ArrowLeft size={19} aria-hidden="true" />
-        返回问药识药
-      </button>
       <header className="page-header">
         <div>
-          <p className="eyebrow">{formatChineseDate(new Date(), profile.timeZone)} · 下午好</p>
-          <h1 className="page-title">{profile.name}，现在先看这一件事</h1>
+          <p className="eyebrow">
+            {formatChineseDate(new Date(), profile.timeZone)} ·{" "}
+            {tr("下午好")}
+          </p>
+          <h1 className="page-title">
+            {displayProfileName} · {tr("现在先看这一件事")}
+          </h1>
           <p className="page-description">
-            文字大一些、步骤少一点。需要时按住说话，我也会读给您听。
+            {tr("先处理今天的用药任务；有疑问再打开旁边的小助手。")}
           </p>
         </div>
         <div className="header-actions">
@@ -282,7 +359,7 @@ export function HomePage() {
             onClick={() => navigate("/chat")}
           >
             <MessageCircleHeart size={20} aria-hidden="true" />
-            问药识药
+            {tr("问药识药")}
           </button>
           <button
             className="btn btn-primary"
@@ -290,25 +367,29 @@ export function HomePage() {
             onClick={() => navigate("/add-medication?from=today&capture=1")}
           >
             <Camera size={20} aria-hidden="true" />
-            拍照加药
+            {tr("拍照加药")}
           </button>
           <span className="chip">
             <Bell size={15} aria-hidden="true" />
-            今日 {todayDoses.filter((dose) => dose.status === "taken").length} 次已确认
+            {tr("今日 {count} 次已确认", {
+              count: todayDoses.filter((dose) => dose.status === "taken").length
+            })}
           </span>
         </div>
       </header>
 
       <DiscomfortNotice
         status={concernStatus}
-        contactName={firstContact?.name}
+        contactName={displayContactName}
         contactPhone={firstContact?.phone}
       />
       {lastAction ? (
         <div className="notice" style={{ marginBottom: 18 }}>
-          刚才记录为“{lastAction.label}”。
+          {tr("刚才记录为“{label}”。", {
+            label: tr(lastAction.label)
+          })}
           <button type="button" className="text-link" onClick={undoLastAction}>
-            点错了，撤销
+            {tr("点错了，撤销")}
           </button>
         </div>
       ) : null}
@@ -318,16 +399,31 @@ export function HomePage() {
           <div className="hero-task-top">
             <span className="hero-kicker">
               <Clock3 size={17} aria-hidden="true" />
-              下一次 · {formatTime(new Date(nextDose.scheduledAt), profile.timeZone)}
+              {tr("下一次")} · {formatTime(new Date(nextDose.scheduledAt), profile.timeZone)}
             </span>
             <span className="hero-time">{humanizeRelation(nextDose.medication.relation, nextDose.medication.instructions)}</span>
           </div>
           <h2 id="next-dose-title">
-            {humanizeRelation(nextDose.medication.relation)}，吃{nextDose.medication.name}
-            {nextDose.medication.dosage ? `，${nextDose.medication.dosage}` : ""}
+            {tr("{relation}，吃{name}{dosage}", {
+              relation: humanizeRelation(
+                nextDose.medication.relation,
+                nextDose.medication.instructions
+              ),
+              name: displayMedicationName(nextDose.medication.name),
+              dosage: nextDose.medication.dosage
+                ? `${
+                    getAppLocale() === "zh-CN" ? "，" : ", "
+                  }${localizeMedicationValue(
+                    nextDose.medication.dosage
+                  )}`
+                : ""
+            })}
           </h2>
           <p>
-            依据：{nextDose.medication.source.title}。请以手中药品说明书、医生处方或药师意见为准。
+            {tr(
+              "依据：{source}。请以手中药品说明书、医生处方或药师意见为准。",
+              { source: tr(nextDose.medication.source.title) }
+            )}
           </p>
           <div className="hero-actions">
             <button
@@ -336,7 +432,7 @@ export function HomePage() {
               onClick={() => setDoseStatus(nextDose, "taken")}
             >
               <Check size={22} aria-hidden="true" />
-              已经吃啦
+              {tr("已经吃啦")}
             </button>
             <button
               type="button"
@@ -344,7 +440,7 @@ export function HomePage() {
               onClick={() => setDoseStatus(nextDose, "later")}
             >
               <Bell size={21} aria-hidden="true" />
-              等会儿提醒
+              {tr("等会儿提醒")}
             </button>
             <button
               type="button"
@@ -352,7 +448,7 @@ export function HomePage() {
               onClick={() => navigate(`/reminder/${nextDose.medication.id}`)}
             >
               <ShieldAlert size={21} aria-hidden="true" />
-              没有服用
+              {tr("没有服用")}
             </button>
           </div>
         </section>
@@ -363,8 +459,8 @@ export function HomePage() {
               <MessageCircleHeart size={25} aria-hidden="true" />
             </span>
             <span>
-              <strong>语音问药</strong>
-              <span>进入后按住麦克风说话</span>
+              <strong>{tr("语音问药")}</strong>
+              <span>{tr("进入后按住麦克风说话")}</span>
             </span>
           </button>
           <button
@@ -376,8 +472,8 @@ export function HomePage() {
               <Camera size={25} aria-hidden="true" />
             </span>
             <span>
-              <strong>拍药盒</strong>
-              <span>先识别，再让您核对</span>
+              <strong>{tr("拍药盒")}</strong>
+              <span>{tr("先识别，再让您核对")}</span>
             </span>
           </button>
           <button
@@ -390,25 +486,25 @@ export function HomePage() {
               <Stethoscope size={25} aria-hidden="true" />
             </span>
             <span>
-              <strong>我不舒服</strong>
-              <span>先看有没有紧急危险信号</span>
+              <strong>{tr("我不舒服")}</strong>
+              <span>{tr("先看有没有紧急危险信号")}</span>
             </span>
           </button>
         </aside>
       </div>
 
-      {latestRisk ? (
+      {latestRisk && displayLatestRisk ? (
         <section className="card card-pad" style={{ marginTop: 20 }}>
           <div className="section-heading">
             <div>
-              <h2>最近一次安全核查</h2>
-              <p>{latestRisk.summary}</p>
+              <h2>{tr("最近一次安全核查")}</h2>
+              <p>{displayLatestRisk.summary}</p>
             </div>
-            <RiskBadge level={latestRisk.level} />
+            <RiskBadge level={displayLatestRisk.level} />
           </div>
           <div className="notice warm">
             <ShieldAlert size={20} aria-hidden="true" />
-            {latestRisk.nextStep}
+            {displayLatestRisk.nextStep}
           </div>
         </section>
       ) : null}
@@ -416,9 +512,9 @@ export function HomePage() {
       <section className="card card-pad timeline-card">
         <div className="section-heading">
           <div>
-            <h2>今天的用药安排</h2>
+            <h2>{tr("今天的用药安排")}</h2>
             <p>
-              没有点击不等于漏服，会先记为“尚未确认”。
+              {tr("没有点击不等于漏服，会先记为“尚未确认”。")}
               {todayDoses.some((dose) =>
                 buildDoseTimingNotice({
                   scheduledAt: dose.scheduledAt,
@@ -428,12 +524,14 @@ export function HomePage() {
                   timeZone: profile.timeZone
                 })
               )
-                ? " 有计划时间与当前或记录时间不一致，请逐项核对。"
+                ? tr(
+                    " 有计划时间与当前或记录时间不一致，请逐项核对。"
+                  )
                 : ""}
             </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={() => navigate("/medications")}>
-            全部用药
+            {tr("全部用药")}
             <ArrowRight size={18} aria-hidden="true" />
           </button>
         </div>
@@ -450,9 +548,15 @@ export function HomePage() {
             <div className="timeline-row" key={dose.doseId}>
               <div className="timeline-time">{formatTime(new Date(dose.scheduledAt), profile.timeZone)}</div>
               <div className="timeline-med">
-                <strong>{dose.medication.name}</strong>
+                <strong>
+                  {displayMedicationName(dose.medication.name)}
+                </strong>
                 <span>
-                  {dose.medication.dosage} · {humanizeRelation(dose.medication.relation)}
+                  {localizeMedicationValue(dose.medication.dosage)} ·{" "}
+                  {humanizeRelation(
+                    dose.medication.relation,
+                    dose.medication.instructions
+                  )}
                 </span>
                 {timingNotice ? (
                   <div
@@ -469,7 +573,7 @@ export function HomePage() {
                           className="dose-time-cancel"
                           onClick={() => cancelMistakenDose(dose)}
                         >
-                          取消这次记录
+                          {tr("取消这次记录")}
                         </button>
                       ) : null}
                     </div>
@@ -483,16 +587,21 @@ export function HomePage() {
                   className="btn"
                   onClick={() => setDoseStatus(dose, "taken")}
                 >
-                  确认已服
+                  {tr("确认已服")}
                 </button>
                 ) : (
                   <span className={`status-pill ${dose.status}`}>
-                    {statusLabels[dose.status]}
+                    {tr(statusLabels[dose.status])}
                   </span>
                 )}
                 {dose.recordedAt ? (
                   <span className="record-time">
-                    记录于 {formatTime(new Date(dose.recordedAt), profile.timeZone)}
+                    {tr("记录于 {time}", {
+                      time: formatTime(
+                        new Date(dose.recordedAt),
+                        profile.timeZone
+                      )
+                    })}
                   </span>
                 ) : null}
               </div>
@@ -504,6 +613,19 @@ export function HomePage() {
       <section className="home-search-lower" aria-label="搜索与识别用药">
         <HomeSearch />
       </section>
+      <MedicationAdherenceCard
+        report={adherence}
+        timeZone={profile.timeZone}
+        onOpenMedication={(medicationId) =>
+          navigate(`/medications/${medicationId}`)
+        }
+      />
+      <MedicationSupplyCard
+        alerts={supplyAlerts}
+        onOpenMedication={(medicationId) =>
+          navigate(`/medications/${medicationId}`)
+        }
+      />
       <ProactiveRiskPanel />
     </div>
   );
@@ -524,15 +646,17 @@ function DiscomfortNotice({
       <ShieldAlert size={22} aria-hidden="true" />
       <span>
         {status === "sending"
-          ? "正在给家属端发送危险通知…"
+          ? tr("正在给家属端发送危险通知…")
           : status === "sent"
-            ? "已经给家属端发送危险通知，请保持联系。"
-            : "已记录不舒服，网络恢复后会同步给家属。请勿等待，情况紧急时直接拨打 120。"}
+            ? tr("已经给家属端发送危险通知，请保持联系。")
+            : tr(
+                "已记录不舒服，网络恢复后会同步给家属。请勿等待，情况紧急时直接拨打 120。"
+              )}
         {contactName && contactPhone ? (
           <>
             {" "}
             <a className="text-link" href={`tel:${contactPhone}`}>
-              拨打{contactName}电话
+              {tr("拨打{name}电话", { name: contactName })}
             </a>
           </>
         ) : null}
@@ -576,6 +700,26 @@ function HomeSearch() {
     () => (query.trim() ? searchHerbs(query).slice(0, 3) : []),
     [query]
   );
+  const drugSearchNames = [
+    ...results.map((medication) => medication.name),
+    ...catalogResults.map((medicine) => medicine.displayName)
+  ];
+  const localizedDrugSearchNames = useLocalizedDrugNames(
+    drugSearchNames
+  );
+  const localizedHerbSearchNames = useLocalizedHerbNames(
+    herbResults.map((herb) => herb.name)
+  );
+  const drugSearchNameMap = new Map(
+    drugSearchNames.map((name, index) => [
+      name,
+      localizedDrugSearchNames.values[index] || "…"
+    ])
+  );
+  const displayDrugSearchName = (name: string) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : drugSearchNameMap.get(name) || "…";
 
   function askAi() {
     const keyword = query.trim();
@@ -599,7 +743,7 @@ function HomeSearch() {
         <Search size={24} aria-hidden="true" />
         <input
           value={query}
-          lang="zh-CN"
+          lang={getAppLocale()}
           inputMode="search"
           autoComplete="off"
           onCompositionStart={() => {
@@ -645,10 +789,10 @@ function HomeSearch() {
             <Mic size={21} aria-hidden="true" />
           )}
           {speech.processing
-            ? "语音识别中"
+            ? tr("语音识别中")
             : speech.listening
-              ? "松开结束"
-              : "按住说"}
+              ? tr("松开结束")
+              : tr("按住说")}
         </button>
         <button className="btn btn-primary" type="submit" disabled={!query.trim()}>
           搜索
@@ -673,7 +817,7 @@ function HomeSearch() {
       {speech.interim ? (
         <div className="notice" style={{ marginTop: 8 }}>
           <Mic size={20} aria-hidden="true" />
-          正在听：{speech.interim}
+          {tr("正在听：{text}", { text: speech.interim })}
         </div>
       ) : null}
       {speech.error ? (
@@ -695,8 +839,13 @@ function HomeSearch() {
                   <Pill size={22} aria-hidden="true" />
                 </span>
                 <span>
-                  <strong>{medication.name}</strong>
-                  <span>{medication.dosage} · {medication.relation}</span>
+                  <strong>
+                    {displayDrugSearchName(medication.name)}
+                  </strong>
+                  <span>
+                    {localizeMedicationValue(medication.dosage)} ·{" "}
+                    {tr(medication.relation)}
+                  </span>
                 </span>
                 <ArrowRight size={20} aria-hidden="true" />
               </button>
@@ -716,8 +865,12 @@ function HomeSearch() {
                     <BookOpenText size={22} aria-hidden="true" />
                   </span>
                   <span>
-                    <strong>{medicine.displayName}</strong>
-                    <span>{medicine.category} · {medicine.strength}</span>
+                    <strong>
+                      {displayDrugSearchName(medicine.displayName)}
+                    </strong>
+                    <span>
+                      {tr(medicine.category)} · {tr(medicine.strength)}
+                    </span>
                   </span>
                   <ArrowRight size={20} aria-hidden="true" />
                 </button>
@@ -738,8 +891,19 @@ function HomeSearch() {
                     <Leaf size={22} aria-hidden="true" />
                   </span>
                   <span>
-                    <strong>{herb.name}</strong>
-                    <span>{herb.nature} · {herb.functions.join("、")}</span>
+                    <strong>
+                      {getAppLocale() === "zh-CN"
+                        ? herb.name
+                        : localizedHerbSearchNames.values[
+                            herbResults.indexOf(herb)
+                          ] || "…"}
+                    </strong>
+                    <span>
+                      {tr(herb.nature)} ·{" "}
+                      {herb.functions
+                        .map((item) => tr(item))
+                        .join("、")}
+                    </span>
                   </span>
                   <ArrowRight size={20} aria-hidden="true" />
                 </button>
@@ -751,7 +915,9 @@ function HomeSearch() {
           ) : null}
           <button type="button" className="btn btn-warm search-ask" onClick={askAi}>
             <MessageCircleHeart size={19} aria-hidden="true" />
-            问智能助手：“{query.trim()}”
+            {tr("问智能助手：“{query}”", {
+              query: query.trim()
+            })}
           </button>
         </div>
       ) : null}

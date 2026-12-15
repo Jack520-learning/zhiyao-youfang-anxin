@@ -1,6 +1,7 @@
 import type { DoseEvent, Medication, RiskCheck } from "../types";
 import { getTodayDoses } from "./time";
 import { trackableRiskChecks } from "./riskTracking";
+import { getAppLocale, tr } from "./i18n";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -51,11 +52,11 @@ export function buildMedicationTrend(
         month: "2-digit",
         day: "2-digit"
       }).format(day),
-      weekdayLabel: new Intl.DateTimeFormat("zh-CN", {
+      weekdayLabel: new Intl.DateTimeFormat(getAppLocale(), {
         timeZone,
         weekday: "short"
       }).format(day),
-      dateLabel: new Intl.DateTimeFormat("zh-CN", {
+      dateLabel: new Intl.DateTimeFormat(getAppLocale(), {
         timeZone,
         month: "numeric",
         day: "numeric"
@@ -97,9 +98,9 @@ export function buildRiskDistribution(
     visible.filter((riskCheck) => levels.includes(riskCheck.level)).length;
 
   return [
-    { key: "high", label: "高风险", count: count("high", "emergency") },
-    { key: "medium", label: "需关注", count: count("medium") },
-    { key: "low", label: "低风险", count: count("low") },
-    { key: "unknown", label: "待核对", count: count("unknown") }
+    { key: "high", label: tr("高风险"), count: count("high", "emergency") },
+    { key: "medium", label: tr("需关注"), count: count("medium") },
+    { key: "low", label: tr("低风险"), count: count("low") },
+    { key: "unknown", label: tr("待核对"), count: count("unknown") }
   ];
 }

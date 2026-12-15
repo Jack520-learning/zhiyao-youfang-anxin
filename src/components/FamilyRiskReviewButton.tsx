@@ -3,6 +3,8 @@ import { useState } from "react";
 import { updateFamilyRiskReview } from "../lib/cloud";
 import { useAppStore } from "../store/useAppStore";
 import type { RiskCheck } from "../types";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
 
 export function FamilyRiskReviewButton({
   riskCheck
@@ -16,9 +18,12 @@ export function FamilyRiskReviewButton({
   const markRiskReviewed = useAppStore((state) => state.markRiskReviewed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const localizedReviewerNames = useLocalizedPersonNames([
+    riskCheck.familyReview?.reviewedBy || ""
+  ]);
   const reviewerName =
     accounts.find((account) => account.id === sessionAccountId)?.displayName ||
-    "家属";
+    tr("家属");
 
   async function confirmReview() {
     setBusy(true);
@@ -42,8 +47,12 @@ export function FamilyRiskReviewButton({
       <div className="family-review-result" aria-live="polite">
         <CheckCircle2 size={17} aria-hidden="true" />
         <span>
-          家属已核对 · {riskCheck.familyReview.reviewedBy} ·{" "}
-          {new Date(riskCheck.familyReview.reviewedAt).toLocaleString("zh-CN", {
+          {tr("家属已核对")} ·{" "}
+          {getAppLocale() === "zh-CN"
+            ? riskCheck.familyReview.reviewedBy
+            : localizedReviewerNames.values[0] || "…"}{" "}
+          ·{" "}
+          {new Date(riskCheck.familyReview.reviewedAt).toLocaleString(getAppLocale(), {
             timeZone
           })}
         </span>
@@ -68,12 +77,12 @@ export function FamilyRiskReviewButton({
         ) : (
           <CheckCircle2 size={18} aria-hidden="true" />
         )}
-        {busy ? "正在保存" : "我已核对"}
+        {busy ? tr("正在保存") : tr("我已核对")}
       </button>
-      <small>只记录家属核对结果，不会关闭风险提醒。</small>
+      <small>{tr("只记录家属核对结果，不会关闭风险提醒。")}</small>
       {error ? (
         <span className="family-review-error" role="alert">
-          {error}
+          {tr(error)}
         </span>
       ) : null}
     </div>

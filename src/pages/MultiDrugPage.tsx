@@ -16,43 +16,157 @@ import {
   extractRecognizedMedicineNames,
   recognizeMedicineImage
 } from "../lib/ocr";
-import { findHerbsInText } from "../catalog/herbs";
+import { findHerbsInText, herbs } from "../catalog/herbs";
+import { medicines } from "../catalog/medicines";
 import {
   getVisionMedicineNames,
   requestVisionIdentification
 } from "../lib/vision";
 import { reconcileMedicationList } from "../catalog/multiDrug";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, listSeparator, tr } from "../lib/i18n";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import {
+  localizeDrugNameFromDictionary,
+  localizeHerbNameFromDictionary
+} from "../lib/nameDictionaries";
+import { useLocalizedDrugNames } from "../lib/nameLocalization";
 
 export function MultiDrugPage() {
   const navigate = useNavigate();
+  const activeLocale = getAppLocale();
+  const examplePlaceholder =
+    activeLocale === "zh-CN"
+      ? "例如：\n阿司匹林肠溶片\n华法林钠片\n三七\n鱼油"
+      : tr("例如：\n{examples}", {
+          examples: [
+            localizeDrugNameFromDictionary(
+              "阿司匹林肠溶片",
+              activeLocale
+            ),
+            localizeDrugNameFromDictionary(
+              "华法林钠片",
+              activeLocale
+            ),
+            localizeHerbNameFromDictionary("三七", activeLocale),
+            tr("鱼油")
+          ]
+            .filter(Boolean)
+            .join("\n")
+        });
   const medications = useAppStore((state) => state.medications);
   const currentNames = medications
     .filter((item) => item.status === "active")
     .map((item) => item.name);
-  const [manualText, setManualText] = useState(currentNames.join("\n"));
+  const localizedCurrentNames = useLocalizedDrugNames(currentNames);
+  const displayCurrentNames = currentNames.map((name, index) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : localizedCurrentNames.values[index] || name
+  );
+  const [manualText, setManualText] = useState(() =>
+    displayCurrentNames.join("\n")
+  );
   const [photoNames, setPhotoNames] = useState<string[]>([]);
+  const localizedPhotoNames = useLocalizedDrugNames(photoNames);
   const [images, setImages] = useState<string[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const names = useMemo(
-    () =>
-      [
-        ...manualText
-          .split(/\r?\n|[；;，,]/)
-          .map((item) => item.trim())
-          .filter(Boolean),
-        ...photoNames
-      ].filter((name, index, list) => list.indexOf(name) === index),
-    [manualText, photoNames]
-  );
+  const reverseNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const medicine of medicines) {
+      const english = localizeDrugNameFromDictionary(
+        medicine.displayName,
+        "en-US"
+      );
+      const korean = localizeDrugNameFromDictionary(
+        medicine.displayName,
+        "ko-KR"
+      );
+      if (english) map.set(english, medicine.displayName);
+      if (korean) map.set(korean, medicine.displayName);
+    }
+    for (const herb of herbs) {
+      const english = localizeHerbNameFromDictionary(
+        herb.name,
+        "en-US"
+      );
+      const korean = localizeHerbNameFromDictionary(
+        herb.name,
+        "ko-KR"
+      );
+      if (english) map.set(english, herb.name);
+      if (korean) map.set(korean, herb.name);
+    }
+    currentNames.forEach((name, index) => {
+      const display = localizedCurrentNames.values[index];
+      if (display) map.set(display, name);
+    });
+    photoNames.forEach((name, index) => {
+      const display = localizedPhotoNames.values[index];
+      if (display) map.set(display, name);
+    });
+    return map;
+  }, [
+    currentNames,
+    localizedCurrentNames.values,
+    localizedPhotoNames.values,
+    photoNames
+  ]);
+  const names = useMemo(() => {
+    const rawManual = manualText
+      .split(/\r?\n|[；;，,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => reverseNameMap.get(item) || item);
+    const rawPhoto = photoNames.map(
+      (name) => reverseNameMap.get(name) || name
+    );
+    return [...rawManual, ...rawPhoto].filter(
+      (name, index, list) => list.indexOf(name) === index
+    );
+  }, [manualText, photoNames, reverseNameMap]);
   const result = useMemo(() => reconcileMedicationList(names), [names]);
+  const translationLayout = useMemo(() => {
+    const texts: string[] = [];
+    const entryLabelStart = texts.length;
+    texts.push(...result.entries.map((entry) => entry.label));
+    const entryDetailStart = texts.length;
+    texts.push(...result.entries.map((entry) => entry.detail));
+    const warningStart = texts.length;
+    texts.push(
+      ...result.warnings.flatMap((warning) => [
+        warning.title,
+        warning.detail,
+        warning.action
+      ])
+    );
+    const spacingStart = texts.length;
+    texts.push(...result.spacing);
+    const unresolvedStart = texts.length;
+    texts.push(...result.unresolved);
+    return {
+      texts,
+      entryLabelStart,
+      entryDetailStart,
+      warningStart,
+      spacingStart,
+      unresolvedStart
+    };
+  }, [result]);
+  const localized = useLocalizedTexts(
+    translationLayout.texts,
+    getAppLocale(),
+    "content"
+  );
+  const translatedText = (index: number) =>
+    localized.values[index] ?? "";
 
   async function processPhoto(imageDataUrl: string) {
     setImages((current) => [...current, imageDataUrl].slice(-5));
     setBusy(true);
-    setNotice("正在识别照片中的多个药品…");
+    setNotice(tr("正在识别照片中的多个药品…"));
     try {
       const visionPromise = requestVisionIdentification(
         imageDataUrl,
@@ -88,15 +202,22 @@ export function MultiDrugPage() {
           ...recognized.filter((name) => !current.includes(name))
         ]);
         setNotice(
-          `已从照片加入 ${recognized.length} 个药品候选，并完成目录纠错；请核对名称后再看结果。`
+          tr(
+            "已从照片加入 {count} 个药品候选，并完成目录纠错；请核对名称后再看结果。",
+            { count: recognized.length }
+          )
         );
       } else {
         setNotice(
-          "照片中没有得到可靠的药名。请拍清正面药名和规格，或从清单中手动补充。"
+          tr(
+            "照片中没有得到可靠的药名。请拍清正面药名和规格，或从清单中手动补充。"
+          )
         );
       }
     } catch {
-      setNotice("照片识别未完成，可以继续手动输入药名。");
+      setNotice(
+        tr("照片识别未完成，可以继续手动输入药名。")
+      );
     } finally {
       setBusy(false);
     }
@@ -141,9 +262,9 @@ export function MultiDrugPage() {
           <textarea
             className="textarea reconciliation-textarea"
             value={manualText}
-            placeholder={"例如：\n阿司匹林肠溶片\n华法林钠片\n三七\n鱼油"}
+            placeholder={examplePlaceholder}
             onChange={(event) => setManualText(event.target.value)}
-            aria-label="输入多种药品、中药材或保健品名称"
+            aria-label={tr("输入多种药品、中药材或保健品名称")}
           />
           <div className="header-actions" style={{ marginTop: 12 }}>
             <button
@@ -166,7 +287,7 @@ export function MultiDrugPage() {
           ) : null}
           {photoNames.length ? (
             <div className="chip-row" style={{ marginTop: 12 }}>
-              {photoNames.map((name) => (
+          {photoNames.map((name, index) => (
                 <button
                   type="button"
                   className="chip"
@@ -177,7 +298,9 @@ export function MultiDrugPage() {
                     )
                   }
                 >
-                  {name}
+                  {getAppLocale() === "zh-CN"
+                    ? name
+                    : localizedPhotoNames.values[index] || "…"}
                   <Trash2 size={13} aria-hidden="true" />
                 </button>
               ))}
@@ -207,7 +330,15 @@ export function MultiDrugPage() {
           <div>
             <p className="eyebrow">自动生成</p>
             <h2>当前完整用药清单</h2>
-            <p>共 {result.entries.length} 项，发现 {result.warnings.length} 条需要核对的问题。</p>
+            <p>
+              {tr(
+                "共 {entries} 项，发现 {warnings} 条需要核对的问题。",
+                {
+                  entries: result.entries.length,
+                  warnings: result.warnings.length
+                }
+              )}
+            </p>
           </div>
           <button className="btn" type="button" onClick={print}>
             <Printer size={19} aria-hidden="true" />
@@ -215,21 +346,40 @@ export function MultiDrugPage() {
           </button>
         </div>
 
+        {localized.loading ? (
+          <div className="notice" style={{ marginTop: 14 }}>
+            <LoaderCircle size={20} className="spin" aria-hidden="true" />
+            {tr("正在转换多药对账内容…")}
+          </div>
+        ) : localized.failed ? (
+          <div className="notice warm" style={{ marginTop: 14 }}>
+            {tr("多药对账内容翻译暂不可用，请稍后重试。")}
+          </div>
+        ) : (
+        <>
         <div className="reconciliation-list">
           {result.entries.map((entry, index) => (
             <div className="reconciliation-item" key={`${entry.rawName}-${index}`}>
               <span className={`risk-badge risk-${entry.kind === "unknown" ? "unknown" : "low"}`}>
                 {entry.kind === "medicine"
-                  ? "药品"
+                  ? tr("药品")
                   : entry.kind === "herb"
-                    ? "中药材"
+                    ? tr("中药材")
                     : entry.kind === "supplement"
-                      ? entry.supplement?.kind || "保健品"
-                      : "待核对"}
+                      ? tr(entry.supplement?.kind || "保健品")
+                      : tr("待核对")}
               </span>
               <span>
-                <strong>{entry.label}</strong>
-                <small>{entry.detail}</small>
+                <strong>
+                  {translatedText(
+                    translationLayout.entryLabelStart + index
+                  )}
+                </strong>
+                <small>
+                  {translatedText(
+                    translationLayout.entryDetailStart + index
+                  )}
+                </small>
               </span>
               {entry.kind === "unknown" ? (
                 <ShieldAlert size={20} color="var(--amber)" aria-hidden="true" />
@@ -243,11 +393,24 @@ export function MultiDrugPage() {
 
         {result.warnings.length ? (
           <div className="reconciliation-warnings">
-            {result.warnings.map((warning) => (
+            {result.warnings.map((warning, index) => (
               <article className={`risk-card ${warning.level}`} key={`${warning.title}-${warning.detail}`}>
-                <h3>{warning.title}</h3>
-                <p>{warning.detail}</p>
-                <p><strong>怎么做：</strong>{warning.action}</p>
+                <h3>
+                  {translatedText(
+                    translationLayout.warningStart + index * 3
+                  )}
+                </h3>
+                <p>
+                  {translatedText(
+                    translationLayout.warningStart + index * 3 + 1
+                  )}
+                </p>
+                <p>
+                  <strong>{tr("怎么做：")}</strong>
+                  {translatedText(
+                    translationLayout.warningStart + index * 3 + 2
+                  )}
+                </p>
               </article>
             ))}
           </div>
@@ -261,16 +424,33 @@ export function MultiDrugPage() {
           <section style={{ marginTop: 16 }}>
             <h3>需要错开服用的药</h3>
             <ul className="knowledge-list warning-list">
-              {result.spacing.map((item) => <li key={item}>{item}</li>)}
+              {result.spacing.map((item, index) => (
+                <li key={item}>
+                  {translatedText(
+                    translationLayout.spacingStart + index
+                  )}
+                </li>
+              ))}
             </ul>
           </section>
         ) : null}
         {result.unresolved.length ? (
           <div className="notice warm" style={{ marginTop: 14 }}>
             <ShieldAlert size={20} aria-hidden="true" />
-            以下名称未完全匹配，未计入相互作用结论：{result.unresolved.join("、")}。请核对通用名或补充药盒照片。
+            {tr("以下名称未完全匹配，未计入相互作用结论：")}
+            {result.unresolved
+              .map((_, index) =>
+                translatedText(
+                  translationLayout.unresolvedStart + index
+                )
+              )
+              .filter(Boolean)
+              .join(listSeparator())}
+            {tr("。请核对通用名或补充药盒照片。")}
           </div>
         ) : null}
+        </>
+        )}
       </section>
 
       <CameraCaptureModal

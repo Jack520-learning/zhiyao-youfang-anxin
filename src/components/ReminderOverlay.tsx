@@ -2,6 +2,13 @@ import { BellRing, Clock3, PhoneCall, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { speakText, stopSpeaking } from "../lib/speech";
 import { formatTime, getNextDose, humanizeRelation } from "../lib/time";
+import { getAppLocale, tr } from "../lib/i18n";
+import { formatReminderSpeech } from "../lib/localizedFallback";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames,
+  useLocalizedPersonNames
+} from "../lib/nameLocalization";
 import { useAppStore } from "../store/useAppStore";
 
 export function ReminderOverlay() {
@@ -22,6 +29,26 @@ export function ReminderOverlay() {
   // Force re-render every 15s so getNextDose is re-evaluated against wall-clock.
   // Without this, the overlay can never detect that the due time has arrived.
   const [, setTick] = useState(0);
+  const localizedMedicationNames = useLocalizedDrugNames(
+    nextDose ? [nextDose.medication.name] : []
+  );
+  const localizedContactNames = useLocalizedPersonNames(
+    contacts[0] ? [contacts[0].name] : []
+  );
+  const displayMedicationName =
+    getAppLocale() === "zh-CN"
+      ? nextDose?.medication.name || ""
+      : localizedMedicationNames.values[0] || "…";
+  const displayContactName =
+    getAppLocale() === "zh-CN"
+      ? contacts[0]?.name || ""
+      : localizedContactNames.values[0] || "…";
+  const rawMedicationName = nextDose?.medication.name || "";
+  const speechMedicationName =
+    getAppLocale() === "zh-CN"
+      ? rawMedicationName
+      : localizedMedicationNames.values[0] ||
+        (localizedMedicationNames.loading ? "" : rawMedicationName);
 
   useEffect(() => {
     if (role !== "elder") return;
@@ -52,12 +79,17 @@ export function ReminderOverlay() {
   const reminderKey = nextDose?.doseId ?? "";
 
   useEffect(() => {
-    if (!open || !nextDose) return;
+    if (!open || !nextDose || !speechMedicationName) return;
     navigator.vibrate?.([180, 100, 180]);
     speakText(
-      `到吃药时间啦。${humanizeRelation(
-        nextDose.medication.relation
-      )}，${nextDose.medication.name}，${nextDose.medication.dosage}。`,
+      formatReminderSpeech(
+        speechMedicationName,
+        localizeMedicationValue(nextDose.medication.dosage),
+        humanizeRelation(
+          nextDose.medication.relation,
+          nextDose.medication.instructions
+        )
+      ),
       preferences.soundEnabled && profile.voiceEnabled,
       preferences.voiceMode,
       preferences.customVoiceId
@@ -68,7 +100,8 @@ export function ReminderOverlay() {
     preferences.soundEnabled,
     preferences.voiceMode,
     preferences.customVoiceId,
-    profile.voiceEnabled
+    profile.voiceEnabled,
+    speechMedicationName
   ]);
 
   // If user turns reminders off while overlay is showing, close it immediately
@@ -98,16 +131,21 @@ export function ReminderOverlay() {
   return (
     <div className="reminder-backdrop" role="dialog" aria-modal="true" aria-labelledby="reminder-title">
       <section className="reminder-screen">
-        <button className="icon-btn reminder-close" type="button" aria-label="稍后处理" onClick={closeTemporarily}>
+        <button className="icon-btn reminder-close" type="button" aria-label={tr("稍后处理")} onClick={closeTemporarily}>
           <X size={22} />
         </button>
         <div className="reminder-kicker">
           <BellRing size={22} aria-hidden="true" />
-          到吃药时间啦
+          {tr("到吃药时间啦")}
         </div>
-        <h2 id="reminder-title">{nextDose.medication.name}</h2>
+        <h2 id="reminder-title">{displayMedicationName}</h2>
         <p className="reminder-dose">
-          {humanizeRelation(nextDose.medication.relation)}，{nextDose.medication.dosage}
+          {tr("{relation}，{dosage}", {
+            relation: humanizeRelation(nextDose.medication.relation),
+            dosage: localizeMedicationValue(
+              nextDose.medication.dosage
+            )
+          })}
         </p>
         <div className="reminder-time">
           <Clock3 size={23} aria-hidden="true" />
@@ -115,16 +153,18 @@ export function ReminderOverlay() {
         </div>
         <div className="reminder-actions">
           <button className="btn btn-primary btn-large" type="button" onClick={() => record("taken")}>
-            已经吃啦
+            {tr("已经吃啦")}
           </button>
           <button className="btn btn-large" type="button" onClick={() => record("later")}>
-            等会儿提醒
+            {tr("等会儿提醒")}
           </button>
         </div>
         {contacts[0] ? (
           <a className="btn btn-ghost" href={`tel:${contacts[0].phone}`}>
             <PhoneCall size={18} aria-hidden="true" />
-            需要帮助，联系 {contacts[0].name}
+            {tr("需要帮助，联系 {name}", {
+              name: displayContactName
+            })}
           </a>
         ) : null}
         <button
@@ -132,10 +172,10 @@ export function ReminderOverlay() {
           type="button"
           onClick={stopSpeaking}
         >
-          停止朗读
+          {tr("停止朗读")}
         </button>
         <p className="field-hint" style={{ textAlign: "center", marginTop: 8 }}>
-          这里只是提醒，不会替您决定停药或调整剂量。
+          {tr("这里只是提醒，不会替您决定停药或调整剂量。")}
         </p>
       </section>
     </div>

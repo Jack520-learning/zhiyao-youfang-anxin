@@ -16,6 +16,8 @@ import {
 } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type { UserRole } from "../types";
+import { getAppLocale, tr } from "../lib/i18n";
+import { useLocalizedPersonNames } from "../lib/nameLocalization";
 
 type AddMode = Extract<UserRole, "elder" | "family">;
 
@@ -54,7 +56,7 @@ export function LinkedAccountManager() {
       const name =
         (code === familyCode ? profile.name : cached?.profile.name) ||
         elderAccount?.displayName ||
-        "未命名老人";
+      tr("未命名老人");
       return {
         code,
         name,
@@ -78,6 +80,26 @@ export function LinkedAccountManager() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+  const localizedNames = useLocalizedPersonNames([
+    ...elderProfiles.map((elder) => elder.name),
+    ...linkedFamilyAccounts.map((account) => account.displayName)
+  ]);
+  const displayElderName = (elder: (typeof elderProfiles)[number]) => {
+    if (getAppLocale() === "zh-CN") return elder.name;
+    const index = elderProfiles.findIndex(
+      (item) => item.code === elder.code
+    );
+    return localizedNames.values[index] || "…";
+  };
+  const displayLinkedAccountName = (account: (typeof linkedFamilyAccounts)[number]) => {
+    if (getAppLocale() === "zh-CN") return account.displayName;
+    const index = linkedFamilyAccounts.findIndex(
+      (item) => item.id === account.id
+    );
+    return (
+      localizedNames.values[elderProfiles.length + index] || "…"
+    );
+  };
 
   function openForm(mode: AddMode) {
     setAddMode(mode);
@@ -99,7 +121,7 @@ export function LinkedAccountManager() {
     event.preventDefault();
     if (!addMode) return;
     if (password !== confirmPassword) {
-      setError("两次输入的密码不一致");
+      setError(tr("两次输入的密码不一致"));
       return;
     }
     setBusy(true);
@@ -113,13 +135,16 @@ export function LinkedAccountManager() {
     });
     setBusy(false);
     if (!result.ok) {
-      setError(result.error || "账号添加失败，请重试");
+      setError(tr(result.error || "账号添加失败，请重试"));
       return;
     }
     setSuccess(
-      addMode === "family"
-        ? `家属账号 ${displayName.trim() || username} 已添加，可以继续添加多个。`
-        : `老人档案 ${displayName.trim() || username} 已添加，可在下方切换查看。`
+      tr(
+        addMode === "family"
+          ? "家属账号 {name} 已添加，可以继续添加多个。"
+          : "老人档案 {name} 已添加，可在下方切换查看。",
+        { name: displayName.trim() || username }
+      )
     );
     setAddMode(null);
     setPassword("");
@@ -134,9 +159,9 @@ export function LinkedAccountManager() {
         <UsersRound size={24} aria-hidden="true" />
         家庭账号
         <span>
-          家属 {linkedFamilyAccounts.length}
+          {tr("家属 {count}", { count: linkedFamilyAccounts.length })}
           {currentAccount.role === "family"
-            ? ` · 老人 ${elderProfiles.length}`
+            ? ` · ${tr("老人 {count}", { count: elderProfiles.length })}`
             : ""}
         </span>
       </summary>
@@ -151,7 +176,9 @@ export function LinkedAccountManager() {
               <h3>照顾的老人</h3>
               <p>切换后，家属端只显示所选老人的档案。</p>
             </div>
-            <span>{elderProfiles.length} 个档案</span>
+            <span>
+              {tr("{count} 个档案", { count: elderProfiles.length })}
+            </span>
           </div>
           <div className="linked-elder-list">
             {elderProfiles.map((elder) => {
@@ -166,15 +193,17 @@ export function LinkedAccountManager() {
                     const result = activateFamilyCode(elder.code);
                     setSuccess(
                       result.ok
-                        ? `已切换到 ${elder.name} 的档案`
-                        : result.error || "切换失败"
+                        ? tr("已切换到 {name} 的档案", {
+                            name: displayElderName(elder)
+                          })
+                        : tr(result.error || "切换失败")
                     );
                   }}
                 >
                   <span>
-                    <strong>{elder.name}</strong>
+                    <strong>{displayElderName(elder)}</strong>
                     <small>
-                      连接码 {elder.code}
+                      {tr("连接码 {code}", { code: elder.code })}
                       {elder.username ? ` · ${elder.username}` : ""}
                     </small>
                   </span>
@@ -196,14 +225,20 @@ export function LinkedAccountManager() {
             <h3>家属账号</h3>
             <p>同一个老人可以绑定多个家属账号。</p>
           </div>
-          <span>{linkedFamilyAccounts.length} 个账号</span>
+          <span>
+            {tr("{count} 个账号", {
+              count: linkedFamilyAccounts.length
+            })}
+          </span>
         </div>
         <div className="linked-family-list">
           {linkedFamilyAccounts.length ? (
             linkedFamilyAccounts.map((account) => (
               <div key={account.id}>
                 <span>
-                  <strong>{account.displayName}</strong>
+                  <strong>
+                    {displayLinkedAccountName(account)}
+                  </strong>
                   <small>{account.username}</small>
                 </span>
                 {account.id === sessionAccountId ? <b>当前</b> : null}
@@ -218,7 +253,7 @@ export function LinkedAccountManager() {
       {success ? (
         <div className="notice linked-account-success" role="status">
           <Check size={20} aria-hidden="true" />
-          {success}
+          {tr(success)}
         </div>
       ) : null}
 
@@ -248,18 +283,22 @@ export function LinkedAccountManager() {
           <div className="linked-account-form-head">
             <div>
               <h3>
-                {addMode === "family" ? "添加家属账号" : "添加老人档案"}
+                {addMode === "family"
+                  ? tr("添加家属账号")
+                  : tr("添加老人档案")}
               </h3>
               <p>
                 {addMode === "family"
-                  ? `新账号将关联当前老人连接码 ${familyCode}。`
-                  : "为另一位老人建立独立连接码和用药档案。"}
+                  ? tr("新账号将关联当前老人连接码 {code}。", {
+                      code: familyCode
+                    })
+                  : tr("为另一位老人建立独立连接码和用药档案。")}
               </p>
             </div>
             <button
               type="button"
               className="icon-btn"
-              aria-label="关闭添加账号表单"
+              aria-label={tr("关闭添加账号表单")}
               onClick={closeForm}
             >
               <X size={20} />
@@ -273,7 +312,9 @@ export function LinkedAccountManager() {
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
                 placeholder={
-                  addMode === "family" ? "例如：李女士" : "例如：王阿姨"
+                  addMode === "family"
+                    ? tr("例如：李女士")
+                    : tr("例如：王阿姨")
                 }
                 required
               />
@@ -284,7 +325,7 @@ export function LinkedAccountManager() {
                 className="input"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder="3 到 24 位"
+                placeholder={tr("3 到 24 位")}
                 autoComplete="off"
                 required
               />
@@ -296,7 +337,7 @@ export function LinkedAccountManager() {
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="至少 6 位"
+                placeholder={tr("至少 6 位")}
                 autoComplete="new-password"
                 minLength={6}
                 required
@@ -309,7 +350,7 @@ export function LinkedAccountManager() {
                 type="password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="再次输入密码"
+                placeholder={tr("再次输入密码")}
                 autoComplete="new-password"
                 minLength={6}
                 required
@@ -334,14 +375,14 @@ export function LinkedAccountManager() {
               />
               <span className="field-hint">
                 {addMode === "family"
-                  ? "家属使用这个连接码查看当前老人的授权摘要。"
-                  : "每位老人必须使用不同连接码，避免健康档案混在一起。"}
+                  ? tr("家属使用这个连接码查看当前老人的授权摘要。")
+                  : tr("每位老人必须使用不同连接码，避免健康档案混在一起。")}
               </span>
             </label>
           </div>
           {error ? (
             <p className="auth-error" role="alert">
-              {error}
+              {tr(error)}
             </p>
           ) : null}
           <div className="modal-actions">

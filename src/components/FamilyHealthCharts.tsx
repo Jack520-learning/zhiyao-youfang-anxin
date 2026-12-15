@@ -10,6 +10,7 @@ import {
   buildRiskDistribution
 } from "../lib/familyInsights";
 import type { DoseEvent, Medication, RiskCheck } from "../types";
+import { listSeparator, tr } from "../lib/i18n";
 
 interface FamilyHealthChartsProps {
   medications: Medication[];
@@ -101,12 +102,17 @@ export function FamilyHealthCharts({
               <span>
                 <strong>服药确认趋势</strong>
                 <small>
-                  已确认 {totalTaken} / {totalScheduled} 个用药窗口
+                  {tr("已确认 {taken} / {scheduled} 个用药窗口", {
+                    taken: totalTaken,
+                    scheduled: totalScheduled
+                  })}
                 </small>
               </span>
             </span>
             <span className="family-chart-badge">
-              {overallRate === null ? "暂无计划" : `近 7 天 ${overallRate}%`}
+              {overallRate === null
+                ? tr("暂无计划")
+                : tr("近 7 天 {rate}%", { rate: overallRate })}
             </span>
           </figcaption>
 
@@ -114,7 +120,10 @@ export function FamilyHealthCharts({
             <div
               className="family-adherence-chart"
               role="img"
-              aria-label={`近7天服药确认趋势，共${totalScheduled}个用药窗口，已确认${totalTaken}个。`}
+              aria-label={tr(
+                "近7天服药确认趋势，共 {scheduled} 个用药窗口，已确认 {taken} 个。",
+                { scheduled: totalScheduled, taken: totalTaken }
+              )}
             >
               {trend.map((day) => {
                 const height = day.confirmationRate ?? 0;
@@ -140,7 +149,7 @@ export function FamilyHealthCharts({
           ) : (
             <div className="family-chart-restricted">
               <ShieldCheck size={22} aria-hidden="true" />
-              老人尚未授权共享用药摘要与服药记录，因此暂不显示趋势。
+              {tr("老人尚未授权共享用药摘要与服药记录，因此暂不显示趋势。")}
             </div>
           )}
         </figure>
@@ -151,7 +160,11 @@ export function FamilyHealthCharts({
               <PieChart size={19} aria-hidden="true" />
               <span>
                 <strong>近 30 天风险分布</strong>
-                <small>共 {riskTotal} 次风险核查记录</small>
+                <small>
+                  {tr("共 {count} 次风险核查记录", {
+                    count: riskTotal
+                  })}
+                </small>
               </span>
             </span>
           </figcaption>
@@ -161,13 +174,18 @@ export function FamilyHealthCharts({
               className="family-risk-donut"
               style={{ background: donutBackground } as CSSProperties}
               role="img"
-              aria-label={`近30天风险分布：${riskDistribution
-                .map((category) => `${category.label}${category.count}次`)
-                .join("，")}。`}
+              aria-label={tr("近30天风险分布：{items}。", {
+                items: riskDistribution
+                  .map(
+                    (category) =>
+                      `${category.label} ${category.count}${tr("次")}`
+                  )
+                  .join(listSeparator())
+              })}
             >
               <span>
                 <strong>{riskTotal}</strong>
-                <small>次核查</small>
+                <small>{tr("次核查")}</small>
               </span>
             </div>
             <div className="family-risk-legend">

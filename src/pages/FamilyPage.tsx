@@ -18,10 +18,30 @@ import { RiskBadge } from "../components/RiskBadge";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
+import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
+import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { formatChineseDate, getTodayDoses } from "../lib/time";
+import { buildAdherenceReport } from "../lib/adherence";
+import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { useAppStore } from "../store/useAppStore";
 import { updateFamilyAlertStatus } from "../lib/cloud";
 import { trackableRiskChecks } from "../lib/riskTracking";
+import {
+  getAppLocale,
+  listSeparator,
+  translateDynamicText,
+  tr
+} from "../lib/i18n";
+import {
+  localizeFamilyAlertForScenario,
+  localizeRiskCheckForScenario
+} from "../lib/localizedFallback";
+import { useLocalizedTexts } from "../lib/contentTranslation";
+import {
+  localizeMedicationValue,
+  useLocalizedDrugNames,
+  useLocalizedPersonNames
+} from "../lib/nameLocalization";
 
 export function FamilyPage() {
   const navigate = useNavigate();
@@ -53,6 +73,14 @@ export function FamilyPage() {
   );
   const taken = doses.filter((dose) => dose.status === "taken").length;
   const unconfirmed = doses.filter((dose) => dose.status === "pending").length;
+  const adherence = buildAdherenceReport(medications, doseEvents, {
+    days: 7,
+    now: new Date(),
+    timeZone: profile.timeZone
+  });
+  const supplyAlerts = consent.shareMedicationSummary
+    ? getMedicationSupplyAlerts(medications)
+    : [];
   const unresolvedRisks = trackableRiskChecks(riskChecks).filter(
     (riskCheck) =>
       riskCheck.level === "high" ||
@@ -78,13 +106,72 @@ export function FamilyPage() {
     .slice(0, 5);
   const openAlerts = familyAlerts.filter((alert) => !alert.handledAt);
   const handledAlerts = familyAlerts.filter((alert) => alert.handledAt);
+  const doseMedicationNames = Array.from(
+    new Set(doses.map((dose) => dose.medication.name))
+  );
+  const localizedDoseMedicationNames =
+    useLocalizedDrugNames(doseMedicationNames);
+  const doseMedicationNameMap = new Map(
+    doseMedicationNames.map((name, index) => [
+      name,
+      localizedDoseMedicationNames.values[index] || "…"
+    ])
+  );
+  const displayDoseMedicationName = (name: string) =>
+    getAppLocale() === "zh-CN"
+      ? name
+      : doseMedicationNameMap.get(name) || "…";
+  const personNames = Array.from(
+    new Set(
+      [
+        profile.name,
+        ...contacts.map((contact) => contact.name),
+        ...familyAlerts.map((alert) => alert.handledBy || "")
+      ].filter(Boolean)
+    )
+  );
+  const localizedPeople = useLocalizedPersonNames(personNames);
+  const personNameMap = new Map(
+    personNames.map((name, index) => [
+      name,
+      localizedPeople.values[index] || "…"
+    ])
+  );
+  const displayPersonName = (
+    name: string | undefined,
+    fallback = ""
+  ) =>
+    getAppLocale() === "zh-CN"
+      ? name || fallback
+      : name
+        ? personNameMap.get(name) || "…"
+        : fallback;
+  const localizedProfileTerms = useLocalizedTexts(
+    [...profile.conditions, ...profile.allergies],
+    getAppLocale(),
+    "content"
+  );
+  const displayConditionValues = profile.conditions.map(
+    (condition, index) =>
+      getAppLocale() === "zh-CN"
+        ? condition
+        : localizedProfileTerms.values[index] || condition
+  );
+  const displayAllergyValues = profile.allergies.map(
+    (allergy, index) =>
+      getAppLocale() === "zh-CN"
+        ? allergy
+        : localizedProfileTerms.values[
+            profile.conditions.length + index
+          ] || allergy
+  );
 
   async function markHandled(alertId: string) {
     try {
       await updateFamilyAlertStatus({
         familyCode,
         alertId,
-        handledBy: currentAccount?.displayName || "家属"
+        handledBy: currentAccount?.displayName || tr("家属")
       });
       markFamilyAlertHandled(alertId);
     } catch {
@@ -111,19 +198,26 @@ export function FamilyPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">{formatChineseDate(new Date(), profile.timeZone)} · 家属摘要</p>
-          <h1 className="page-title">{profile.name}今天还好吗？</h1>
+          <p className="eyebrow">
+            {formatChineseDate(new Date(), profile.timeZone)} ·{" "}
+            {tr("家属摘要")}
+          </p>
+          <h1 className="page-title">
+            {displayPersonName(profile.name)} · {tr("今天还好吗？")}
+          </h1>
           <p className="page-description">
-            这里只显示老人授权的摘要和需要介入的异常，不展示完整对话与逐条隐私日志。
+            {tr(
+              "这里只显示老人授权的摘要和需要介入的异常，不展示完整对话与逐条隐私日志。"
+            )}
           </p>
         </div>
         <div className="family-header-actions">
           <span className="family-live-status" aria-live="polite">
             <RefreshCw size={15} aria-hidden="true" />
-            实时同步
+            {tr("实时同步")}
             {lastSyncedAt ? (
               <small>
-                {new Date(lastSyncedAt).toLocaleTimeString("zh-CN", {
+                {new Date(lastSyncedAt).toLocaleTimeString(getAppLocale(), {
                   timeZone: profile.timeZone,
                   hour: "2-digit",
                   minute: "2-digit"
@@ -134,8 +228,16 @@ export function FamilyPage() {
           <button
             className="icon-btn"
             type="button"
-            aria-label={preferences.remindersEnabled ? "关闭提醒" : "开启提醒"}
-            title={preferences.remindersEnabled ? "关闭提醒" : "开启提醒"}
+            aria-label={
+              preferences.remindersEnabled
+                ? tr("关闭提醒")
+                : tr("开启提醒")
+            }
+            title={
+              preferences.remindersEnabled
+                ? tr("关闭提醒")
+                : tr("开启提醒")
+            }
             onClick={() =>
               updatePreferences({
                 remindersEnabled: !preferences.remindersEnabled
@@ -156,29 +258,52 @@ export function FamilyPage() {
 
       <div className="family-grid">
         <section className="card metric">
-          <div className="metric-label">今日已确认服药</div>
+          <div className="metric-label">{tr("今日已确认服药")}</div>
           <div className="metric-value">{taken}</div>
-          <div className="metric-note">共 {doses.length} 个用药窗口</div>
+          <div className="metric-note">
+            {tr("共 {count} 个用药窗口", { count: doses.length })}
+          </div>
         </section>
         <section className="card metric">
-          <div className="metric-label">尚未确认</div>
+          <div className="metric-label">{tr("尚未确认")}</div>
           <div className="metric-value" style={{ color: unconfirmed ? "var(--amber)" : undefined }}>
             {unconfirmed}
           </div>
-          <div className="metric-note">未操作不等于明确漏服</div>
+          <div className="metric-note">{tr("未操作不等于明确漏服")}</div>
         </section>
         <section className="card metric">
-          <div className="metric-label">需要家人处理</div>
+          <div className="metric-label">{tr("需要家人处理")}</div>
           <div className="metric-value" style={{ color: pendingReviewRisks.length ? "var(--red)" : undefined }}>
             {pendingReviewRisks.length}
           </div>
           <div className="metric-note">
             {reviewedRisks.length
-              ? `另有 ${reviewedRisks.length} 项已核对，风险仍保留`
-              : "高危提示不可由家属关闭"}
+              ? tr("另有 {count} 项已核对，风险仍保留", {
+                  count: reviewedRisks.length
+                })
+              : tr("高危提示不可由家属关闭")}
           </div>
         </section>
       </div>
+
+      {consent.shareMissedDose ? (
+        <MedicationAdherenceCard
+          report={adherence}
+          timeZone={profile.timeZone}
+          title="本周用药小结"
+          weeklySentence
+          onOpenMedication={(medicationId) =>
+            navigate(`/medications/${medicationId}`)
+          }
+        />
+      ) : null}
+
+      <MedicationSupplyCard
+        alerts={supplyAlerts}
+        onOpenMedication={(medicationId) =>
+          navigate(`/medications/${medicationId}`)
+        }
+      />
 
       <FamilyHealthCharts
         medications={medications}
@@ -197,7 +322,7 @@ export function FamilyPage() {
         >
           <div className="section-heading">
             <div>
-              <h2>今日服药动态</h2>
+            <h2>{tr("今日服药动态")}</h2>
               <p>
                 老人确认、取消确认或记录漏服后，这里会按最新状态更新。
               </p>
@@ -211,16 +336,16 @@ export function FamilyPage() {
                   dose.status === "pending" &&
                   Boolean(dose.note?.includes("取消"));
                 const statusLabel = wasCancelled
-                  ? "取消确认"
+                  ? tr("取消确认")
                   : dose.status === "taken"
-                    ? "已确认服用"
+                    ? tr("已确认服用")
                     : dose.status === "skipped"
-                      ? "记录未服用"
+                      ? tr("记录未服用")
                       : dose.status === "unsure"
-                        ? "状态不确定"
+                        ? tr("状态不确定")
                         : dose.status === "later"
-                          ? "稍后提醒"
-                          : "等待确认";
+                          ? tr("稍后提醒")
+                          : tr("等待确认");
                 return (
                   <article
                     className={`family-dose-update ${dose.status} ${
@@ -236,21 +361,29 @@ export function FamilyPage() {
                     </span>
                     <div>
                       <div className="family-dose-update-title">
-                        <strong>{dose.medication.name}</strong>
+                        <strong>
+                          {displayDoseMedicationName(
+                            dose.medication.name
+                          )}
+                        </strong>
                         <span>{statusLabel}</span>
                       </div>
                       <p>
-                        {dose.note ||
-                          `${dose.medication.dosage} · ${
+                        {dose.note
+                          ? translateDynamicText(dose.note)
+                          :
+                          `${localizeMedicationValue(
+                            dose.medication.dosage
+                          )} · ${
                             wasCancelled
-                              ? "已恢复为尚未确认"
-                              : "老人已在老人端更新"
+                              ? tr("已恢复为尚未确认")
+                              : tr("老人已在老人端更新")
                           }`}
                       </p>
                     </div>
                     <time dateTime={dose.recordedAt}>
                       {new Date(dose.recordedAt || "").toLocaleTimeString(
-                        "zh-CN",
+                        getAppLocale(),
                         {
                           timeZone: profile.timeZone,
                           hour: "2-digit",
@@ -288,17 +421,19 @@ export function FamilyPage() {
             <BellRing size={22} color="var(--red)" aria-hidden="true" />
           </div>
           <div style={{ display: "grid", gap: 9 }}>
-            {openAlerts.slice(0, 5).map((alert) => (
+            {openAlerts.slice(0, 5).map((alert) => {
+              const copy = localizeFamilyAlertForScenario(alert);
+              return (
               <div className="risk-card high" key={alert.id}>
                 <div className="message-risk-top">
-                  <h3>{alert.title}</h3>
+                  <h3>{copy.title}</h3>
                   <span className="record-time">
-                    {new Date(alert.createdAt).toLocaleString("zh-CN", {
+                    {new Date(alert.createdAt).toLocaleString(getAppLocale(), {
                       timeZone: profile.timeZone
                     })}
                   </span>
                 </div>
-                <p>{alert.message}</p>
+                <p>{copy.message}</p>
                 <button
                   className="btn"
                   type="button"
@@ -309,7 +444,8 @@ export function FamilyPage() {
                   标记已处理
                 </button>
               </div>
-            ))}
+              );
+            })}
             {!openAlerts.length ? (
               <div className="notice">
                 <CheckCircle2 size={20} aria-hidden="true" />
@@ -323,25 +459,32 @@ export function FamilyPage() {
                 查看已处理记录（保留 15 天）
               </summary>
               <div style={{ display: "grid", gap: 9, marginTop: 10 }}>
-                {handledAlerts.slice(0, 10).map((alert) => (
+                {handledAlerts.slice(0, 10).map((alert) => {
+                  const copy = localizeFamilyAlertForScenario(alert);
+                  return (
                   <div className="risk-card medium" key={alert.id}>
                     <div className="message-risk-top">
-                      <h3>{alert.title}</h3>
+                      <h3>{copy.title}</h3>
                       <span className="chip">
-                        已处理 · {alert.handledBy || "家属"}
+                        {tr("已处理")} ·{" "}
+                        {displayPersonName(
+                          alert.handledBy,
+                          tr("家属")
+                        )}
                       </span>
                     </div>
-                    <p>{alert.message}</p>
+                    <p>{copy.message}</p>
                     <small>
-                      处理时间：
+                      {tr("处理时间：")}
                       {alert.handledAt
-                        ? new Date(alert.handledAt).toLocaleString("zh-CN", {
+                        ? new Date(alert.handledAt).toLocaleString(getAppLocale(), {
                             timeZone: profile.timeZone
                           })
-                        : "未记录"}
+                        : tr("未记录")}
                     </small>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </details>
           ) : null}
@@ -352,24 +495,30 @@ export function FamilyPage() {
         <section className="card card-pad">
           <div className="section-heading">
             <div>
-              <h2>最先需要处理</h2>
+              <h2>{tr("最先需要处理")}</h2>
               <p>按风险和时间排序，不用查看全部日志。</p>
             </div>
             <AlertTriangle size={23} color="var(--amber)" aria-hidden="true" />
           </div>
           <div style={{ display: "grid", gap: 10 }}>
             {visibleRisks.length ? (
-              visibleRisks.slice(0, 3).map((riskCheck) => (
-                <article className={`risk-card ${riskCheck.level}`} key={riskCheck.id}>
-                  <div className="message-risk-top">
-                    <h3>{riskCheck.title}</h3>
-                    <RiskBadge level={riskCheck.level} />
-                  </div>
-                  <p>{riskCheck.summary}</p>
-                  <p>{riskCheck.nextStep}</p>
-                  <FamilyRiskReviewButton riskCheck={riskCheck} />
-                </article>
-              ))
+              visibleRisks.slice(0, 3).map((riskCheck) => {
+                const displayRisk = localizeRiskCheckForScenario(
+                  riskCheck,
+                  medications
+                );
+                return (
+                  <article className={`risk-card ${displayRisk.level}`} key={displayRisk.id}>
+                    <div className="message-risk-top">
+                      <h3>{displayRisk.title}</h3>
+                      <RiskBadge level={displayRisk.level} />
+                    </div>
+                    <p>{displayRisk.summary}</p>
+                    <p>{displayRisk.nextStep}</p>
+                    <FamilyRiskReviewButton riskCheck={riskCheck} />
+                  </article>
+                );
+              })
             ) : unconfirmed ? (
               <article className="risk-card medium">
                 <h3>有 {unconfirmed} 次用药尚未确认</h3>
@@ -392,27 +541,36 @@ export function FamilyPage() {
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2 style={{ fontSize: 19 }}>复诊摘要</h2>
+                <h2 style={{ fontSize: 19 }}>{tr("复诊摘要")}</h2>
                 <p>当前药物、疾病和过敏信息</p>
               </div>
               <FileHeart size={22} color="var(--primary)" aria-hidden="true" />
             </div>
             <div className="chip-row">
-              {profile.conditions.map((condition) => (
-                <span className="chip" key={condition}>{condition}</span>
+              {profile.conditions.map((condition, index) => (
+                <span className="chip" key={condition}>
+                  {displayConditionValues[index]}
+                </span>
               ))}
-              {profile.allergies.map((allergy) => (
-                <span className="chip risk-high" key={allergy}>过敏：{allergy}</span>
+              {profile.allergies.map((allergy, index) => (
+                <span className="chip risk-high" key={allergy}>
+                  {tr("过敏：")}
+                  {displayAllergyValues[index]}
+                </span>
               ))}
             </div>
             <button className="btn" type="button" style={{ width: "100%", marginTop: 14 }} onClick={() => navigate("/medications")}>
-              查看 {medications.filter((medication) => medication.status === "active").length} 种当前药物
+              {tr("查看 {count} 种当前药物", {
+                count: medications.filter(
+                  (medication) => medication.status === "active"
+                ).length
+              })}
             </button>
           </section>
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2 style={{ fontSize: 19 }}>紧急联系</h2>
+                <h2 style={{ fontSize: 19 }}>{tr("紧急联系")}</h2>
                 <p>求助链路不依赖智能回答。</p>
               </div>
               <HeartPulse size={22} color="var(--red)" aria-hidden="true" />
@@ -420,7 +578,8 @@ export function FamilyPage() {
             {contacts.slice(0, 2).map((contact) => (
               <a className="btn" href={`tel:${contact.phone}`} key={contact.id} style={{ width: "100%", marginTop: 8 }}>
                 <PhoneCall size={18} aria-hidden="true" />
-                {contact.name} · {contact.relation}
+                {displayPersonName(contact.name)} ·{" "}
+                {tr(contact.relation)}
               </a>
             ))}
           </section>
@@ -430,7 +589,7 @@ export function FamilyPage() {
               共享内容由老人设置。任何异常通知都可以在授权页面查看和调整。
             </div>
             <button className="btn btn-ghost" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => navigate("/profile")}>
-              查看授权范围
+              {tr("查看授权范围")}
             </button>
           </section>
         </aside>

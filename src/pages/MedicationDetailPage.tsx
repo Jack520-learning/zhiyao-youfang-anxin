@@ -6,6 +6,7 @@ import {
   Clock3,
   FileCheck2,
   LoaderCircle,
+  PackageOpen,
   Pill,
   ShieldCheck,
   Trash2
@@ -15,6 +16,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
+import { medicines } from "../catalog/medicines";
 import { answerWithRules } from "../lib/riskEngine";
 import {
   applyFrequencySelection,
@@ -24,7 +26,29 @@ import {
   validateTimes
 } from "../lib/dosage";
 import { humanizeRelation } from "../lib/time";
+import {
+  DEFAULT_REFILL_REMINDER_DAYS,
+  getMedicationSupplyStatus
+} from "../lib/medicationSupply";
 import { useAppStore } from "../store/useAppStore";
+import { getAppLocale, listSeparator, tr } from "../lib/i18n";
+import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
+import {
+  localizeMedicationValueToChinese
+} from "../lib/nameDictionaries";
+import {
+  localizeDrugName,
+  localizeMedicationValue,
+  useLocalizedDrugNames
+} from "../lib/nameLocalization";
+
+const doseStatusLabels = {
+  taken: "已服用",
+  later: "稍后提醒",
+  skipped: "没有服用",
+  unsure: "不确定",
+  pending: "尚未确认"
+} as const;
 
 export function MedicationDetailPage() {
   const { id } = useParams();
@@ -38,12 +62,35 @@ export function MedicationDetailPage() {
   const updateMedication = useAppStore((state) => state.updateMedication);
   const deleteMedication = useAppStore((state) => state.deleteMedication);
   const medication = medications.find((item) => item.id === id);
+  const localizedMedicationNames = useLocalizedDrugNames(
+    medication
+      ? [medication.name, medication.genericName]
+      : []
+  );
+  const displayMedicationName =
+    getAppLocale() === "zh-CN"
+      ? medication?.name || ""
+      : localizedMedicationNames.values[0] || "…";
+  const displayGenericName =
+    getAppLocale() === "zh-CN"
+      ? medication?.genericName || ""
+      : localizedMedicationNames.values[1] || "…";
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(medication?.name ?? "");
   const [dosage, setDosage] = useState(medication?.dosage ?? "");
   const [strength, setStrength] = useState(medication?.strength ?? "");
   const [packageSpec, setPackageSpec] = useState(
     medication?.packageSpec ?? ""
+  );
+  const [remainingDoses, setRemainingDoses] = useState(
+    medication?.remainingDoses !== undefined
+      ? String(medication.remainingDoses)
+      : ""
+  );
+  const [refillReminderDays, setRefillReminderDays] = useState(
+    String(
+      medication?.refillReminderDays ?? DEFAULT_REFILL_REMINDER_DAYS
+    )
   );
   const [relation, setRelation] = useState(medication?.relation ?? "");
   const [frequency, setFrequency] = useState(medication?.frequency ?? "每日 1 次");
@@ -75,6 +122,13 @@ export function MedicationDetailPage() {
   const latestRisk = checkedRisk ?? riskChecks.find((riskCheck) =>
     riskCheck.involvedMedicationIds.includes(medication.id)
   );
+  const displayLatestRisk = latestRisk
+    ? localizeRiskCheckForScenario(latestRisk, medications)
+    : undefined;
+  const displayCheckedRisk = checkedRisk
+    ? localizeRiskCheckForScenario(checkedRisk, medications)
+    : undefined;
+  const supplyStatus = getMedicationSupplyStatus(medication);
 
   function runSafetyCheck() {
     const currentMedication = medication;
@@ -101,27 +155,77 @@ export function MedicationDetailPage() {
 
   function saveCorrection() {
     if (!medication) return;
-    const dosageValidation = validateDosageText(dosage);
+    const activeLocale = getAppLocale();
+    const canonicalName =
+      activeLocale === "zh-CN" || name === medication.name
+        ? name
+        : medicines.find(
+            (item) =>
+              item.displayName === name ||
+              localizeDrugName(item.displayName) === name
+          )?.displayName || name;
+    const canonicalDosage =
+      activeLocale === "zh-CN"
+        ? dosage
+        : localizeMedicationValueToChinese(dosage);
+    const canonicalStrength =
+      activeLocale === "zh-CN"
+        ? strength
+        : localizeMedicationValueToChinese(strength);
+    const canonicalPackageSpec =
+      activeLocale === "zh-CN"
+        ? packageSpec
+        : localizeMedicationValueToChinese(packageSpec);
+    const dosageValidation = validateDosageText(canonicalDosage);
     if (!dosageValidation.valid) {
-      setDoseError(dosageValidation.message ?? "剂量填写不正确");
+      setDoseError(tr(dosageValidation.message ?? "剂量填写不正确"));
       return;
     }
     const asNeeded = isAsNeededFrequency(frequency);
     if (!asNeeded) {
       const timeValidation = validateTimes(times);
       if (!timeValidation.valid) {
-        setDoseError(timeValidation.message ?? "用药时间填写不正确");
+        setDoseError(tr(timeValidation.message ?? "用药时间填写不正确"));
         return;
       }
     }
+    const parsedRemaining = remainingDoses.trim()
+      ? Number(remainingDoses)
+      : undefined;
+    if (
+      parsedRemaining !== undefined &&
+      (!Number.isFinite(parsedRemaining) ||
+        parsedRemaining < 0 ||
+        !Number.isInteger(parsedRemaining) ||
+        parsedRemaining > 9999)
+    ) {
+      setDoseError(
+        tr("剩余可服次数需要填写 0 到 9999 之间的整数")
+      );
+      return;
+    }
+    const parsedReminderDays = Number(refillReminderDays);
+    if (
+      !Number.isFinite(parsedReminderDays) ||
+      parsedReminderDays < 1 ||
+      parsedReminderDays > 30 ||
+      !Number.isInteger(parsedReminderDays)
+    ) {
+      setDoseError(
+        tr("开药提醒天数需要填写 1 到 30 之间的整数")
+      );
+      return;
+    }
     updateMedication(medication.id, {
-      name,
-      dosage,
-      strength,
-      packageSpec,
+      name: canonicalName,
+      dosage: canonicalDosage,
+      strength: canonicalStrength,
+      packageSpec: canonicalPackageSpec,
       relation,
       frequency,
       times: asNeeded ? [] : times,
+      remainingDoses: parsedRemaining,
+      refillReminderDays: parsedReminderDays,
       reminderEnabled: asNeeded ? false : medication.reminderEnabled
     });
     setDoseError("");
@@ -132,7 +236,10 @@ export function MedicationDetailPage() {
     if (!medication) return;
     if (
       window.confirm(
-        `确定删除“${medication.name}”吗？对应的提醒和服药记录也会被删除。`
+        tr(
+          "确定删除“{name}”吗？对应的提醒和服药记录也会被删除。",
+          { name: displayMedicationName }
+        )
       )
     ) {
       deleteMedication(medication.id);
@@ -144,19 +251,23 @@ export function MedicationDetailPage() {
     <div className="page">
       <button type="button" className="btn btn-ghost" onClick={() => navigate("/medications")}>
         <ArrowLeft size={19} aria-hidden="true" />
-        返回用药清单
+        {tr("返回用药清单")}
       </button>
       <header className="page-header" style={{ marginTop: 16 }}>
         <div>
-          <p className="eyebrow">药物详情 · {medication.source.title}</p>
-          <h1 className="page-title">{medication.name}</h1>
+          <p className="eyebrow">
+            {tr("药物详情")} · {tr(medication.source.title)}
+          </p>
+          <h1 className="page-title">{displayMedicationName}</h1>
           <p className="page-description">
-            {medication.genericName ? `通用名：${medication.genericName} · ` : ""}
+            {medication.genericName
+              ? `${tr("通用名：")}${displayGenericName} · `
+              : ""}
             {medication.status === "active"
-              ? "已加入当前用药"
+              ? tr("已加入当前用药")
               : medication.status === "pending"
-                ? "待人工核对"
-                : "已停用"}
+                ? tr("待人工核对")
+                : tr("已停用")}
           </p>
         </div>
         {latestRisk ? <RiskBadge level={latestRisk.level} /> : null}
@@ -171,47 +282,84 @@ export function MedicationDetailPage() {
             {humanizeRelation(medication.relation, medication.instructions)}
           </h2>
           <p style={{ marginTop: 9, color: "var(--muted)", lineHeight: 1.7 }}>
-            {medication.dosage}
+            {localizeMedicationValue(medication.dosage)}
             <br />
-            {medication.strength ? `规格：${medication.strength}` : ""}
+            {medication.strength
+              ? `${tr("规格：")}${localizeMedicationValue(
+                  medication.strength
+                )}`
+              : ""}
             {medication.strength ? <br /> : null}
-            {medication.packageSpec ? `包装：${medication.packageSpec}` : ""}
+            {medication.packageSpec
+              ? `${tr("包装：")}${localizeMedicationValue(
+                  medication.packageSpec
+                )}`
+              : ""}
             {medication.packageSpec ? <br /> : null}
-            {medication.frequency}
+            {supplyStatus.remainingDoses !== undefined
+              ? `${tr("剩余可服：{count} 次", {
+                  count: supplyStatus.remainingDoses
+                })}${
+                  supplyStatus.daysRemaining !== null
+                    ? tr("（约 {days} 天）", {
+                        days: Math.ceil(supplyStatus.daysRemaining)
+                      })
+                    : ""
+                }`
+              : tr("剩余可服：未设置")}
+            <br />
+            {tr(medication.frequency)}
             <br />
             {isAsNeededFrequency(medication.frequency)
-              ? "用药时间：不固定时间服用"
-              : `提醒时间：${medication.times.join("、")}`}
+              ? tr("用药时间：不固定时间服用")
+              : `${tr("提醒时间：")}${medication.times.join(
+                  listSeparator()
+                )}`}
             <br />
-            参考价格：{medication.price || "暂无可靠价格"}
+            {tr("参考价格：")}
+            {medication.price || tr("暂无可靠价格")}
           </p>
           <div className="chip-row" style={{ marginTop: 16 }}>
             <span className="chip">
               <FileCheck2 size={14} aria-hidden="true" />
-              来源已确认
+              {tr("来源已确认")}
             </span>
             <span className="chip">
               <Clock3 size={14} aria-hidden="true" />
               {isAsNeededFrequency(medication.frequency)
-                ? "按需服用，不设固定提醒"
+                ? tr("按需服用，不设固定提醒")
                 : medication.reminderEnabled === false
-                  ? "提醒已关闭"
-                  : "提醒已开启"}
+                  ? tr("提醒已关闭")
+                  : tr("提醒已开启")}
             </span>
+            {supplyStatus.level === "soon" ||
+            supplyStatus.level === "urgent" ? (
+              <span
+                className={`chip ${
+                  supplyStatus.level === "urgent"
+                    ? "risk-high"
+                    : "risk-medium"
+                }`}
+              >
+                {supplyStatus.level === "urgent"
+                  ? tr("药快吃完了，尽快开药")
+                  : tr("准备开药")}
+              </span>
+            ) : null}
           </div>
           <div className="settings-row" style={{ marginTop: 14 }}>
             <div className="settings-copy">
-              <strong>吃药提醒</strong>
+              <strong>{tr("吃药提醒")}</strong>
               <span>
                 {isAsNeededFrequency(medication.frequency)
-                  ? "按需服用不设置固定时间提醒"
+                  ? tr("按需服用不设置固定时间提醒")
                   : medication.reminderEnabled === false
-                    ? "当前不会提醒"
-                    : "按设置时间提醒"}
+                    ? tr("当前不会提醒")
+                    : tr("按设置时间提醒")}
               </span>
             </div>
             <label className="switch">
-              <span className="sr-only">吃药提醒</span>
+              <span className="sr-only">{tr("吃药提醒")}</span>
               <input
                 type="checkbox"
                 checked={
@@ -237,28 +385,42 @@ export function MedicationDetailPage() {
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>这盒药怎么吃</h2>
-                <p>把专业说法转成日常生活里的时间。</p>
+                <h2>{tr("这盒药怎么吃")}</h2>
+                <p>{tr("把专业说法转成日常生活里的时间。")}</p>
               </div>
               <ShieldCheck size={24} color="var(--primary)" aria-hidden="true" />
             </div>
             {editing && role === "elder" ? (
               <div className="form-grid">
                 <label className="field">
-                  <span className="field-label">药名</span>
-                  <input className="input" value={name} onChange={(event) => setName(event.target.value)} />
+                  <span className="field-label">{tr("药名")}</span>
+                  <input
+                    className="input"
+                    value={
+                      name === medication.name
+                        ? displayMedicationName
+                        : localizeDrugName(name)
+                    }
+                    onChange={(event) => setName(event.target.value)}
+                  />
                 </label>
                 <label className="field">
-                  <span className="field-label">每次实际服用剂量</span>
-                  <input className="input" value={dosage} onChange={(event) => setDosage(event.target.value)} />
-                  <span className="field-hint">只填写一次实际服用量，例如 1片、0.5mg 或 10ml。</span>
+                  <span className="field-label">{tr("每次实际服用剂量")}</span>
+                  <input
+                    className="input"
+                    value={localizeMedicationValue(dosage)}
+                    onChange={(event) => setDosage(event.target.value)}
+                  />
+                  <span className="field-hint">
+                    {tr("只填写一次实际服用量，例如 1片、0.5mg 或 10ml。")}
+                  </span>
                 </label>
                 <label className="field">
                   <span className="field-label">单片/单粒规格</span>
                   <input
                     className="input"
-                    value={strength}
-                    placeholder="例如：0.5mg/片"
+                    value={localizeMedicationValue(strength)}
+                    placeholder={tr("例如：0.5mg/片")}
                     onChange={(event) => setStrength(event.target.value)}
                   />
                 </label>
@@ -266,24 +428,56 @@ export function MedicationDetailPage() {
                   <span className="field-label">包装数量</span>
                   <input
                     className="input"
-                    value={packageSpec}
-                    placeholder="例如：100片/盒"
+                    value={localizeMedicationValue(packageSpec)}
+                    placeholder={tr("例如：100片/盒")}
                     onChange={(event) => setPackageSpec(event.target.value)}
                   />
                 </label>
                 <label className="field">
-                  <span className="field-label">饭前饭后</span>
+                  <span className="field-label">剩余可服次数（选填）</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    max="9999"
+                    step="1"
+                    value={remainingDoses}
+                    placeholder={tr("例如：10")}
+                    onChange={(event) =>
+                      setRemainingDoses(event.target.value)
+                    }
+                  />
+                  <span className="field-hint">
+                    {tr("填写当前还能按计划服用多少次；确认已服或撤销时会自动增减。")}
+                  </span>
+                </label>
+                <label className="field">
+                  <span className="field-label">{tr("提前几天提醒开药")}</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="30"
+                    step="1"
+                    value={refillReminderDays}
+                    onChange={(event) =>
+                      setRefillReminderDays(event.target.value)
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">{tr("饭前饭后")}</span>
                   <select className="select" value={relation} onChange={(event) => setRelation(event.target.value)}>
-                    <option value="饭前">饭前</option>
-                    <option value="饭后">饭后</option>
-                    <option value="随餐">随餐</option>
-                    <option value="睡前">睡前</option>
-                    <option value="按需">按需</option>
-                    <option value="按说明书">说明书未注明</option>
+                    <option value="饭前">{tr("饭前")}</option>
+                    <option value="饭后">{tr("饭后")}</option>
+                    <option value="随餐">{tr("随餐")}</option>
+                    <option value="睡前">{tr("睡前")}</option>
+                    <option value="按需">{tr("按需")}</option>
+                    <option value="按说明书">{tr("说明书未注明")}</option>
                   </select>
                 </label>
                 <label className="field">
-                  <span className="field-label">每日次数</span>
+                  <span className="field-label">{tr("每日次数")}</span>
                   <select
                     className="select"
                     value={frequency}
@@ -298,26 +492,28 @@ export function MedicationDetailPage() {
                   >
                     {frequencyOptions.map((option) => (
                       <option value={option.value} key={option.value}>
-                        {option.label}
+                        {tr(option.label)}
                       </option>
                     ))}
                   </select>
                 </label>
                 {isAsNeededFrequency(frequency) ? (
                   <div className="field full">
-                    <span className="field-label">用药时间</span>
+                    <span className="field-label">{tr("用药时间")}</span>
                     <div className="notice">
                       <Clock3 size={20} aria-hidden="true" />
-                      不固定时间服用：仅在需要时按处方或说明书使用，不设置每日固定提醒。
+                      {tr("不固定时间服用：仅在需要时按处方或说明书使用，不设置每日固定提醒。")}
                     </div>
                   </div>
                 ) : (
                   <div className="field full">
-                    <span className="field-label">第几次用药的时间</span>
+                    <span className="field-label">{tr("第几次用药的时间")}</span>
                     <div className="time-slot-grid">
                       {times.map((time, index) => (
                         <label className="time-slot" key={`${index}-${time}`}>
-                          <span>第 {index + 1} 次</span>
+                          <span>
+                            {tr("第 {index} 次", { index: index + 1 })}
+                          </span>
                           <input
                             className="input"
                             type="time"
@@ -335,7 +531,7 @@ export function MedicationDetailPage() {
                 )}
                 <div className="field" style={{ alignSelf: "end" }}>
                   <button className="btn btn-primary" type="button" onClick={saveCorrection}>
-                    保存纠正
+                    {tr("保存纠正")}
                   </button>
                 </div>
                 {doseError ? (
@@ -346,7 +542,10 @@ export function MedicationDetailPage() {
               <>
                 <div className="notice">
                   <Clock3 size={20} aria-hidden="true" />
-                  {humanizeRelation(medication.relation)}，{medication.dosage}。具体用法以已确认的处方或说明书为准。
+                  {tr("{relation}，{dosage}。具体用法以已确认的处方或说明书为准。", {
+                    relation: humanizeRelation(medication.relation),
+                    dosage: localizeMedicationValue(medication.dosage)
+                  })}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
                   <button
@@ -367,19 +566,27 @@ export function MedicationDetailPage() {
                       <ShieldCheck size={19} aria-hidden="true" />
                     )}
                     {checkingRisk
-                      ? "正在检查"
+                      ? tr("正在检查")
                       : checkedRisk
-                        ? "重新检查风险"
-                        : "检查当前用药风险"}
+                        ? tr("重新检查风险")
+                        : tr("检查当前用药风险")}
                   </button>
                   {role === "elder" ? (
                     <>
+                      <button
+                        className="btn"
+                        type="button"
+                        onClick={() => setEditing(true)}
+                      >
+                        <PackageOpen size={19} aria-hidden="true" />
+                        {tr("更新剩余药量")}
+                      </button>
                       <button className="btn" type="button" onClick={() => setEditing(true)}>
-                        说错了，我来改
+                        {tr("说错了，我来改")}
                       </button>
                       <button className="btn btn-danger" type="button" onClick={deleteCurrentMedication}>
                         <Trash2 size={19} aria-hidden="true" />
-                        删除这个药
+                        {tr("删除这个药")}
                       </button>
                     </>
                   ) : null}
@@ -391,9 +598,20 @@ export function MedicationDetailPage() {
                   >
                     <RiskBadge level={checkedRisk.level} />
                     <div>
-                      <strong>检查完成：{checkedRisk.title}</strong>
-                      <p>{checkedRisk.summary}</p>
-                      <span>{checkedRisk.nextStep}</span>
+                      <strong>
+                        {tr("检查完成：{title}", {
+                          title:
+                            displayCheckedRisk?.title || checkedRisk.title
+                        })}
+                      </strong>
+                      <p>
+                        {displayCheckedRisk?.summary ||
+                          checkedRisk.summary}
+                      </p>
+                      <span>
+                        {displayCheckedRisk?.nextStep ||
+                          checkedRisk.nextStep}
+                      </span>
                     </div>
                   </div>
                 ) : null}
@@ -409,8 +627,8 @@ export function MedicationDetailPage() {
           <section className="card card-pad">
             <div className="section-heading">
               <div>
-                <h2>服药记录时间</h2>
-                <p>显示计划时间和实际点击记录的时间。</p>
+                <h2>{tr("服药记录时间")}</h2>
+                <p>{tr("显示计划时间和实际点击记录的时间。")}</p>
               </div>
               <BellRing size={22} color="var(--primary)" aria-hidden="true" />
             </div>
@@ -422,23 +640,24 @@ export function MedicationDetailPage() {
                   .map((event) => (
                     <div className="source-item" key={event.id}>
                       <strong>
-                        计划{" "}
-                        {new Date(event.scheduledAt).toLocaleString("zh-CN", {
+                        {tr("计划")}{" "}
+                        {new Date(event.scheduledAt).toLocaleString(getAppLocale(), {
                           timeZone: profile.timeZone
                         })}
                       </strong>
                       <span>
-                        记录时间{" "}
-                        {new Date(event.updatedAt).toLocaleString("zh-CN", {
+                        {tr("记录时间")}{" "}
+                        {new Date(event.updatedAt).toLocaleString(getAppLocale(), {
                           timeZone: profile.timeZone
                         })}{" "}
                         ·
-                        状态：{event.status}
+                        {tr("状态：")}
+                        {tr(doseStatusLabels[event.status] || event.status)}
                       </span>
                     </div>
                   ))
               ) : (
-                <p className="field-hint">还没有服药操作记录。</p>
+                <p className="field-hint">{tr("还没有服药操作记录。")}</p>
               )}
             </div>
           </section>
@@ -449,27 +668,27 @@ export function MedicationDetailPage() {
           >
             <div className="section-heading">
               <div>
-                <h2>最近一次风险核查</h2>
-                <p>系统会核对当前全部在用药物和过敏史。</p>
+                <h2>{tr("最近一次风险核查")}</h2>
+                <p>{tr("系统会核对当前全部在用药物和过敏史。")}</p>
               </div>
               {latestRisk ? <RiskBadge level={latestRisk.level} /> : null}
             </div>
             {latestRisk ? (
               <>
-                <div className={`risk-card ${latestRisk.level}`}>
-                  <h3>{latestRisk.title}</h3>
-                  <p>{latestRisk.summary}</p>
-                  <p>{latestRisk.nextStep}</p>
+                <div className={`risk-card ${displayLatestRisk?.level || latestRisk.level}`}>
+                  <h3>{displayLatestRisk?.title || latestRisk.title}</h3>
+                  <p>{displayLatestRisk?.summary || latestRisk.summary}</p>
+                  <p>{displayLatestRisk?.nextStep || latestRisk.nextStep}</p>
                 </div>
                 <div style={{ marginTop: 14 }}>
-                  <strong style={{ fontSize: 15 }}>依据</strong>
+                  <strong style={{ fontSize: 15 }}>{tr("依据")}</strong>
                   <SourcesBlock sourceIds={latestRisk.sourceIds} />
                 </div>
               </>
             ) : (
               <div className="notice warm">
                 <Camera size={20} aria-hidden="true" />
-                还没有核查记录。点击“检查当前用药风险”开始。
+                {tr("还没有核查记录。点击“检查当前用药风险”开始。")}
               </div>
             )}
           </section>
