@@ -84,7 +84,10 @@ export function createInitialState(options?: {
       customVoiceName: undefined,
       customVoices: [],
       highContrast: false,
-      fontScale: "large"
+      fontScale: "large",
+      locale: "zh-CN",
+      chineseDialect: "mandarin",
+      customDialectName: undefined
     },
     lastLocalSaveAt: createdAt
   };

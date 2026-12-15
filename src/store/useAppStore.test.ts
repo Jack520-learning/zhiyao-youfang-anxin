@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from "vitest";
+import { createInitialState } from "../data/seed";
+import { createBlankWorkspace } from "../lib/workspaces";
+import { useAppStore } from "./useAppStore";
+
+vi.mock("idb-keyval", () => ({
+  get: vi.fn(async () => undefined),
+  set: vi.fn(async () => undefined),
+  del: vi.fn(async () => undefined)
+}));
+
+describe("device accessibility preferences", () => {
+  it("keeps the selected language when creating a new account workspace", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "LANG88"
+    });
+    const workspace = createBlankWorkspace("LANG88", {
+      ...initial.preferences,
+      locale: "en-US",
+      chineseDialect: "sichuan",
+      customDialectName: "成都话"
+    });
+    expect(workspace.preferences.locale).toBe("en-US");
+    expect(workspace.preferences.chineseDialect).toBe("sichuan");
+    expect(workspace.preferences.customDialectName).toBe("成都话");
+  });
+
+  it("keeps local font size and contrast when a cloud summary is merged", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "ABC123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        notificationsEnabled: true,
+        remindersEnabled: false,
+        fontScale: "extra-large",
+        highContrast: true
+      }
+    });
+
+    const snapshot = useAppStore.getState().getCloudSnapshot();
+    snapshot.preferences = {
+      ...snapshot.preferences!,
+      notificationsEnabled: false,
+      remindersEnabled: true,
+      fontScale: "standard",
+      highContrast: false
+    };
+    useAppStore.getState().mergeFamilySummary(snapshot);
+
+    expect(useAppStore.getState().preferences.fontScale).toBe("extra-large");
+    expect(useAppStore.getState().preferences.highContrast).toBe(true);
+    expect(useAppStore.getState().preferences.notificationsEnabled).toBe(true);
+    expect(useAppStore.getState().preferences.remindersEnabled).toBe(false);
+  });
+
+  it("marks the local timestamp when a speech setting changes", () => {
+    const initial = createInitialState({ role: "elder", familyCode: "ABC123" });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    useAppStore.getState().updatePreferences({ voiceMode: "clear" });
+
+    expect(useAppStore.getState().preferences.speechUpdatedAt).toBeTruthy();
+  });
+
+  it("keeps this device's interface language and dialect after cloud merge", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "LANG88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        locale: "ko-KR",
+        chineseDialect: "sichuan",
+        customDialectName: "成都话"
+      }
+    });
+
+    const snapshot = useAppStore.getState().getCloudSnapshot();
+    snapshot.preferences = {
+      ...snapshot.preferences!,
+      locale: "en-US",
+      chineseDialect: "cantonese",
+      customDialectName: "广州话"
+    };
+    useAppStore.getState().mergeFamilySummary(snapshot);
+
+    expect(useAppStore.getState().preferences.locale).toBe("ko-KR");
+    expect(useAppStore.getState().preferences.chineseDialect).toBe("sichuan");
+    expect(useAppStore.getState().preferences.customDialectName).toBe(
+      "成都话"
+    );
+  });
+});
+
+describe("medication supply tracking", () => {
+  it("decrements remaining doses when taken and restores them when undone", () => {
+    const initial = createInitialState({ role: "elder", familyCode: "ABC123" });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [
+        {
+          id: "med-supply",
+          name: "苯磺酸氨氯地平片",
+          genericName: "氨氯地平",
+          ingredients: ["氨氯地平"],
+          dosage: "1片",
+          frequency: "每日 1 次",
+          times: ["08:00"],
+          relation: "饭后",
+          instructions: "",
+          startDate: "2026-01-01",
+          status: "active",
+          reminderEnabled: true,
+          remainingDoses: 5,
+          source: {
+            type: "prescription",
+            title: "已确认处方",
+            capturedAt: "2026-01-01T00:00:00.000Z",
+            confirmed: true
+          },
+          confidence: 1,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      doseEvents: []
+    });
+
+    useAppStore
+      .getState()
+      .updateDose("med-supply", "2026-12-15T00:00:00.000Z", "taken", "dose-1");
+    expect(useAppStore.getState().medications[0].remainingDoses).toBe(4);
+
+    useAppStore
+      .getState()
+      .updateDose("med-supply", "2026-12-15T00:00:00.000Z", "pending", "dose-1");
+    expect(useAppStore.getState().medications[0].remainingDoses).toBe(5);
+
+    useAppStore
+      .getState()
+      .updateDose("med-supply", "2026-12-15T00:00:00.000Z", "taken", "dose-1");
+    useAppStore
+      .getState()
+      .cancelDoseRecord("med-supply", "2026-12-15T00:00:00.000Z", "dose-1");
+    expect(useAppStore.getState().medications[0].remainingDoses).toBe(5);
+  });
+});

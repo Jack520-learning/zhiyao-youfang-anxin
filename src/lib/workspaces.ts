@@ -1,10 +1,15 @@
 import { createInitialState } from "../data/seed";
 import { collectTrackableRiskChecks } from "./riskTracking";
-import { sanitizeVoicePreferences } from "./voiceDefaults";
+import {
+  isLocalSpeechSettingNewer,
+  sanitizeVoicePreferences
+} from "./voiceDefaults";
 import type {
   AccountWorkspace,
+  AppPreferences,
   AppState,
   CloudSnapshot,
+  ElderProfile,
   LocalAccount
 } from "../types";
 
@@ -98,15 +103,35 @@ export function workspacePatch(
   };
 }
 
-export function createBlankWorkspace(familyCode: string): AccountWorkspace {
-  return captureWorkspace(createInitialState({ familyCode }));
+export function createBlankWorkspace(
+  familyCode: string,
+  devicePreferences?: AppPreferences
+): AccountWorkspace {
+  const initial = createInitialState({ familyCode });
+  return captureWorkspace({
+    ...initial,
+    preferences: devicePreferences
+      ? sanitizeVoicePreferences({
+          ...initial.preferences,
+          ...devicePreferences,
+          customVoices: [...(devicePreferences.customVoices || [])]
+        })
+      : initial.preferences
+  });
 }
 
 export function workspaceFromCloud(
   snapshot: CloudSnapshot,
-  cloudRevision?: number
+  cloudRevision?: number,
+  localPreferences?: AppPreferences,
+  localProfile?: ElderProfile
 ): AccountWorkspace {
   const workspace = createBlankWorkspace(snapshot.familyCode);
+  const devicePreferences = localPreferences ?? workspace.preferences;
+  const keepLocalSpeechSetting = isLocalSpeechSettingNewer(
+    snapshot.preferences?.speechUpdatedAt,
+    devicePreferences.speechUpdatedAt
+  );
   return {
     ...workspace,
     profile: {
@@ -118,6 +143,21 @@ export function workspaceFromCloud(
       timeZone: snapshot.profile.timeZone || workspace.profile.timeZone,
       visionPreference:
         snapshot.profile.visionPreference ?? workspace.profile.visionPreference,
+      sex: snapshot.profile.sex ?? workspace.profile.sex,
+      heightCm: snapshot.profile.heightCm ?? workspace.profile.heightCm,
+      weightKg: snapshot.profile.weightKg ?? workspace.profile.weightKg,
+      kidneyFunction:
+        snapshot.profile.kidneyFunction ?? workspace.profile.kidneyFunction,
+      liverFunction:
+        snapshot.profile.liverFunction ?? workspace.profile.liverFunction,
+      swallowingDifficulty:
+        snapshot.profile.swallowingDifficulty ??
+        workspace.profile.swallowingDifficulty,
+      alcoholUse:
+        snapshot.profile.alcoholUse ?? workspace.profile.alcoholUse,
+      medicalRecordSummary:
+        localProfile?.medicalRecordSummary ??
+        workspace.profile.medicalRecordSummary,
       healthProfileCompleted:
         snapshot.profile.healthProfileCompleted ??
         Boolean(snapshot.elderName),
@@ -140,11 +180,36 @@ export function workspaceFromCloud(
       ? sanitizeVoicePreferences({
           ...workspace.preferences,
           ...snapshot.preferences,
+          soundEnabled: keepLocalSpeechSetting
+            ? devicePreferences.soundEnabled
+            : snapshot.preferences.soundEnabled ??
+              devicePreferences.soundEnabled,
+          speechUpdatedAt: keepLocalSpeechSetting
+            ? devicePreferences.speechUpdatedAt
+            : snapshot.preferences.speechUpdatedAt,
+          voiceMode: keepLocalSpeechSetting
+            ? devicePreferences.voiceMode
+            : snapshot.preferences.voiceMode ?? devicePreferences.voiceMode,
+          customVoiceId: keepLocalSpeechSetting
+            ? devicePreferences.customVoiceId
+            : snapshot.preferences.customVoiceId,
+          customVoiceName: keepLocalSpeechSetting
+            ? devicePreferences.customVoiceName
+            : snapshot.preferences.customVoiceName,
           customVoices:
-            snapshot.preferences.customVoices ??
-            workspace.preferences.customVoices
+            keepLocalSpeechSetting
+              ? devicePreferences.customVoices
+              : snapshot.preferences.customVoices ??
+                devicePreferences.customVoices,
+          notificationsEnabled: devicePreferences.notificationsEnabled,
+          remindersEnabled: devicePreferences.remindersEnabled,
+          fontScale: devicePreferences.fontScale,
+          highContrast: devicePreferences.highContrast,
+          locale: devicePreferences.locale,
+          chineseDialect: devicePreferences.chineseDialect,
+          customDialectName: devicePreferences.customDialectName
         })
-      : workspace.preferences,
+      : devicePreferences,
     intakeDraft: snapshot.intakeDraft ?? workspace.intakeDraft,
     lastSyncedAt: snapshot.updatedAt,
     cloudRevision

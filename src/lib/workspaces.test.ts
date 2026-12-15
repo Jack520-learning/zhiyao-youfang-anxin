@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createInitialState } from "../data/seed";
-import type { LocalAccount } from "../types";
+import type { CloudSnapshot, LocalAccount } from "../types";
 import {
   captureWorkspace,
   getLinkedFamilyCodes,
   normalizeFamilyCode,
+  workspaceFromCloud,
   workspaceKey,
   workspacePatch
 } from "./workspaces";
@@ -90,5 +91,61 @@ describe("account workspace helpers", () => {
     state.preferences.voiceMode = "clear";
     const switched = workspacePatch(captureWorkspace(state));
     expect(switched.preferences.voiceMode).toBe("clear");
+  });
+
+  it("keeps device accessibility preferences when restoring cloud data", () => {
+    const state = createInitialState({
+      role: "elder",
+      familyCode: "ABC123"
+    });
+    state.preferences.fontScale = "extra-large";
+    state.preferences.highContrast = true;
+    state.preferences.notificationsEnabled = true;
+    state.preferences.remindersEnabled = false;
+    state.profile.medicalRecordSummary = "2026年出院记录：高血压，继续监测。";
+    const workspace = captureWorkspace(state);
+
+    const snapshot = {
+      version: 1,
+      familyCode: "ABC123",
+      updatedAt: "2026-12-14T10:00:00.000Z",
+      elderName: "张阿姨",
+      profile: {
+        age: 72,
+        conditions: [],
+        allergies: [],
+        timeZone: "Asia/Shanghai",
+        visionPreference: "large",
+        healthProfileCompleted: true,
+        healthProfilePromptSeen: true,
+        voiceEnabled: true
+      },
+      consent: state.consent,
+      medications: [],
+      doseEvents: [],
+      riskChecks: [],
+      emergencyContacts: [],
+      preferences: {
+        ...state.preferences,
+        notificationsEnabled: false,
+        remindersEnabled: true,
+        fontScale: "standard",
+        highContrast: false
+      }
+    } satisfies CloudSnapshot;
+
+    const restored = workspaceFromCloud(
+      snapshot,
+      2,
+      workspace.preferences,
+      workspace.profile
+    );
+    expect(restored.preferences.fontScale).toBe("extra-large");
+    expect(restored.preferences.highContrast).toBe(true);
+    expect(restored.preferences.notificationsEnabled).toBe(true);
+    expect(restored.preferences.remindersEnabled).toBe(false);
+    expect(restored.profile.medicalRecordSummary).toBe(
+      "2026年出院记录：高血压，继续监测。"
+    );
   });
 });

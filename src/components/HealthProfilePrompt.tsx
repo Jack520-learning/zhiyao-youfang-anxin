@@ -1,6 +1,8 @@
 import { HeartPulse, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useAppStore } from "../store/useAppStore";
+import { listSeparator, tr } from "../lib/i18n";
+import { canonicalizeHealthTerm } from "../lib/healthTerms";
 
 export function HealthProfilePrompt() {
   const role = useAppStore((state) => state.role);
@@ -11,10 +13,14 @@ export function HealthProfilePrompt() {
     profile.healthProfileCompleted ? profile.age || "" : ""
   );
   const [conditions, setConditions] = useState(
-    profile.healthProfileCompleted ? profile.conditions.join("、") : ""
+    profile.healthProfileCompleted
+      ? profile.conditions.join(listSeparator())
+      : ""
   );
   const [allergies, setAllergies] = useState(
-    profile.healthProfileCompleted ? profile.allergies.join("、") : ""
+    profile.healthProfileCompleted
+      ? profile.allergies.join(listSeparator())
+      : ""
   );
   const [error, setError] = useState("");
 
@@ -29,11 +35,11 @@ export function HealthProfilePrompt() {
   function save() {
     const parsedAge = Number(age);
     if (!name.trim()) {
-      setError("请填写您的称呼");
+      setError(tr("请填写您的称呼"));
       return;
     }
     if (!Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
-      setError("请填写 1 到 120 岁之间的年龄");
+      setError(tr("请填写 1 到 120 岁之间的年龄"));
       return;
     }
     updateProfile({
@@ -43,11 +49,11 @@ export function HealthProfilePrompt() {
       healthProfilePromptSeen: true,
       conditions: conditions
         .split(/[、,，]/)
-        .map((item) => item.trim())
+        .map((item) => canonicalizeHealthTerm(item))
         .filter(Boolean),
       allergies: allergies
         .split(/[、,，]/)
-        .map((item) => item.trim())
+        .map((item) => canonicalizeHealthTerm(item))
         .filter(Boolean)
     });
   }

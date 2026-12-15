@@ -408,9 +408,14 @@ export const useAppStore = create<AppStore>()(
         const blankWorkspace = serverSession.snapshot
           ? workspaceFromCloud(
               serverSession.snapshot,
-              serverSession.revision
+              serverSession.revision,
+              latest.preferences,
+              latest.profile
             )
-          : createBlankWorkspace(cleanFamilyCode);
+          : createBlankWorkspace(
+              cleanFamilyCode,
+              latest.preferences
+            );
         if (role === "elder") {
           blankWorkspace.profile = {
             ...blankWorkspace.profile,
@@ -566,7 +571,10 @@ export const useAppStore = create<AppStore>()(
         }
         let workspaces = state.workspaces;
         if (role === "elder") {
-          const blankWorkspace = createBlankWorkspace(targetFamilyCode);
+          const blankWorkspace = createBlankWorkspace(
+            targetFamilyCode,
+            state.preferences
+          );
           blankWorkspace.profile = {
             ...blankWorkspace.profile,
             name: cleanDisplayName
@@ -669,9 +677,15 @@ export const useAppStore = create<AppStore>()(
             serverSession.snapshot
               ? workspaceFromCloud(
                   serverSession.snapshot,
-                  serverSession.revision
+                  serverSession.revision,
+                  existingWorkspace?.preferences ?? state.preferences,
+                  existingWorkspace?.profile ?? state.profile
                 )
-              : existingWorkspace || createBlankWorkspace(account.familyCode);
+              : existingWorkspace ||
+                createBlankWorkspace(
+                  account.familyCode,
+                  state.preferences
+                );
           setState({
             ...workspacePatch(targetWorkspace),
             accounts,
@@ -700,7 +714,10 @@ export const useAppStore = create<AppStore>()(
           );
           const targetWorkspace =
             workspaces[targetKey] ??
-            createBlankWorkspace(localAccount.familyCode);
+            createBlankWorkspace(
+              localAccount.familyCode,
+              state.preferences
+            );
           setState({
             ...workspacePatch(targetWorkspace),
             workspaces: {
@@ -787,9 +804,15 @@ export const useAppStore = create<AppStore>()(
           serverSession?.snapshot
             ? workspaceFromCloud(
                 serverSession.snapshot,
-                serverSession.revision
+                serverSession.revision,
+                existingWorkspace?.preferences ?? state.preferences,
+                existingWorkspace?.profile ?? state.profile
               )
-            : existingWorkspace || createBlankWorkspace(account.familyCode);
+            : existingWorkspace ||
+              createBlankWorkspace(
+                account.familyCode,
+                state.preferences
+              );
         setState({
           ...workspacePatch(targetWorkspace),
           accounts,
@@ -933,7 +956,8 @@ export const useAppStore = create<AppStore>()(
         const workspaces = saveActiveWorkspace(state);
         const targetKey = workspaceKey(account.id, clean);
         const targetWorkspace =
-          workspaces[targetKey] ?? createBlankWorkspace(clean);
+          workspaces[targetKey] ??
+          createBlankWorkspace(clean, state.preferences);
         setState({
           ...workspacePatch(targetWorkspace),
           accounts: state.accounts.map((item) =>
@@ -1074,7 +1098,8 @@ export const useAppStore = create<AppStore>()(
           const workspaces = saveActiveWorkspace(state);
           const targetKey = workspaceKey(account.id, clean);
           const targetWorkspace =
-            workspaces[targetKey] ?? createBlankWorkspace(clean);
+            workspaces[targetKey] ??
+            createBlankWorkspace(clean, state.preferences);
           return {
             ...workspacePatch(targetWorkspace),
             accounts: state.accounts.map((item) =>
@@ -1126,12 +1151,24 @@ export const useAppStore = create<AppStore>()(
           ].slice(0, 100)
         })),
       updatePreferences: (preferences) =>
-        setState((state) => ({
-          preferences: sanitizeVoicePreferences({
-            ...state.preferences,
-            ...preferences
-          })
-        })),
+        setState((state) => {
+          const updatesSpeech = [
+            "soundEnabled",
+            "voiceMode",
+            "customVoiceId",
+            "customVoiceName",
+            "customVoices"
+          ].some((key) => key in preferences);
+          return {
+            preferences: sanitizeVoicePreferences({
+              ...state.preferences,
+              ...preferences,
+              speechUpdatedAt: updatesSpeech
+                ? nowIso()
+                : state.preferences.speechUpdatedAt
+            })
+          };
+        }),
       updateEmergencyContacts: (emergencyContacts) =>
         setState((state) => ({
           emergencyContacts,
@@ -1200,22 +1237,33 @@ export const useAppStore = create<AppStore>()(
           ].slice(0, 100)
         })),
       updateMedication: (id, patch) =>
-        setState((state) => ({
-          medications: state.medications.map((medication) =>
-            medication.id === id
-              ? { ...medication, ...patch, updatedAt: nowIso() }
-              : medication
-          ),
-          auditEvents: [
-            auditEvent(
-              "medication-updated",
-              `修改药物信息：${
-                state.medications.find((item) => item.id === id)?.name ?? id
-              }`
+        setState((state) => {
+          const updatedAt = nowIso();
+          const updatesStock =
+            "remainingDoses" in patch ||
+            "refillReminderDays" in patch;
+          return {
+            medications: state.medications.map((medication) =>
+              medication.id === id
+                ? {
+                    ...medication,
+                    ...patch,
+                    ...(updatesStock ? { stockUpdatedAt: updatedAt } : {}),
+                    updatedAt
+                  }
+                : medication
             ),
-            ...state.auditEvents
-          ].slice(0, 100)
-        })),
+            auditEvents: [
+              auditEvent(
+                "medication-updated",
+                `修改药物信息：${
+                  state.medications.find((item) => item.id === id)?.name ?? id
+                }`
+              ),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
       deleteMedication: (id) =>
         setState((state) => {
           const medication = state.medications.find((item) => item.id === id);
@@ -1259,19 +1307,41 @@ export const useAppStore = create<AppStore>()(
         })),
       updateDose: (medicationId, scheduledAt, status, doseId) =>
         setState((state) => {
+          const updatedAt = nowIso();
+          const previous = state.doseEvents.find((item) => item.id === doseId);
+          const wasTaken = previous?.status === "taken";
+          const nowTaken = status === "taken";
+          const stockDelta =
+            nowTaken && !wasTaken ? -1 : !nowTaken && wasTaken ? 1 : 0;
           const event: DoseEvent = {
             id: doseId,
             medicationId,
             scheduledAt,
             status,
-            updatedAt: nowIso()
+            updatedAt
           };
           return {
             doseEvents: [
               event,
               ...state.doseEvents.filter((item) => item.id !== doseId)
             ].slice(0, 500),
-            lastLocalSaveAt: nowIso(),
+            medications:
+              stockDelta === 0
+                ? state.medications
+                : state.medications.map((medication) =>
+                    medication.id === medicationId &&
+                    typeof medication.remainingDoses === "number"
+                      ? {
+                          ...medication,
+                          remainingDoses: Math.max(
+                            0,
+                            medication.remainingDoses + stockDelta
+                          ),
+                          stockUpdatedAt: updatedAt
+                        }
+                      : medication
+                  ),
+            lastLocalSaveAt: updatedAt,
             auditEvents: [
               auditEvent(
                 "dose-updated",
@@ -1285,6 +1355,8 @@ export const useAppStore = create<AppStore>()(
       cancelDoseRecord: (medicationId, scheduledAt, doseId) =>
         setState((state) => {
           const cancelledAt = nowIso();
+          const previous = state.doseEvents.find((item) => item.id === doseId);
+          const restoreStock = previous?.status === "taken";
           const cancellation: DoseEvent = {
             id: doseId,
             medicationId,
@@ -1298,6 +1370,18 @@ export const useAppStore = create<AppStore>()(
               cancellation,
               ...state.doseEvents.filter((item) => item.id !== doseId)
             ].slice(0, 500),
+            medications: restoreStock
+              ? state.medications.map((medication) =>
+                  medication.id === medicationId &&
+                  typeof medication.remainingDoses === "number"
+                    ? {
+                        ...medication,
+                        remainingDoses: medication.remainingDoses + 1,
+                        stockUpdatedAt: cancelledAt
+                      }
+                    : medication
+                )
+              : state.medications,
             lastLocalSaveAt: cancelledAt,
             auditEvents: [
               auditEvent(
@@ -1498,7 +1582,18 @@ export const useAppStore = create<AppStore>()(
             visionPreference: state.profile.visionPreference,
             healthProfileCompleted: state.profile.healthProfileCompleted,
             healthProfilePromptSeen: state.profile.healthProfilePromptSeen,
-            voiceEnabled: state.profile.voiceEnabled
+            voiceEnabled: state.profile.voiceEnabled,
+            ...(state.consent.shareMedicationSummary
+              ? {
+                  sex: state.profile.sex,
+                  heightCm: state.profile.heightCm,
+                  weightKg: state.profile.weightKg,
+                  kidneyFunction: state.profile.kidneyFunction,
+                  liverFunction: state.profile.liverFunction,
+                  swallowingDifficulty: state.profile.swallowingDifficulty,
+                  alcoholUse: state.profile.alcoholUse
+                }
+              : {})
           },
           consent: state.consent,
           medications: state.consent.shareMedicationSummary
@@ -1571,6 +1666,18 @@ export const useAppStore = create<AppStore>()(
             timeZone: snapshot.profile.timeZone || state.profile.timeZone,
             visionPreference:
               snapshot.profile.visionPreference ?? state.profile.visionPreference,
+            sex: snapshot.profile.sex ?? state.profile.sex,
+            heightCm: snapshot.profile.heightCm ?? state.profile.heightCm,
+            weightKg: snapshot.profile.weightKg ?? state.profile.weightKg,
+            kidneyFunction:
+              snapshot.profile.kidneyFunction ?? state.profile.kidneyFunction,
+            liverFunction:
+              snapshot.profile.liverFunction ?? state.profile.liverFunction,
+            swallowingDifficulty:
+              snapshot.profile.swallowingDifficulty ??
+              state.profile.swallowingDifficulty,
+            alcoholUse:
+              snapshot.profile.alcoholUse ?? state.profile.alcoholUse,
             healthProfileCompleted:
               snapshot.profile.healthProfileCompleted ??
               state.profile.healthProfileCompleted,
@@ -1606,7 +1713,15 @@ export const useAppStore = create<AppStore>()(
                   : snapshot.preferences.speechUpdatedAt,
                 customVoices:
                   snapshot.preferences.customVoices ??
-                  state.preferences.customVoices
+                  state.preferences.customVoices,
+                notificationsEnabled:
+                  state.preferences.notificationsEnabled,
+                remindersEnabled: state.preferences.remindersEnabled,
+                fontScale: state.preferences.fontScale,
+                highContrast: state.preferences.highContrast,
+                locale: state.preferences.locale,
+                chineseDialect: state.preferences.chineseDialect,
+                customDialectName: state.preferences.customDialectName
               })
             : state.preferences,
           intakeDraft: preserveLocalDraftImage(
@@ -1688,10 +1803,7 @@ export const useAppStore = create<AppStore>()(
                     }
                   ]
                 : current.preferences.customVoices)
-            ).map((voice, index) => ({
-              ...voice,
-              name: `我的专属音色 ${index + 1}`
-            })),
+            ),
             fontScale:
               saved.preferences?.fontScale ?? current.preferences.fontScale,
             remindersEnabled:

@@ -27,6 +27,7 @@ export interface VisionMedicine {
 }
 
 export interface VisionIdentification {
+  detectedLanguage?: string;
   isMedicine?: boolean | null;
   rejectionReason?: string;
   candidates?: Array<{

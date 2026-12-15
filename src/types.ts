@@ -1,3 +1,5 @@
+import type { AppLocale, ChineseDialect } from "./lib/i18n";
+
 export type UserRole = "elder" | "family" | "admin";
 
 export type RiskLevel = "low" | "medium" | "high" | "unknown" | "emergency";
@@ -48,6 +50,9 @@ export interface Medication {
   endDate?: string;
   status: MedicationStatus;
   reminderEnabled: boolean;
+  remainingDoses?: number;
+  refillReminderDays?: number;
+  stockUpdatedAt?: string;
   source: MedicationSource;
   confidence: number;
   createdAt: string;
@@ -88,6 +93,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  language?: "zh-CN" | "en-US" | "ko-KR";
   answerMode?: "quick" | "safety" | "detailed";
   imageDataUrls?: string[];
   riskCheck?: RiskCheck;
@@ -119,6 +125,21 @@ export interface LocalAccount {
   disabled?: boolean;
 }
 
+export type ElderSex = "unknown" | "male" | "female";
+export type KidneyFunctionStatus =
+  | "unknown"
+  | "normal"
+  | "mild"
+  | "moderate"
+  | "severe"
+  | "dialysis";
+export type LiverFunctionStatus = "unknown" | "normal" | "impaired";
+export type AlcoholUseStatus =
+  | "unknown"
+  | "none"
+  | "occasional"
+  | "regular";
+
 export interface ElderProfile {
   name: string;
   age: number;
@@ -129,6 +150,14 @@ export interface ElderProfile {
   healthProfilePromptSeen: boolean;
   visionPreference: "standard" | "large" | "extra-large";
   voiceEnabled: boolean;
+  sex?: ElderSex;
+  heightCm?: number;
+  weightKg?: number;
+  kidneyFunction?: KidneyFunctionStatus;
+  liverFunction?: LiverFunctionStatus;
+  swallowingDifficulty?: boolean;
+  alcoholUse?: AlcoholUseStatus;
+  medicalRecordSummary?: string;
 }
 
 export interface EmergencyContact {
@@ -199,6 +228,9 @@ export interface AppPreferences {
   }>;
   highContrast: boolean;
   fontScale: "standard" | "large" | "extra-large";
+  locale?: AppLocale;
+  chineseDialect?: ChineseDialect;
+  customDialectName?: string;
 }
 
 export interface FamilyAlert {
@@ -269,6 +301,13 @@ export interface CloudSnapshot {
     | "healthProfileCompleted"
     | "healthProfilePromptSeen"
     | "voiceEnabled"
+    | "sex"
+    | "heightCm"
+    | "weightKg"
+    | "kidneyFunction"
+    | "liverFunction"
+    | "swallowingDifficulty"
+    | "alcoholUse"
   >;
   consent: ConsentSettings;
   medications: Medication[];

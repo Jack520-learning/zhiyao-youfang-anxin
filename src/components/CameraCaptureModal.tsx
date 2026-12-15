@@ -1,19 +1,22 @@
 import { Camera, ImagePlus, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fileToCompressedDataUrl } from "../lib/image";
+import { tr } from "../lib/i18n";
 
 export function CameraCaptureModal({
   open,
   onClose,
   onCapture,
   eyebrow = "拍照识药",
-  title = "把药品包装或中药材放在画面中间"
+  title = "把药品包装或中药材放在画面中间",
+  subjectLabel = "药品或中药材"
 }: {
   open: boolean;
   onClose: () => void;
   onCapture: (imageDataUrl: string) => void;
   eyebrow?: string;
   title?: string;
+  subjectLabel?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -37,7 +40,9 @@ export function CameraCaptureModal({
     async function startCamera() {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus("error");
-        setError("当前浏览器不支持摄像头取景，请从相册选择照片。");
+        setError(
+          tr("当前浏览器不支持摄像头取景，请从相册选择照片。")
+        );
         return;
       }
       try {
@@ -45,7 +50,9 @@ export function CameraCaptureModal({
           if (cancelled) return;
           setStatus("error");
           setError(
-            "摄像头没有响应。请检查浏览器摄像头权限后重试，或从相册选择照片。"
+            tr(
+              "摄像头没有响应。请检查浏览器摄像头权限后重试，或从相册选择照片。"
+            )
           );
         }, 9000);
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -73,8 +80,10 @@ export function CameraCaptureModal({
         setError(
           cameraError instanceof DOMException &&
             cameraError.name === "NotAllowedError"
-            ? "摄像头权限未开启。请在浏览器设置中允许访问摄像头，或从相册选择照片。"
-            : "没有找到可用的摄像头，请从相册选择照片。"
+            ? tr(
+                "摄像头权限未开启。请在浏览器设置中允许访问摄像头，或从相册选择照片。"
+              )
+            : tr("没有找到可用的摄像头，请从相册选择照片。")
         );
       }
     }
@@ -121,7 +130,11 @@ export function CameraCaptureModal({
       const imageDataUrl = await fileToCompressedDataUrl(file);
       onCapture(imageDataUrl);
     } catch {
-      setLibraryError("这张图片无法读取，请换一张清晰的药品或中药材照片。");
+      setLibraryError(
+        tr("这张图片无法读取，请换一张清晰的{subject}照片。", {
+          subject: tr(subjectLabel)
+        })
+      );
     }
   }
 
@@ -136,29 +149,35 @@ export function CameraCaptureModal({
       >
         <div className="camera-header">
           <div>
-            <p className="eyebrow">{eyebrow}</p>
-            <h2 id="camera-title">{title}</h2>
+            <p className="eyebrow">{tr(eyebrow)}</p>
+            <h2 id="camera-title">{tr(title)}</h2>
           </div>
-          <button type="button" className="icon-btn" aria-label="关闭相机" onClick={close}>
+          <button type="button" className="icon-btn" aria-label={tr("关闭相机")} onClick={close}>
             <X size={22} />
           </button>
         </div>
 
         {captured ? (
-          <img className="camera-preview" src={captured} alt="刚拍摄的药品或中药材照片" />
+          <img
+            className="camera-preview"
+            src={captured}
+            alt={tr("刚拍摄的{subject}照片", {
+              subject: tr(subjectLabel)
+            })}
+          />
         ) : (
           <div className="camera-live">
-            <video ref={videoRef} playsInline muted aria-label="摄像头实时画面" />
+            <video ref={videoRef} playsInline muted aria-label={tr("摄像头实时画面")} />
             {status === "loading" ? (
               <div className="camera-state">
                 <LoaderCircle size={26} className="spin" aria-hidden="true" />
-                正在打开摄像头
+                {tr("正在打开摄像头")}
               </div>
             ) : null}
             {status === "error" ? (
               <div className="camera-state">
                 <Camera size={28} aria-hidden="true" />
-                <span>{error}</span>
+                <span>{tr(error)}</span>
               </div>
             ) : null}
           </div>
@@ -168,11 +187,11 @@ export function CameraCaptureModal({
           {captured ? (
             <>
               <button className="btn btn-primary btn-large" type="button" onClick={() => onCapture(captured)}>
-                使用这张照片
+                {tr("使用这张照片")}
               </button>
               <button className="btn btn-large" type="button" onClick={() => setCaptured("")}>
                 <RotateCcw size={19} aria-hidden="true" />
-                重新拍
+                {tr("重新拍")}
               </button>
             </>
           ) : (
@@ -185,7 +204,7 @@ export function CameraCaptureModal({
                     onClick={() => setRetryKey((value) => value + 1)}
                   >
                     <RotateCcw size={20} aria-hidden="true" />
-                    重试摄像头
+                    {tr("重试摄像头")}
                   </button>
                   <button
                     className="btn btn-large"
@@ -193,7 +212,7 @@ export function CameraCaptureModal({
                     onClick={() => systemCameraInputRef.current?.click()}
                   >
                     <Camera size={20} aria-hidden="true" />
-                    使用手机系统相机
+                    {tr("使用手机系统相机")}
                   </button>
                 </>
               ) : (
@@ -204,7 +223,7 @@ export function CameraCaptureModal({
                   onClick={takePhoto}
                 >
                   <Camera size={21} aria-hidden="true" />
-                  拍摄并识别
+                  {tr("拍摄并识别")}
                 </button>
               )}
             </>
@@ -215,7 +234,7 @@ export function CameraCaptureModal({
             onClick={() => albumInputRef.current?.click()}
           >
             <ImagePlus size={20} aria-hidden="true" />
-            从相册选择
+            {tr("从相册选择")}
           </button>
         </div>
         <input
@@ -223,7 +242,9 @@ export function CameraCaptureModal({
           className="visually-hidden-file"
           type="file"
           accept="image/*"
-          aria-label="从相册选择药品或中药材照片"
+          aria-label={tr("从相册选择{subject}照片", {
+            subject: tr(subjectLabel)
+          })}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -236,7 +257,9 @@ export function CameraCaptureModal({
           type="file"
           accept="image/*"
           capture="environment"
-          aria-label="使用手机系统相机拍摄药品或中药材"
+          aria-label={tr("使用手机系统相机拍摄{subject}", {
+            subject: tr(subjectLabel)
+          })}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -245,7 +268,7 @@ export function CameraCaptureModal({
         />
         {libraryError ? (
           <p className="camera-library-error" role="alert">
-            {libraryError}
+            {tr(libraryError)}
           </p>
         ) : null}
       </section>

@@ -15,7 +15,7 @@ const progressListeners = new Set<
 function translateStatus(status: string): string {
   if (/loading language traineddata/i.test(status)) return "正在加载中文识别资料";
   if (/initializing api/i.test(status)) return "正在初始化文字识别";
-  if (/recognizing text/i.test(status)) return "正在逐行识别药品文字";
+  if (/recognizing text/i.test(status)) return "正在逐行识别图片文字";
   if (/loading tesseract core/i.test(status)) return "正在载入识别引擎";
   return status ? "正在识别图片内容" : "准备识别";
 }
@@ -261,6 +261,45 @@ export async function recognizeMedicineImage(
       recognized.text,
       recognized.confidence
     );
+  } finally {
+    if (onProgress) progressListeners.delete(onProgress);
+  }
+}
+
+export async function recognizeMedicalRecordImage(
+  imageDataUrl: string,
+  onProgress?: (progress: number, label: string) => void
+): Promise<{ text: string; confidence: number }> {
+  if (onProgress) progressListeners.add(onProgress);
+  onProgress?.(0.02, "正在载入本地文字识别引擎");
+  try {
+    const worker = await getWorker();
+    const { PSM } = await import("tesseract.js");
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.AUTO,
+      preserve_interword_spaces: "1",
+      user_defined_dpi: "300"
+    });
+    const primaryImage = await prepareImageForOcr(imageDataUrl);
+    const primary = await worker.recognize(primaryImage);
+    let text = primary.data.text.trim();
+    let confidence = primary.data.confidence || 0;
+    if (text.replace(/\s+/g, "").length < 12 || confidence < 58) {
+      onProgress?.(0.72, "正在增强文字对比并复核病例内容");
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+        preserve_interword_spaces: "1",
+        user_defined_dpi: "300"
+      });
+      const enhancedImage = await prepareImageForOcr(imageDataUrl, {
+        enhanced: true
+      });
+      const enhanced = await worker.recognize(enhancedImage);
+      text = mergeOcrText(text, enhanced.data.text.trim());
+      confidence = Math.max(confidence, enhanced.data.confidence || 0);
+    }
+    onProgress?.(1, "病例文字识别完成");
+    return { text, confidence };
   } finally {
     if (onProgress) progressListeners.delete(onProgress);
   }
