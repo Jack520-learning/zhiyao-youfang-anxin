@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  CUSTOM_VOICE_NAME_MAX_LENGTH,
   DEFAULT_VOICE_MODE,
   isLocalSpeechSettingNewer,
+  nextCustomVoiceName,
+  normalizeCustomVoiceName,
   normalizeVoiceMode,
   sanitizeVoicePreferences
 } from "./voiceDefaults";
@@ -60,5 +63,71 @@ describe("voice preference behavior", () => {
     expect(
       isLocalSpeechSettingNewer(undefined, "2026-11-17T10:05:00.000Z")
     ).toBe(true);
+  });
+
+  it("keeps custom voice names while sanitizing multiple voices", () => {
+    const preferences = createInitialState().preferences;
+    const cleaned = sanitizeVoicePreferences({
+      ...preferences,
+      customVoices: [
+        {
+          id: "qwen-audio-first",
+          name: "  外婆的声音  ",
+          createdAt: "2026-12-14T10:00:00.000Z"
+        },
+        {
+          id: "qwen-audio-second",
+          name: "",
+          createdAt: "2026-12-14T10:01:00.000Z"
+        }
+      ]
+    });
+
+    expect(cleaned.customVoices.map((voice) => voice.name)).toEqual([
+      "外婆的声音",
+      "我的专属音色 2"
+    ]);
+  });
+
+  it("generates unique default names for additional custom voices", () => {
+    expect(
+      nextCustomVoiceName([
+        { name: "外婆的声音" },
+        { name: "我的专属音色 3" }
+      ])
+    ).toBe("我的专属音色 4");
+    expect(
+      normalizeCustomVoiceName(
+        "这是一个很长很长的专属音色名称用于测试长度限制",
+        0
+      )
+    ).toHaveLength(23);
+    expect(
+      normalizeCustomVoiceName(
+        "一二三四五六七八九十一二三四五六七八九十一二三四五六",
+        0
+      )
+    ).toHaveLength(CUSTOM_VOICE_NAME_MAX_LENGTH);
+  });
+
+  it("preserves locale and dialect preferences while sanitizing voice data", () => {
+    const preferences = createInitialState().preferences;
+    const cleaned = sanitizeVoicePreferences({
+      ...preferences,
+      locale: "ko-KR",
+      chineseDialect: "cantonese",
+      customDialectName: "  潮汕话  "
+    });
+    expect(cleaned.locale).toBe("ko-KR");
+    expect(cleaned.chineseDialect).toBe("cantonese");
+    expect(cleaned.customDialectName).toBe("潮汕话");
+
+    const invalid = sanitizeVoicePreferences({
+      ...preferences,
+      locale: "invalid" as never,
+      chineseDialect: "unknown" as never
+    });
+    expect(invalid.locale).toBe("zh-CN");
+    expect(invalid.chineseDialect).toBe("mandarin");
   });
 });

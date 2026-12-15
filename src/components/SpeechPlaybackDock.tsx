@@ -6,6 +6,7 @@ import {
   type SpeechStatus
 } from "../lib/speech";
 import { useAppStore } from "../store/useAppStore";
+import { tr } from "../lib/i18n";
 
 export function SpeechPlaybackDock() {
   const [status, setStatus] = useState<SpeechStatus>("idle");
@@ -35,13 +36,13 @@ export function SpeechPlaybackDock() {
           <Volume2 size={19} aria-hidden="true" />
         )}
         {status === "loading"
-          ? "正在准备朗读"
+          ? tr("正在准备朗读")
           : status === "paused"
-            ? "朗读已暂停"
-            : "正在朗读"}
+            ? tr("朗读已暂停")
+            : tr("正在朗读")}
       </span>
       <button type="button" onClick={stopSpeaking}>
-        停止朗读
+        {tr("停止朗读")}
       </button>
     </aside>
   );

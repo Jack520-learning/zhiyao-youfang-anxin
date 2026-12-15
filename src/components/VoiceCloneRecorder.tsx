@@ -1,16 +1,35 @@
 import {
+  Check,
   CircleStop,
   LoaderCircle,
   Mic,
+  Pencil,
   ShieldCheck,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { stopSpeaking } from "../lib/speech";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import {
+  createVoiceActivityStats,
+  hasUsableVoiceActivity,
+  recordVoiceActivity,
+  rmsFromByteTimeDomain
+} from "../lib/voiceCloneAudio";
+import {
+  CUSTOM_VOICE_NAME_MAX_LENGTH,
+  nextCustomVoiceName
+} from "../lib/voiceDefaults";
+import { tr } from "../lib/i18n";
+import { formatVoiceRecordingSample } from "../lib/localizedFallback";
 
-const READING_TEXT =
-  "今天天气很好，我正在使用智药有方核对今天的用药。请按照医生和说明书的安排服药。";
+function displayCustomVoiceName(name: string): string {
+  const defaultName = name.match(/^我的专属音色\s+(\d+)$/u);
+  return defaultName
+    ? tr("我的专属音色 {index}", { index: defaultName[1] })
+    : name;
+}
 
 async function audioBlobToWavDataUrl(blob: Blob): Promise<string> {
   const sourceBuffer = await blob.arrayBuffer();
@@ -72,18 +91,24 @@ export function VoiceCloneRecorder({
   customVoices,
   selectedVoiceId,
   onSelect,
+  onRename,
   onDelete
 }: {
   onCreated: (voiceId: string, name: string) => void;
   customVoices: Array<{ id: string; name: string; createdAt: string }>;
   selectedVoiceId?: string;
   onSelect: (voiceId: string, name: string) => void;
+  onRename: (voiceId: string, name: string) => void;
   onDelete: (voiceId: string) => Promise<void>;
 }) {
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const [renamingId, setRenamingId] = useState("");
+  const [renameValue, setRenameValue] = useState("");
+  const [renameOriginalName, setRenameOriginalName] = useState("");
+  const [renameError, setRenameError] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -92,12 +117,14 @@ export function VoiceCloneRecorder({
   const startedAtRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const voiceFramesRef = useRef(0);
-  const checkedFramesRef = useRef(0);
+  const voiceStatsRef = useRef(createVoiceActivityStats());
 
   function release() {
     if (timerRef.current) window.clearInterval(timerRef.current);
-    void audioContextRef.current?.close();
+    const audioContext = audioContextRef.current;
+    if (audioContext && audioContext.state !== "closed") {
+      void audioContext.close().catch(() => undefined);
+    }
     audioContextRef.current = null;
     analyserRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -109,12 +136,17 @@ export function VoiceCloneRecorder({
   async function start() {
     setError("");
     stopSpeaking();
-    await new Promise((resolve) => window.setTimeout(resolve, 250));
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       setError("当前浏览器不支持录音，请使用最新版主流浏览器");
       return;
     }
     try {
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      if (audioContext.state === "suspended") {
+        await audioContext.resume().catch(() => undefined);
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -123,15 +155,19 @@ export function VoiceCloneRecorder({
         }
       });
       streamRef.current = stream;
-      const audioContext = new AudioContext();
+      if (audioContext.state === "suspended") {
+        await audioContext.resume().catch(() => undefined);
+      }
       const source = audioContext.createMediaStreamSource(stream);
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 512;
+      const silentOutput = audioContext.createGain();
+      silentOutput.gain.value = 0;
       source.connect(analyser);
-      audioContextRef.current = audioContext;
+      analyser.connect(silentOutput);
+      silentOutput.connect(audioContext.destination);
       analyserRef.current = analyser;
-      voiceFramesRef.current = 0;
-      checkedFramesRef.current = 0;
+      voiceStatsRef.current = createVoiceActivityStats();
       const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
       const mimeType = types.find((type) => MediaRecorder.isTypeSupported(type));
       const recorder = new MediaRecorder(
@@ -156,14 +192,10 @@ export function VoiceCloneRecorder({
         if (analyserNode) {
           const values = new Uint8Array(analyserNode.fftSize);
           analyserNode.getByteTimeDomainData(values);
-          const rms = Math.sqrt(
-            values.reduce((sum, value) => {
-              const centered = (value - 128) / 128;
-              return sum + centered * centered;
-            }, 0) / values.length
+          recordVoiceActivity(
+            voiceStatsRef.current,
+            rmsFromByteTimeDomain(values)
           );
-          checkedFramesRef.current += 1;
-          if (rms > 0.012) voiceFramesRef.current += 1;
         }
         elapsedRef.current =
           (performance.now() - startedAtRef.current) / 1000;
@@ -190,10 +222,7 @@ export function VoiceCloneRecorder({
       setError("录音太短，请连续朗读至少 5 秒，推荐 10 到 20 秒");
       return;
     }
-    if (
-      checkedFramesRef.current > 0 &&
-      voiceFramesRef.current / checkedFramesRef.current < 0.18
-    ) {
+    if (!hasUsableVoiceActivity(voiceStatsRef.current)) {
       recorderRef.current.onstop = null;
       recorderRef.current.stop();
       release();
@@ -220,7 +249,7 @@ export function VoiceCloneRecorder({
       if (!response.ok || !payload.voiceId) {
         throw new Error(payload.error || "专属音色创建失败");
       }
-      onCreated(payload.voiceId, `我的专属音色 ${customVoices.length + 1}`);
+      onCreated(payload.voiceId, nextCustomVoiceName(customVoices));
     } catch (uploadError) {
       setError(
         toChineseErrorMessage(
@@ -233,54 +262,165 @@ export function VoiceCloneRecorder({
     }
   }
 
+  function startRename(voiceId: string, voiceName: string) {
+    setRenamingId(voiceId);
+    setRenameOriginalName(voiceName);
+    setRenameValue(displayCustomVoiceName(voiceName));
+    setRenameError("");
+  }
+
+  function saveRename(voiceId: string) {
+    const cleanName = renameValue.trim().slice(
+      0,
+      CUSTOM_VOICE_NAME_MAX_LENGTH
+    );
+    if (!cleanName) {
+      setRenameError("音色名称不能为空");
+      return;
+    }
+    const nextName =
+      cleanName === displayCustomVoiceName(renameOriginalName)
+        ? renameOriginalName
+        : cleanName;
+    onRename(voiceId, nextName);
+    setRenamingId("");
+    setRenameValue("");
+    setRenameOriginalName("");
+    setRenameError("");
+  }
+
   return (
     <section className="voice-clone-recorder">
       <div className="section-heading">
         <div>
-          <h3>创建我的专属音色</h3>
-          <p>请在安静环境朗读下面这段话，建议录制 10 到 20 秒。</p>
+          <h3>{tr("创建我的专属音色")}</h3>
+          <p>{tr("请在安静环境朗读下面这段话，建议录制 10 到 20 秒。")}</p>
         </div>
         <ShieldCheck size={20} color="var(--primary)" aria-hidden="true" />
       </div>
-      <blockquote>{READING_TEXT}</blockquote>
+      <blockquote>{formatVoiceRecordingSample()}</blockquote>
       {customVoices.length ? (
         <div className="custom-voice-library">
-          <h4>已创建的专属音色</h4>
-          {customVoices.map((voice) => (
-            <div className="custom-voice-row" key={voice.id}>
-              <button
-                type="button"
-                className={
-                  selectedVoiceId === voice.id ? "custom-voice-pick active" : "custom-voice-pick"
-                }
-                onClick={() => onSelect(voice.id, voice.name)}
-              >
-                <Mic size={17} aria-hidden="true" />
-                <span>{voice.name}</span>
-                {selectedVoiceId === voice.id ? <small>使用中</small> : null}
-              </button>
-              <button
-                type="button"
-                className="custom-voice-delete"
-                aria-label={`删除音色 ${voice.name}`}
-                disabled={deletingId === voice.id}
-                onClick={async () => {
-                  setDeletingId(voice.id);
-                  try {
-                    await onDelete(voice.id);
-                  } finally {
-                    setDeletingId("");
-                  }
+          <h4>{tr("已创建的专属音色")}</h4>
+          {customVoices.map((voice) =>
+            renamingId === voice.id ? (
+              <form
+                className="custom-voice-row"
+                key={voice.id}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveRename(voice.id);
                 }}
               >
-                {deletingId === voice.id ? (
-                  <LoaderCircle size={17} className="spin" aria-hidden="true" />
-                ) : (
-                  <Trash2 size={17} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          ))}
+                <input
+                  className="input custom-voice-rename"
+                  value={renameValue}
+                  maxLength={CUSTOM_VOICE_NAME_MAX_LENGTH}
+                  autoFocus
+                  aria-label={tr("修改音色名称 {name}", {
+                    name: displayCustomVoiceName(voice.name)
+                  })}
+                  onChange={(event) => {
+                    setRenameValue(event.target.value);
+                    if (renameError) setRenameError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setRenamingId("");
+                      setRenameOriginalName("");
+                      setRenameError("");
+                    }
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="custom-voice-edit save"
+                  aria-label={tr("保存音色名称 {name}", {
+                    name: displayCustomVoiceName(voice.name)
+                  })}
+                  title={tr("保存名称")}
+                >
+                  <Check size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="custom-voice-delete"
+                  aria-label={tr("取消修改音色名称 {name}", {
+                    name: displayCustomVoiceName(voice.name)
+                  })}
+                  title={tr("取消")}
+                  onClick={() => {
+                    setRenamingId("");
+                    setRenameOriginalName("");
+                    setRenameError("");
+                  }}
+                >
+                  <X size={17} aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
+              <div className="custom-voice-row" key={voice.id}>
+                <button
+                  type="button"
+                  className={
+                    selectedVoiceId === voice.id
+                      ? "custom-voice-pick active"
+                      : "custom-voice-pick"
+                  }
+                  onClick={() => onSelect(voice.id, voice.name)}
+                >
+                  <Mic size={17} aria-hidden="true" />
+                  <span>{displayCustomVoiceName(voice.name)}</span>
+                  {selectedVoiceId === voice.id ? (
+                    <small>{tr("使用中")}</small>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className="custom-voice-edit"
+                  aria-label={tr("重命名音色 {name}", {
+                    name: displayCustomVoiceName(voice.name)
+                  })}
+                  title={tr("修改名称")}
+                  disabled={deletingId === voice.id}
+                  onClick={() => startRename(voice.id, voice.name)}
+                >
+                  <Pencil size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="custom-voice-delete"
+                  aria-label={tr("删除音色 {name}", {
+                    name: displayCustomVoiceName(voice.name)
+                  })}
+                  disabled={deletingId === voice.id}
+                  onClick={async () => {
+                    setDeletingId(voice.id);
+                    try {
+                      await onDelete(voice.id);
+                    } finally {
+                      setDeletingId("");
+                    }
+                  }}
+                >
+                  {deletingId === voice.id ? (
+                    <LoaderCircle
+                      size={17}
+                      className="spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Trash2 size={17} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            )
+          )}
+          {renameError ? (
+            <p className="field-error" role="alert">
+              {tr(renameError)}
+            </p>
+          ) : null}
         </div>
       ) : null}
       <div className="voice-record-actions">
@@ -295,22 +435,22 @@ export function VoiceCloneRecorder({
           ) : (
             <Mic size={19} aria-hidden="true" />
           )}
-          {recording ? "结束录音" : "开始录制声音"}
+          {recording ? tr("结束录音") : tr("开始录制声音")}
         </button>
         {processing ? (
           <span className="voice-record-status">
             <LoaderCircle className="spin" size={18} aria-hidden="true" />
-            正在分析并生成专属音色，可能需要几十秒
+            {tr("正在分析并生成专属音色，可能需要几十秒")}
           </span>
         ) : null}
       </div>
       {error ? (
         <p className="field-error" role="alert">
-          {error}
+          {tr(error)}
         </p>
       ) : null}
       <p className="field-hint">
-        仅录制本人声音或已获得授权的声音，录音只用于创建当前账号的音色。
+        {tr("仅录制本人声音或已获得授权的声音，录音只用于创建当前账号的音色。")}
       </p>
     </section>
   );
