@@ -396,42 +396,6 @@ function findBrowserVoice(
   );
 }
 
-function findPreferredBrowserScenarioVoice(
-  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
-):
-  | SpeechSynthesisVoice
-  | undefined {
-  if (
-    typeof window === "undefined" ||
-    !("speechSynthesis" in window) ||
-    isDefaultChineseScenario(scenario)
-  ) {
-    return undefined;
-  }
-  if (scenario.locale === "en-US" || scenario.locale === "ko-KR") {
-    return findBrowserVoice(
-      scenario.browserLanguageTag,
-      [],
-      true
-    );
-  }
-  if (
-    scenario.dialect === "cantonese" ||
-    scenario.dialect === "taiwan"
-  ) {
-    return findBrowserVoice(
-      scenario.browserLanguageTag,
-      [],
-      true
-    );
-  }
-  return findBrowserVoice(
-    scenario.browserLanguageTag,
-    scenario.dialectKeywords,
-    true
-  );
-}
-
 function playBrowserSpeech(
   text: string,
   requestVersion: number,
@@ -451,11 +415,17 @@ function playBrowserSpeech(
   utterance.lang = scenario.browserLanguageTag;
   utterance.rate = 0.95;
   utterance.pitch = 1;
-  const voice = findBrowserVoice(
-    scenario.browserLanguageTag,
-    scenario.dialectKeywords,
-    specificOnly
-  );
+  let voice: SpeechSynthesisVoice | undefined;
+  try {
+    voice = findBrowserVoice(
+      scenario.browserLanguageTag,
+      scenario.dialectKeywords,
+      specificOnly
+    );
+  } catch {
+    finishSpeechSequence();
+    return Promise.resolve(false);
+  }
   if (!voice && specificOnly) {
     finishSpeechSequence();
     return Promise.resolve(false);
@@ -473,15 +443,24 @@ function playBrowserSpeech(
       }
       resolve(ok);
     };
+    const fail = () => {
+      utterance.onend = null;
+      utterance.onerror = null;
+      finish(false);
+    };
     utterance.onend = () => finish(true);
-    utterance.onerror = () => finish(false);
+    utterance.onerror = fail;
     if (requestVersion !== speechRequestVersion) {
       finish(false);
       return;
     }
     browserSpeechActive = true;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      fail();
+    }
   });
 }
 
@@ -516,17 +495,6 @@ export async function speakText(
         finishSpeechSequence
       );
     }
-    if (
-      voiceMode !== "custom" &&
-      findPreferredBrowserScenarioVoice(scenario)
-    ) {
-      const browserPlayed = await playBrowserSpeech(
-        text,
-        requestVersion,
-        scenario
-      );
-      if (browserPlayed) return true;
-    }
     return await playServerAudio(
       text,
       voiceMode,
@@ -540,12 +508,16 @@ export async function speakText(
       return false;
     }
     if (!isDefaultChineseScenario(scenario)) {
-      const browserPlayed = await playBrowserSpeech(
-        text,
-        requestVersion,
-        scenario
-      );
-      if (browserPlayed) return true;
+      try {
+        const browserPlayed = await playBrowserSpeech(
+          text,
+          requestVersion,
+          scenario
+        );
+        if (browserPlayed) return true;
+      } catch {
+        // Browser speech synthesis is only a last-resort fallback.
+      }
     }
     finishSpeechSequence();
     return false;
@@ -595,24 +567,56 @@ async function playAudioUrl(
   if (requestVersion !== speechRequestVersion) return false;
   const audio = new Audio(audioUrl);
   currentAudio = audio;
+  const releaseAudio = () => {
+    if (currentAudio === audio) currentAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // Ignore cleanup errors from an interrupted audio element.
+    }
+  };
   audio.onended = () => {
     const isCurrentRequest =
       requestVersion === speechRequestVersion && currentAudio === audio;
-    if (isCurrentRequest) currentAudio = null;
+    if (isCurrentRequest) {
+      currentAudio = null;
+      audio.onended = null;
+      audio.onerror = null;
+    }
     emitSpeechState();
     if (isCurrentRequest) onEnded?.();
   };
   audio.onerror = () => {
+    const isCurrentRequest = currentAudio === audio;
     if (requestVersion === speechRequestVersion) {
       finishSpeechSequence();
     }
-    if (currentAudio === audio) currentAudio = null;
+    if (isCurrentRequest) {
+      currentAudio = null;
+      audio.onended = null;
+      audio.onerror = null;
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {
+        // Ignore media teardown errors after a failed load.
+      }
+    }
     emitSpeechState();
   };
-  await audio.play();
+  try {
+    await audio.play();
+  } catch (error) {
+    releaseAudio();
+    emitSpeechState();
+    throw error;
+  }
   if (requestVersion !== speechRequestVersion || currentAudio !== audio) {
-    audio.pause();
-    audio.currentTime = 0;
+    releaseAudio();
+    emitSpeechState();
     return false;
   }
   emitSpeechState();
@@ -834,6 +838,13 @@ export async function preloadSpeech(
 
 export function getSpeechPlaybackState(): SpeechPlaybackState {
   if (currentAudio) return currentAudio.paused ? "paused" : "speaking";
+  if (
+    browserSpeechActive &&
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window
+  ) {
+    return window.speechSynthesis.paused ? "paused" : "speaking";
+  }
   return "idle";
 }
 
@@ -855,6 +866,19 @@ export function pauseSpeaking(): boolean {
       return false;
     }
   }
+  if (
+    browserSpeechActive &&
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window
+  ) {
+    try {
+      window.speechSynthesis.pause();
+      emitSpeechState();
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return false;
 }
 
@@ -862,6 +886,20 @@ export async function resumeSpeaking(): Promise<boolean> {
   if (currentAudio?.paused) {
     try {
       await currentAudio.play();
+      emitSpeechState();
+      return true;
+    } catch {
+      emitSpeechState();
+      return false;
+    }
+  }
+  if (
+    browserSpeechActive &&
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window
+  ) {
+    try {
+      window.speechSynthesis.resume();
       emitSpeechState();
       return true;
     } catch {

@@ -943,4 +943,77 @@ describe("speech playback start", () => {
     expect(pauseSpeaking()).toBe(true);
     await expect(resumeSpeaking()).resolves.toBe(false);
   });
+
+  it("clears a failed audio element so the next voice selection starts cleanly", async () => {
+    class FailingAudio {
+      paused = true;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.reject(new Error("audio device unavailable"));
+      }
+      pause() {}
+    }
+    vi.stubGlobal("Audio", FailingAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/failing.wav",
+            voice: "longanhuan_v3.1"
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    await expect(
+      speakText("播放失败后的状态恢复", true, "warm")
+    ).resolves.toBe(false);
+    expect(getSpeechStatus()).toBe("idle");
+    expect(pauseSpeaking()).toBe(false);
+  });
+
+  it("never rejects when the browser speech fallback itself throws", async () => {
+    class FakeUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      voice: { name?: string } | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    Object.assign(window, {
+      SpeechSynthesisUtterance: FakeUtterance,
+      speechSynthesis: {
+        paused: false,
+        cancel: () => undefined,
+        pause: () => undefined,
+        resume: () => undefined,
+        speak: () => {
+          throw new Error("browser speech synthesis crashed");
+        },
+        getVoices: () => []
+      }
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "服务暂时不可用" }), {
+          status: 502,
+          headers: { "Content-Type": "application/json" }
+        })
+      )
+    );
+
+    configureLanguage("en-US", "mandarin", "");
+    await expect(
+      speakText("English fallback failure", true, "warm")
+    ).resolves.toBe(false);
+    expect(getSpeechStatus()).toBe("idle");
+  });
 });
