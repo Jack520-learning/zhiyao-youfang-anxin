@@ -1,6 +1,10 @@
-import { Eraser, LoaderCircle, PenLine, X } from "lucide-react";
+import { Eraser, LoaderCircle, PenLine, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { recognizeHandwritingImage } from "../lib/handwriting";
+import {
+  prepareHandwritingCanvas,
+  recognizeHandwritingImage
+} from "../lib/handwriting";
+import { tr } from "../lib/i18n";
 
 export function HandwritingPad({
   open,
@@ -13,6 +17,7 @@ export function HandwritingPad({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
+  const historyRef = useRef<ImageData[]>([]);
   const [recognizing, setRecognizing] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
@@ -24,17 +29,51 @@ export function HandwritingPad({
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.strokeStyle = "#172b25";
-    context.lineWidth = 9;
+    context.lineWidth = Math.max(7, Math.round(canvas.width / 115));
     context.lineCap = "round";
     context.lineJoin = "round";
+    historyRef.current = [];
+    setError("");
+    setProgress("");
+  }
+
+  function undoLastStroke() {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    const previous = historyRef.current.pop();
+    if (!canvas || !context || !previous) return;
+    if (
+      previous.width !== canvas.width ||
+      previous.height !== canvas.height
+    ) {
+      return;
+    }
+    context.putImageData(previous, 0, 0);
     setError("");
     setProgress("");
   }
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(clearCanvas, 0);
-    return () => window.clearTimeout(timer);
+    const resizeAndClear = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(720, Math.round(bounds.width * ratio));
+      const height = Math.max(260, Math.round(bounds.height * ratio));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      clearCanvas();
+    };
+    const frame = window.requestAnimationFrame(resizeAndClear);
+    window.addEventListener("resize", resizeAndClear);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resizeAndClear);
+    };
   }, [open]);
 
   if (!open) return null;
@@ -57,18 +96,27 @@ export function HandwritingPad({
     setRecognizing(true);
     setError("");
     try {
+      const croppedImage = prepareHandwritingCanvas(canvas);
+      if (!croppedImage) {
+        setError(tr("请先在画板上写药名或问题。"));
+        return;
+      }
       const text = await recognizeHandwritingImage(
-        canvas.toDataURL("image/png"),
+        croppedImage,
         setProgress
       );
       if (!text) {
-        setError("没有辨认出文字，请写大一些、慢一些后重试。");
+        setError(
+          tr("没有辨认出文字，请写大一些、慢一些后重试。")
+        );
         return;
       }
       onText(text);
       onClose();
     } catch {
-      setError("手写识别暂未完成，请检查网络或重新书写。");
+      setError(
+        tr("手写识别暂未完成，请检查网络或重新书写。")
+      );
     } finally {
       setRecognizing(false);
       setProgress("");
@@ -86,13 +134,13 @@ export function HandwritingPad({
       >
         <header className="handwriting-header">
           <div>
-            <p className="eyebrow">手写输入</p>
-            <h2 id="handwriting-title">在这里写药名或问题</h2>
+            <p className="eyebrow">{tr("手写输入")}</p>
+            <h2 id="handwriting-title">{tr("在这里写药名或问题")}</h2>
           </div>
           <button
             type="button"
             className="icon-btn"
-            aria-label="关闭手写输入"
+            aria-label={tr("关闭手写输入")}
             onClick={onClose}
           >
             <X size={22} aria-hidden="true" />
@@ -103,13 +151,19 @@ export function HandwritingPad({
           className="handwriting-canvas"
           width={1000}
           height={360}
-          aria-label="手写输入画板"
+          aria-label={tr("手写输入画板")}
           onPointerDown={(event) => {
             const point = pointerPosition(event);
             const context = canvasRef.current?.getContext("2d");
             if (!point || !context) return;
             drawingRef.current = true;
             event.currentTarget.setPointerCapture(event.pointerId);
+            historyRef.current.push(
+              context.getImageData(0, 0, canvasRef.current!.width, canvasRef.current!.height)
+            );
+            if (historyRef.current.length > 12) {
+              historyRef.current.shift();
+            }
             context.beginPath();
             context.moveTo(point.x, point.y);
           }}
@@ -155,6 +209,15 @@ export function HandwritingPad({
               <PenLine size={20} aria-hidden="true" />
             )}
             {recognizing ? "正在识别手写" : "识别手写并填入"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-large"
+            disabled={recognizing}
+            onClick={undoLastStroke}
+          >
+            <Undo2 size={20} aria-hidden="true" />
+            撤销一笔
           </button>
           <button
             type="button"
