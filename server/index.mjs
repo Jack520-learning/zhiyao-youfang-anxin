@@ -1691,60 +1691,23 @@ const DIALECT_LANGUAGE_HINTS = {
   jiangxi: "zh-jx"
 };
 
-const DIALECT_TTS_INSTRUCTION_OVERRIDES = {
-  tianjin:
-    "请用纯正、地道的天津话（天津卫口音）朗读。用天津话口语：您了、甭、嘛、介事、麻利儿、不得劲儿、掰扯、拿不准；不要演成北京话，也不要用普通话书面腔。声调、儿化、发音、词汇和语序必须保持天津话特点。",
-  shandong:
-    "请用纯正、地道的山东话朗读。用山东话口语：咱、甭、咋办、弄不明白、不得劲、拿不准、搭把手；不要使用普通话、河南话或北京话。声调、发音、词汇、语气和语序必须保持山东话特点。",
-  shanxi:
-    "请用纯正、地道的山西话（晋语）表达，不要换成陕西话、北京话或普通话。用山西方言口语：咱、甭、甚、咋、甚会儿、不得劲、拿不准、核计；声调、发音、词汇和语气必须保持晋语特点。",
-  yunnan:
-    "请用纯正、地道的云南话（昆明话）朗读。用云南话口语：莫、哪样、咋个整、款清楚、要得、板扎、不得劲；不要套用四川话或普通话。声调、发音、词汇、语气和语序必须保持云南话特点。",
-  anhui:
-    "请用纯正、地道的安徽话（合肥话）朗读。用安徽口语：莫、么事、咋搞、先生、搞不清、不得劲、拿不准；不要使用普通话或湖南话。声调、发音、词汇、语气和语序必须保持安徽话特点。",
-  jiangsu:
-    "请用纯正、地道的南京话（江苏话）朗读。用南京话口语：您、嫑、阿要、多大事啊、先生、搞不清、不得劲、拿不准；不要使用普通话、四川话或粤语。声调、发音、词汇、语气和语序必须保持南京话特点。",
-  chaoshan:
-    "请用纯正、地道的潮汕话（潮州话）朗读。用潮汕话口语：汝、我、莫、爱、食、呾、做呢、底时、家己、无清楚、紧；不要混入普通话、闽南语或广府粤语。声调、发音、词汇、语气和语序必须保持潮汕话特点。",
-  minnan:
-    "请用纯正、地道的闽南语（福建闽南话）朗读。用闽南语口语：汝、毋通、袂记、按怎、食、佮、紧、无清楚、囝；不要使用普通话、四川话或粤语。声调、发音、词汇、语气和语序必须保持闽南语特点，不要夹杂普通话。",
-  taiwan:
-    "请用纯正、地道的台湾话（台湾闽南语）朗读。用台湾闽南语口语：汝、毋通、袂记、按怎、欲按怎、当时、食、紧、予；不要使用普通话、四川话或泉州腔套话。声调、发音、词汇、语气和语序必须保持台湾闽南语特点。",
-  fuzhou:
-    "请用纯正、地道的福州话（闽东话）朗读。用福州话口语：汝、伓通、食、共、其、乜候、勿清、紧；不要改成闽南话、普通话或粤语。声调、发音、词汇、语气和语序必须保持福州话特点。",
-  putian:
-    "请用纯正、地道的莆仙话（莆田话）朗读。用莆仙话口语：汝、伓通、食、共、按怎、无清、紧；不要用闽南话、福州话或普通话混充莆仙话。声调、发音、词汇、语气和语序必须保持莆仙话特点。",
-  hakka:
-    "请用纯正、地道的客家话朗读。用客家话口语：涯、你、唔好、做么个、仰般、食、黏紧、寻先生、共下；不要改成普通话、粤语或赣语。声调、发音、词汇、语气和语序必须保持客家话特点。",
-  hainan:
-    "请用海南琼语（海南话）朗读。用海南话口语：汝、瓦、无通、做乜、乜时候、食、共、紧；不要使用普通话或闽南语。声调、发音、词汇、语气和语序必须保持海南话特点。",
-  guangxi:
-    "请全程用纯正、地道的广西桂南平话（南宁平话）朗读。用广西平话口语：你、唔好、做乜、点样、边时、食、共、拿唔准；不要使用普通话、粤语或西南官话。声调、发音、词汇、语气和语序必须保持南宁平话特点。"
-};
-
 function dialectSpeechInstruction(
   dialect,
   customDialectName,
   voiceMode = "warm"
 ) {
-  if (dialect === "guangxi") {
-    const role =
-      voiceMode === "male" || voiceMode === "calm"
-        ? "一个土生土长、只会讲广西南宁平话的大哥"
-        : "一个土生土长、只会讲广西南宁平话的大姐";
-    return `你现在是${role}。${DIALECT_TTS_INSTRUCTION_OVERRIDES.guangxi}`;
-  }
-  const override = DIALECT_TTS_INSTRUCTION_OVERRIDES[dialect];
-  if (override) return override;
   const label =
     dialect === "custom"
       ? customDialectName || "用户指定的方言"
       : DIALECT_PROMPT_LABELS[dialect] || "中文方言";
-  const styleGuide =
-    dialect !== "custom"
-      ? DIALECT_STYLE_GUIDES[dialect] || ""
-      : "";
-  return `请使用纯正、地道的${label}朗读。${styleGuide ? `${styleGuide} ` : ""}声调、发音、词汇、语气和语序必须保持${label}特点，不要使用普通话书面腔，也不要夹杂其他方言；药名、剂量和数字保持清楚准确。`;
+  const base = `请用${label}表达。`;
+  if (voiceMode === "male") {
+    return `${base}语气清晰有精神。`;
+  }
+  if (voiceMode === "calm") {
+    return `${base}语气平和自然。`;
+  }
+  return base;
 }
 
 function voiceModeInstruction(voiceMode, locale) {
@@ -1812,11 +1775,11 @@ function resolveTtsDialectOptions(
     return {
       languageHints: [],
       textPrefix: "",
-      instruction: `${tone} ${dialectSpeechInstruction(
+      instruction: dialectSpeechInstruction(
         dialect,
         customDialectName,
         voiceMode
-      )}`
+      )
     };
   }
   const hint = DIALECT_LANGUAGE_HINTS[dialect];
