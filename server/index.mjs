@@ -1588,6 +1588,12 @@ const systemVoices = {
 const multilingualVoices = {
   warm: "longanhuan_v3.1",
   clear: "longanfengyue_v3.1",
+  male: "longanyang_v3.1",
+  calm: "longcheng_v3.1"
+};
+const plusDialectVoices = {
+  warm: "longanhuan_v3.1",
+  clear: "longanfengyue_v3.1",
   male: "xunanchuan_v3.1",
   calm: "xunanchuan_v3.1"
 };
@@ -1648,8 +1654,14 @@ function resolveSystemVoice(voiceMode, locale, dialect) {
   if (dialect === "mandarin") {
     return { voice: systemVoices[mode], configured: true };
   }
+  if (dialect === "custom" || PLUS_DIALECTS.has(dialect)) {
+    return {
+      voice: plusDialectVoices[mode],
+      configured: false
+    };
+  }
   return {
-    voice: multilingualVoices[mode],
+    voice: systemVoices[mode],
     configured: false
   };
 }
@@ -1742,7 +1754,7 @@ function voiceModeInstruction(voiceMode, locale) {
       warm: "Read gently, warmly, and naturally.",
       clear: "Read in a bright, crisp, clearly articulated voice at a moderate pace.",
       male: "Read in a clear, direct, natural male voice at a moderate pace.",
-      calm: "Read in a calm, steady, slightly slower male voice with a reassuring tone."
+      calm: "Read in a calm, steady male voice with a reassuring tone."
     }[mode];
   }
   if (locale === "ko-KR") {
@@ -1750,14 +1762,14 @@ function voiceModeInstruction(voiceMode, locale) {
       warm: "따뜻하고 부드럽고 자연스럽게 읽어 주세요.",
       clear: "밝고 또렷하게, 적당한 속도로 읽어 주세요.",
       male: "선명하고 자연스러운 남성 목소리로 적당한 속도로 읽어 주세요.",
-      calm: "차분하고 안정적이며 조금 느린 남성 목소리로 읽어 주세요."
+      calm: "차분하고 안정적인 남성 목소리로 읽어 주세요."
     }[mode];
   }
   return {
     warm: "请用温和亲切、自然舒缓的女声朗读。",
     clear: "请用明亮清透、吐字清楚、语速适中的女声朗读。",
     male: "请用清晰利落、有精神的男声朗读，语速适中。",
-    calm: "请用低沉、沉稳、从容、语速稍慢的男声朗读。"
+    calm: "请用低沉、沉稳、从容的男声朗读。"
   }[mode];
 }
 
@@ -2446,7 +2458,7 @@ function assistantLanguageInstruction(payload) {
       : DIALECT_PROMPT_LABELS[dialect] || "普通话";
   return dialect === "mandarin"
     ? "必须使用简洁、温和的普通话回答。"
-    : `必须整段使用“${dialectLabel}”的方言口语回答。${DIALECT_STYLE_GUIDES[dialect] || "使用用户指定方言的真实词汇和语序。"} 除药名、剂量、数字、120 和必要医疗专名外，不得夹带普通话书面句、通用普通话模板或其他方言。标题、解释、过渡词和行动句也必须是本方言自然表达；风险等级、剂量边界和求助动作必须完整准确。`;
+    : `必须整段使用“${dialectLabel}”的方言口语回答。${DIALECT_STYLE_GUIDES[dialect] || "使用用户指定方言的真实词汇和语序。"} 除药名、剂量、数字、120 和必要医疗专名外，不得夹带普通话书面句、通用普通话模板或其他方言。称呼、问候、代词、动词、连接词、提醒句和行动句都必须使用地道方言词，禁止使用“您好、请注意、建议您、按照医生指导、如有不适”等普通话客服套句。风险等级、剂量边界和求助动作必须完整准确。`;
 }
 
 function answerLanguageStyleNote(payload) {
@@ -2464,7 +2476,7 @@ function answerLanguageStyleNote(payload) {
         ? String(payload.customDialectName || "").trim().slice(0, 24) ||
           "用户指定方言"
         : DIALECT_PROMPT_LABELS[dialect] || "普通话";
-    return `表达规则：全文使用“${dialectLabel}”。${DIALECT_STYLE_GUIDES[dialect] || "使用该方言真实词汇和语序。"} 不得只用普通话句子外加几个语气词，不得混入其他地区方言；药名、剂量数字、120、风险等级、禁忌和求助要求必须保持准确。`;
+    return `表达规则：全文使用“${dialectLabel}”。${DIALECT_STYLE_GUIDES[dialect] || "使用该方言真实词汇和语序。"} 不得只用普通话句子外加几个语气词，不得混入其他地区方言；称呼、问候、连接词和提醒句必须换成地道方言表达，禁止照搬普通话客服套句。药名、剂量数字、120、风险等级、禁忌和求助要求必须保持准确。`;
   }
   return "";
 }
