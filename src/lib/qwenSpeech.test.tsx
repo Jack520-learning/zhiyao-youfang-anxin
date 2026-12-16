@@ -133,7 +133,7 @@ describe("useQwenSpeechRecognition hold behavior", () => {
 
     await act(async () => {
       buttons[0].click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 360));
     });
     await act(async () => {
       buttons[1].click();
@@ -189,7 +189,7 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     const buttons = document.querySelectorAll("button");
     await act(async () => {
       buttons[0].click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 360));
     });
     await act(async () => {
       buttons[1].click();
@@ -211,6 +211,41 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     expect(results.at(-1)?.metadata?.audioDurationMs).toBeGreaterThanOrEqual(
       0
     );
+    await act(async () => root.unmount());
+  });
+
+  it("reports an empty recording without calling speech recognition", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const results: QwenSpeechMetadata[] = [];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <Harness
+          detectDialect
+          onResult={(_text, metadata) => {
+            if (metadata) results.push(metadata);
+          }}
+        />
+      );
+    });
+    const buttons = document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(results.at(-1)).toMatchObject({
+      emptyAudio: true,
+      audioMimeType: "audio/webm"
+    });
+    expect(results.at(-1)?.audioDurationMs).toBeLessThan(300);
     await act(async () => root.unmount());
   });
 });

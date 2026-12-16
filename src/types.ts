@@ -98,6 +98,7 @@ export interface ChatMessage {
   dialectName?: string;
   voiceOnly?: boolean;
   voiceTranscript?: string;
+  emptyAudio?: boolean;
   audioDataUrl?: string;
   audioDurationMs?: number;
   answerMode?: "quick" | "safety" | "detailed";

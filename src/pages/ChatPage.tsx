@@ -40,6 +40,7 @@ import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { CameraCaptureModal } from "../components/CameraCaptureModal";
 import { DiscoveryNav } from "../components/DiscoveryNav";
+import { VoiceMessagePlayer } from "../components/VoiceMessagePlayer";
 import { createId } from "../lib/ids";
 import { answerWithRules, checkNewMedication } from "../lib/riskEngine";
 import { sendConcernAlert } from "../lib/cloud";
@@ -147,6 +148,7 @@ import {
   findOrCreateLearnedDialect,
   normalizeDetectedDialect
 } from "../lib/learnedDialects";
+import { isTooShortVoiceCapture } from "../lib/voiceCapture";
 import {
   detectTextLanguage,
   resolveInputLanguage,
@@ -421,6 +423,20 @@ export function ChatPage() {
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [groupError, setGroupError] = useState("");
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("chat-collapsed-groups") || "[]"
+      );
+      return Array.isArray(saved)
+        ? saved
+            .filter((id): id is string => typeof id === "string")
+            .slice(0, 50)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState("");
   const streamingMessageIdRef = useRef("");
@@ -457,6 +473,17 @@ export function ChatPage() {
   const speechRunRef = useRef(0);
   const regenerationVariationRef = useRef(0);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "chat-collapsed-groups",
+        JSON.stringify(collapsedGroupIds)
+      );
+    } catch {
+      // Local storage can be unavailable in private browsing modes.
+    }
+  }, [collapsedGroupIds]);
+
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
       if (voiceInputMode === "voiceOnly") {
@@ -464,10 +491,11 @@ export function ChatPage() {
           transcript,
           metadata?.detectedDialect,
           metadata?.audioDataUrl,
-          metadata?.audioDurationMs
+          metadata?.audioDurationMs,
+          metadata?.emptyAudio
         );
       } else {
-        setInput(transcript);
+        setInput(metadata?.emptyAudio ? "" : transcript);
         setSpeechNotice("");
       }
     },
@@ -703,6 +731,11 @@ export function ChatPage() {
     ].join("|");
     if (initialQueryHandled.current === signature) return;
     initialQueryHandled.current = signature;
+    setCollapsedGroupIds((current) =>
+      current.includes(groupId)
+        ? current.filter((id) => id !== groupId)
+        : current
+    );
     const conversationId = ensureGroupConversation(groupId);
     const target = useAppStore
       .getState()
@@ -786,8 +819,19 @@ export function ChatPage() {
     transcript: string,
     detectedDialect?: string,
     audioDataUrl?: string,
-    audioDurationMs?: number
+    audioDurationMs?: number,
+    emptyAudio = false
   ) {
+    const cleanTranscript = transcript.trim();
+    if (
+      emptyAudio ||
+      !cleanTranscript ||
+      isTooShortVoiceCapture(audioDurationMs)
+    ) {
+      submitEmptyVoiceInput(audioDataUrl, audioDurationMs);
+      return;
+    }
+    setSpeechNotice("");
     const normalized = normalizeDetectedDialect(detectedDialect);
     const state = useAppStore.getState();
     const existingLearned = state.preferences.learnedDialects ?? [];
@@ -828,6 +872,77 @@ export function ChatPage() {
       voiceAudioDataUrl: audioDataUrl,
       voiceAudioDurationMs: audioDurationMs
     });
+  }
+
+  function submitEmptyVoiceInput(
+    audioDataUrl?: string,
+    audioDurationMs?: number
+  ) {
+    const responseLanguage = activeLocale;
+    const responseDialect =
+      responseLanguage === "zh-CN" ? activeDialect : "mandarin";
+    const voiceInputLabel = translateStaticText(
+      "语音输入（不转文字）",
+      responseLanguage
+    );
+    const reply = translateStaticText(
+      "没有录到声音，请再按住说一次。",
+      responseLanguage
+    );
+    const state = useAppStore.getState();
+    const liveConversation = state.conversations.find(
+      (conversation) =>
+        conversation.id === state.activeConversationId
+    );
+    const liveGroupId = resolveConversationGroupId(
+      liveConversation?.groupId,
+      conversationGroups
+    );
+    const targetConversationId =
+      view === "home" &&
+      liveConversation?.messages.some(
+        (message) => message.role === "user"
+      )
+        ? createConversation(liveGroupId)
+        : liveConversation?.id ||
+          ensureGroupConversation(liveGroupId);
+    const createdAt = nowIso();
+    addChatMessage(
+      {
+        id: createId("chat"),
+        role: "user",
+        content: "",
+        createdAt,
+        language: responseLanguage,
+        dialect: responseDialect,
+        voiceOnly: true,
+        voiceTranscript: voiceInputLabel,
+        emptyAudio: true,
+        audioDataUrl,
+        audioDurationMs:
+          typeof audioDurationMs === "number"
+            ? audioDurationMs
+            : 0
+      },
+      targetConversationId
+    );
+    addChatMessage(
+      {
+        id: createId("chat"),
+        role: "assistant",
+        content: reply,
+        createdAt: nowIso(),
+        language: responseLanguage,
+        dialect: responseDialect,
+        answerMode: "quick"
+      },
+      targetConversationId
+    );
+    setView("conversation");
+    setInput("");
+    setSpeechNotice(reply);
+    autoScrollRef.current = true;
+    setShowScrollToBottom(false);
   }
 
   async function submitQuestion(
@@ -938,7 +1053,8 @@ export function ChatPage() {
           ? options.voiceAudioDataUrl
           : undefined,
       audioDurationMs:
-        voiceOnly && options?.voiceAudioDurationMs
+        voiceOnly &&
+        typeof options?.voiceAudioDurationMs === "number"
           ? options.voiceAudioDurationMs
           : undefined,
       createdAt: nowIso()
@@ -2037,14 +2153,30 @@ export function ChatPage() {
     setCameraOpen(true);
   }
 
+  function expandConversationGroup(groupId: string) {
+    setCollapsedGroupIds((current) =>
+      current.includes(groupId)
+        ? current.filter((id) => id !== groupId)
+        : current
+    );
+  }
+
+  function toggleConversationGroup(groupId: string) {
+    setCollapsedGroupIds((current) =>
+      current.includes(groupId)
+        ? current.filter((id) => id !== groupId)
+        : [...current, groupId]
+    );
+  }
+
   function startNewConversation(groupId?: string) {
     speech.stop();
-    createConversation(
-      resolveConversationGroupId(
-        groupId || activeConversation?.groupId,
-        conversationGroups
-      )
+    const targetGroupId = resolveConversationGroupId(
+      groupId || activeConversation?.groupId,
+      conversationGroups
     );
+    expandConversationGroup(targetGroupId);
+    createConversation(targetGroupId);
     sessionStorage.removeItem("chat-open-conversation");
     setView("home");
     setInput("");
@@ -2063,6 +2195,7 @@ export function ChatPage() {
       return;
     }
     const groupId = createConversationGroup(cleanName);
+    expandConversationGroup(groupId);
     ensureGroupConversation(groupId);
     setNewGroupName("");
     setNewGroupOpen(false);
@@ -2150,6 +2283,14 @@ export function ChatPage() {
 
   function openConversation(id: string) {
     const conversation = conversations.find((item) => item.id === id);
+    if (conversation) {
+      expandConversationGroup(
+        resolveConversationGroupId(
+          conversation.groupId,
+          conversationGroups
+        )
+      );
+    }
     const hasContent =
       Boolean(conversation?.messages.length) ||
       Boolean(conversation?.medicineContext);
@@ -2403,6 +2544,13 @@ export function ChatPage() {
       .reverse()
       .find((item) => item.role === "user");
     const isStreaming = Boolean(message.pending);
+    const hasVoiceAudioPlayer =
+      message.role === "user" &&
+      message.voiceOnly === true &&
+      Boolean(
+        message.audioDataUrl ||
+          typeof message.audioDurationMs === "number"
+      );
     const needsContentTranslation =
       activeLocale !== "zh-CN" &&
       message.id !== "welcome-message" &&
@@ -2443,6 +2591,11 @@ export function ChatPage() {
     const canRegenerate =
       message.role === "assistant" &&
       !isStreaming &&
+      !previousUserMessage?.emptyAudio &&
+      !(
+        previousUserMessage?.voiceOnly &&
+        isTooShortVoiceCapture(previousUserMessage?.audioDurationMs)
+      ) &&
       !(sending && streamingMessageId === message.id);
     const showSpeakAction =
       (message.role === "assistant" ||
@@ -2480,7 +2633,11 @@ export function ChatPage() {
             {message.role === "assistant" ? tr("智药有方") : tr("您")}
           </div>
         </div>
-        <div className="message-bubble">
+        <div
+          className={`message-bubble ${
+            hasVoiceAudioPlayer ? "voice-message-bubble" : ""
+          }`}
+        >
           {message.role === "assistant" ? (
             <>
               {message.content ? (
@@ -2503,16 +2660,14 @@ export function ChatPage() {
               ) : null}
             </>
           ) : message.voiceOnly ? (
-            message.audioDataUrl ? (
+            hasVoiceAudioPlayer ? (
               <div className="voice-only-audio-message">
                 {message.dialectName ? (
                   <small>{message.dialectName}</small>
                 ) : null}
-                <audio
-                  controls
-                  preload="metadata"
+                <VoiceMessagePlayer
                   src={message.audioDataUrl}
-                  aria-label={tr("语音输入（不转文字）")}
+                  durationMs={message.audioDurationMs}
                 />
               </div>
             ) : (
@@ -2897,97 +3052,134 @@ export function ChatPage() {
             ) : null}
             <div className="ai-conversation-list">
               {groupedConversationSections.map(
-                ({ group, conversations: groupConversations }) => (
-                  <section
-                    className="ai-conversation-group"
-                    key={group.id}
-                  >
-                    <div className="ai-conversation-group-heading">
-                      <span>
-                        <strong>{tr(group.name)}</strong>
-                        <small>
-                          {tr("{count} 个对话", {
-                            count: groupConversations.length
-                          })}
-                        </small>
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={tr("在“{group}”中新建对话", {
-                          group: tr(group.name)
-                        })}
-                        title={tr("在此分组新建对话")}
-                        onClick={() => startNewConversation(group.id)}
-                      >
-                        <Plus size={15} aria-hidden="true" />
-                      </button>
-                    </div>
-                    {groupConversations.length ? (
-                      groupConversations.map((conversation) => (
-                        <div
-                          className={`ai-conversation-item ${
-                            conversation.id === activeConversationId
-                              ? "active"
-                              : ""
-                          }`}
-                          key={conversation.id}
+                ({ group, conversations: groupConversations }) => {
+                  const isCollapsed = collapsedGroupIds.includes(
+                    group.id
+                  );
+                  return (
+                    <section
+                      className={`ai-conversation-group ${
+                        isCollapsed ? "is-collapsed" : ""
+                      }`}
+                      key={group.id}
+                    >
+                      <div className="ai-conversation-group-heading">
+                        <button
+                          type="button"
+                          className="ai-conversation-group-toggle"
+                          aria-expanded={!isCollapsed}
+                          aria-label={tr(
+                            isCollapsed
+                              ? "展开“{group}”分组"
+                              : "收起“{group}”分组",
+                            { group: tr(group.name) }
+                          )}
+                          title={tr(
+                            isCollapsed ? "展开分组" : "收起分组"
+                          )}
+                          onClick={() =>
+                            toggleConversationGroup(group.id)
+                          }
                         >
-                          <button
-                            type="button"
-                            className="ai-conversation-open"
-                            onClick={() =>
-                              openConversation(conversation.id)
-                            }
-                          >
-                            <MessageSquareText
-                              size={17}
+                          {isCollapsed ? (
+                            <ChevronRight
+                              size={15}
                               aria-hidden="true"
                             />
-                            <span>
-                              <strong>
-                                {displayConversationTitleText(
-                                  conversation.title
-                                )}
-                              </strong>
-                              <small>
-                                {new Date(
-                                  conversation.updatedAt
-                                ).toLocaleString(getAppLocale(), {
-                                  month: "numeric",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit"
-                                })}
-                              </small>
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            className="ai-conversation-delete"
-                            aria-label={tr("删除对话：{title}", {
-                              title: displayConversationTitleText(
-                                conversation.title
-                              )
+                          ) : (
+                            <ChevronDown
+                              size={15}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                        <span>
+                          <strong>{tr(group.name)}</strong>
+                          <small>
+                            {tr("{count} 个对话", {
+                              count: groupConversations.length
                             })}
-                            title={tr("删除对话")}
-                            onClick={() =>
-                              removeConversation(
-                                conversation.id,
-                                conversation.title
-                              )
-                            }
+                          </small>
+                        </span>
+                        <button
+                          type="button"
+                          className="ai-conversation-group-add"
+                          aria-label={tr("在“{group}”中新建对话", {
+                            group: tr(group.name)
+                          })}
+                          title={tr("在此分组新建对话")}
+                          onClick={() => startNewConversation(group.id)}
+                        >
+                          <Plus size={15} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {isCollapsed ? null : groupConversations.length ? (
+                        groupConversations.map((conversation) => (
+                          <div
+                            className={`ai-conversation-item ${
+                              conversation.id === activeConversationId
+                                ? "active"
+                                : ""
+                            }`}
+                            key={conversation.id}
                           >
-                            <Trash2 size={16} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="ai-group-empty">
-                        {tr("这个分组还没有对话")}
-                      </p>
-                    )}
-                  </section>
-                )
+                            <button
+                              type="button"
+                              className="ai-conversation-open"
+                              onClick={() =>
+                                openConversation(conversation.id)
+                              }
+                            >
+                              <MessageSquareText
+                                size={17}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                <strong>
+                                  {displayConversationTitleText(
+                                    conversation.title
+                                  )}
+                                </strong>
+                                <small>
+                                  {new Date(
+                                    conversation.updatedAt
+                                  ).toLocaleString(getAppLocale(), {
+                                    month: "numeric",
+                                    day: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit"
+                                  })}
+                                </small>
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className="ai-conversation-delete"
+                              aria-label={tr("删除对话：{title}", {
+                                title: displayConversationTitleText(
+                                  conversation.title
+                                )
+                              })}
+                              title={tr("删除对话")}
+                              onClick={() =>
+                                removeConversation(
+                                  conversation.id,
+                                  conversation.title
+                                )
+                              }
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="ai-group-empty">
+                          {tr("这个分组还没有对话")}
+                        </p>
+                      )}
+                    </section>
+                  );
+                }
               )}
             </div>
           </aside>

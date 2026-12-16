@@ -6,6 +6,7 @@ import {
   getCustomDialectName,
   tr
 } from "./i18n";
+import { isTooShortVoiceCapture } from "./voiceCapture";
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,6 +22,7 @@ export interface QwenSpeechMetadata {
   audioDataUrl?: string;
   audioMimeType?: string;
   audioDurationMs?: number;
+  emptyAudio?: boolean;
 }
 
 export interface QwenSpeechOptions {
@@ -111,7 +113,27 @@ export function useQwenSpeechRecognition(
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || mimeType || "audio/webm"
         });
-        if (!blob.size) {
+        const audioDurationMs = Math.max(
+          0,
+          Date.now() - startedAtRef.current
+        );
+        const emptyAudio =
+          !blob.size || isTooShortVoiceCapture(audioDurationMs);
+        if (emptyAudio) {
+          let audioDataUrl: string | undefined;
+          if (blob.size) {
+            try {
+              audioDataUrl = await blobToDataUrl(blob);
+            } catch {
+              audioDataUrl = undefined;
+            }
+          }
+          callbackRef.current("", {
+            audioDataUrl,
+            audioMimeType: blob.size ? blob.type : undefined,
+            audioDurationMs,
+            emptyAudio: true
+          });
           setError(
             tr("没有录到声音，请再按住说一次。")
           );
@@ -121,10 +143,6 @@ export function useQwenSpeechRecognition(
         setInterim(`${tr("正在识别语音")}…`);
         try {
           const audioDataUrl = await blobToDataUrl(blob);
-          const audioDurationMs = Math.max(
-            0,
-            Date.now() - startedAtRef.current
-          );
           const response = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },

@@ -26,6 +26,7 @@ describe("ChatPage new conversation", () => {
     Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
     document.body.innerHTML = '<div id="root"></div>';
     sessionStorage.clear();
+    localStorage.removeItem("chat-collapsed-groups");
 
     const createdAt = "2026-12-14T09:00:00.000Z";
     const conversation = {
@@ -185,6 +186,36 @@ describe("ChatPage new conversation", () => {
       ).some((item) => item.textContent === "高血压用药")
     ).toBe(true);
 
+    const catalogGroup = Array.from(
+      document.querySelectorAll(".ai-conversation-group")
+    ).find(
+      (group) =>
+        group.querySelector(
+          ".ai-conversation-group-heading strong"
+        )?.textContent === "药品百科"
+    );
+    const collapseButton = catalogGroup?.querySelector<HTMLButtonElement>(
+      'button[aria-label="收起“药品百科”分组"]'
+    );
+    expect(collapseButton).not.toBeNull();
+    await act(async () => collapseButton!.click());
+    expect(catalogGroup?.classList.contains("is-collapsed")).toBe(true);
+    expect(
+      catalogGroup?.querySelector(".ai-conversation-item")
+    ).toBeNull();
+    expect(localStorage.getItem("chat-collapsed-groups")).toContain(
+      '"catalog"'
+    );
+
+    const expandButton = catalogGroup?.querySelector<HTMLButtonElement>(
+      'button[aria-label="展开“药品百科”分组"]'
+    );
+    await act(async () => expandButton!.click());
+    expect(catalogGroup?.classList.contains("is-collapsed")).toBe(false);
+    expect(
+      catalogGroup?.querySelector(".ai-conversation-item")
+    ).not.toBeNull();
+
     await act(async () => root.unmount());
   });
 
@@ -273,11 +304,69 @@ describe("ChatPage new conversation", () => {
     expect(audio?.getAttribute("src")).toBe(
       "data:audio/webm;base64,AAAA"
     );
-    expect(audio?.controls).toBe(true);
+    expect(audio?.controls).toBe(false);
+    expect(
+      audioMessage?.querySelector(".voice-message-player")
+    ).not.toBeNull();
+    expect(
+      audioMessage?.querySelector(".voice-message-play")
+    ).not.toBeNull();
     expect(audioMessage?.textContent).toContain("东北话（我的语音）");
+    expect(audioMessage?.textContent).toContain("0:02");
     expect(
       document.querySelector(".message.user .message-bubble")?.textContent
     ).not.toContain("语音输入（不转文字）");
+
+    await act(async () => root.unmount());
+  });
+
+  it("shows a clear empty-recording bar instead of a 0-second native player", async () => {
+    const createdAt = "2026-12-16T04:25:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      activeConversationId: "conversation-empty-voice",
+      conversations: [
+        {
+          id: "conversation-empty-voice",
+          title: "空语音提示",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "empty-voice-message",
+              role: "user" as const,
+              content: "",
+              createdAt,
+              voiceOnly: true,
+              voiceTranscript: "语音输入（不转文字）",
+              emptyAudio: true,
+              audioDataUrl: "data:audio/webm;base64,AAAA",
+              audioDurationMs: 0
+            }
+          ]
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const audioMessage = document.querySelector(
+      ".voice-only-audio-message"
+    );
+    expect(
+      audioMessage?.querySelector(".voice-message-player.is-empty")
+    ).not.toBeNull();
+    expect(audioMessage?.textContent).toContain(
+      "没有录到声音，请再按住说一次。"
+    );
+    expect(audioMessage?.querySelector("audio")).toBeNull();
+    expect(audioMessage?.querySelector("audio[controls]")).toBeNull();
 
     await act(async () => root.unmount());
   });
