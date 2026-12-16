@@ -7072,16 +7072,9 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--muted);
 }
 
-.ai-voice-mode-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 9px 0;
-}
-
 .ai-voice-mode-switch {
   display: inline-grid;
+  flex: 0 0 auto;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
   border: 1px solid var(--line);
@@ -7099,11 +7092,24 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--muted);
   font-size: calc(11px * var(--font-scale));
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .ai-voice-mode-switch button.active {
   background: var(--primary);
   color: #fff;
+}
+
+.ai-composer-voice-mode {
+  margin-left: 1px;
+  padding: 2px;
+  border-radius: 10px;
+}
+
+.ai-composer-voice-mode button {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: calc(10px * var(--font-scale));
 }
 
 .ai-voice-mode-hint {
@@ -7127,6 +7133,29 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--primary);
   font-size: calc(11px * var(--font-scale));
   font-weight: 650;
+}
+
+.voice-only-audio-message {
+  display: flex;
+  min-width: min(320px, 58vw);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.voice-only-audio-message small {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: rgba(15, 107, 85, 0.1);
+  color: var(--primary);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 650;
+}
+
+.voice-only-audio-message audio {
+  width: 100%;
+  min-width: 240px;
+  height: 38px;
 }
 
 .ai-voice-status {
@@ -7327,6 +7356,27 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   .ai-send-button {
     width: 44px;
     height: 44px;
+  }
+
+  .ai-composer-leading {
+    gap: 4px;
+  }
+
+  .ai-composer-voice-mode {
+    padding: 2px;
+  }
+
+  .ai-composer-voice-mode button {
+    padding: 3px 6px;
+    font-size: calc(9px * var(--font-scale));
+  }
+
+  .voice-only-audio-message {
+    min-width: min(260px, 72vw);
+  }
+
+  .voice-only-audio-message audio {
+    min-width: 210px;
   }
 
   .ai-voice-status {

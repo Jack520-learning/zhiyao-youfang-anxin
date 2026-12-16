@@ -1791,7 +1791,9 @@ export const useAppStore = create<AppStore>()(
             ),
             messages: conversation.messages.map((message) => ({
               ...message,
-              imageDataUrls: undefined
+              imageDataUrls: undefined,
+              audioDataUrl: undefined,
+              audioDurationMs: undefined
             }))
           })),
           preferences: {

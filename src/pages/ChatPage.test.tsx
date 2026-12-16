@@ -211,6 +211,8 @@ describe("ChatPage new conversation", () => {
     ).find((button) => button.textContent?.trim() === "不转文字");
     expect(transcribe).toBeTruthy();
     expect(voiceOnly).toBeTruthy();
+    expect(voiceOnly?.closest(".ai-composer-leading")).not.toBeNull();
+    expect(document.querySelector(".ai-voice-mode-row")).toBeNull();
     expect(transcribe?.getAttribute("aria-pressed")).toBe("true");
 
     await act(async () => voiceOnly!.click());
@@ -221,6 +223,61 @@ describe("ChatPage new conversation", () => {
     expect(
       document.querySelector(".ai-voice-mode-hint")?.textContent
     ).toContain("自动识别方言");
+
+    await act(async () => root.unmount());
+  });
+
+  it("renders a playable audio clip for a voice-only message", async () => {
+    const createdAt = "2026-12-16T04:20:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      activeConversationId: "conversation-voice-audio",
+      conversations: [
+        {
+          id: "conversation-voice-audio",
+          title: "这个药怎么吃",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "voice-audio-message",
+              role: "user" as const,
+              content: "",
+              createdAt,
+              language: "zh-CN" as const,
+              dialect: "northeastern" as const,
+              dialectName: "东北话（我的语音）",
+              voiceOnly: true,
+              voiceTranscript: "这个药怎么吃",
+              audioDataUrl: "data:audio/webm;base64,AAAA",
+              audioDurationMs: 2100
+            }
+          ]
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const audioMessage = document.querySelector(
+      ".voice-only-audio-message"
+    );
+    const audio = audioMessage?.querySelector("audio");
+    expect(audio).not.toBeNull();
+    expect(audio?.getAttribute("src")).toBe(
+      "data:audio/webm;base64,AAAA"
+    );
+    expect(audio?.controls).toBe(true);
+    expect(audioMessage?.textContent).toContain("东北话（我的语音）");
+    expect(
+      document.querySelector(".message.user .message-bubble")?.textContent
+    ).not.toContain("语音输入（不转文字）");
 
     await act(async () => root.unmount());
   });

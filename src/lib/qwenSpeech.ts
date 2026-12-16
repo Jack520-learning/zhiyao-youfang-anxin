@@ -18,6 +18,9 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 export interface QwenSpeechMetadata {
   detectedDialect?: string;
+  audioDataUrl?: string;
+  audioMimeType?: string;
+  audioDurationMs?: number;
 }
 
 export interface QwenSpeechOptions {
@@ -36,6 +39,7 @@ export function useQwenSpeechRecognition(
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const startedAtRef = useRef(0);
   const holdingRef = useRef(false);
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -117,6 +121,10 @@ export function useQwenSpeechRecognition(
         setInterim(`${tr("正在识别语音")}…`);
         try {
           const audioDataUrl = await blobToDataUrl(blob);
+          const audioDurationMs = Math.max(
+            0,
+            Date.now() - startedAtRef.current
+          );
           const response = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -142,7 +150,10 @@ export function useQwenSpeechRecognition(
             );
           }
           callbackRef.current(payload.text, {
-            detectedDialect: payload.detectedDialect
+            detectedDialect: payload.detectedDialect,
+            audioDataUrl,
+            audioMimeType: blob.type,
+            audioDurationMs
           });
         } catch (transcriptionError) {
           setError(
@@ -157,6 +168,7 @@ export function useQwenSpeechRecognition(
         }
       };
       recorderRef.current = recorder;
+      startedAtRef.current = Date.now();
       recorder.start(180);
       setListening(true);
     } catch {

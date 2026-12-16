@@ -200,6 +200,8 @@ interface SubmitQuestionOptions {
   voiceOnly?: boolean;
   dialectOverride?: ChineseDialect;
   dialectNameOverride?: string;
+  voiceAudioDataUrl?: string;
+  voiceAudioDurationMs?: number;
 }
 
 const composerSkills: Array<{
@@ -460,7 +462,9 @@ export function ChatPage() {
       if (voiceInputMode === "voiceOnly") {
         void submitVoiceOnlyInput(
           transcript,
-          metadata?.detectedDialect
+          metadata?.detectedDialect,
+          metadata?.audioDataUrl,
+          metadata?.audioDurationMs
         );
       } else {
         setInput(transcript);
@@ -780,7 +784,9 @@ export function ChatPage() {
 
   async function submitVoiceOnlyInput(
     transcript: string,
-    detectedDialect?: string
+    detectedDialect?: string,
+    audioDataUrl?: string,
+    audioDurationMs?: number
   ) {
     const normalized = normalizeDetectedDialect(detectedDialect);
     const state = useAppStore.getState();
@@ -818,7 +824,9 @@ export function ChatPage() {
     await submitQuestion(transcript, true, {
       voiceOnly: true,
       dialectOverride,
-      dialectNameOverride
+      dialectNameOverride,
+      voiceAudioDataUrl: audioDataUrl,
+      voiceAudioDurationMs: audioDurationMs
     });
   }
 
@@ -910,18 +918,29 @@ export function ChatPage() {
         ? `${regenerateMessageId}-question`
         : createId("chat"),
       role: "user",
-      content: voiceOnly
-        ? translateStaticText(
-            "语音输入（不转文字）",
-            responseLanguage
-          )
-        : clean,
+      content:
+        voiceOnly && options?.voiceAudioDataUrl
+          ? ""
+          : voiceOnly
+            ? translateStaticText(
+                "语音输入（不转文字）",
+                responseLanguage
+              )
+            : clean,
       language: responseLanguage,
       dialect: responseDialect,
       dialectName:
         responseCustomDialectName || undefined,
       voiceOnly: voiceOnly || undefined,
       voiceTranscript: voiceOnly ? clean : undefined,
+      audioDataUrl:
+        voiceOnly && options?.voiceAudioDataUrl
+          ? options.voiceAudioDataUrl
+          : undefined,
+      audioDurationMs:
+        voiceOnly && options?.voiceAudioDurationMs
+          ? options.voiceAudioDurationMs
+          : undefined,
       createdAt: nowIso()
     };
     if (!isRegeneration) {
@@ -2484,13 +2503,27 @@ export function ChatPage() {
               ) : null}
             </>
           ) : message.voiceOnly ? (
-            <span className="voice-only-message">
-              <Mic size={17} aria-hidden="true" />
-              <span>{tr("语音输入（不转文字）")}</span>
-              {message.dialectName ? (
-                <small>{message.dialectName}</small>
-              ) : null}
-            </span>
+            message.audioDataUrl ? (
+              <div className="voice-only-audio-message">
+                {message.dialectName ? (
+                  <small>{message.dialectName}</small>
+                ) : null}
+                <audio
+                  controls
+                  preload="metadata"
+                  src={message.audioDataUrl}
+                  aria-label={tr("语音输入（不转文字）")}
+                />
+              </div>
+            ) : (
+              <span className="voice-only-message">
+                <Mic size={17} aria-hidden="true" />
+                <span>{tr("语音输入（不转文字）")}</span>
+                {message.dialectName ? (
+                  <small>{message.dialectName}</small>
+                ) : null}
+              </span>
+            )
           ) : (
             needsContentTranslation ? (
               displayMessageContent ? (
@@ -3171,6 +3204,53 @@ export function ChatPage() {
                     <Mic size={21} aria-hidden="true" />
                   )}
                 </button>
+                <div
+                  className="ai-voice-mode-switch ai-composer-voice-mode"
+                  role="group"
+                  aria-label={tr("语音输入方式")}
+                >
+                  <button
+                    type="button"
+                    className={
+                      voiceInputMode === "transcribe" ? "active" : ""
+                    }
+                    aria-pressed={voiceInputMode === "transcribe"}
+                    title={tr("识别后把文字填入输入框")}
+                    onClick={() => {
+                      if (speech.listening || speech.processing) {
+                        speech.stop();
+                      }
+                      setVoiceInputMode("transcribe");
+                      speech.clearError();
+                    }}
+                  >
+                    {tr("转文字")}
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      voiceInputMode === "voiceOnly" ? "active" : ""
+                    }
+                    aria-pressed={voiceInputMode === "voiceOnly"}
+                    title={tr("不转文字，按输入方言回答和朗读")}
+                    onClick={() => {
+                      if (speech.listening || speech.processing) {
+                        speech.stop();
+                      }
+                      setVoiceInputMode("voiceOnly");
+                      speech.clearError();
+                    }}
+                  >
+                    {tr("不转文字")}
+                  </button>
+                </div>
+                <span className="sr-only ai-voice-mode-hint">
+                  {tr(
+                    voiceInputMode === "voiceOnly"
+                      ? "不显示文字；自动识别方言并按该方言回答和朗读"
+                      : "识别后把文字填入输入框"
+                  )}
+                </span>
               </div>
 
               <div className="ai-send-group">
@@ -3315,53 +3395,6 @@ export function ChatPage() {
                 )}
               </div>
             </div>
-            </div>
-            <div className="ai-voice-mode-row">
-              <div
-                className="ai-voice-mode-switch"
-                role="group"
-                aria-label={tr("语音输入方式")}
-              >
-                <button
-                  type="button"
-                  className={
-                    voiceInputMode === "transcribe" ? "active" : ""
-                  }
-                  aria-pressed={voiceInputMode === "transcribe"}
-                  onClick={() => {
-                    if (speech.listening || speech.processing) {
-                      speech.stop();
-                    }
-                    setVoiceInputMode("transcribe");
-                    speech.clearError();
-                  }}
-                >
-                  {tr("转文字")}
-                </button>
-                <button
-                  type="button"
-                  className={
-                    voiceInputMode === "voiceOnly" ? "active" : ""
-                  }
-                  aria-pressed={voiceInputMode === "voiceOnly"}
-                  onClick={() => {
-                    if (speech.listening || speech.processing) {
-                      speech.stop();
-                    }
-                    setVoiceInputMode("voiceOnly");
-                    speech.clearError();
-                  }}
-                >
-                  {tr("不转文字")}
-                </button>
-              </div>
-              <span className="ai-voice-mode-hint">
-                {tr(
-                  voiceInputMode === "voiceOnly"
-                    ? "不显示文字；自动识别方言并按该方言回答和朗读"
-                    : "识别后把文字填入输入框"
-                )}
-              </span>
             </div>
             <div className={`ai-voice-status ${speech.error || speechNotice ? "error" : ""}`} aria-live="polite">
               {speechNotice

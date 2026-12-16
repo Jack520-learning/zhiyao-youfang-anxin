@@ -115,6 +115,45 @@ describe("cloud snapshot fingerprint", () => {
     ).toEqual(["data:image/jpeg;base64,local"]);
   });
 
+  it("keeps local voice clips when a cloud snapshot omits audio data", () => {
+    const localConversation = {
+      id: "conversation-voice",
+      title: "语音提问",
+      createdAt: "2026-12-16T04:00:00.000Z",
+      updatedAt: "2026-12-16T04:00:00.000Z",
+      messages: [
+        {
+          id: "message-voice",
+          role: "user" as const,
+          content: "",
+          createdAt: "2026-12-16T04:00:00.000Z",
+          voiceOnly: true,
+          voiceTranscript: "这个药怎么吃",
+          audioDataUrl: "data:audio/webm;base64,local-voice",
+          audioDurationMs: 2100
+        }
+      ]
+    };
+    const remoteConversation = {
+      ...localConversation,
+      messages: localConversation.messages.map((message) => ({
+        ...message,
+        audioDataUrl: undefined,
+        audioDurationMs: undefined
+      }))
+    };
+
+    expect(
+      preserveLocalConversationImages(
+        [remoteConversation],
+        [localConversation]
+      )?.[0].messages[0]
+    ).toMatchObject({
+      audioDataUrl: "data:audio/webm;base64,local-voice",
+      audioDurationMs: 2100
+    });
+  });
+
   it("keeps the local intake photo when cloud sync strips it", () => {
     const draft = {
       imageDataUrl: undefined,

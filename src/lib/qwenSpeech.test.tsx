@@ -200,10 +200,17 @@ describe("useQwenSpeechRecognition hold behavior", () => {
       autoLanguage: true,
       detectDialect: true
     });
-    expect(results.at(-1)).toEqual({
-      text: "这个药怎么吃",
-      metadata: { detectedDialect: "四川话" }
+    expect(results.at(-1)?.text).toBe("这个药怎么吃");
+    expect(results.at(-1)?.metadata).toMatchObject({
+      detectedDialect: "四川话",
+      audioMimeType: "audio/webm"
     });
+    expect(results.at(-1)?.metadata?.audioDataUrl).toMatch(
+      /^data:audio\/webm;base64,/
+    );
+    expect(results.at(-1)?.metadata?.audioDurationMs).toBeGreaterThanOrEqual(
+      0
+    );
     await act(async () => root.unmount());
   });
 });

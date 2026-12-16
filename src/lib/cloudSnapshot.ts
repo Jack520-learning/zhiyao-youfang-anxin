@@ -16,10 +16,20 @@ export function preserveLocalConversationImages(
 ): Conversation[] | undefined {
   if (!remoteConversations) return undefined;
   const localImages = new Map<string, string[]>();
+  const localAudio = new Map<
+    string,
+    { audioDataUrl?: string; audioDurationMs?: number }
+  >();
   for (const conversation of localConversations) {
     for (const message of conversation.messages) {
       if (message.imageDataUrls?.length) {
         localImages.set(message.id, message.imageDataUrls);
+      }
+      if (message.audioDataUrl) {
+        localAudio.set(message.id, {
+          audioDataUrl: message.audioDataUrl,
+          audioDurationMs: message.audioDurationMs
+        });
       }
     }
   }
@@ -29,9 +39,17 @@ export function preserveLocalConversationImages(
       const images = message.imageDataUrls?.length
         ? message.imageDataUrls
         : localImages.get(message.id);
-      return images?.length
-        ? { ...message, imageDataUrls: images }
-        : message;
+      const audio = message.audioDataUrl
+        ? {
+            audioDataUrl: message.audioDataUrl,
+            audioDurationMs: message.audioDurationMs
+          }
+        : localAudio.get(message.id);
+      return {
+        ...message,
+        ...(images?.length ? { imageDataUrls: images } : {}),
+        ...(audio ? audio : {})
+      };
     })
   }));
 }
