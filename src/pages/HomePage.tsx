@@ -275,7 +275,7 @@ export function HomePage() {
               <button
                 type="button"
                 className="btn btn-large"
-                onClick={() => navigate(chatPathForGroup("home"))}
+                onClick={() => navigate(chatPathForGroup("assistant"))}
               >
                 <MessageCircleHeart size={21} aria-hidden="true" />
                 {tr("问药识药")}
@@ -286,7 +286,7 @@ export function HomePage() {
             <button
               type="button"
               className="card quick-action"
-              onClick={() => navigate(chatPathForGroup("home"))}
+              onClick={() => navigate(chatPathForGroup("assistant"))}
             >
               <span className="quick-action-icon">
                 <MessageCircleHeart size={25} aria-hidden="true" />
@@ -361,7 +361,7 @@ export function HomePage() {
           <button
             className="btn"
             type="button"
-            onClick={() => navigate(chatPathForGroup("home"))}
+            onClick={() => navigate(chatPathForGroup("assistant"))}
           >
             <MessageCircleHeart size={20} aria-hidden="true" />
             {tr("问药识药")}
@@ -462,7 +462,7 @@ export function HomePage() {
           <button
             type="button"
             className="card quick-action"
-            onClick={() => navigate(chatPathForGroup("home"))}
+            onClick={() => navigate(chatPathForGroup("assistant"))}
           >
             <span className="quick-action-icon">
               <MessageCircleHeart size={25} aria-hidden="true" />
@@ -733,7 +733,7 @@ function HomeSearch() {
   function askAi() {
     const keyword = query.trim();
     if (!keyword) return;
-    navigate(chatPathForGroup("home", { query: keyword }));
+    navigate(chatPathForGroup("assistant", { query: keyword }));
   }
 
   return (
