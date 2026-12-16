@@ -1994,6 +1994,26 @@ const DEDICATED_DIALECT_ROUTES = {
   }
 };
 
+const NORTHEASTERN_VOICE_ROUTES = {
+  warm: {
+    provider: "cosy",
+    voice: "longanhuan_v3",
+    instruction: "请用东北话表达。"
+  },
+  clear: {
+    provider: "qwen-audio",
+    voice: "longanfengyue_v3.1"
+  },
+  male: {
+    provider: "cosy",
+    voice: "longlaotie_v3"
+  },
+  calm: {
+    provider: "qwen-audio",
+    voice: "xunanchuan_v3.1"
+  }
+};
+
 function resolveDedicatedDialectVoice(
   locale,
   dialect,
@@ -2001,9 +2021,12 @@ function resolveDedicatedDialectVoice(
   configured
 ) {
   if (locale !== "zh-CN" || configured) return null;
+  const mode = voiceMode in systemVoices ? voiceMode : "warm";
+  if (dialect === "northeastern") {
+    return NORTHEASTERN_VOICE_ROUTES[mode] || null;
+  }
   const route = DEDICATED_DIALECT_ROUTES[dialect];
   if (!route) return null;
-  const mode = voiceMode in systemVoices ? voiceMode : "warm";
   const isMale = mode === "male" || mode === "calm";
   if (
     route.all &&
@@ -2063,7 +2086,9 @@ async function callQwenTts(
   const model = isCustom
     ? CUSTOM_TTS_MODEL
     : locale === "zh-CN" && dialect !== "mandarin"
-      ? dedicatedDialectVoice || instructionOnly
+      ? dedicatedDialectVoice?.provider === "qwen-audio"
+        ? TTS_MODEL
+      : dedicatedDialectVoice || instructionOnly
         ? DIALECT_TTS_MODEL
         : TTS_MODEL
       : TTS_MODEL;
@@ -2117,7 +2142,8 @@ async function callQwenTts(
       const audioUrl = await requestTtsAudio({
         text,
         voice,
-        model: COSY_DIALECT_TTS_MODEL
+        model: COSY_DIALECT_TTS_MODEL,
+        instruction: dedicatedDialectVoice.instruction || ""
       });
       return {
         voice,
