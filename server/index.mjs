@@ -1576,7 +1576,12 @@ const PLUS_DIALECTS = new Set([
   "shandong",
   "shanxi",
   "anhui",
+  "chaoshan",
+  "fuzhou",
+  "putian",
   "hakka",
+  "hainan",
+  "guangxi",
   "jiangxi"
 ]);
 const systemVoices = {
@@ -1754,7 +1759,7 @@ function voiceModeInstruction(voiceMode, locale) {
       warm: "Read gently, warmly, and naturally.",
       clear: "Read in a bright, crisp, clearly articulated voice at a moderate pace.",
       male: "Read in a clear, direct, natural male voice at a moderate pace.",
-      calm: "Read in a calm, steady male voice with a reassuring tone."
+      calm: "Read in a natural, steady male voice with a reassuring tone."
     }[mode];
   }
   if (locale === "ko-KR") {
@@ -1762,14 +1767,14 @@ function voiceModeInstruction(voiceMode, locale) {
       warm: "따뜻하고 부드럽고 자연스럽게 읽어 주세요.",
       clear: "밝고 또렷하게, 적당한 속도로 읽어 주세요.",
       male: "선명하고 자연스러운 남성 목소리로 적당한 속도로 읽어 주세요.",
-      calm: "차분하고 안정적인 남성 목소리로 읽어 주세요."
+      calm: "자연스럽고 안정적인 남성 목소리로 읽어 주세요."
     }[mode];
   }
   return {
     warm: "请用温和亲切、自然舒缓的女声朗读。",
     clear: "请用明亮清透、吐字清楚、语速适中的女声朗读。",
     male: "请用清晰利落、有精神的男声朗读，语速适中。",
-    calm: "请用低沉、沉稳、从容的男声朗读。"
+    calm: "请用自然、从容、平和的男声朗读。"
   }[mode];
 }
 
@@ -2045,31 +2050,6 @@ const DEDICATED_DIALECT_ROUTES = {
     provider: "mixed",
     female: "longanmin_v3",
     male: "Roy"
-  },
-  chaoshan: {
-    provider: "mixed",
-    female: "longanmin_v3",
-    male: "Roy"
-  },
-  fuzhou: {
-    provider: "mixed",
-    female: "longanmin_v3",
-    male: "Roy"
-  },
-  putian: {
-    provider: "mixed",
-    female: "longanmin_v3",
-    male: "Roy"
-  },
-  hainan: {
-    provider: "mixed",
-    female: "longanmin_v3",
-    male: "Roy"
-  },
-  guangxi: {
-    provider: "qwen3",
-    female: "Kiki",
-    male: "Rocky"
   }
 };
 
