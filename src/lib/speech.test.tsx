@@ -261,7 +261,7 @@ describe("speech playback start", () => {
       customVoiceId: "qwen-audio-preview-en"
     });
     expect(String(requests[0].text)).toContain(
-      "speak slowly"
+      "personal health assistant"
     );
 
     configureLanguage("ko-KR", "mandarin");
@@ -271,7 +271,7 @@ describe("speech playback start", () => {
       language: "ko-KR",
       voiceMode: "warm"
     });
-    expect(String(requests[1].text)).toContain("천천히");
+    expect(String(requests[1].text)).toContain("부드럽고 또렷한");
 
     configureLanguage("zh-CN", "sichuan");
     await expect(
@@ -284,7 +284,7 @@ describe("speech playback start", () => {
       customVoiceId: "qwen-audio-preview-sc"
     });
     expect(String(requests[2].text)).toBe(
-      "你莫慌，我慢慢说，帮你把今儿个吃药的事搞清楚。"
+      "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。"
     );
   });
 

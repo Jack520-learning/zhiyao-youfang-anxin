@@ -971,49 +971,13 @@ export function formatDoseConfirmationSpeech(
     : `已取消${localizedName}这次记录，恢复为尚未确认。`;
 }
 
-const UNIFIED_VOICE_PREVIEWS: Partial<
-  Record<ChineseDialect, string>
-> = {
-  mandarin: "您好，我会慢慢说，帮您把今天的用药核对清楚。",
-  northeastern: "你好，我慢慢说，帮你把今儿个吃药的事整明白。",
-  beijing: "得嘞，我慢点儿说，把您今儿吃药的事儿给您核计明白。",
-  hebei: "哎，我慢慢说，帮你把今儿个吃药的事闹明白。",
-  henanese: "恁听我说，我慢点儿讲，把今儿个吃药的事给恁核计明白。",
-  shandong: "咱慢慢说，把今儿个吃药的事给你核计清楚。",
-  tianjin: "您了别急，我慢点儿说，把介药的事儿给您掰扯明白。",
-  shanxi: "你甭急，我慢慢说，把今儿吃药的事给你核计清楚。",
-  sichuan: "你莫慌，我慢慢说，帮你把今儿个吃药的事搞清楚。",
-  chongqing: "你莫慌，我慢慢说，帮你把今儿吃药的事搞清楚。",
-  yunnan: "你莫慌，我慢慢款，帮你把今儿吃药的事款清楚。",
-  guizhou: "你莫慌，我慢慢讲，帮你把今儿吃药的事搞明白。",
-  hubei: "你莫急，我慢慢说，帮你把今儿吃药的事搞清楚。",
-  shaanxi: "你甭急，额慢慢说，把你今儿吃药的事核计明白。",
-  gansu: "你甭急，我慢慢说，把你今儿吃药的事弄明白。",
-  anhui: "莫急，我慢慢讲，帮你把今儿吃药的事搞明白。",
-  jiangsu: "莫急，我慢慢说，帮你把今儿吃药的事弄清爽。",
-  zhejiang: "侬覅急，我慢慢讲，帮侬把今朝吃药个事体弄清爽。",
-  shanghainese: "侬覅急，我慢慢讲，帮侬把今朝吃药个事体弄清爽。",
-  cantonese: "唔使急，我慢慢讲，帮你将今日食药嘅事搞返清楚。",
-  chaoshan: "汝莫急，我慢慢呾，帮汝将今日食药个事呾清楚。",
-  minnan: "汝毋通急，我慢慢讲，帮你共今日食药代志讲清楚。",
-  fuzhou: "汝伓通急，我慢慢讲，共汝将今日食药其事讲清楚。",
-  putian: "汝伓通急，我慢慢讲，共汝将今旦食药个事讲清楚。",
-  hakka: "你唔好急，涯慢慢讲，同你今日食药个事讲清楚。",
-  hainan: "汝无通急，我慢慢讲，共汝将今旦食药个事讲清楚。",
-  guangxi: "你唔好急，我慢慢讲，同你将今日食药个事讲清楚。",
-  taiwan: "汝毋通急，我慢慢讲，共汝将今仔日食药代志讲清楚。",
-  hunan: "你莫急，我慢慢讲，帮你把今天吃药咯事搞清白。",
-  jiangxi: "你莫急，我慢慢讲，帮你把今日吃药个事讲清楚。",
-  custom: "我慢慢说，把吃药的事儿给你说清楚。"
-};
-
 export function formatDialectVoicePreview(): string {
   const dialect = getChineseDialect();
-  return (
-    UNIFIED_VOICE_PREVIEWS[dialect] ||
-    UNIFIED_VOICE_PREVIEWS.custom ||
-    ""
+  const profile = dialectProfileFor(
+    dialect,
+    getCustomDialectName()
   );
+  return `${profile.opening}${profile.usage}${profile.close}`;
 }
 
 export function formatVoicePreviewSpeech(
@@ -1021,13 +985,48 @@ export function formatVoicePreviewSpeech(
 ): string {
   const locale = getAppLocale();
   if (locale === "en-US") {
-    return "Hello. I will speak slowly and help you review today's medicines.";
+    if (mode === "custom") {
+      return "Hello. This is your personal health assistant. I will read your medication information clearly and gently in a voice familiar to you.";
+    }
+    if (mode === "warm") {
+      return "Hello. I will read your medication information in a warm and clear voice.";
+    }
+    if (mode === "clear") {
+      return "Hello. I will read this to you in a bright and clear voice.";
+    }
+    if (mode === "male") {
+      return "Hello. I will read this to you in a clear male voice.";
+    }
+    return "Hello. I will read this to you slowly in a calm male voice.";
   }
   if (locale === "ko-KR") {
-    return "안녕하세요. 천천히 말씀드리며 오늘 복용할 약을 함께 확인하겠습니다.";
+    if (mode === "custom") {
+      return "안녕하세요. 전용 건강 도우미입니다. 익숙한 목소리로 복약 정보를 또렷하고 부드럽게 읽어드리겠습니다.";
+    }
+    if (mode === "warm") {
+      return "안녕하세요. 부드럽고 또렷한 목소리로 복약 정보를 읽어드리겠습니다.";
+    }
+    if (mode === "clear") {
+      return "안녕하세요. 밝고 선명한 목소리로 읽어드리겠습니다.";
+    }
+    if (mode === "male") {
+      return "안녕하세요. 선명한 남성 목소리로 읽어드리겠습니다.";
+    }
+    return "안녕하세요. 차분한 남성 목소리로 천천히 읽어드리겠습니다.";
   }
-  void mode;
-  return formatDialectVoicePreview();
+  if (mode === "custom") {
+    return "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。";
+  }
+  if (mode === "warm") {
+    return "您好，我会用温和清楚的声音陪您核对用药。";
+  }
+  if (mode === "clear") {
+    return "您好，现在使用清晰明亮的音色为您朗读。";
+  }
+  if (mode === "male") {
+    return "您好，现在使用清晰男声为您朗读。";
+  }
+  return "您好，现在使用沉稳男声慢慢为您朗读。";
 }
 
 const VOICE_RECORDING_SAMPLE =

@@ -22,7 +22,9 @@ describe("voice preview speech by language scenario", () => {
       expect(text).toContain("Hello");
       expect(text).not.toMatch(/\p{Script=Han}/u);
     });
-    expect(new Set(previews).size).toBe(1);
+    expect(formatVoicePreviewSpeech("custom")).toContain(
+      "personal health assistant"
+    );
   });
 
   it("uses Korean previews for every built-in voice and custom voices", () => {
@@ -33,30 +35,28 @@ describe("voice preview speech by language scenario", () => {
       expect(text).toContain("안녕하세요");
       expect(text).not.toMatch(/\p{Script=Han}/u);
     });
-    expect(new Set(previews).size).toBe(1);
+    expect(formatVoicePreviewSpeech("custom")).toContain(
+      "전용 건강 도우미"
+    );
   });
 
-  it("uses one unified dialect preview sentence for every voice", () => {
-    const mandarinPreview = formatVoicePreviewSpeech("warm");
-    expect(mandarinPreview).toContain("我会慢慢说");
+  it("keeps the preview wording identical to Mandarin when a dialect is selected", () => {
+    const mandarinPreview = formatVoicePreviewSpeech("custom");
+    expect(mandarinPreview).toContain("专属健康助手");
     configureLanguage("zh-CN", "sichuan");
-    const sichuanPreviews = [
-      "warm",
-      "clear",
-      "male",
-      "calm",
-      "custom"
-    ].map((mode) =>
-      formatVoicePreviewSpeech(
-        mode as "warm" | "clear" | "male" | "calm" | "custom"
-      )
+    expect(formatVoicePreviewSpeech("custom")).toBe(mandarinPreview);
+    expect(formatVoicePreviewSpeech("warm")).toBe(
+      "您好，我会用温和清楚的声音陪您核对用药。"
     );
-    expect(new Set(sichuanPreviews).size).toBe(1);
-    expect(sichuanPreviews[0]).toBe(
-      "你莫慌，我慢慢说，帮你把今儿个吃药的事搞清楚。"
+    expect(formatVoicePreviewSpeech("clear")).toBe(
+      "您好，现在使用清晰明亮的音色为您朗读。"
     );
-    expect(sichuanPreviews[0]).not.toContain("男声");
-    expect(sichuanPreviews[0]).not.toContain("音色");
+    expect(formatVoicePreviewSpeech("male")).toBe(
+      "您好，现在使用清晰男声为您朗读。"
+    );
+    expect(formatVoicePreviewSpeech("calm")).toBe(
+      "您好，现在使用沉稳男声慢慢为您朗读。"
+    );
   });
 
   it("uses the same recording sample wording as Mandarin in every Chinese dialect", () => {
