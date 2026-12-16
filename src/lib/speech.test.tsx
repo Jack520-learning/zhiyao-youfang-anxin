@@ -159,7 +159,8 @@ describe("speech playback start", () => {
     ]);
   });
 
-  it("keeps the clear male and calm male voices audibly distinct", async () => {
+  it("keeps the clear male and calm male voices distinct at normal playback speed", async () => {
+    const requestedModes: string[] = [];
     const audios: Array<{
       playbackRate: number;
       preservesPitch: boolean;
@@ -188,6 +189,7 @@ describe("speech playback start", () => {
         const body = JSON.parse(String(init?.body || "{}")) as {
           voiceMode: "male" | "calm";
         };
+        requestedModes.push(body.voiceMode);
         return new Response(
           JSON.stringify({
             audioUrl: `https://audio.example/${body.voiceMode}.wav`,
@@ -205,12 +207,13 @@ describe("speech playback start", () => {
       speakText("清晰男声与沉稳男声区分测试", true, "male")
     ).resolves.toBe(true);
     await expect(
-      speakText("沉稳男声放慢并降低音调测试", true, "calm")
+      speakText("沉稳男声正常语速测试", true, "calm")
     ).resolves.toBe(true);
 
+    expect(requestedModes).toEqual(["male", "calm"]);
     expect(audios[0].playbackRate).toBe(1);
-    expect(audios[1].playbackRate).toBeLessThan(0.95);
-    expect(audios[1].preservesPitch).toBe(false);
+    expect(audios[1].playbackRate).toBe(1);
+    expect(audios[1].preservesPitch).toBe(true);
   });
 
   it("previews every voice, including custom voices, in the active language scenario", async () => {

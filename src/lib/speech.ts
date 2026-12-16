@@ -226,42 +226,6 @@ const expectedSystemVoices: Record<
   male: "longanyang_v3.1",
   calm: "longcheng_v3.1"
 };
-const VOICE_PLAYBACK_STYLES: Record<
-  VoiceMode,
-  { rate: number; pitch: number; preservesPitch: boolean }
-> = {
-  warm: { rate: 0.98, pitch: 1, preservesPitch: true },
-  clear: { rate: 1.03, pitch: 1.06, preservesPitch: true },
-  male: { rate: 1, pitch: 1.03, preservesPitch: true },
-  calm: { rate: 0.88, pitch: 0.86, preservesPitch: false },
-  custom: { rate: 1, pitch: 1, preservesPitch: true }
-};
-
-function applyAudioVoiceStyle(
-  audio: HTMLAudioElement,
-  voiceMode: VoiceMode
-) {
-  const style = VOICE_PLAYBACK_STYLES[voiceMode];
-  const pitchAudio = audio as HTMLAudioElement & {
-    preservesPitch?: boolean;
-    webkitPreservesPitch?: boolean;
-    mozPreservesPitch?: boolean;
-  };
-  try {
-    audio.playbackRate = style.rate;
-    if ("preservesPitch" in pitchAudio) {
-      pitchAudio.preservesPitch = style.preservesPitch;
-    }
-    if ("webkitPreservesPitch" in pitchAudio) {
-      pitchAudio.webkitPreservesPitch = style.preservesPitch;
-    }
-    if ("mozPreservesPitch" in pitchAudio) {
-      pitchAudio.mozPreservesPitch = style.preservesPitch;
-    }
-  } catch {
-    // Some embedded browsers expose read-only media tuning properties.
-  }
-}
 
 function resolveSpeechScenario(
   options?: SpeechScenarioOptions
@@ -435,7 +399,6 @@ function findBrowserVoice(
 function playBrowserSpeech(
   text: string,
   requestVersion: number,
-  voiceMode: VoiceMode = "warm",
   scenario: ResolvedSpeechScenario = resolveSpeechScenario(),
   specificOnly = false
 ): Promise<boolean> {
@@ -450,9 +413,8 @@ function playBrowserSpeech(
   if (!spokenText) return Promise.resolve(false);
   const utterance = new SpeechSynthesisUtterance(spokenText);
   utterance.lang = scenario.browserLanguageTag;
-  const style = VOICE_PLAYBACK_STYLES[voiceMode];
-  utterance.rate = style.rate;
-  utterance.pitch = style.pitch;
+  utterance.rate = 0.95;
+  utterance.pitch = 1;
   let voice: SpeechSynthesisVoice | undefined;
   try {
     voice = findBrowserVoice(
@@ -530,8 +492,7 @@ export async function speakText(
       return await playAudioUrl(
         cached.audioUrl,
         requestVersion,
-        finishSpeechSequence,
-        voiceMode
+        finishSpeechSequence
       );
     }
     return await playServerAudio(
@@ -551,7 +512,6 @@ export async function speakText(
         const browserPlayed = await playBrowserSpeech(
           text,
           requestVersion,
-          voiceMode,
           scenario
         );
         if (browserPlayed) return true;
@@ -602,12 +562,10 @@ function getCachedSpeechAudio(
 async function playAudioUrl(
   audioUrl: string,
   requestVersion: number,
-  onEnded?: () => void,
-  voiceMode: VoiceMode = "warm"
+  onEnded?: () => void
 ): Promise<boolean> {
   if (requestVersion !== speechRequestVersion) return false;
   const audio = new Audio(audioUrl);
-  applyAudioVoiceStyle(audio, voiceMode);
   currentAudio = audio;
   const releaseAudio = () => {
     if (currentAudio === audio) currentAudio = null;
@@ -699,25 +657,20 @@ async function playServerAudio(
             scenario
           )
         : undefined;
-    return playAudioUrl(
-      payload.audioUrl,
-      requestVersion,
-      () => {
-        if (
-          requestVersion !== speechRequestVersion ||
-          index + 1 >= chunks.length
-        ) {
-          if (requestVersion === speechRequestVersion) {
-            finishSpeechSequence();
-          }
-          return;
-        }
-        void playChunk(index + 1, nextPrepared).catch(() => {
+    return playAudioUrl(payload.audioUrl, requestVersion, () => {
+      if (
+        requestVersion !== speechRequestVersion ||
+        index + 1 >= chunks.length
+      ) {
+        if (requestVersion === speechRequestVersion) {
           finishSpeechSequence();
-        });
-      },
-      voiceMode
-    );
+        }
+        return;
+      }
+      void playChunk(index + 1, nextPrepared).catch(() => {
+        finishSpeechSequence();
+      });
+    });
   }
   return playChunk(0);
 }
