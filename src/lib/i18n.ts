@@ -579,6 +579,35 @@ const translations: Record<string, TranslationEntry> = {
   },
   "专属音色删除失败": { en: "Failed to delete custom voice", ko: "전용 음성 삭제 실패" },
   "没有录到声音，请再按住说一次。": { en: "No voice was recorded. Hold and speak again.", ko: "녹음된 소리가 없습니다. 다시 눌러 말씀하세요." },
+  "音频暂时无法播放，请重新录制。": {
+    en: "This audio cannot be played. Please record it again.",
+    ko: "이 오디오를 재생할 수 없습니다. 다시 녹음해 주세요."
+  },
+  "播放语音": { en: "Play voice message", ko: "음성 재생" },
+  "暂停语音": { en: "Pause voice message", ko: "음성 일시정지" },
+  "语音进度": { en: "Voice message progress", ko: "음성 재생 위치" },
+  "这些方言来自您的语音输入，可以修改名称、设为当前方言或删除。": {
+    en: "These dialects come from your voice input. You can rename, use, or delete them.",
+    ko: "음성 입력에서 학습한 방언입니다. 이름을 바꾸거나 선택하거나 삭제할 수 있습니다."
+  },
+  "确定删除学习方言“{name}”吗？": {
+    en: "Delete the learned dialect “{name}”?",
+    ko: "학습한 방언 “{name}”을(를) 삭제할까요?"
+  },
+  "删除学习方言：{name}": {
+    en: "Delete learned dialect: {name}",
+    ko: "학습한 방언 삭제: {name}"
+  },
+  "展开“{group}”分组": {
+    en: "Expand “{group}” group",
+    ko: "“{group}” 그룹 펼치기"
+  },
+  "收起“{group}”分组": {
+    en: "Collapse “{group}” group",
+    ko: "“{group}” 그룹 접기"
+  },
+  "展开分组": { en: "Expand group", ko: "그룹 펼치기" },
+  "收起分组": { en: "Collapse group", ko: "그룹 접기" },
   "语音识别服务没有返回文字": { en: "Speech recognition returned no text", ko: "음성 인식 결과가 없습니다" },
   "语音识别失败，请检查网络后重试。": { en: "Speech recognition failed. Check the network and try again.", ko: "음성 인식에 실패했습니다. 네트워크를 확인 후 다시 시도하세요." },
   "当前浏览器不支持语音输入，可以改用文字输入。": { en: "This browser does not support voice input. Please type instead.", ko: "이 브라우저는 음성 입력을 지원하지 않습니다. 문자로 입력하세요." },
