@@ -1778,12 +1778,6 @@ function voiceModeInstruction(voiceMode, locale) {
   }[mode];
 }
 
-function voiceModeTextPrefix(voiceMode) {
-  if (voiceMode === "warm") return "[empathetic]";
-  if (voiceMode === "calm") return "[serious]";
-  return "";
-}
-
 function resolveTtsDialectOptions(
   locale,
   dialect,
@@ -1793,11 +1787,10 @@ function resolveTtsDialectOptions(
   instructionOnly = false
 ) {
   const tone = voiceModeInstruction(voiceMode, locale);
-  const textPrefix = voiceModeTextPrefix(voiceMode);
   if (locale === "en-US") {
     return {
       languageHints: [],
-      textPrefix,
+      textPrefix: "",
       instruction: isCustom
         ? `${tone} Please speak in natural, clear English.`
         : tone
@@ -1806,7 +1799,7 @@ function resolveTtsDialectOptions(
   if (locale === "ko-KR") {
     return {
       languageHints: isCustom ? [] : ["ko"],
-      textPrefix,
+      textPrefix: "",
       instruction: isCustom
         ? `${tone} 자연스러운 한국어로 읽어 주세요.`
         : tone
@@ -1818,7 +1811,7 @@ function resolveTtsDialectOptions(
   if (isCustom) {
     return {
       languageHints: [],
-      textPrefix,
+      textPrefix: "",
       instruction: `${tone} ${dialectSpeechInstruction(
         dialect,
         customDialectName,
@@ -1830,7 +1823,7 @@ function resolveTtsDialectOptions(
   if (hint && !instructionOnly) {
     return {
       languageHints: [hint],
-      textPrefix,
+      textPrefix: "",
       instruction: tone
     };
   }
