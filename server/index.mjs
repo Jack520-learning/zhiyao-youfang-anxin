@@ -1573,16 +1573,13 @@ const PLUS_DIALECTS = new Set([
   "beijing",
   "tianjin",
   "jiangsu",
-  "shandong",
-  "shanxi",
   "anhui",
   "chaoshan",
   "fuzhou",
   "putian",
   "hakka",
   "hainan",
-  "guangxi",
-  "jiangxi"
+  "guangxi"
 ]);
 const systemVoices = {
   warm: "longanhuan_v3.1",
@@ -1591,12 +1588,6 @@ const systemVoices = {
   calm: "longcheng_v3.1"
 };
 const multilingualVoices = {
-  warm: "longanhuan_v3.1",
-  clear: "longanfengyue_v3.1",
-  male: "longanyang_v3.1",
-  calm: "longcheng_v3.1"
-};
-const plusDialectVoices = {
   warm: "longanhuan_v3.1",
   clear: "longanfengyue_v3.1",
   male: "xunanchuan_v3.1",
@@ -1659,14 +1650,8 @@ function resolveSystemVoice(voiceMode, locale, dialect) {
   if (dialect === "mandarin") {
     return { voice: systemVoices[mode], configured: true };
   }
-  if (dialect === "custom" || PLUS_DIALECTS.has(dialect)) {
-    return {
-      voice: plusDialectVoices[mode],
-      configured: false
-    };
-  }
   return {
-    voice: systemVoices[mode],
+    voice: multilingualVoices[mode],
     configured: false
   };
 }
