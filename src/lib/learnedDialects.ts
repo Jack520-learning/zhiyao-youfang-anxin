@@ -14,119 +14,272 @@ interface DialectDetectionRule {
 const DETECTION_RULES: DialectDetectionRule[] = [
   {
     id: "cantonese",
-    terms: ["粤语", "粵語", "广东", "廣東", "广州", "广府", "cantonese"]
+    terms: [
+      "粤语",
+      "粵語",
+      "广东话",
+      "廣東話",
+      "广东",
+      "廣東",
+      "广州",
+      "广府",
+      "佛山",
+      "东莞",
+      "珠海",
+      "江门",
+      "肇庆",
+      "粤方言",
+      "cantonese"
+    ]
   },
   {
     id: "shanghainese",
-    terms: ["上海", "shanghainese"]
+    terms: ["上海话", "上海話", "沪语", "滬語", "上海", "shanghainese"]
   },
   {
     id: "taiwan",
-    terms: ["台湾", "台灣", "臺語", "taiwanese"]
+    terms: [
+      "台湾话",
+      "台灣話",
+      "台湾闽南语",
+      "台语",
+      "台灣",
+      "台湾",
+      "臺語",
+      "taiwanese"
+    ]
   },
   {
     id: "chaoshan",
-    terms: ["潮汕", "潮州", "汕头", "teochew", "chaoshan"]
+    terms: [
+      "潮汕话",
+      "潮州话",
+      "潮汕",
+      "潮州",
+      "汕头",
+      "揭阳",
+      "潮阳",
+      "饶平",
+      "teochew",
+      "chaoshan"
+    ]
   },
   {
     id: "minnan",
-    terms: ["闽南", "閩南", "厦门", "泉州", "hokkien", "minnan"]
+    terms: [
+      "闽南语",
+      "閩南語",
+      "闽南话",
+      "厦门话",
+      "泉州话",
+      "漳州话",
+      "闽南",
+      "閩南",
+      "厦门",
+      "泉州",
+      "漳州",
+      "hokkien",
+      "minnan"
+    ]
   },
   {
     id: "fuzhou",
-    terms: ["福州", "闽东", "fuzhou"]
+    terms: ["福州话", "闽东话", "福州", "闽东", "闽侯", "fuzhou"]
   },
   {
     id: "putian",
-    terms: ["莆仙", "莆田", "putian", "puxian"]
+    terms: ["莆仙话", "莆田话", "莆仙", "莆田", "仙游", "putian", "puxian"]
   },
   {
     id: "hakka",
-    terms: ["客家", "hakka"]
+    terms: ["客家话", "客家", "梅州", "河源", "惠州", "hakka"]
   },
   {
     id: "hainan",
-    terms: ["海南", "hainanese"]
+    terms: ["海南话", "琼语", "海南", "海口", "hainanese"]
   },
   {
     id: "guangxi",
-    terms: ["广西", "南宁", "平话", "pinghua"]
+    terms: [
+      "广西平话",
+      "广西话",
+      "桂南平话",
+      "桂北平话",
+      "南宁话",
+      "广西",
+      "南宁",
+      "宾阳",
+      "横州",
+      "平话",
+      "pinghua"
+    ]
   },
   {
     id: "chongqing",
-    terms: ["重庆", "重慶", "chongqing"]
+    terms: ["重庆话", "重庆", "重慶", "渝语", "巴渝", "chongqing"]
   },
   {
     id: "sichuan",
-    terms: ["四川", "成都", "川话", "西南官话", "sichuanese"]
+    terms: [
+      "四川话",
+      "成都话",
+      "蜀语",
+      "四川",
+      "成都",
+      "川话",
+      "西南官话",
+      "sichuanese"
+    ]
   },
   {
     id: "yunnan",
-    terms: ["云南", "雲南", "昆明", "yunnan"]
+    terms: ["云南话", "滇语", "云南", "雲南", "昆明", "yunnan"]
   },
   {
     id: "guizhou",
-    terms: ["贵州", "貴州", "贵阳", "guizhou"]
+    terms: ["贵州话", "黔语", "贵州", "貴州", "贵阳", "guizhou"]
   },
   {
     id: "hubei",
-    terms: ["湖北", "武汉", "hubei"]
+    terms: ["湖北话", "鄂语", "湖北", "武汉", "荆楚", "hubei"]
   },
   {
     id: "henanese",
-    terms: ["河南", "中原官话", "郑州", "henan"]
+    terms: [
+      "河南话",
+      "豫语",
+      "河南",
+      "中原官话",
+      "郑州",
+      "洛阳",
+      "henan"
+    ]
   },
   {
     id: "shandong",
-    terms: ["山东", "山東", "济南", "青岛", "shandong"]
+    terms: [
+      "山东话",
+      "山东",
+      "山東",
+      "济南",
+      "青岛",
+      "烟台",
+      "shandong"
+    ]
   },
   {
     id: "hebei",
-    terms: ["河北", "石家庄", "唐山", "hebei"]
+    terms: [
+      "河北话",
+      "冀南话",
+      "冀中话",
+      "河北",
+      "石家庄",
+      "唐山",
+      "沧州",
+      "邯郸",
+      "保定",
+      "邢台",
+      "衡水",
+      "hebei"
+    ]
   },
   {
     id: "beijing",
-    terms: ["北京", "京腔", "beijing"]
+    terms: ["北京话", "京腔", "京片子", "北京", "beijing"]
   },
   {
     id: "tianjin",
-    terms: ["天津", "tianjin"]
+    terms: ["天津话", "津门话", "天津", "tianjin"]
   },
   {
     id: "shanxi",
-    terms: ["山西", "晋语", "晉語", "太原", "jin chinese"]
+    terms: ["山西话", "山西", "晋语", "晉語", "太原", "大同", "jin chinese"]
   },
   {
     id: "shaanxi",
-    terms: ["陕西", "陝西", "关中", "西安", "shaanxi"]
+    terms: [
+      "陕西话",
+      "陕西",
+      "陝西",
+      "关中话",
+      "关中",
+      "西安",
+      "陕北",
+      "shaanxi"
+    ]
   },
   {
     id: "gansu",
-    terms: ["甘肃", "甘肅", "宁夏", "寧夏", "兰州", "兰银官话", "gansu"]
+    terms: [
+      "甘肃话",
+      "宁夏话",
+      "甘肃",
+      "甘肅",
+      "宁夏",
+      "寧夏",
+      "兰州",
+      "银川",
+      "兰银官话",
+      "gansu"
+    ]
   },
   {
     id: "northeastern",
-    terms: ["东北", "東北", "辽宁", "吉林", "黑龙江", "northeastern"]
+    terms: [
+      "东北话",
+      "东北",
+      "東北",
+      "辽宁",
+      "吉林",
+      "黑龙江",
+      "沈阳",
+      "大连",
+      "哈尔滨",
+      "northeastern"
+    ]
   },
   {
     id: "zhejiang",
-    terms: ["浙江", "杭州", "温州", "宁波", "吴语", "吳語", "zhejiang"]
+    terms: [
+      "浙江话",
+      "浙江",
+      "杭州",
+      "温州",
+      "宁波",
+      "绍兴",
+      "金华",
+      "吴语",
+      "吳語",
+      "zhejiang"
+    ]
   },
   {
     id: "hunan",
-    terms: ["湖南", "长沙", "湘语", "湘語", "hunanese", "xiang"]
+    terms: ["湖南话", "湖南", "长沙", "湘语", "湘語", "hunanese", "xiang"]
   },
   {
     id: "jiangxi",
-    terms: ["江西", "南昌", "赣语", "贛語", "jiangxi", "gan"]
+    terms: ["江西话", "江西", "南昌", "赣语", "贛語", "jiangxi", "gan"]
   },
   {
     id: "anhui",
-    terms: ["安徽", "合肥", "皖北", "徽语", "anhui"]
+    terms: ["安徽话", "安徽", "合肥", "皖北", "皖南", "阜阳", "亳州", "徽语", "anhui"]
   },
   {
     id: "jiangsu",
-    terms: ["江苏", "江蘇", "南京", "苏州", "江淮官话", "jiangsu"]
+    terms: [
+      "江苏话",
+      "江苏",
+      "江蘇",
+      "南京",
+      "苏州",
+      "无锡",
+      "常州",
+      "南通",
+      "江淮官话",
+      "jiangsu"
+    ]
   },
   {
     id: "mandarin",
@@ -136,6 +289,8 @@ const DETECTION_RULES: DialectDetectionRule[] = [
 
 const NON_CHINESE_LABELS =
   /^(english|korean|영어|한국어|英语|韩语|韓語)$/i;
+const UNCERTAIN_DIALECT_LABELS =
+  /^(无法判断|無法判斷|不确定|不確定|无法识别|無法識別|unknown|uncertain|unclear)$/i;
 
 const BROAD_DIALECT_TERMS = new Set([
   "西南官话",
@@ -156,17 +311,27 @@ export function normalizeDetectedDialect(
     .replace(/[“”"'。，,；;：:]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!clean || NON_CHINESE_LABELS.test(clean)) return null;
+  if (
+    !clean ||
+    NON_CHINESE_LABELS.test(clean) ||
+    UNCERTAIN_DIALECT_LABELS.test(clean)
+  ) {
+    return null;
+  }
   const lower = clean.toLowerCase();
   const directMatches = DETECTION_RULES.flatMap((candidate) =>
     candidate.terms
       .filter((term) => !BROAD_DIALECT_TERMS.has(term))
       .map((term) => ({
         id: candidate.id,
+        termLength: term.length,
         index: lower.indexOf(term.toLowerCase())
       }))
       .filter((match) => match.index >= 0)
-  ).sort((left, right) => left.index - right.index);
+  ).sort(
+    (left, right) =>
+      right.termLength - left.termLength || left.index - right.index
+  );
   const broadMatch = DETECTION_RULES.flatMap((candidate) =>
     candidate.terms
       .filter((term) => BROAD_DIALECT_TERMS.has(term))
@@ -249,4 +414,11 @@ export function renameLearnedDialect(
   return learnedDialects.map((entry) =>
     entry.id === id ? { ...entry, name: clean } : entry
   );
+}
+
+export function removeLearnedDialect(
+  learnedDialects: LearnedDialect[],
+  id: string
+): LearnedDialect[] {
+  return learnedDialects.filter((entry) => entry.id !== id);
 }

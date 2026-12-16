@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   findOrCreateLearnedDialect,
   normalizeDetectedDialect,
+  removeLearnedDialect,
   renameLearnedDialect
 } from "./learnedDialects";
 
@@ -21,7 +22,23 @@ describe("learned voice-input dialects", () => {
     expect(
       normalizeDetectedDialect("西南官话（湖南/湖北口音）")?.baseDialect
     ).toBe("hunan");
+    expect(normalizeDetectedDialect("河北沧州话")?.baseDialect).toBe(
+      "hebei"
+    );
+    expect(normalizeDetectedDialect("广东话")?.baseDialect).toBe(
+      "cantonese"
+    );
+    expect(normalizeDetectedDialect("山东青岛口音")?.baseDialect).toBe(
+      "shandong"
+    );
+    expect(normalizeDetectedDialect("广东潮汕话")?.baseDialect).toBe(
+      "chaoshan"
+    );
+    expect(normalizeDetectedDialect("广东客家话")?.baseDialect).toBe(
+      "hakka"
+    );
     expect(normalizeDetectedDialect("English")).toBeNull();
+    expect(normalizeDetectedDialect("无法判断")).toBeNull();
   });
 
   it("keeps unknown Chinese dialect labels as custom dialects", () => {
@@ -51,5 +68,15 @@ describe("learned voice-input dialects", () => {
     );
     expect(renamed[0].name).toBe("我的上海话");
     expect(renamed[0].baseDialect).toBe("shanghainese");
+  });
+
+  it("removes a learned dialect without touching other entries", () => {
+    const shanghai = findOrCreateLearnedDialect("上海话", [])!.entry!;
+    const sichuan = findOrCreateLearnedDialect("四川话", [])!.entry!;
+    const removed = removeLearnedDialect(
+      [shanghai, sichuan],
+      shanghai.id
+    );
+    expect(removed).toEqual([sichuan]);
   });
 });

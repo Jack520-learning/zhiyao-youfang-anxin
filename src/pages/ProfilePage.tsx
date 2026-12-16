@@ -68,7 +68,10 @@ import {
   parseMedicalRecord
 } from "../lib/medicalRecord";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
-import { renameLearnedDialect } from "../lib/learnedDialects";
+import {
+  removeLearnedDialect,
+  renameLearnedDialect
+} from "../lib/learnedDialects";
 import type {
   AlcoholUseStatus,
   ElderSex,
@@ -277,6 +280,32 @@ export function ProfilePage() {
     });
   }
 
+  function deleteLearnedDialect(id: string) {
+    const entry = learnedDialects.find((item) => item.id === id);
+    if (!entry) return;
+    if (
+      !window.confirm(
+        tr("确定删除学习方言“{name}”吗？", { name: entry.name })
+      )
+    ) {
+      return;
+    }
+    const next = removeLearnedDialect(learnedDialects, id);
+    const deletingActive =
+      preferences.activeLearnedDialectId === id ||
+      selectedDialectValue === id;
+    updatePreferences({
+      learnedDialects: next,
+      ...(deletingActive
+        ? {
+            activeLearnedDialectId: undefined,
+            chineseDialect: entry.baseDialect,
+            customDialectName: undefined
+          }
+        : {})
+    });
+  }
+
   const dialectSettingsPanel = (
     <details className="elder-more advanced-dialect-panel">
       <summary>
@@ -342,7 +371,7 @@ export function ProfilePage() {
           <div className="learned-dialect-editor full">
             <p className="field-hint">
               {tr(
-                "这些方言来自您的语音输入，可以修改对应方言名称。"
+                "这些方言来自您的语音输入，可以修改名称、设为当前方言或删除。"
               )}
             </p>
             {learnedDialects.map((entry) => {
@@ -371,7 +400,7 @@ export function ProfilePage() {
                   </label>
                   <button
                     type="button"
-                    className={`btn ${
+                    className={`btn learned-dialect-use-btn ${
                       selected ? "btn-primary" : ""
                     }`}
                     onClick={() => selectDialect(entry.id)}
@@ -379,6 +408,17 @@ export function ProfilePage() {
                     {selected
                       ? tr("当前方言")
                       : tr("使用该方言")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn learned-dialect-delete-btn"
+                    aria-label={tr("删除学习方言：{name}", {
+                      name: entry.name
+                    })}
+                    onClick={() => deleteLearnedDialect(entry.id)}
+                  >
+                    <Trash2 size={17} aria-hidden="true" />
+                    {tr("删除")}
                   </button>
                 </div>
               );

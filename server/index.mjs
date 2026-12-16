@@ -1527,14 +1527,28 @@ async function detectSpeechDialect(audioBase64, mimeType) {
     body: JSON.stringify({
       model,
       temperature: 0,
-      max_tokens: 24,
+      top_p: 1,
+      max_tokens: 16,
       messages: [
         {
           role: "user",
           content: [
             {
               type: "text",
-              text: `只听音频判断说话人的主要语言或中文方言，不要根据文字内容猜测。只输出一个最匹配的标签，不要解释。可选标签：${dialectLabels.join("、")}。`
+              text: `只听音频判断说话人的主要语言或中文方言，不要根据文字内容、话题或药名猜测。判断时重点比较声母、韵母、声调、连读变调、儿化、入声和当地常用词，而不是只看个别词语。
+
+相近口音必须区分：
+- 北京话、天津话、河北话、东北话、山东话、河南话不是同一种口音；
+- 四川话、重庆话、云南话、贵州话、湖北话要按实际语音特征区分；
+- 粤语、潮汕话、客家话、广西平话、海南话不能互相混充；
+- 闽南语、台湾话、潮汕话、莆仙话、福州话要按语音体系区分；
+- 上海话、浙江话、江苏话不能只因都属吴语区就混为一谈；
+- 山西晋语、陕西关中话、甘肃/宁夏兰银官话要区分；
+- 湖南湘语和江西赣语要区分；河南话、山东话、安徽话要区分。
+
+只有在语调、词汇和发音都接近标准普通话时才输出“普通话”；有稳定地方口音时输出最接近的地方方言。音频过短、无语音或无法判断时只输出“无法判断”，不要编造。
+
+除“无法判断”外，只能原样输出以下一个标签，不要解释、不要加标点或括号：${dialectLabels.join("、")}。`
             },
             {
               type: "input_audio",
@@ -1551,13 +1565,18 @@ async function detectSpeechDialect(audioBase64, mimeType) {
     throw new Error(`方言识别服务返回 ${response.status}`);
   }
   const payload = await response.json();
-  return String(
+  const detected = String(
     payload?.choices?.[0]?.message?.content || ""
   )
     .replace(/["'“”‘’。；;,.，]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 40);
+  return /^(无法判断|無法判斷|不确定|不確定|unknown|uncertain)$/i.test(
+    detected
+  )
+    ? ""
+    : detected;
 }
 
 const TTS_MODEL = process.env.QWEN_TTS_MODEL || "qwen-audio-3.1-tts-flash";
