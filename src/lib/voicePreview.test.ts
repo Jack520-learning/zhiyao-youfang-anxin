@@ -22,9 +22,7 @@ describe("voice preview speech by language scenario", () => {
       expect(text).toContain("Hello");
       expect(text).not.toMatch(/\p{Script=Han}/u);
     });
-    expect(formatVoicePreviewSpeech("custom")).toContain(
-      "personal health assistant"
-    );
+    expect(new Set(previews).size).toBe(1);
   });
 
   it("uses Korean previews for every built-in voice and custom voices", () => {
@@ -35,19 +33,30 @@ describe("voice preview speech by language scenario", () => {
       expect(text).toContain("안녕하세요");
       expect(text).not.toMatch(/\p{Script=Han}/u);
     });
-    expect(formatVoicePreviewSpeech("custom")).toContain(
-      "전용 건강 도우미"
-    );
+    expect(new Set(previews).size).toBe(1);
   });
 
-  it("keeps the preview wording identical to Mandarin when a dialect is selected", () => {
-    const mandarinPreview = formatVoicePreviewSpeech("custom");
-    expect(mandarinPreview).toContain("专属健康助手");
+  it("uses one unified dialect preview sentence for every voice", () => {
+    const mandarinPreview = formatVoicePreviewSpeech("warm");
+    expect(mandarinPreview).toContain("我会慢慢说");
     configureLanguage("zh-CN", "sichuan");
-    expect(formatVoicePreviewSpeech("custom")).toBe(mandarinPreview);
-    expect(formatVoicePreviewSpeech("warm")).toBe(
-      "您好，我会用温和清楚的声音陪您核对用药。"
+    const sichuanPreviews = [
+      "warm",
+      "clear",
+      "male",
+      "calm",
+      "custom"
+    ].map((mode) =>
+      formatVoicePreviewSpeech(
+        mode as "warm" | "clear" | "male" | "calm" | "custom"
+      )
     );
+    expect(new Set(sichuanPreviews).size).toBe(1);
+    expect(sichuanPreviews[0]).toBe(
+      "你莫慌，我慢慢说，帮你把今儿个吃药的事搞清楚。"
+    );
+    expect(sichuanPreviews[0]).not.toContain("男声");
+    expect(sichuanPreviews[0]).not.toContain("音色");
   });
 
   it("uses the same recording sample wording as Mandarin in every Chinese dialect", () => {

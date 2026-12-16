@@ -159,6 +159,60 @@ describe("speech playback start", () => {
     ]);
   });
 
+  it("keeps the clear male and calm male voices audibly distinct", async () => {
+    const audios: Array<{
+      playbackRate: number;
+      preservesPitch: boolean;
+    }> = [];
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      playbackRate = 1;
+      preservesPitch = true;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {
+        audios.push(this);
+      }
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          voiceMode: "male" | "calm";
+        };
+        return new Response(
+          JSON.stringify({
+            audioUrl: `https://audio.example/${body.voiceMode}.wav`,
+            voice:
+              body.voiceMode === "male"
+                ? "longanyang_v3.1"
+                : "longcheng_v3.1"
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+
+    await expect(
+      speakText("清晰男声与沉稳男声区分测试", true, "male")
+    ).resolves.toBe(true);
+    await expect(
+      speakText("沉稳男声放慢并降低音调测试", true, "calm")
+    ).resolves.toBe(true);
+
+    expect(audios[0].playbackRate).toBe(1);
+    expect(audios[1].playbackRate).toBeLessThan(0.95);
+    expect(audios[1].preservesPitch).toBe(false);
+  });
+
   it("previews every voice, including custom voices, in the active language scenario", async () => {
     class FakeAudio {
       paused = false;
@@ -207,7 +261,7 @@ describe("speech playback start", () => {
       customVoiceId: "qwen-audio-preview-en"
     });
     expect(String(requests[0].text)).toContain(
-      "personal health assistant"
+      "speak slowly"
     );
 
     configureLanguage("ko-KR", "mandarin");
@@ -217,7 +271,7 @@ describe("speech playback start", () => {
       language: "ko-KR",
       voiceMode: "warm"
     });
-    expect(String(requests[1].text)).toContain("부드럽고 또렷한");
+    expect(String(requests[1].text)).toContain("천천히");
 
     configureLanguage("zh-CN", "sichuan");
     await expect(
@@ -230,7 +284,7 @@ describe("speech playback start", () => {
       customVoiceId: "qwen-audio-preview-sc"
     });
     expect(String(requests[2].text)).toBe(
-      "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。"
+      "你莫慌，我慢慢说，帮你把今儿个吃药的事搞清楚。"
     );
   });
 
