@@ -341,60 +341,76 @@ export function AppShell() {
             </div>
           </div>
           {role !== "admin" ? (
-            <button
-              type="button"
-              className={`tap-to-read-toggle ${
-                tapToReadActive ? "active" : ""
-              }`}
-              data-tap-read-toggle
-              aria-pressed={tapToReadActive}
-              aria-label={tr(
-                tapToReadActive ? "关闭点读" : "开启点读"
-              )}
-              onClick={toggleTapToRead}
+            <section
+              className="sidebar-assist-group"
+              aria-label={tr("辅助功能")}
             >
-              {tapToReadActive ? (
-                <Volume2 size={19} aria-hidden="true" />
-              ) : (
-                <VolumeX size={19} aria-hidden="true" />
-              )}
-              <span>
-                <strong>{tr("点读")}</strong>
-                <small>
-                  {tr(
-                    tapToReadActive
-                      ? "点文字朗读，关闭后正常操作"
-                      : "开启后点文字朗读"
+              <p className="sidebar-assist-title">
+                {tr("辅助功能")}
+              </p>
+              <button
+                type="button"
+                className={`sidebar-assist-button ${
+                  tapToReadActive ? "active" : ""
+                }`}
+                data-tap-read-toggle
+                aria-pressed={tapToReadActive}
+                aria-label={tr(
+                  tapToReadActive ? "关闭点读" : "开启点读"
+                )}
+                onClick={toggleTapToRead}
+              >
+                <span className="sidebar-assist-icon" aria-hidden="true">
+                  {tapToReadActive ? (
+                    <Volume2 size={18} />
+                  ) : (
+                    <VolumeX size={18} />
                   )}
-                </small>
-              </span>
-            </button>
-          ) : null}
-          {role === "elder" &&
-          location.pathname !== "/chat" ? (
-            <button
-              type="button"
-              className={`tap-to-read-toggle wake-word-toggle ${
-                wakeArmed && wake.listening ? "active" : ""
-              }`}
-              aria-pressed={wakeArmed}
-              disabled={!wake.supported}
-              onClick={() => setWakeArmed((current) => !current)}
-            >
-              <Mic size={19} aria-hidden="true" />
-              <span>
-                <strong>{tr("语音唤醒“小智小智”")}</strong>
-                <small>
-                  {!wake.supported
-                    ? tr("当前浏览器不支持语音唤醒")
-                    : wakeArmed
-                      ? wake.listening
-                        ? tr("正在等待“小智小智”")
-                        : tr("正在重新监听")
-                      : tr("开启后说出唤醒词进入连续问药")}
-                </small>
-              </span>
-            </button>
+                </span>
+                <span className="sidebar-assist-copy">
+                  <strong>{tr("点读")}</strong>
+                  <small>
+                    {tr(
+                      tapToReadActive
+                        ? "点文字即可朗读"
+                        : "点击开启文字朗读"
+                    )}
+                  </small>
+                </span>
+              </button>
+              {role === "elder" &&
+              location.pathname !== "/chat" ? (
+                <button
+                  type="button"
+                  className={`sidebar-assist-button ${
+                    wakeArmed && wake.listening ? "active" : ""
+                  }`}
+                  aria-pressed={wakeArmed}
+                  disabled={!wake.supported}
+                  onClick={() =>
+                    setWakeArmed((current) => !current)
+                  }
+                >
+                  <span className="sidebar-assist-icon" aria-hidden="true">
+                    <Mic size={18} />
+                  </span>
+                  <span className="sidebar-assist-copy">
+                    <strong>
+                      {tr("语音唤醒“小智小智”")}
+                    </strong>
+                    <small>
+                      {!wake.supported
+                        ? tr("当前浏览器不支持语音唤醒")
+                        : wakeArmed
+                          ? wake.listening
+                            ? tr("正在等待“小智小智”")
+                            : tr("正在重新监听")
+                          : tr("开启后说“小智小智”")}
+                    </small>
+                  </span>
+                </button>
+              ) : null}
+            </section>
           ) : null}
           <nav className="side-nav">
             {renderSideNavItems(sideNavItems)}
