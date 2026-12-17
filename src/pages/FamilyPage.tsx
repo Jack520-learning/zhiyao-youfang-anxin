@@ -19,14 +19,16 @@ import { RiskBadge } from "../components/RiskBadge";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
+import { FamilyAlertActions } from "../components/FamilyAlertActions";
+import { FamilyEldersOverview } from "../components/FamilyEldersOverview";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { formatChineseDate, getTodayDoses } from "../lib/time";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { discomfortSymptomLabel } from "../lib/discomfort";
+import { missedDoseReasonLabel } from "../lib/missedDose";
 import { useAppStore } from "../store/useAppStore";
-import { updateFamilyAlertStatus } from "../lib/cloud";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import {
   getAppLocale,
@@ -62,14 +64,6 @@ export function FamilyPage() {
   const lastSyncedAt = useAppStore((state) => state.lastSyncedAt);
   const preferences = useAppStore((state) => state.preferences);
   const updatePreferences = useAppStore((state) => state.updatePreferences);
-  const sessionAccountId = useAppStore((state) => state.sessionAccountId);
-  const accounts = useAppStore((state) => state.accounts);
-  const markFamilyAlertHandled = useAppStore(
-    (state) => state.markFamilyAlertHandled
-  );
-  const currentAccount = accounts.find(
-    (account) => account.id === sessionAccountId
-  );
   const doses = getTodayDoses(
     medications,
     doseEvents,
@@ -188,20 +182,6 @@ export function FamilyPage() {
           ] || allergy
   );
 
-  async function markHandled(alertId: string) {
-    try {
-      await updateFamilyAlertStatus({
-        familyCode,
-        alertId,
-        handledBy: currentAccount?.displayName || tr("家属")
-      });
-      markFamilyAlertHandled(alertId);
-    } catch {
-      // Keep the local action available during a brief network interruption.
-      markFamilyAlertHandled(alertId);
-    }
-  }
-
   if (role !== "family") {
     return (
       <div className="page">
@@ -283,6 +263,8 @@ export function FamilyPage() {
           <span className="family-code">{familyCode}</span>
         </div>
       </header>
+
+      <FamilyEldersOverview />
 
       <ProactiveRiskPanel limit={4} />
 
@@ -399,7 +381,15 @@ export function FamilyPage() {
                         <span>{statusLabel}</span>
                       </div>
                       <p>
-                        {dose.note
+                        {dose.reason
+                          ? `${missedDoseReasonLabel(
+                              dose.reason
+                            )}${
+                              dose.reasonNote
+                                ? ` · ${dose.reasonNote}`
+                                : ""
+                            }`
+                          : dose.note
                           ? translateDynamicText(dose.note)
                           :
                           `${localizeMedicationValue(
@@ -472,15 +462,7 @@ export function FamilyPage() {
                   </span>
                 </div>
                 <p>{copy.message}</p>
-                <button
-                  className="btn"
-                  type="button"
-                  style={{ marginTop: 10 }}
-                  onClick={() => void markHandled(alert.id)}
-                >
-                  <CheckCircle2 size={18} aria-hidden="true" />
-                  {isRefill ? tr("已联系开药或处理") : tr("标记已处理")}
-                </button>
+                <FamilyAlertActions alert={alert} />
               </div>
               );
             })}
@@ -654,6 +636,15 @@ export function FamilyPage() {
                   (medication) => medication.status === "active"
                 ).length
               })}
+            </button>
+            <button
+              className="btn"
+              type="button"
+              style={{ width: "100%", marginTop: 8 }}
+              onClick={() => navigate("/visit-summary")}
+            >
+              <FileHeart size={18} aria-hidden="true" />
+              {tr("打印复诊摘要")}
             </button>
           </section>
           <section className="card card-pad">

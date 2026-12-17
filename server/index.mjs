@@ -38,6 +38,9 @@ database.accounts ??= {};
 database.families ??= {};
 database.sessions ??= {};
 database.contentTranslations ??= {};
+database.contentReviews ??= {};
+database.feedback ??= {};
+database.adminAudit ??= [];
 for (const account of Object.values(database.accounts)) {
   if (account.role === "admin") {
     account.familyCode = "";
@@ -49,6 +52,15 @@ let writeQueue = Promise.resolve();
 let dynamicKnowledgeWriteQueue = Promise.resolve();
 const familyEventClients = new Map();
 const adminEventClients = new Set();
+const runtimeMetrics = {
+  serverStartedAt: new Date().toISOString(),
+  reminderRuns: 0,
+  lastReminderRunAt: null,
+  pushAttempts: 0,
+  pushDelivered: 0,
+  pushFailed: 0,
+  pushInvalid: 0
+};
 const scrypt = promisify(scryptCallback);
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fa5]{3,24}$/u;
@@ -76,6 +88,18 @@ function broadcastAdmin(payload) {
       adminEventClients.delete(response);
     }
   }
+}
+
+function addAdminAudit(account, action, target, detail = "") {
+  database.adminAudit.unshift({
+    id: `admin-audit-${Date.now()}-${randomBytes(3).toString("hex")}`,
+    action,
+    target: String(target || "").slice(0, 120),
+    detail: String(detail || "").slice(0, 300),
+    operator: account?.displayName || account?.username || "管理员",
+    createdAt: new Date().toISOString()
+  });
+  database.adminAudit = database.adminAudit.slice(0, 300);
 }
 
 function pruneHandledAlerts(alerts = []) {
@@ -444,11 +468,17 @@ function mergeRiskChecks(previous = [], incoming = []) {
 }
 
 async function sendPush(subscription, payload) {
+  runtimeMetrics.pushAttempts += 1;
   try {
     await webpush.sendNotification(subscription, JSON.stringify(payload));
+    runtimeMetrics.pushDelivered += 1;
     return true;
   } catch (error) {
-    if (error?.statusCode === 404 || error?.statusCode === 410) return false;
+    runtimeMetrics.pushFailed += 1;
+    if (error?.statusCode === 404 || error?.statusCode === 410) {
+      runtimeMetrics.pushInvalid += 1;
+      return false;
+    }
     console.error("Push failed", error?.statusCode || error?.message || error);
     return true;
   }
@@ -949,6 +979,8 @@ function localizedSosPush(record, snapshot, body) {
 }
 
 async function checkReminders() {
+  runtimeMetrics.reminderRuns += 1;
+  runtimeMetrics.lastReminderRunAt = new Date().toISOString();
   let changed = false;
   for (const [familyCode, family] of Object.entries(database.families)) {
     const snapshot = family.snapshot;
@@ -4179,6 +4211,12 @@ const server = createServer(async (request, response) => {
           if (session.accountId === target.id) delete database.sessions[token];
         }
       }
+      addAdminAudit(
+        account,
+        target.disabled ? "account-disabled" : "account-restored",
+        target.username,
+        target.displayName
+      );
       await saveDatabase();
       return json(response, 200, {
         ok: true,
@@ -4231,8 +4269,219 @@ const server = createServer(async (request, response) => {
       for (const [token, session] of Object.entries(database.sessions)) {
         if (session.accountId === target.id) delete database.sessions[token];
       }
+      addAdminAudit(
+        account,
+        "account-deleted",
+        target.username,
+        target.displayName
+      );
       await saveDatabase();
       return json(response, 200, { ok: true, accountId: target.id });
+    }
+
+    if (url.pathname === "/api/feedback" && request.method === "POST") {
+      const body = await readJson(request, 128 * 1024);
+      const message = String(body.message || "").trim().slice(0, 1000);
+      if (message.length < 2) {
+        return json(response, 400, { error: "请填写具体问题" });
+      }
+      const categories = new Set([
+        "content",
+        "ocr",
+        "reminder",
+        "sync",
+        "voice",
+        "other"
+      ]);
+      const category = categories.has(body.category)
+        ? body.category
+        : "other";
+      const feedback = {
+        id: `feedback-${Date.now()}-${randomBytes(3).toString("hex")}`,
+        familyCode: sanitizeFamilyCode(body.familyCode),
+        role: ["elder", "family"].includes(body.role)
+          ? body.role
+          : "elder",
+        page: String(body.page || "").slice(0, 120),
+        category,
+        message,
+        status: "new",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      database.feedback[feedback.id] = feedback;
+      await saveDatabase();
+      broadcastAdmin({
+        type: "feedback-created",
+        feedbackId: feedback.id
+      });
+      return json(response, 200, { ok: true, feedback });
+    }
+
+    if (url.pathname === "/api/admin/reviews" && request.method === "GET") {
+      const { account } = authenticatedAccount(request);
+      if (!account || account.role !== "admin") {
+        return json(response, 403, { error: "需要后台管理员权限" });
+      }
+      return json(response, 200, {
+        reviews: Object.values(database.contentReviews || {}).sort(
+          (left, right) =>
+            new Date(right.updatedAt).getTime() -
+            new Date(left.updatedAt).getTime()
+        )
+      });
+    }
+
+    if (
+      url.pathname === "/api/admin/reviews/update" &&
+      request.method === "POST"
+    ) {
+      const { account } = authenticatedAccount(request);
+      if (!account || account.role !== "admin") {
+        return json(response, 403, { error: "需要后台管理员权限" });
+      }
+      const body = await readJson(request, 128 * 1024);
+      const itemType = body.itemType === "herb" ? "herb" : "medication";
+      const itemId = String(body.itemId || "").trim().slice(0, 100);
+      const itemName = String(body.itemName || "").trim().slice(0, 120);
+      const statuses = new Set([
+        "pending",
+        "approved",
+        "changes_requested",
+        "rejected"
+      ]);
+      if (!itemId || !statuses.has(body.status)) {
+        return json(response, 400, { error: "复核内容不完整" });
+      }
+      const key = `${itemType}:${itemId}`;
+      const review = {
+        key,
+        itemType,
+        itemId,
+        itemName,
+        status: body.status,
+        note: String(body.note || "").trim().slice(0, 1000),
+        reviewer:
+          String(body.reviewer || "").trim().slice(0, 40) ||
+          account.displayName ||
+          account.username,
+        updatedAt: new Date().toISOString()
+      };
+      database.contentReviews[key] = review;
+      addAdminAudit(
+        account,
+        "content-review",
+        `${itemType}:${itemName || itemId}`,
+        status
+      );
+      await saveDatabase();
+      broadcastAdmin({
+        type: "content-review",
+        key
+      });
+      return json(response, 200, { ok: true, review });
+    }
+
+    if (url.pathname === "/api/admin/feedback" && request.method === "GET") {
+      const { account } = authenticatedAccount(request);
+      if (!account || account.role !== "admin") {
+        return json(response, 403, { error: "需要后台管理员权限" });
+      }
+      return json(response, 200, {
+        feedback: Object.values(database.feedback || {}).sort(
+          (left, right) =>
+            new Date(right.createdAt).getTime() -
+            new Date(left.createdAt).getTime()
+        )
+      });
+    }
+
+    if (
+      url.pathname === "/api/admin/feedback/update" &&
+      request.method === "POST"
+    ) {
+      const { account } = authenticatedAccount(request);
+      if (!account || account.role !== "admin") {
+        return json(response, 403, { error: "需要后台管理员权限" });
+      }
+      const body = await readJson(request, 128 * 1024);
+      const feedback = database.feedback?.[body.id];
+      if (!feedback) {
+        return json(response, 404, { error: "问题反馈不存在" });
+      }
+      const statuses = new Set(["new", "in_progress", "resolved"]);
+      feedback.status = statuses.has(body.status)
+        ? body.status
+        : feedback.status;
+      feedback.resolution = String(body.resolution || "")
+        .trim()
+        .slice(0, 1000);
+      feedback.updatedAt = new Date().toISOString();
+      feedback.resolvedBy =
+        feedback.status === "resolved"
+          ? account.displayName || account.username || "管理员"
+          : undefined;
+      feedback.resolvedAt =
+        feedback.status === "resolved"
+          ? feedback.updatedAt
+          : undefined;
+      addAdminAudit(
+        account,
+        "feedback-update",
+        feedback.id,
+        feedback.status
+      );
+      await saveDatabase();
+      return json(response, 200, { ok: true, feedback });
+    }
+
+    if (
+      url.pathname === "/api/admin/operations" &&
+      request.method === "GET"
+    ) {
+      const { account } = authenticatedAccount(request);
+      if (!account || account.role !== "admin") {
+        return json(response, 403, { error: "需要后台管理员权限" });
+      }
+      const families = Object.values(database.families || {});
+      let elderSubscriptions = 0;
+      let familySubscriptions = 0;
+      let subscribedFamilies = 0;
+      let missingElderChannels = 0;
+      let missingFamilyChannels = 0;
+      for (const family of families) {
+        const subscriptions = (family.subscriptions || []).filter(
+          (record) => !record.invalid
+        );
+        const elderCount = subscriptions.filter(
+          (record) => record.role === "elder"
+        ).length;
+        const familyCount = subscriptions.filter(
+          (record) => record.role === "family"
+        ).length;
+        elderSubscriptions += elderCount;
+        familySubscriptions += familyCount;
+        if (elderCount + familyCount > 0) subscribedFamilies += 1;
+        if (elderCount === 0) missingElderChannels += 1;
+        if (familyCount === 0) missingFamilyChannels += 1;
+      }
+      return json(response, 200, {
+        operations: {
+          ...runtimeMetrics,
+          totalFamilies: families.length,
+          subscribedFamilies,
+          elderSubscriptions,
+          familySubscriptions,
+          missingElderChannels,
+          missingFamilyChannels,
+          openFeedback: Object.values(database.feedback || {}).filter(
+            (item) => item.status !== "resolved"
+          ).length,
+          reviewRecords: Object.keys(database.contentReviews || {})
+            .length,
+          auditEvents: (database.adminAudit || []).slice(0, 80)
+        }
+      });
     }
 
     if (url.pathname === "/api/mcp" && request.method === "POST") {
@@ -4670,15 +4919,42 @@ const server = createServer(async (request, response) => {
       nextSnapshot.familyAlerts = Array.isArray(nextSnapshot.familyAlerts)
         ? nextSnapshot.familyAlerts.map((alert) => {
             const previousHandled = previousAlerts.get(alert.id);
-            return previousHandled?.handledAt && !alert.handledAt
-              ? {
-                  ...alert,
-                  handledAt: previousHandled.handledAt,
-                  handledBy: previousHandled.handledBy
-                }
-              : alert;
+            if (!previousHandled) return alert;
+            return {
+              ...alert,
+              handledAt: alert.handledAt || previousHandled.handledAt,
+              handledBy: alert.handledBy || previousHandled.handledBy,
+              acknowledgement:
+                previousHandled.acknowledgement ||
+                alert.acknowledgement,
+              handlingNote:
+                previousHandled.handlingNote ||
+                alert.handlingNote,
+              assignedTo:
+                previousHandled.assignedTo || alert.assignedTo,
+              updatedAt:
+                previousHandled.updatedAt || alert.updatedAt
+            };
           })
         : [];
+      const previousReplies = new Map(
+        (previousSnapshot?.familyReplies || []).map((reply) => [
+          reply.id,
+          reply
+        ])
+      );
+      for (const reply of nextSnapshot.familyReplies || []) {
+        if (reply?.id) previousReplies.set(reply.id, reply);
+      }
+      nextSnapshot.familyReplies = Array.from(
+        previousReplies.values()
+      )
+        .sort(
+          (left, right) =>
+            new Date(right.createdAt || 0).getTime() -
+            new Date(left.createdAt || 0).getTime()
+        )
+        .slice(0, 100);
       const updatedAt = new Date().toISOString();
       family.snapshot = {
         ...nextSnapshot,
@@ -4786,9 +5062,49 @@ const server = createServer(async (request, response) => {
           (item) => item.id === pathParts[4]
         );
         if (!alert) return json(response, 404, { error: "未找到记录" });
-        alert.handledAt =
-          body.handled === false ? undefined : new Date().toISOString();
-        alert.handledBy = String(body.handledBy || "家属").slice(0, 30);
+        const now = new Date().toISOString();
+        const allowedAcknowledgements = new Set([
+          "seen",
+          "contacting",
+          "contacted",
+          "refill_arranged",
+          "sent_to_care",
+          "unable_to_reach"
+        ]);
+        if (body.acknowledgement && allowedAcknowledgements.has(body.acknowledgement)) {
+          alert.acknowledgement = body.acknowledgement;
+        }
+        if (typeof body.assignedTo === "string") {
+          alert.assignedTo = body.assignedTo.trim().slice(0, 30);
+        }
+        if (typeof body.handlingNote === "string") {
+          alert.handlingNote = body.handlingNote.trim().slice(0, 300);
+        }
+        if (body.handled === false) {
+          delete alert.handledAt;
+          delete alert.handledBy;
+        } else if (body.handled === true) {
+          alert.handledAt = now;
+          alert.handledBy = String(body.handledBy || alert.assignedTo || "家属").slice(0, 30);
+        }
+        alert.updatedAt = now;
+        let reply;
+        const replyText = String(body.reply || "").trim().slice(0, 200);
+        if (replyText) {
+          reply = {
+            id: `family-reply-${Date.now()}-${randomBytes(3).toString("hex")}`,
+            alertId: alert.id,
+            message: replyText,
+            createdAt: now,
+            sentBy: String(body.handledBy || alert.assignedTo || "家属").slice(0, 30)
+          };
+          family.snapshot.familyReplies = [
+            reply,
+            ...(family.snapshot.familyReplies || []).filter(
+              (item) => item.id !== reply.id
+            )
+          ].slice(0, 100);
+        }
         family.snapshot.familyAlerts = pruneHandledAlerts(
           family.snapshot.familyAlerts || []
         );
@@ -4803,6 +5119,7 @@ const server = createServer(async (request, response) => {
         return json(response, 200, {
           ok: true,
           alert,
+          reply,
           revision: family.revision
         });
       }
