@@ -106,6 +106,7 @@ import {
 } from "../lib/time";
 import {
   buildDailyConversationResponse,
+  canUseCompanionChat,
   hasMedicationTopicIntent,
   isDailyConversationQuery,
   isContextualDailyReply,
@@ -556,6 +557,11 @@ export function ChatPage() {
     );
   const [continuousVoiceEnabled, setContinuousVoiceEnabled] =
     useState(() => searchParams.get("wake") === "1");
+  const [chatModeEnabled, setChatModeEnabled] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("zhiyao-chat-mode") === "1"
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem("chat-sidebar-width");
@@ -1009,6 +1015,13 @@ export function ChatPage() {
     localStorage.setItem("chat-voice-input-mode", voiceInputMode);
   }, [voiceInputMode]);
 
+  useEffect(() => {
+    localStorage.setItem(
+      "zhiyao-chat-mode",
+      chatModeEnabled ? "1" : "0"
+    );
+  }, [chatModeEnabled]);
+
   // Auto-clear the reminder toggle notice after a few seconds
   useEffect(() => {
     if (!reminderNotice) return;
@@ -1082,6 +1095,15 @@ export function ChatPage() {
       setSpeechNotice("已结束连续语音对话。");
     }
     setContinuousVoiceEnabled(next);
+  }
+
+  function setCompanionChatMode(enabled: boolean) {
+    setChatModeEnabled(enabled);
+    setSpeechNotice(
+      enabled
+        ? "聊天模式已开启，您可以慢慢说，我在听。"
+        : "已退出聊天模式，有用药问题可以继续问我。"
+    );
   }
 
   function executePageCommand(command: ElderPageCommand): {
@@ -1167,6 +1189,14 @@ export function ChatPage() {
         toggleContinuousVoice();
       }
       return { responseKey: "已结束连续语音对话。" };
+    }
+    if (command.type === "chat-mode") {
+      setCompanionChatMode(command.enabled);
+      return {
+        responseKey: command.enabled
+          ? "好的，我们慢慢聊。我在听，您想说什么都可以。"
+          : "好的，已退出聊天模式。"
+      };
     }
     if (command.path.startsWith("/chat")) {
       return { responseKey: "您当前就在问药识药页面。" };
@@ -1508,7 +1538,10 @@ export function ChatPage() {
     if (pendingHighRisk) {
       if (confirmationReply === "cancel") {
         pendingHighRiskRef.current = null;
-        highRiskReply = { responseKey: "已取消刚才的操作。" };
+        highRiskReply = {
+          responseKey:
+            "好的，不做了，您不用着急，我们保持原来的记录。"
+        };
       } else if (
         confirmationReply === "confirm" ||
         confirmationReply === "final-confirm"
@@ -1517,7 +1550,7 @@ export function ChatPage() {
           pendingHighRisk.stage = 2;
           highRiskReply = {
             responseKey:
-              "第一次确认已收到。请再次明确说“确认执行”，才会{action}；不想执行请说“取消”。",
+              "知道您已经确认了，您别着急，我陪您慢慢核对。为了确保没有听错，请再说一次“确认执行”，我才会{action}；如果不想做，直接说“取消”也可以。",
             values: {
               action: describeHighRiskAction(
                 pendingHighRisk.action,
@@ -1534,7 +1567,7 @@ export function ChatPage() {
         } else {
           highRiskReply = {
             responseKey:
-              "最后需要再次明确确认，请说“确认执行”。"
+              "您已经确认过了，不用着急，我再陪您核对最后一次。请说“确认执行”；如果累了，直接说“取消”，我们就先不做。"
           };
         }
       } else {
@@ -1562,7 +1595,7 @@ export function ChatPage() {
         };
         highRiskReply = {
           responseKey:
-            "您要求{action}。这会修改真实记录或触发外部操作，请核对后说“确认”。",
+            "您别着急，我先陪您核对。您要求{action}。因为这会修改真实记录，确认无误后请说“确认”；不想做就说“取消”。",
           values: {
             action: describeHighRiskAction(
               parsedHighRisk.action,
@@ -1692,7 +1725,8 @@ export function ChatPage() {
       !hasExplicitMedicationIntent &&
       (isDailyConversationQuery(clean) ||
         isLocalizedDailyConversationQuery(clean, responseLanguage) ||
-        isContextualDailyReply(clean, previousAssistantMessage?.content));
+        isContextualDailyReply(clean, previousAssistantMessage?.content) ||
+        (chatModeEnabled && canUseCompanionChat(clean)));
     const currentConversationDraft =
       currentConversation?.medicineContext ?? stateAfterMessage.intakeDraft;
     const contextualQuestion =
@@ -5101,7 +5135,9 @@ export function ChatPage() {
                 rows={1}
                 value={input}
                 placeholder={
-                  composerSkill
+                  chatModeEnabled
+                    ? tr("随便聊聊吧，我在听…")
+                    : composerSkill
                     ? tr(
                         composerSkills.find(
                           (item) => item.id === composerSkill
@@ -5240,6 +5276,24 @@ export function ChatPage() {
                   {continuousVoiceEnabled
                     ? tr("结束连续对话")
                     : tr("连续语音对话")}
+                </button>
+                <button
+                  type="button"
+                  className={`ai-chat-mode-button ${
+                    chatModeEnabled ? "active" : ""
+                  }`}
+                  aria-pressed={chatModeEnabled}
+                  onClick={() =>
+                    setCompanionChatMode(!chatModeEnabled)
+                  }
+                >
+                  <MessageCircleHeart
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  {chatModeEnabled
+                    ? tr("退出聊天")
+                    : tr("聊天模式")}
                 </button>
                 <span className="sr-only ai-voice-mode-hint">
                   {tr(

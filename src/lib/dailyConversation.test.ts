@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDailyConversationResponse,
+  canUseCompanionChat,
   isEmotionalDiscomfortQuery,
   isAssistantIdentityQuery,
   isContextualDailyReply,
@@ -110,5 +111,23 @@ describe("daily conversation", () => {
     expect(
       resolveAdaptiveAnswerMode("这款药漏服了怎么办", "detailed")
     ).toBe("detailed");
+  });
+
+  it("allows open-ended companion chat while preserving medical safety", () => {
+    expect(
+      canUseCompanionChat("今天去公园看到花都开了")
+    ).toBe(true);
+    expect(
+      canUseCompanionChat("我今天突然胸闷喘不上气")
+    ).toBe(false);
+    expect(
+      canUseCompanionChat("这个药能不能少吃一片")
+    ).toBe(false);
+    const response = buildDailyConversationResponse(
+      "我昨晚一直睡不着",
+      profile
+    );
+    expect(response.conversationOnly).toBe(true);
+    expect(response.message).toContain("睡不好");
   });
 });

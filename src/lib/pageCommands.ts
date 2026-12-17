@@ -22,6 +22,10 @@ export type ElderPageCommand =
     }
   | {
       type: "stop-continuous";
+    }
+  | {
+      type: "chat-mode";
+      enabled: boolean;
     };
 
 function normalize(value: string): string {
@@ -44,9 +48,9 @@ function isToggleOff(text: string): boolean {
 
 function navigationCommand(text: string): ElderPageCommand | undefined {
   const directive =
-    /(打开|进入|跳到|切换到|去|带我|open|go to|show|열어|들어가|보여)/.test(
+    /(打开|进入|跳到|切换到|open|goto|show|열어|들어가|보여)/.test(
       text
-    );
+    ) || /^去/.test(text);
   if (!directive) return undefined;
   const pages: Array<{
     pattern: RegExp;
@@ -133,6 +137,19 @@ export function parseElderPageCommand(
     )
   ) {
     return { type: "stop-continuous" };
+  }
+
+  if (
+    /(聊天模式|陪我聊|聊聊天|说说话|陪我说话|聊天吧|关闭聊天|退出聊天|chatmode|chatwithme|대화모드|이야기해)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "chat-mode",
+      enabled: !/(关闭|退出|不要|停止|close|exit|stop|종료|꺼)/.test(
+        text
+      )
+    };
   }
 
   if (/(点读)/.test(text)) {

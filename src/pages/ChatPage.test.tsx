@@ -27,6 +27,7 @@ describe("ChatPage new conversation", () => {
     Object.assign(globalThis, { ResizeObserver: ResizeObserverStub });
     Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
     document.body.innerHTML = '<div id="root"></div>';
+    localStorage.removeItem("zhiyao-chat-mode");
     sessionStorage.clear();
     localStorage.removeItem("chat-collapsed-groups");
 
@@ -1531,6 +1532,7 @@ describe("ChatPage guided page commands", () => {
     Object.assign(globalThis, { ResizeObserver: ResizeObserverStub });
     Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
     document.body.innerHTML = '<div id="root"></div>';
+    localStorage.removeItem("zhiyao-chat-mode");
     const initial = createInitialState({
       role: "elder",
       familyCode: "CMD123"
@@ -1668,6 +1670,19 @@ describe("ChatPage guided page commands", () => {
     expect(useAppStore.getState().medications[0].status).toBe(
       "active"
     );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.flatMap((conversation) =>
+          conversation.messages
+        )
+        .some(
+          (message) =>
+            message.role === "assistant" &&
+            message.content.includes("您别着急") &&
+            message.content.includes("确认")
+        )
+    ).toBe(true);
     await send("确认");
     expect(useAppStore.getState().medications[0].status).toBe(
       "active"
@@ -1686,6 +1701,62 @@ describe("ChatPage guided page commands", () => {
         action: "stopped"
       })
     );
+    await act(async () => root.unmount());
+  });
+
+  it("provides an explicit chat mode for open-ended conversation", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const chatModeButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("聊天模式")
+    );
+    expect(chatModeButton).toBeTruthy();
+    await act(async () => chatModeButton!.click());
+    expect(localStorage.getItem("zhiyao-chat-mode")).toBe("1");
+
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(textarea, "今天去公园看到花都开了");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) => window.setTimeout(resolve, 800));
+    });
+    expect(
+      useAppStore
+        .getState()
+        .conversations.flatMap((conversation) =>
+          conversation.messages
+        )
+        .some(
+          (message) =>
+            message.role === "assistant" &&
+            message.content.includes("今天经历了不少事")
+        )
+    ).toBe(true);
     await act(async () => root.unmount());
   });
 });

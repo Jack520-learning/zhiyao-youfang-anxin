@@ -6862,6 +6862,27 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--red);
 }
 
+.ai-chat-mode-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 6px 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.ai-chat-mode-button.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 @media (max-width: 720px) {
   .family-health-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

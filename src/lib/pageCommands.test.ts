@@ -37,6 +37,18 @@ describe("elder page commands", () => {
     expect(parseElderPageCommand("结束连续对话")).toEqual({
       type: "stop-continuous"
     });
+    expect(parseElderPageCommand("进入聊天模式")).toEqual({
+      type: "chat-mode",
+      enabled: true
+    });
+    expect(parseElderPageCommand("陪我聊聊天")).toEqual({
+      type: "chat-mode",
+      enabled: true
+    });
+    expect(parseElderPageCommand("退出聊天模式")).toEqual({
+      type: "chat-mode",
+      enabled: false
+    });
   });
 
   it("recognizes safe page navigation", () => {

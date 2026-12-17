@@ -44,6 +44,17 @@ export function isDailyConversationQuery(query: string): boolean {
   );
 }
 
+export function canUseCompanionChat(query: string): boolean {
+  const normalized = normalize(query);
+  if (hasMedicationTopicIntent(query)) return false;
+  if (/药|片|粒|剂|剂量|用量|少吃|多吃|停药|换药/.test(normalized)) {
+    return false;
+  }
+  return !/(胸痛|胸口痛|胸闷|喘不上气|呼吸困难|冷汗|晕倒|意识不清|出血|呕血|黑便|高烧|抽搐|不能说话|手脚无力|突然头疼|剧烈头疼|药物|剂量|用量|副作用|不良反应)/.test(
+    normalized
+  );
+}
+
 export function isAssistantIdentityQuery(query: string): boolean {
   return /你是谁|你叫什么|你是什么|你是做什么|你能做什么|你能干什么|你会做什么|你能帮我做什么|你能帮我干什么|介绍一下你自己|你有什么功能|你会哪些功能/.test(
     normalize(query)
@@ -141,6 +152,15 @@ function dailyReply(
   }
   if (/累|困|没精神/.test(normalized)) {
     return "您今天辛苦了。先坐下来歇一会儿，喝点温水，再和我说说是身体累，还是心里也有些累？";
+  }
+  if (/睡不着|失眠|睡得不好|睡不安稳/.test(normalized)) {
+    return "睡不好确实会让人心里发闷。您愿意说说是一直睡不着，还是半夜容易醒吗？如果连续好几天都影响白天精神，也记得让家人陪您问问医生。";
+  }
+  if (/以前|年轻|当年|过去|小时候/.test(normalized)) {
+    return "听您说起以前的事，我很愿意听。那时候让您印象最深的是哪一段？可以慢慢讲。";
+  }
+  if (/今天.*(去了|看到|做了|遇到|买了|做了饭|散步|公园)/.test(normalized)) {
+    return "听起来您今天经历了不少事。哪一件让您最高兴，或者最想让别人听听？";
   }
   if (/天气|下雨|今天.*太阳|太阳.*(大|晒|出来)/.test(normalized)) {
     return "我目前看不到实时天气，不能替您猜外面的情况。您可以看看手机天气，再告诉我温度和是否下雨，我可以陪您安排今天。";
