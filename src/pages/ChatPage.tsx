@@ -93,6 +93,12 @@ import {
   type ElderPageCommand
 } from "../lib/pageCommands";
 import {
+  describeHighRiskAction,
+  parseConfirmationReply,
+  parseHighRiskCommand,
+  type HighRiskElderAction
+} from "../lib/highRiskCommands";
+import {
   nowIso,
   getNextDose,
   getTodayDoses,
@@ -574,6 +580,10 @@ export function ChatPage() {
   const ignoreNextSpeechRef = useRef(false);
   const sendingRef = useRef(sending);
   const speechBusyRef = useRef(false);
+  const pendingHighRiskRef = useRef<{
+    action: HighRiskElderAction;
+    stage: 1 | 2;
+  } | null>(null);
 
   useEffect(() => {
     try {
@@ -1171,6 +1181,85 @@ export function ChatPage() {
     };
   }
 
+  function executeHighRiskAction(
+    action: HighRiskElderAction,
+    responseLanguage: AppLocale
+  ): {
+    responseKey: string;
+    values?: Record<string, string>;
+    callPhone?: string;
+  } {
+    const state = useAppStore.getState();
+    if (action.type === "confirm-dose") {
+      state.updateDose(
+        action.medicationId,
+        action.scheduledAt,
+        "taken",
+        action.doseId
+      );
+      return {
+        responseKey: "已确认记录本次服用{name}。",
+        values: {
+          name: localizeDrugName(
+            action.medicationName,
+            responseLanguage
+          )
+        }
+      };
+    }
+    if (action.type === "stop-medication") {
+      state.updateMedication(action.medicationId, {
+        status: "stopped"
+      });
+      return {
+        responseKey:
+          "已将{name}标记为停用。请按处方或医生要求处理。",
+        values: {
+          name: localizeDrugName(
+            action.medicationName,
+            responseLanguage
+          )
+        }
+      };
+    }
+    if (action.type === "change-dose") {
+      state.updateMedication(action.medicationId, {
+        dosage: action.dosage
+      });
+      return {
+        responseKey:
+          "已将{name}的每次剂量改为{dose}。请按处方或说明书核对。",
+        values: {
+          name: localizeDrugName(
+            action.medicationName,
+            responseLanguage
+          ),
+          dose: localizeMedicationValue(
+            action.dosage,
+            responseLanguage
+          )
+        }
+      };
+    }
+    if (action.type === "delete-medication") {
+      state.deleteMedication(action.medicationId);
+      return {
+        responseKey: "已删除{name}。",
+        values: {
+          name: localizeDrugName(
+            action.medicationName,
+            responseLanguage
+          )
+        }
+      };
+    }
+    return {
+      responseKey: "正在拨打{name}的电话。",
+      values: { name: action.contactName },
+      callPhone: action.phone
+    };
+  }
+
   async function submitVoiceOnlyInput(
     transcript: string,
     detectedDialect?: string,
@@ -1405,6 +1494,124 @@ export function ChatPage() {
     };
     if (!isRegeneration) {
       addChatMessage(userMessage, targetConversationId);
+    }
+
+    let highRiskReply:
+      | {
+          responseKey: string;
+          values?: Record<string, string>;
+          callPhone?: string;
+        }
+      | undefined;
+    const pendingHighRisk = pendingHighRiskRef.current;
+    const confirmationReply = parseConfirmationReply(clean);
+    if (pendingHighRisk) {
+      if (confirmationReply === "cancel") {
+        pendingHighRiskRef.current = null;
+        highRiskReply = { responseKey: "已取消刚才的操作。" };
+      } else if (
+        confirmationReply === "confirm" ||
+        confirmationReply === "final-confirm"
+      ) {
+        if (pendingHighRisk.stage === 1) {
+          pendingHighRisk.stage = 2;
+          highRiskReply = {
+            responseKey:
+              "第一次确认已收到。请再次明确说“确认执行”，才会{action}；不想执行请说“取消”。",
+            values: {
+              action: describeHighRiskAction(
+                pendingHighRisk.action,
+                responseLanguage
+              )
+            }
+          };
+        } else if (confirmationReply === "final-confirm") {
+          highRiskReply = executeHighRiskAction(
+            pendingHighRisk.action,
+            responseLanguage
+          );
+          pendingHighRiskRef.current = null;
+        } else {
+          highRiskReply = {
+            responseKey:
+              "最后需要再次明确确认，请说“确认执行”。"
+          };
+        }
+      } else {
+        // Any unrelated turn safely clears an unfinished high-risk action.
+        pendingHighRiskRef.current = null;
+      }
+    }
+
+    if (!highRiskReply) {
+      const liveState = useAppStore.getState();
+      const parsedHighRisk = parseHighRiskCommand(clean, {
+        medications: liveState.medications,
+        doseEvents: liveState.doseEvents,
+        contacts: liveState.emergencyContacts,
+        timeZone: liveState.profile.timeZone
+      });
+      if (parsedHighRisk?.kind === "clarify") {
+        highRiskReply = {
+          responseKey: parsedHighRisk.responseKey
+        };
+      } else if (parsedHighRisk?.kind === "action") {
+        pendingHighRiskRef.current = {
+          action: parsedHighRisk.action,
+          stage: 1
+        };
+        highRiskReply = {
+          responseKey:
+            "您要求{action}。这会修改真实记录或触发外部操作，请核对后说“确认”。",
+          values: {
+            action: describeHighRiskAction(
+              parsedHighRisk.action,
+              responseLanguage
+            )
+          }
+        };
+      }
+    }
+
+    if (highRiskReply) {
+      const replyText = translateStaticText(
+        highRiskReply.responseKey,
+        responseLanguage,
+        highRiskReply.values
+      );
+      const replyId = createId("chat");
+      addChatMessage(
+        {
+          id: replyId,
+          role: "assistant",
+          content: replyText,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName:
+            responseCustomDialectName || undefined,
+          answerMode: "quick"
+        },
+        targetConversationId
+      );
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      autoSpeakAnswer(
+        replyId,
+        replyText,
+        responseLanguage,
+        responseDialect,
+        responseCustomDialectName,
+        voiceOnly
+      );
+      if (highRiskReply.callPhone) {
+        const phone = highRiskReply.callPhone;
+        window.setTimeout(() => {
+          window.location.href = `tel:${phone}`;
+        }, 900);
+      }
+      return;
     }
 
     const pageCommand = parseElderPageCommand(clean);

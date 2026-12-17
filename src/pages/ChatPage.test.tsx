@@ -1596,4 +1596,96 @@ describe("ChatPage guided page commands", () => {
     ).toBe(true);
     await act(async () => root.unmount());
   });
+
+  it("requires two explicit confirmations before stopping a medicine", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CMD123"
+    });
+    const medication = {
+      id: "med-amlodipine",
+      name: "苯磺酸氨氯地平片",
+      genericName: "氨氯地平",
+      ingredients: ["氨氯地平"],
+      dosage: "1片",
+      frequency: "每日 1 次",
+      times: ["08:00"],
+      relation: "饭后",
+      instructions: "",
+      startDate: "2026-01-01",
+      status: "active" as const,
+      reminderEnabled: true,
+      source: {
+        type: "prescription" as const,
+        title: "已确认处方",
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z"
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [medication]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const send = async (text: string) => {
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      await act(async () => {
+        valueSetter?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    };
+
+    await send("停用氨氯地平");
+    expect(useAppStore.getState().medications[0].status).toBe(
+      "active"
+    );
+    await send("确认");
+    expect(useAppStore.getState().medications[0].status).toBe(
+      "active"
+    );
+    await send("确认执行");
+    expect(useAppStore.getState().medications[0].status).toBe(
+      "stopped"
+    );
+    expect(
+      useAppStore
+        .getState()
+        .medicationChanges?.[0]
+    ).toEqual(
+      expect.objectContaining({
+        medicationId: "med-amlodipine",
+        action: "stopped"
+      })
+    );
+    await act(async () => root.unmount());
+  });
 });
