@@ -24,6 +24,14 @@ export function createDefaultConversationGroups(
   }));
 }
 
+export function isDefaultConversationGroupId(
+  value: string | null | undefined
+): boolean {
+  return DEFAULT_GROUP_DEFINITIONS.some(
+    (group) => group.id === value
+  );
+}
+
 function validDate(value: unknown): string {
   return typeof value === "string" && Number.isFinite(Date.parse(value))
     ? value
@@ -143,32 +151,39 @@ export function conversationGroupForPath(
   groups?: ConversationGroup[]
 ): string {
   if (pathname === "/chat") {
-    return resolveConversationGroupId(
-      search?.get("group") || search?.get("source"),
-      groups
-    );
+    const requested = search?.get("group") || search?.get("source");
+    if (
+      requested &&
+      (isDefaultConversationGroupId(requested) ||
+        normalizeConversationGroups(groups).some(
+          (group) => group.id === requested
+        ))
+    ) {
+      return requested;
+    }
+    return resolveConversationGroupId(requested, groups);
   }
   if (pathname.startsWith("/catalog")) {
-    return resolveConversationGroupId("catalog", groups);
+    return "catalog";
   }
   if (pathname.startsWith("/herbs")) {
-    return resolveConversationGroupId("herbs", groups);
+    return "herbs";
   }
   if (pathname.startsWith("/multi-drug")) {
-    return resolveConversationGroupId("multi-drug", groups);
+    return "multi-drug";
   }
   if (pathname.startsWith("/safety")) {
-    return resolveConversationGroupId("safety", groups);
+    return "safety";
   }
   if (
     pathname.startsWith("/medications") ||
     pathname.startsWith("/reminder") ||
     pathname.startsWith("/add-medication")
   ) {
-    return resolveConversationGroupId("medications", groups);
+    return "medications";
   }
   if (pathname === "/" || pathname.startsWith("/today")) {
-    return resolveConversationGroupId("home", groups);
+    return "home";
   }
   return resolveConversationGroupId(undefined, groups);
 }

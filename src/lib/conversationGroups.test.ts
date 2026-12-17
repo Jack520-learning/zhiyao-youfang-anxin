@@ -197,4 +197,20 @@ describe("conversation grouping and retention", () => {
       )
     ).toBe(true);
   });
+
+  it("keeps module default group ids so the entry can recreate its own group", () => {
+    const groupsWithoutAssistant = createDefaultConversationGroups().filter(
+      (group) => group.id !== "assistant"
+    );
+    expect(
+      conversationGroupForPath(
+        "/chat",
+        new URLSearchParams("group=assistant"),
+        groupsWithoutAssistant
+      )
+    ).toBe("assistant");
+    expect(
+      conversationGroupForPath("/catalog", undefined, [])
+    ).toBe("catalog");
+  });
 });

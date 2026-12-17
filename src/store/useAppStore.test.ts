@@ -449,4 +449,30 @@ describe("grouped conversations", () => {
     expect(useAppStore.getState().conversations).toEqual([]);
     expect(useAppStore.getState().conversationGroups).toEqual([]);
   });
+
+  it("recreates the requested default group without creating a new conversation", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversationGroups: initial.conversationGroups.filter(
+        (group) => group.id !== "assistant"
+      ),
+      conversations: [],
+      activeConversationId: ""
+    });
+    const groupId =
+      useAppStore.getState().ensureConversationGroup("assistant");
+    const state = useAppStore.getState();
+    expect(groupId).toBe("assistant");
+    expect(
+      state.conversationGroups.some(
+        (group) => group.id === "assistant"
+      )
+    ).toBe(true);
+    expect(state.conversations).toEqual([]);
+  });
 });

@@ -309,6 +309,7 @@ interface AppActions {
     conversationId?: string
   ) => void;
   createConversation: (groupId?: string) => string;
+  ensureConversationGroup: (groupId: string) => string;
   ensureGroupConversation: (groupId: string) => string;
   createConversationGroup: (name: string) => string;
   renameConversationGroup: (groupId: string, name: string) => void;
@@ -1594,6 +1595,46 @@ export const useAppStore = create<AppStore>()(
           };
         });
         return createdId;
+      },
+      ensureConversationGroup: (requestedGroupId) => {
+        let targetId = "";
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          targetId = resolveConversationGroupId(
+            requestedGroupId,
+            conversationGroups
+          );
+          if (
+            conversationGroups.some(
+              (group) => group.id === requestedGroupId
+            )
+          ) {
+            targetId = requestedGroupId;
+            return { conversationGroups };
+          }
+          const defaults = createDefaultConversationGroups();
+          const defaultGroup = defaults.find(
+            (group) => group.id === requestedGroupId
+          );
+          if (!defaultGroup) return { conversationGroups };
+          const defaultIndex = defaults.findIndex(
+            (group) => group.id === requestedGroupId
+          );
+          const reordered = [...conversationGroups];
+          reordered.splice(
+            Math.min(defaultIndex, reordered.length),
+            0,
+            defaultGroup
+          );
+          targetId = defaultGroup.id;
+          return {
+            conversationGroups: reordered,
+            lastLocalSaveAt: nowIso()
+          };
+        });
+        return targetId;
       },
       ensureGroupConversation: (requestedGroupId) => {
         let targetId = "";
