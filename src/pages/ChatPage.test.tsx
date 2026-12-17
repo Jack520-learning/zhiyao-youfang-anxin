@@ -703,6 +703,127 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("reorders whole group blocks by long-pressing and dragging", async () => {
+    const createdAt = "2026-12-17T07:45:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt),
+      conversations: [
+        {
+          id: "group-assistant-conversation",
+          title: "问药对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        },
+        {
+          id: "group-home-conversation",
+          title: "今日对话",
+          groupId: "home",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "group-assistant-conversation"
+    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.dataset?.chatGroupId === "assistant") {
+        return {
+          x: 0,
+          y: 10,
+          top: 10,
+          left: 0,
+          right: 260,
+          bottom: 90,
+          width: 260,
+          height: 80,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatGroupId === "home") {
+        return {
+          x: 0,
+          y: 100,
+          top: 100,
+          left: 0,
+          right: 260,
+          bottom: 180,
+          width: 260,
+          height: 80,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      return originalRect.call(this);
+    };
+    const pointerEvent = (
+      type: string,
+      clientX: number,
+      clientY: number
+    ) => {
+      const event = new Event(type, {
+        bubbles: true,
+        cancelable: true
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 7 },
+        button: { value: 0 },
+        clientX: { value: clientX },
+        clientY: { value: clientY }
+      });
+      return event;
+    };
+
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      const assistantSection =
+        document.querySelector<HTMLElement>(
+          '[data-chat-group-id="assistant"]'
+        )!;
+      await act(async () => {
+        assistantSection.dispatchEvent(
+          pointerEvent("pointerdown", 80, 30)
+        );
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(
+        assistantSection.classList.contains("is-dragging")
+      ).toBe(true);
+      expect(
+        document.querySelector(".ai-group-drag-preview")
+      ).not.toBeNull();
+
+      await act(async () => {
+        window.dispatchEvent(
+          pointerEvent("pointermove", 80, 160)
+        );
+        window.dispatchEvent(
+          pointerEvent("pointerup", 80, 160)
+        );
+      });
+      const order = useAppStore
+        .getState()
+        .conversationGroups.map((group) => group.id);
+      expect(order[0]).toBe("home");
+      expect(order[1]).toBe("assistant");
+      expect(document.body.classList.contains("chat-group-dragging")).toBe(
+        false
+      );
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+      await act(async () => root.unmount());
+    }
+  });
+
   it("replaces welcome recommendations with the actual current medicines", async () => {
     const createdAt = "2026-12-17T07:40:00.000Z";
     const medicationBase = {

@@ -326,6 +326,12 @@ describe("grouped conversations", () => {
     expect(useAppStore.getState().conversationGroups[1].id).toBe(
       "assistant"
     );
+    useAppStore
+      .getState()
+      .placeConversationGroup("assistant", "home", "before");
+    expect(useAppStore.getState().conversationGroups[0].id).toBe(
+      "assistant"
+    );
 
     const secondId =
       useAppStore.getState().createConversation("assistant");

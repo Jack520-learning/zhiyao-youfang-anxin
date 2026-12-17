@@ -16,6 +16,7 @@ import {
   ExternalLink,
   FileText,
   FolderPlus,
+  GripVertical,
   LoaderCircle,
   Leaf,
   MessageCircleHeart,
@@ -41,6 +42,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -414,6 +416,9 @@ export function ChatPage() {
   const moveConversationGroupOrder = useAppStore(
     (state) => state.moveConversationGroupOrder
   );
+  const placeConversationGroup = useAppStore(
+    (state) => state.placeConversationGroup
+  );
   const moveConversationToGroup = useAppStore(
     (state) => state.moveConversationToGroup
   );
@@ -502,6 +507,16 @@ export function ChatPage() {
   const [groupToManage, setGroupToManage] =
     useState<ConversationGroup>();
   const [groupNameDraft, setGroupNameDraft] = useState("");
+  const [draggingGroupId, setDraggingGroupId] = useState("");
+  const [dragPoint, setDragPoint] = useState({ x: 0, y: 0 });
+  const [dragTarget, setDragTarget] = useState<{
+    groupId: string;
+    placement: "before" | "after";
+  }>();
+  const dragTargetRef = useRef<
+    { groupId: string; placement: "before" | "after" } | undefined
+  >(undefined);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState("");
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
@@ -540,6 +555,13 @@ export function ChatPage() {
       // Local storage can be unavailable in private browsing modes.
     }
   }, [collapsedGroupIds]);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      document.body.classList.remove("chat-group-dragging");
+    };
+  }, []);
 
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
@@ -2251,6 +2273,138 @@ export function ChatPage() {
     );
   }
 
+  function beginGroupLongPress(
+    event: ReactPointerEvent<HTMLElement>,
+    groupId: string
+  ) {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "button, a, input, select, textarea, [data-no-group-drag]"
+      )
+    ) {
+      return;
+    }
+    dragCleanupRef.current?.();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let active = false;
+    let pressTimer = 0;
+
+    const findDropTarget = (clientY: number) => {
+      const sections = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "[data-chat-group-id]"
+        )
+      )
+        .filter(
+          (section) =>
+            section.dataset.chatGroupId !== groupId
+        )
+        .map((section) => ({
+          groupId: section.dataset.chatGroupId || "",
+          rect: section.getBoundingClientRect()
+        }))
+        .filter(
+          (item) =>
+            item.groupId &&
+            item.rect.height > 0 &&
+            item.rect.width > 0
+        )
+        .sort((left, right) => left.rect.top - right.rect.top);
+      if (!sections.length) return undefined;
+      const next = sections.find(
+        (item) =>
+          clientY < item.rect.top + item.rect.height / 2
+      );
+      if (next) {
+        return {
+          groupId: next.groupId,
+          placement: "before" as const
+        };
+      }
+      return {
+        groupId: sections[sections.length - 1].groupId,
+        placement: "after" as const
+      };
+    };
+
+    const cleanup = () => {
+      window.clearTimeout(pressTimer);
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+      document.body.classList.remove("chat-group-dragging");
+      dragCleanupRef.current = null;
+    };
+
+    const finish = (commit: boolean) => {
+      const dropTarget = dragTargetRef.current;
+      cleanup();
+      if (active && commit && dropTarget) {
+        placeConversationGroup(
+          groupId,
+          dropTarget.groupId,
+          dropTarget.placement
+        );
+      }
+      dragTargetRef.current = undefined;
+      setDraggingGroupId("");
+      setDragTarget(undefined);
+    };
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if (!active) {
+        if (
+          Math.hypot(
+            moveEvent.clientX - startX,
+            moveEvent.clientY - startY
+          ) > 10
+        ) {
+          finish(false);
+        }
+        return;
+      }
+      moveEvent.preventDefault();
+      setDragPoint({
+        x: moveEvent.clientX,
+        y: moveEvent.clientY
+      });
+      const nextTarget = findDropTarget(moveEvent.clientY);
+      dragTargetRef.current = nextTarget;
+      setDragTarget(nextTarget);
+    };
+
+    const handleUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      finish(true);
+    };
+
+    const handleCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      finish(false);
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handleMove, {
+      passive: false
+    });
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    pressTimer = window.setTimeout(() => {
+      active = true;
+      document.body.classList.add("chat-group-dragging");
+      setDraggingGroupId(groupId);
+      setDragPoint({ x: startX, y: startY });
+      setDragTarget(undefined);
+      dragTargetRef.current = undefined;
+    }, 320);
+  }
+
   function toggleConversationGroup(groupId: string) {
     setSelectedGroupId(groupId);
     setCollapsedGroupIds((current) =>
@@ -3143,6 +3297,18 @@ export function ChatPage() {
         (group) => group.id !== groupToDelete.id
       )
     : [];
+  const draggingGroup = draggingGroupId
+    ? conversationGroups.find((group) => group.id === draggingGroupId)
+    : undefined;
+  const draggingGroupConversationCount = draggingGroupId
+    ? conversations.filter(
+        (conversation) =>
+          resolveConversationGroupId(
+            conversation.groupId,
+            conversationGroups
+          ) === draggingGroupId
+      ).length
+    : 0;
 
   return (
     <div className="page chat-page">
@@ -3361,14 +3527,31 @@ export function ChatPage() {
                   const isCollapsed = collapsedGroupIds.includes(
                     group.id
                   );
+                  const isDragging =
+                    draggingGroupId === group.id;
+                  const dropPlacement =
+                    dragTarget?.groupId === group.id
+                      ? dragTarget.placement
+                      : "";
                   return (
                     <section
                       className={`ai-conversation-group ${
                         isCollapsed ? "is-collapsed" : ""
+                      } ${isDragging ? "is-dragging" : ""} ${
+                        dropPlacement
+                          ? `drop-${dropPlacement}`
+                          : ""
                       }`}
+                      data-chat-group-id={group.id}
                       key={group.id}
+                      onPointerDown={(event) =>
+                        beginGroupLongPress(event, group.id)
+                      }
                     >
-                      <div className="ai-conversation-group-heading">
+                      <div
+                        className="ai-conversation-group-heading"
+                        title={tr("长按拖动调整分组位置")}
+                      >
                         <button
                           type="button"
                           className="ai-conversation-group-toggle"
@@ -3398,6 +3581,11 @@ export function ChatPage() {
                             />
                           )}
                         </button>
+                        <GripVertical
+                          className="ai-group-drag-grip"
+                          size={14}
+                          aria-hidden="true"
+                        />
                         <span>
                           <strong>{tr(group.name)}</strong>
                           <small>
@@ -4337,6 +4525,26 @@ export function ChatPage() {
               </button>
             </div>
           </section>
+        </div>
+      ) : null}
+      {draggingGroup ? (
+        <div
+          className="ai-group-drag-preview"
+          style={{
+            left: dragPoint.x,
+            top: dragPoint.y
+          }}
+          aria-hidden="true"
+        >
+          <GripVertical size={16} />
+          <span>
+            <strong>{tr(draggingGroup.name)}</strong>
+            <small>
+              {tr("{count} 个对话", {
+                count: draggingGroupConversationCount
+              })}
+            </small>
+          </span>
         </div>
       ) : null}
     </div>

@@ -314,6 +314,11 @@ interface AppActions {
     groupId: string,
     direction: -1 | 1
   ) => void;
+  placeConversationGroup: (
+    groupId: string,
+    targetGroupId: string,
+    placement: "before" | "after"
+  ) => void;
   deleteConversationGroup: (
     groupId: string,
     destinationGroupId?: string
@@ -1728,6 +1733,51 @@ export const useAppStore = create<AppStore>()(
               auditEvent("settings-updated", "调整问药对话分组顺序", {
                 groupId: requestedGroupId,
                 group: group.name
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      placeConversationGroup: (
+        requestedGroupId,
+        targetGroupId,
+        placement
+      ) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const group = conversationGroups.find(
+            (item) => item.id === requestedGroupId
+          );
+          if (!group || requestedGroupId === targetGroupId) return {};
+          const reordered = conversationGroups.filter(
+            (item) => item.id !== requestedGroupId
+          );
+          const targetIndex = reordered.findIndex(
+            (item) => item.id === targetGroupId
+          );
+          if (targetIndex < 0) return {};
+          reordered.splice(
+            targetIndex + (placement === "after" ? 1 : 0),
+            0,
+            group
+          );
+          if (
+            reordered.every(
+              (item, index) =>
+                item.id === conversationGroups[index]?.id
+            )
+          ) {
+            return {};
+          }
+          return {
+            conversationGroups: reordered,
+            auditEvents: [
+              auditEvent("settings-updated", "拖动调整问药对话分组顺序", {
+                groupId: requestedGroupId,
+                targetGroupId,
+                placement
               }),
               ...state.auditEvents
             ].slice(0, 100)

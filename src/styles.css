@@ -6232,7 +6232,9 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 }
 
 .ai-conversation-group {
+  position: relative;
   display: grid;
+  cursor: grab;
   gap: 4px;
   padding-bottom: 7px;
 }
@@ -6253,6 +6255,9 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   justify-content: space-between;
   gap: 8px;
   padding: 2px 5px 1px 7px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
 .ai-conversation-group-heading span {
@@ -6290,6 +6295,7 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   border-radius: 9px;
   background: transparent;
   color: var(--muted);
+  cursor: pointer;
 }
 
 .ai-conversation-group-heading button:hover {
@@ -6310,6 +6316,81 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 
 .ai-conversation-group-heading .ai-conversation-group-manage {
   color: var(--primary);
+}
+
+.ai-group-drag-grip {
+  flex: 0 0 auto;
+  color: var(--muted);
+  opacity: 0.58;
+}
+
+.ai-conversation-group.is-dragging {
+  cursor: grabbing;
+  opacity: 0.36;
+}
+
+.ai-conversation-group.drop-before::before,
+.ai-conversation-group.drop-after::after {
+  position: absolute;
+  z-index: 6;
+  right: 4px;
+  left: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.ai-conversation-group.drop-before::before {
+  top: -5px;
+}
+
+.ai-conversation-group.drop-after::after {
+  bottom: 1px;
+}
+
+body.chat-group-dragging,
+body.chat-group-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.ai-group-drag-preview {
+  position: fixed;
+  z-index: 220;
+  display: flex;
+  min-width: 158px;
+  max-width: 230px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line));
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--surface);
+  box-shadow: 0 18px 42px rgba(19, 48, 38, 0.24);
+  color: var(--primary);
+  pointer-events: none;
+  transform: translate(14px, 14px) rotate(-1deg);
+}
+
+.ai-group-drag-preview > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ai-group-drag-preview strong {
+  overflow: hidden;
+  font-size: calc(13px * var(--chat-font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-group-drag-preview small {
+  color: var(--muted);
+  font-size: calc(10px * var(--chat-font-scale));
 }
 
 .ai-group-empty {
