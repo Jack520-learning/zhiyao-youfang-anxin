@@ -61,9 +61,17 @@ export function containsWakePhrase(value: string): boolean {
   ].some((phrase) => normalized.includes(phrase));
 }
 
+export function extractWakeCommand(transcript: string): string {
+  return transcript
+    .replace(/小[智志][，,\s]*小[智志]/g, "")
+    .replace(/xiao\s*zhi[，,\s]*xiao\s*zhi/gi, "")
+    .replace(/^[，,。.!！？?\s]+/, "")
+    .trim();
+}
+
 export function useWakeWord(options: {
   enabled: boolean;
-  onWake: () => void;
+  onWake: (transcript: string) => void;
 }) {
   const callbackRef = useRef(options.onWake);
   const [listening, setListening] = useState(false);
@@ -122,7 +130,7 @@ export function useWakeWord(options: {
       } catch {
         // Ignore shutdown errors after a successful wake.
       }
-      callbackRef.current();
+      callbackRef.current(transcript);
     };
     recognition.onerror = (event) => {
       if (disposed || detected) return;

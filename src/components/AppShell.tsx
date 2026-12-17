@@ -24,7 +24,10 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
-import { useWakeWord } from "../lib/useWakeWord";
+import {
+  extractWakeCommand,
+  useWakeWord
+} from "../lib/useWakeWord";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
@@ -121,8 +124,16 @@ export function AppShell() {
       role === "elder" &&
       wakeArmed &&
       location.pathname !== "/chat",
-    onWake: () => {
+    onWake: (transcript) => {
       setWakeArmed(false);
+      try {
+        sessionStorage.setItem(
+          "zhiyao-wake-command",
+          extractWakeCommand(transcript)
+        );
+      } catch {
+        // Session storage is optional; the chat still opens normally.
+      }
       navigate("/chat?group=assistant&wake=1");
     }
   });
