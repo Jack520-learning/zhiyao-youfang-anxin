@@ -32,47 +32,87 @@ function validDate(value: unknown): string {
 export function normalizeConversationGroups(
   groups?: ConversationGroup[]
 ): ConversationGroup[] {
-  const saved = Array.isArray(groups)
+  const defaults = createDefaultConversationGroups();
+  const defaultById = new Map(
+    defaults.map((group) => [group.id, group])
+  );
+  const source = Array.isArray(groups)
     ? groups.filter(
         (group): group is ConversationGroup =>
           Boolean(group) &&
           typeof group.id === "string" &&
           Boolean(group.id.trim())
       )
-    : [];
-  const savedById = new Map(saved.map((group) => [group.id, group]));
-  const systemGroups = createDefaultConversationGroups().map((group) => {
-    const existing = savedById.get(group.id);
-    return {
-      ...group,
-      createdAt: validDate(existing?.createdAt)
-    };
-  });
-  const systemIds = new Set(systemGroups.map((group) => group.id));
-  const names = new Set(systemGroups.map((group) => group.name));
-  const customGroups: ConversationGroup[] = [];
-  for (const group of saved) {
-    if (systemIds.has(group.id)) continue;
-    const name = String(group.name || "").trim().slice(0, 24);
-    if (!name || names.has(name)) continue;
-    names.add(name);
-    customGroups.push({
-      id: group.id,
+    : defaults;
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const normalized: ConversationGroup[] = [];
+  for (const group of source) {
+    const id = group.id.trim();
+    if (seenIds.has(id)) continue;
+    const defaultGroup = defaultById.get(id);
+    let name =
+      String(group.name || "").trim().slice(0, 24) ||
+      defaultGroup?.name ||
+      "新建分组";
+    if (seenNames.has(name)) {
+      if (
+        defaultGroup &&
+        !seenNames.has(defaultGroup.name)
+      ) {
+        name = defaultGroup.name;
+      } else {
+        continue;
+      }
+    }
+    seenIds.add(id);
+    seenNames.add(name);
+    normalized.push({
+      id,
       name,
-      system: false,
+      system: Boolean(defaultGroup),
       createdAt: validDate(group.createdAt)
     });
-    if (customGroups.length >= 30) break;
+    if (normalized.length >= 60) break;
   }
-  return [...systemGroups, ...customGroups];
+  return normalized.length ? normalized : defaults;
 }
 
 export function mergeConversationGroups(
   ...sources: Array<ConversationGroup[] | undefined>
 ): ConversationGroup[] {
-  return normalizeConversationGroups(
-    sources.flatMap((groups) => groups || [])
+  const provided = sources.filter(
+    (groups): groups is ConversationGroup[] => Array.isArray(groups)
   );
+  if (!provided.length) return normalizeConversationGroups();
+  const primary = normalizeConversationGroups(provided[0]);
+  const defaultIds = new Set(
+    createDefaultConversationGroups().map((group) => group.id)
+  );
+  const knownIds = new Set(primary.map((group) => group.id));
+  const knownNames = new Set(primary.map((group) => group.name));
+  const additions: ConversationGroup[] = [];
+  for (const group of provided.slice(1).flatMap((items) => items)) {
+    const id = String(group?.id || "").trim();
+    const name = String(group?.name || "").trim().slice(0, 24);
+    if (
+      !id ||
+      knownIds.has(id) ||
+      knownNames.has(name) ||
+      defaultIds.has(id)
+    ) {
+      continue;
+    }
+    knownIds.add(id);
+    knownNames.add(name);
+    additions.push({
+      id,
+      name,
+      system: false,
+      createdAt: validDate(group?.createdAt)
+    });
+  }
+  return normalizeConversationGroups([...primary, ...additions]);
 }
 
 export function resolveConversationGroupId(
@@ -80,9 +120,16 @@ export function resolveConversationGroupId(
   groups?: ConversationGroup[]
 ): string {
   const normalized = normalizeConversationGroups(groups);
-  return normalized.some((group) => group.id === value)
-    ? String(value)
-    : DEFAULT_CONVERSATION_GROUP_ID;
+  if (normalized.some((group) => group.id === value)) {
+    return String(value);
+  }
+  return (
+    normalized.find(
+      (group) => group.id === DEFAULT_CONVERSATION_GROUP_ID
+    )?.id ||
+    normalized[0]?.id ||
+    DEFAULT_CONVERSATION_GROUP_ID
+  );
 }
 
 export function conversationGroupForPath(
@@ -96,19 +143,29 @@ export function conversationGroupForPath(
       groups
     );
   }
-  if (pathname.startsWith("/catalog")) return "catalog";
-  if (pathname.startsWith("/herbs")) return "herbs";
-  if (pathname.startsWith("/multi-drug")) return "multi-drug";
-  if (pathname.startsWith("/safety")) return "safety";
+  if (pathname.startsWith("/catalog")) {
+    return resolveConversationGroupId("catalog", groups);
+  }
+  if (pathname.startsWith("/herbs")) {
+    return resolveConversationGroupId("herbs", groups);
+  }
+  if (pathname.startsWith("/multi-drug")) {
+    return resolveConversationGroupId("multi-drug", groups);
+  }
+  if (pathname.startsWith("/safety")) {
+    return resolveConversationGroupId("safety", groups);
+  }
   if (
     pathname.startsWith("/medications") ||
     pathname.startsWith("/reminder") ||
     pathname.startsWith("/add-medication")
   ) {
-    return "medications";
+    return resolveConversationGroupId("medications", groups);
   }
-  if (pathname === "/" || pathname.startsWith("/today")) return "home";
-  return DEFAULT_CONVERSATION_GROUP_ID;
+  if (pathname === "/" || pathname.startsWith("/today")) {
+    return resolveConversationGroupId("home", groups);
+  }
+  return resolveConversationGroupId(undefined, groups);
 }
 
 export function limitRecentConversations(
@@ -134,15 +191,39 @@ export function latestConversationForGroup(
     groupId,
     normalizedGroups
   );
-  return limitRecentConversations(
-    conversations.filter(
-      (conversation) =>
-        resolveConversationGroupId(
-          conversation.groupId,
-          normalizedGroups
-        ) === normalizedGroupId
+  return sortConversationGroup(
+    limitRecentConversations(
+      conversations.filter(
+        (conversation) =>
+          resolveConversationGroupId(
+            conversation.groupId,
+            normalizedGroups
+          ) === normalizedGroupId
+      )
     )
   )[0];
+}
+
+export function sortConversationGroup(
+  conversations: Conversation[]
+): Conversation[] {
+  return conversations
+    .map((conversation, index) => ({ conversation, index }))
+    .sort((left, right) => {
+      const leftPosition =
+        typeof left.conversation.position === "number"
+          ? left.conversation.position
+          : Number.POSITIVE_INFINITY;
+      const rightPosition =
+        typeof right.conversation.position === "number"
+          ? right.conversation.position
+          : Number.POSITIVE_INFINITY;
+      if (leftPosition !== rightPosition) {
+        return leftPosition - rightPosition;
+      }
+      return left.index - right.index;
+    })
+    .map(({ conversation }) => conversation);
 }
 
 export function normalizeConversations(
@@ -151,13 +232,19 @@ export function normalizeConversations(
 ): Conversation[] {
   const normalizedGroups = normalizeConversationGroups(groups);
   const validGroupIds = new Set(normalizedGroups.map((group) => group.id));
+  const fallbackGroupId =
+    normalizedGroups.find(
+      (group) => group.id === DEFAULT_CONVERSATION_GROUP_ID
+    )?.id ||
+    normalizedGroups[0]?.id ||
+    DEFAULT_CONVERSATION_GROUP_ID;
   return limitRecentConversations(
     (Array.isArray(conversations) ? conversations : []).map(
       (conversation) => ({
         ...conversation,
         groupId: validGroupIds.has(conversation.groupId || "")
           ? conversation.groupId
-          : DEFAULT_CONVERSATION_GROUP_ID,
+          : fallbackGroupId,
         messages: Array.isArray(conversation.messages)
           ? conversation.messages
           : []

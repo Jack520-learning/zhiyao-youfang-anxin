@@ -115,6 +115,7 @@ export interface Conversation {
   messages: ChatMessage[];
   medicineContext?: IntakeDraft;
   groupId?: string;
+  position?: number;
 }
 
 export interface ConversationGroup {

@@ -46,7 +46,8 @@ import {
   mergeConversationGroups,
   normalizeConversationGroups,
   normalizeConversations,
-  resolveConversationGroupId
+  resolveConversationGroupId,
+  sortConversationGroup
 } from "../lib/conversationGroups";
 import {
   captureWorkspace,
@@ -308,11 +309,25 @@ interface AppActions {
   createConversation: (groupId?: string) => string;
   ensureGroupConversation: (groupId: string) => string;
   createConversationGroup: (name: string) => string;
-  deleteConversationGroup: (groupId: string) => void;
+  renameConversationGroup: (groupId: string, name: string) => void;
+  moveConversationGroupOrder: (
+    groupId: string,
+    direction: -1 | 1
+  ) => void;
+  deleteConversationGroup: (
+    groupId: string,
+    destinationGroupId?: string
+  ) => void;
   moveConversationToGroup: (
     conversationId: string,
     groupId: string
   ) => void;
+  moveConversationPosition: (
+    conversationId: string,
+    direction: -1 | 1,
+    groupId?: string
+  ) => void;
+  renameConversation: (conversationId: string, title: string) => void;
   setActiveConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   deleteChatMessage: (messageId: string, conversationId?: string) => void;
@@ -1523,6 +1538,19 @@ export const useAppStore = create<AppStore>()(
             "新对话",
             groupId
           );
+          const groupPositions = state.conversations
+            .filter(
+              (item) =>
+                resolveConversationGroupId(
+                  item.groupId,
+                  conversationGroups
+                ) === groupId &&
+                typeof item.position === "number"
+            )
+            .map((item) => item.position as number);
+          if (groupPositions.length) {
+            conversation.position = Math.min(...groupPositions) - 1;
+          }
           createdId = conversation.id;
           const limited = limitRecentConversations([
             conversation,
@@ -1560,6 +1588,21 @@ export const useAppStore = create<AppStore>()(
           );
           const target =
             existing ?? createConversationRecord("新对话", groupId);
+          if (!existing) {
+            const groupPositions = state.conversations
+              .filter(
+                (item) =>
+                  resolveConversationGroupId(
+                    item.groupId,
+                    conversationGroups
+                  ) === groupId &&
+                  typeof item.position === "number"
+              )
+              .map((item) => item.position as number);
+            if (groupPositions.length) {
+              target.position = Math.min(...groupPositions) - 1;
+            }
+          }
           targetId = target.id;
           const conversations = existing
             ? state.conversations
@@ -1622,7 +1665,78 @@ export const useAppStore = create<AppStore>()(
         });
         return groupId;
       },
-      deleteConversationGroup: (requestedGroupId) =>
+      renameConversationGroup: (requestedGroupId, requestedName) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const name = String(requestedName || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 24);
+          const group = conversationGroups.find(
+            (item) => item.id === requestedGroupId
+          );
+          if (
+            !group ||
+            !name ||
+            group.name === name ||
+            conversationGroups.some(
+              (item) =>
+                item.id !== requestedGroupId && item.name === name
+            )
+          ) {
+            return {};
+          }
+          return {
+            conversationGroups: conversationGroups.map((item) =>
+              item.id === requestedGroupId
+                ? { ...item, name }
+                : item
+            ),
+            auditEvents: [
+              auditEvent("settings-updated", "修改问药对话分组名称", {
+                groupId: requestedGroupId,
+                group: name
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      moveConversationGroupOrder: (requestedGroupId, direction) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const index = conversationGroups.findIndex(
+            (group) => group.id === requestedGroupId
+          );
+          const nextIndex = index + direction;
+          if (
+            index < 0 ||
+            nextIndex < 0 ||
+            nextIndex >= conversationGroups.length
+          ) {
+            return {};
+          }
+          const reordered = [...conversationGroups];
+          const [group] = reordered.splice(index, 1);
+          reordered.splice(nextIndex, 0, group);
+          return {
+            conversationGroups: reordered,
+            auditEvents: [
+              auditEvent("settings-updated", "调整问药对话分组顺序", {
+                groupId: requestedGroupId,
+                group: group.name
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      deleteConversationGroup: (
+        requestedGroupId,
+        requestedDestinationGroupId
+      ) =>
         setState((state) => {
           const conversationGroups = normalizeConversationGroups(
             state.conversationGroups
@@ -1630,10 +1744,15 @@ export const useAppStore = create<AppStore>()(
           const group = conversationGroups.find(
             (item) => item.id === requestedGroupId
           );
-          if (!group || group.system) return {};
+          if (!group || conversationGroups.length <= 1) return {};
           const conversationGroupsNext = conversationGroups.filter(
             (item) => item.id !== group.id
           );
+          const destinationGroupId =
+            conversationGroupsNext.find(
+              (item) => item.id === requestedDestinationGroupId
+            )?.id ||
+            resolveConversationGroupId(undefined, conversationGroupsNext);
           return {
             conversationGroups: conversationGroupsNext,
             conversations: limitRecentConversations(
@@ -1644,14 +1763,16 @@ export const useAppStore = create<AppStore>()(
                 ) === group.id
                   ? {
                       ...conversation,
-                      groupId: DEFAULT_CONVERSATION_GROUP_ID
+                      groupId: destinationGroupId,
+                      position: undefined
                     }
                   : conversation
               )
             ),
             auditEvents: [
               auditEvent("settings-updated", "删除问药对话分组", {
-                group: group.name
+                group: group.name,
+                destinationGroupId
               }),
               ...state.auditEvents
             ].slice(0, 100)
@@ -1670,12 +1791,29 @@ export const useAppStore = create<AppStore>()(
             (conversation) => conversation.id === conversationId
           );
           if (!target) return {};
+          const targetGroupPositions = state.conversations
+            .filter(
+              (conversation) =>
+                conversation.id !== conversationId &&
+                resolveConversationGroupId(
+                  conversation.groupId,
+                  conversationGroups
+                ) === groupId &&
+                typeof conversation.position === "number"
+            )
+            .map((conversation) => conversation.position as number);
           return {
             conversationGroups,
             conversations: limitRecentConversations(
               state.conversations.map((conversation) =>
                 conversation.id === conversationId
-                  ? { ...conversation, groupId }
+                  ? {
+                      ...conversation,
+                      groupId,
+                      position: targetGroupPositions.length
+                        ? Math.min(...targetGroupPositions) - 1
+                        : undefined
+                    }
                   : conversation
               )
             ),
@@ -1683,6 +1821,98 @@ export const useAppStore = create<AppStore>()(
               auditEvent("settings-updated", "移动问药对话分组", {
                 conversationId,
                 groupId
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      moveConversationPosition: (
+        conversationId,
+        direction,
+        requestedGroupId
+      ) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const target = state.conversations.find(
+            (conversation) => conversation.id === conversationId
+          );
+          if (!target) return {};
+          const groupId = resolveConversationGroupId(
+            requestedGroupId || target.groupId,
+            conversationGroups
+          );
+          const groupConversations = sortConversationGroup(
+            limitRecentConversations(
+              state.conversations.filter(
+                (conversation) =>
+                  resolveConversationGroupId(
+                    conversation.groupId,
+                    conversationGroups
+                  ) === groupId
+              )
+            )
+          );
+          const index = groupConversations.findIndex(
+            (conversation) => conversation.id === conversationId
+          );
+          const nextIndex = index + direction;
+          if (
+            index < 0 ||
+            nextIndex < 0 ||
+            nextIndex >= groupConversations.length
+          ) {
+            return {};
+          }
+          const reordered = [...groupConversations];
+          const [moved] = reordered.splice(index, 1);
+          reordered.splice(nextIndex, 0, moved);
+          const positions = new Map(
+            reordered.map((conversation, position) => [
+              conversation.id,
+              position
+            ])
+          );
+          return {
+            conversations: state.conversations.map((conversation) =>
+              positions.has(conversation.id)
+                ? {
+                    ...conversation,
+                    position: positions.get(conversation.id)
+                  }
+                : conversation
+            ),
+            auditEvents: [
+              auditEvent("settings-updated", "调整问药对话顺序", {
+                conversationId,
+                groupId,
+                direction
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      renameConversation: (conversationId, requestedTitle) =>
+        setState((state) => {
+          const title = String(requestedTitle || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 40);
+          const target = state.conversations.find(
+            (conversation) => conversation.id === conversationId
+          );
+          if (!target || !title || target.title === title) return {};
+          return {
+            conversations: state.conversations.map((conversation) =>
+              conversation.id === conversationId
+                ? { ...conversation, title }
+                : conversation
+            ),
+            auditEvents: [
+              auditEvent("settings-updated", "修改问药对话名称", {
+                conversationId,
+                title
               }),
               ...state.auditEvents
             ].slice(0, 100)

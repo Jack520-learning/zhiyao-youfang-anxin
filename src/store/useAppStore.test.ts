@@ -300,6 +300,54 @@ describe("grouped conversations", () => {
       useAppStore
         .getState()
         .conversationGroups.some((group) => group.id === "assistant")
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it("renames and reorders groups and conversations", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    useAppStore
+      .getState()
+      .renameConversationGroup("assistant", "我的问药");
+    expect(
+      useAppStore
+        .getState()
+        .conversationGroups.find((group) => group.id === "assistant")
+        ?.name
+    ).toBe("我的问药");
+
+    useAppStore
+      .getState()
+      .moveConversationGroupOrder("assistant", 1);
+    expect(useAppStore.getState().conversationGroups[1].id).toBe(
+      "assistant"
+    );
+
+    const secondId =
+      useAppStore.getState().createConversation("assistant");
+    useAppStore
+      .getState()
+      .renameConversation(secondId, "我的血压记录");
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) => conversation.id === secondId
+        )?.title
+    ).toBe("我的血压记录");
+
+    useAppStore
+      .getState()
+      .moveConversationPosition(secondId, 1, "assistant");
+    const second = useAppStore
+      .getState()
+      .conversations.find(
+        (conversation) => conversation.id === secondId
+      );
+    expect(second?.position).toBe(1);
   });
 });

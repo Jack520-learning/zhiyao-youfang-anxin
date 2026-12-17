@@ -6,8 +6,11 @@ import {
   latestConversationForGroup,
   limitRecentConversations,
   MAX_RECENT_CONVERSATIONS,
+  mergeConversationGroups,
   normalizeConversationGroups,
-  normalizeConversations
+  normalizeConversations,
+  resolveConversationGroupId,
+  sortConversationGroup
 } from "./conversationGroups";
 
 function conversation(index: number): Conversation {
@@ -110,5 +113,62 @@ describe("conversation grouping and retention", () => {
     );
     expect(groups.some((group) => group.id === "group-custom")).toBe(true);
     expect(groups.some((group) => group.id === "group-duplicate")).toBe(false);
+  });
+
+  it("persists renamed, reordered and deleted default groups", () => {
+    const defaults = createDefaultConversationGroups(
+      "2026-12-17T08:00:00.000Z"
+    );
+    const modified = defaults
+      .filter((group) => group.id !== "home")
+      .map((group) =>
+        group.id === "assistant"
+          ? { ...group, name: "我的问药" }
+          : group
+      );
+    const reordered = [modified[1], modified[0], ...modified.slice(2)];
+    const normalized = normalizeConversationGroups(reordered);
+
+    expect(normalized[0].id).toBe("medications");
+    expect(normalized[1].id).toBe("assistant");
+    expect(normalized.find((group) => group.id === "assistant")?.name).toBe(
+      "我的问药"
+    );
+    expect(normalized.some((group) => group.id === "home")).toBe(false);
+    expect(resolveConversationGroupId("home", normalized)).toBe(
+      "assistant"
+    );
+  });
+
+  it("sorts a conversation group by saved manual position", () => {
+    const ordered = sortConversationGroup([
+      { ...conversation(1), position: 2 },
+      { ...conversation(2), position: 0 },
+      { ...conversation(3), position: 1 }
+    ]);
+    expect(ordered.map((item) => item.id)).toEqual([
+      "conversation-2",
+      "conversation-3",
+      "conversation-1"
+    ]);
+  });
+
+  it("does not restore a deleted default group during cloud merge", () => {
+    const defaults = createDefaultConversationGroups(
+      "2026-12-17T08:00:00.000Z"
+    );
+    const local = defaults.filter((group) => group.id !== "assistant");
+    const merged = mergeConversationGroups(local, [
+      ...defaults,
+      {
+        id: "group-remote",
+        name: "远程分组",
+        system: false,
+        createdAt: "2026-12-17T08:10:00.000Z"
+      }
+    ]);
+
+    expect(merged.some((group) => group.id === "assistant")).toBe(false);
+    expect(merged.some((group) => group.id === "group-remote")).toBe(true);
   });
 });
