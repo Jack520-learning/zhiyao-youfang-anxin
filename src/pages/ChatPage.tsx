@@ -551,6 +551,8 @@ export function ChatPage() {
     (() => void) | null
   >(null);
   const [copiedMessageId, setCopiedMessageId] = useState("");
+  const [revealedVoiceTranscriptIds, setRevealedVoiceTranscriptIds] =
+    useState<Set<string>>(new Set());
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
   const [voiceInputMode, setVoiceInputMode] =
@@ -4036,6 +4038,27 @@ export function ChatPage() {
         : "安全问药"
   );
 
+  function toggleVoiceTranscript(messageId: string) {
+    setRevealedVoiceTranscriptIds((current) => {
+      const next = new Set(current);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }
+
+  function fillVoiceTranscript(transcript: string) {
+    setInput(transcript);
+    setSpeechNotice("文字已填入输入框，可以修改后发送。");
+    window.setTimeout(() => {
+      composerInputRef.current?.focus();
+      composerInputRef.current?.setSelectionRange(
+        transcript.length,
+        transcript.length
+      );
+    }, 0);
+  }
+
   async function copyMessage(text: string, messageId: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -4288,6 +4311,39 @@ export function ChatPage() {
     const isSpeaking =
       automaticSpeechEnabled && speakingMessageId === message.id;
     const isCopied = copiedMessageId === message.id;
+    const voiceTranscript =
+      message.voiceOnly && !message.emptyAudio
+        ? message.voiceTranscript?.trim() || ""
+        : "";
+    const voiceTranscriptRevealed =
+      revealedVoiceTranscriptIds.has(message.id);
+    const voiceTranscriptActions = voiceTranscript ? (
+      <div className="voice-transcript-panel">
+        <button
+          type="button"
+          className="voice-transcript-toggle"
+          aria-expanded={voiceTranscriptRevealed}
+          onClick={() => toggleVoiceTranscript(message.id)}
+        >
+          <FileText size={15} aria-hidden="true" />
+          {voiceTranscriptRevealed
+            ? tr("收起文字")
+            : tr("转文字")}
+        </button>
+        {voiceTranscriptRevealed ? (
+          <>
+            <p>{voiceTranscript}</p>
+            <button
+              type="button"
+              className="voice-transcript-fill"
+              onClick={() => fillVoiceTranscript(voiceTranscript)}
+            >
+              {tr("填入输入框")}
+            </button>
+          </>
+        ) : null}
+      </div>
+    ) : null;
     const followUpQuestions =
       message.role === "assistant" && message.content && !isStreaming
         ? buildFollowUpQuestions({
@@ -4358,15 +4414,19 @@ export function ChatPage() {
                   src={message.audioDataUrl}
                   durationMs={message.audioDurationMs}
                 />
+                {voiceTranscriptActions}
               </div>
             ) : (
-              <span className="voice-only-message">
-                <Mic size={17} aria-hidden="true" />
-                <span>{tr("语音输入（不转文字）")}</span>
-                {message.dialectName ? (
-                  <small>{message.dialectName}</small>
-                ) : null}
-              </span>
+              <div className="voice-only-message-fallback">
+                <span className="voice-only-message">
+                  <Mic size={17} aria-hidden="true" />
+                  <span>{tr("语音输入（不转文字）")}</span>
+                  {message.dialectName ? (
+                    <small>{message.dialectName}</small>
+                  ) : null}
+                </span>
+                {voiceTranscriptActions}
+              </div>
             )
           ) : (
             needsContentTranslation ? (

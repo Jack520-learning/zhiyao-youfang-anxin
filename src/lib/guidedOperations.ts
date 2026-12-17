@@ -43,7 +43,7 @@ function normalize(value: string): string {
 function addMedicationMode(
   text: string
 ): "photo" | "manual" | undefined {
-  if (/拍照|拍药盒|拍包装|相机|扫描|camera|photo|사진/.test(text)) {
+  if (/拍照|拍张照|拍个照|拍药盒|拍包装|相机|扫描|camera|photo|사진/.test(text)) {
     return "photo";
   }
   if (/手动|输入药名|打字|填写|manual|type|직접|입력/.test(text)) {
@@ -55,7 +55,7 @@ function addMedicationMode(
 export function parseGuidedOperation(
   input: string
 ): GuidedOperation | undefined {
-  const text = normalize(input);
+  const text = normalize(input).replace(/加要/g, "加药");
   if (!text) return undefined;
   if (
     /(加药|吃药|用药)(后|之后|以后).*(不舒服|头晕|恶心|胸闷|副作用)/.test(
@@ -66,7 +66,7 @@ export function parseGuidedOperation(
   }
 
   if (
-    /(我要|我想|帮我|给我|请|现在|怎么|如何)?(加药|添加(一种|一个)?药|新增(一种|一个)?药物|录入(一种|一个)?药物|addmedicine|새약추가|약추가)/.test(
+    /(我要|我想|帮我|给我|请|现在|怎么|如何|这句话讲的是)?(加药|加一个?药|加个?药|添加(一种|一个)?药(?:品|物)?|新增(一种|一个)?药(?:品|物)?|录入(一种|一个)?药(?:品|物)?|拍照.*(?:加|添|录).*药|拍药盒.*(?:加|添|录)?.*药|addmedicine|새약추가|약추가)/.test(
       text
     )
   ) {

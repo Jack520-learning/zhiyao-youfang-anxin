@@ -34,6 +34,23 @@ describe("guided conversational operations", () => {
         parseGuidedOperation("输入药名加药")!
       )
     ).toEqual({ kind: "confirm" });
+    expect(
+      parseGuidedOperation("我这句话讲的是拍照加药")
+    ).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
+    expect(parseGuidedOperation("拍照加要")).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
+    expect(parseGuidedOperation("拍药盒加一个药")).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
   });
 
   it("supports health profile, reminder and voice setting operations", () => {

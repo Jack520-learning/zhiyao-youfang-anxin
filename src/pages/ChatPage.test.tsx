@@ -318,6 +318,22 @@ describe("ChatPage new conversation", () => {
     expect(
       document.querySelector(".message.user .message-bubble")?.textContent
     ).not.toContain("语音输入（不转文字）");
+    expect(audioMessage?.textContent).not.toContain("这个药怎么吃");
+    const transcribeButton = audioMessage?.querySelector<
+      HTMLButtonElement
+    >(".voice-transcript-toggle");
+    expect(transcribeButton?.textContent).toContain("转文字");
+    await act(async () => transcribeButton?.click());
+    expect(audioMessage?.textContent).toContain("这个药怎么吃");
+    const fillButton = audioMessage?.querySelector<
+      HTMLButtonElement
+    >(".voice-transcript-fill");
+    await act(async () => fillButton?.click());
+    expect(
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )?.value
+    ).toBe("这个药怎么吃");
 
     await act(async () => root.unmount());
   });
@@ -1894,6 +1910,65 @@ describe("ChatPage guided page commands", () => {
     expect(document.body.textContent).toContain(
       "拍照加药页面已打开"
     );
+    await act(async () => root.unmount());
+  });
+
+  it("recognizes a natural photo-add-medication phrase instead of giving generic photo advice", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(
+        textarea,
+        "我这句话讲的是拍照加药"
+      );
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+    const messages = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      );
+    expect(
+      messages.some(
+        (message) =>
+          message.role === "assistant" &&
+          message.content.includes(
+            "您选择的是拍照加药"
+          )
+      )
+    ).toBe(true);
+    expect(
+      messages.some((message) =>
+        message.content.includes(
+          "建议您用手机为家中药品拍照存档"
+        )
+      )
+    ).toBe(false);
     await act(async () => root.unmount());
   });
 });
