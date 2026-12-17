@@ -115,6 +115,11 @@ export interface ChatMessage {
   imageDataUrls?: string[];
   riskCheck?: RiskCheck;
   pending?: boolean;
+  followUpContext?:
+    | "daily"
+    | "page-command"
+    | "confirmation"
+    | "medicine";
 }
 
 export interface Conversation {

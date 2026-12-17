@@ -64,4 +64,56 @@ describe("contextual follow-up questions", () => {
     expect(questions.some((question) => question.includes("西药"))).toBe(true);
     expect(questions).not.toContain("枸杞子每天怎么吃？");
   });
+
+  it("uses daily-life follow-ups in chat mode instead of medication prompts", () => {
+    const questions = buildFollowUpQuestions({
+      query: "进入聊天模式",
+      answer: "好的，我们慢慢聊。我在听，您想说什么都可以。",
+      followUpContext: "daily",
+      hasCurrentMedications: true,
+      currentMedicationNames: ["苯磺酸氨氯地平片"]
+    });
+    expect(questions).toContain("我想说说今天发生的事");
+    expect(questions).not.toContain(
+      "核对我现在吃的药有没有重复成分或相互作用"
+    );
+  });
+
+  it("updates chat follow-ups from what the older adult just shared", () => {
+    const questions = buildFollowUpQuestions({
+      query: "今天去公园看到花都开了",
+      answer: "哪一件让您最高兴，或者最想让别人听听？",
+      followUpContext: "daily"
+    });
+    expect(questions[0]).toContain("最让您开心");
+  });
+
+  it("uses the actual medicine and page action in normal-mode context", () => {
+    const medicalQuestions = buildFollowUpQuestions({
+      query: "氨氯地平漏服了怎么办",
+      answer: "请先核对医嘱，不要自行加倍。",
+      currentMedicationNames: ["苯磺酸氨氯地平片"],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(medicalQuestions[0]).toContain("苯磺酸氨氯地平片");
+    expect(medicalQuestions[0]).toContain("漏服");
+
+    const commandQuestions = buildFollowUpQuestions({
+      query: "字体调大一点",
+      answer: "好的，已把字体调到大字。",
+      followUpContext: "page-command"
+    });
+    expect(commandQuestions).toContain("再调大一点");
+    expect(commandQuestions).toContain("恢复默认字体");
+  });
+
+  it("offers confirmation actions while a high-risk action is pending", () => {
+    const questions = buildFollowUpQuestions({
+      query: "停用氨氯地平",
+      answer: "您别着急，我先陪您核对。确认无误后请说“确认”。",
+      followUpContext: "confirmation"
+    });
+    expect(questions).toEqual(["确认", "取消"]);
+  });
 });

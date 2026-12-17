@@ -1402,7 +1402,8 @@ export function ChatPage() {
         createdAt: nowIso(),
         language: responseLanguage,
         dialect: responseDialect,
-        answerMode: "quick"
+        answerMode: "quick",
+        followUpContext: "medicine"
       },
       targetConversationId
     );
@@ -1623,7 +1624,12 @@ export function ChatPage() {
           dialect: responseDialect,
           dialectName:
             responseCustomDialectName || undefined,
-          answerMode: "quick"
+          answerMode: "quick",
+          followUpContext:
+            pendingHighRiskRef.current ||
+            highRiskReply.responseKey.includes("确认")
+              ? "confirmation"
+              : "page-command"
         },
         targetConversationId
       );
@@ -1677,7 +1683,12 @@ export function ChatPage() {
           dialect: responseDialect,
           dialectName:
             responseCustomDialectName || undefined,
-          answerMode: "quick"
+          answerMode: "quick",
+          followUpContext:
+            pageCommand.type === "chat-mode" &&
+            pageCommand.enabled
+              ? "daily"
+              : "page-command"
         },
         targetConversationId
       );
@@ -2046,7 +2057,10 @@ export function ChatPage() {
         dialect: responseDialect,
         dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
-        pending: true
+        pending: true,
+        followUpContext: dailyConversation
+          ? "daily"
+          : "medicine"
       };
       if (isRegeneration) {
         replaceChatMessage(
@@ -2312,7 +2326,10 @@ export function ChatPage() {
         dialect: responseDialect,
         dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
-        riskCheck: response.riskCheck
+        riskCheck: response.riskCheck,
+        followUpContext: dailyConversation
+          ? "daily"
+          : "medicine"
       };
       if (isRegeneration) {
         replaceChatMessage(
@@ -4052,9 +4069,16 @@ export function ChatPage() {
             answer: message.content,
             history: messages.slice(0, messageIndex),
             medicineName: activeConversation?.medicineContext?.name,
+            currentMedicationNames: medications
+              .filter(
+                (medication) =>
+                  medication.status === "active"
+              )
+              .map((medication) => medication.name),
             hasCurrentMedications: medications.some(
               (medication) => medication.status === "active"
             ),
+            followUpContext: message.followUpContext,
             locale: messageLanguage
           })
         : [];
@@ -5215,6 +5239,11 @@ export function ChatPage() {
                   )}
                 </button>
                 <div
+                  className="ai-composer-mode-group"
+                  role="group"
+                  aria-label={tr("语音与聊天模式")}
+                >
+                <div
                   className="ai-voice-mode-switch ai-composer-voice-mode"
                   role="group"
                   aria-label={tr("语音输入方式")}
@@ -5295,6 +5324,7 @@ export function ChatPage() {
                     ? tr("退出聊天")
                     : tr("聊天模式")}
                 </button>
+                </div>
                 <span className="sr-only ai-voice-mode-hint">
                   {tr(
                     voiceInputMode === "voiceOnly"

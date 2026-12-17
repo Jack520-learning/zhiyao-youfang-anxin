@@ -1757,6 +1757,16 @@ describe("ChatPage guided page commands", () => {
             message.content.includes("今天经历了不少事")
         )
     ).toBe(true);
+    const chatFollowUps = Array.from(
+      document.querySelectorAll(
+        ".answer-followups button"
+      )
+    ).map((button) => button.textContent || "");
+    expect(
+      chatFollowUps.some((text) =>
+        text.includes("最让您开心")
+      )
+    ).toBe(true);
     await act(async () => root.unmount());
   });
 });

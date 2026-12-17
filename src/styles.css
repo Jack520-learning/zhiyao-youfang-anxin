@@ -8467,6 +8467,80 @@ body.chat-conversation-dragging * {
   font-size: calc(10px * var(--font-scale));
 }
 
+.ai-composer-mode-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 3px;
+  background: var(--surface-soft);
+}
+
+.ai-composer-mode-group .ai-voice-mode-switch {
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: transparent;
+}
+
+.ai-composer-mode-group .ai-voice-mode-switch button {
+  min-height: 34px;
+  border-radius: 9px;
+  padding: 4px 9px;
+  color: var(--muted);
+}
+
+.ai-composer-mode-group .ai-voice-mode-switch button.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 4px rgba(25, 57, 46, 0.1);
+}
+
+.ai-composer-mode-group .ai-continuous-voice-button,
+.ai-composer-mode-group .ai-chat-mode-button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 9px;
+  padding: 4px 9px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.ai-composer-mode-group .ai-continuous-voice-button:hover,
+.ai-composer-mode-group .ai-chat-mode-button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ai-composer-mode-group .ai-continuous-voice-button.active {
+  background: color-mix(in srgb, var(--amber) 17%, var(--surface));
+  color: #805619;
+}
+
+.ai-composer-mode-group .ai-chat-mode-button.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.ai-composer-mode-group svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 1100px) {
+  .ai-composer-leading {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .ai-composer-mode-group {
+    order: 10;
+  }
+}
+
 .ai-voice-mode-hint {
   color: var(--muted);
   font-size: calc(11px * var(--font-scale));
@@ -8853,6 +8927,8 @@ body.chat-conversation-dragging * {
   }
 
   .ai-composer-leading {
+    min-width: 0;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
@@ -8863,6 +8939,21 @@ body.chat-conversation-dragging * {
   .ai-composer-voice-mode button {
     padding: 3px 6px;
     font-size: calc(9px * var(--font-scale));
+  }
+
+  .ai-composer-mode-group {
+    order: 10;
+    width: 100%;
+    justify-content: space-between;
+    overflow-x: auto;
+  }
+
+  .ai-composer-mode-group .ai-continuous-voice-button,
+  .ai-composer-mode-group .ai-chat-mode-button {
+    flex: 1;
+    justify-content: center;
+    padding-right: 7px;
+    padding-left: 7px;
   }
 
   .voice-only-audio-message {
