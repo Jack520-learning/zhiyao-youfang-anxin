@@ -36,6 +36,7 @@ export function FeedbackForm() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   if (role === "admin") return null;
+  const feedbackRole = role === "family" ? "family" : "elder";
 
   async function submit() {
     if (message.trim().length < 2) return;
@@ -45,7 +46,7 @@ export function FeedbackForm() {
     try {
       await submitUserFeedback({
         familyCode,
-        role,
+        role: feedbackRole,
         page: location.pathname,
         category,
         message: message.trim()
