@@ -3942,6 +3942,177 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--primary);
 }
 
+.auth-login-wake-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  border-radius: 15px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--primary-soft) 70%, transparent);
+}
+
+.auth-login-wake-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--primary);
+  color: #fff;
+}
+
+.auth-login-wake-hint > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.auth-login-wake-hint strong {
+  font-size: calc(14px * var(--font-scale));
+}
+
+.auth-login-wake-hint small {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.45;
+}
+
+.auth-login-wake-error {
+  margin: 0;
+  border-radius: 11px;
+  padding: 8px 10px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+}
+
+.login-voice-assistant {
+  position: fixed;
+  z-index: 135;
+  right: 24px;
+  bottom: 24px;
+  display: grid;
+  width: min(410px, calc(100vw - 32px));
+  max-height: min(720px, calc(100dvh - 32px));
+  overflow-y: auto;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--line));
+  border-radius: 24px;
+  padding: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(17, 45, 35, 0.24);
+}
+
+.login-voice-assistant > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.login-voice-assistant > header > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.login-voice-assistant > header > span > span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+.login-voice-assistant > header small {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.login-assistant-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--primary);
+  color: #fff;
+}
+
+.login-assistant-message {
+  border-radius: 15px;
+  padding: 12px 13px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: calc(15px * var(--font-scale));
+  line-height: 1.65;
+}
+
+.login-assistant-confirm {
+  display: grid;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--line));
+  border-radius: 16px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--amber-soft) 62%, var(--surface));
+}
+
+.login-assistant-confirm > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--red);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.login-assistant-confirm p {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+  line-height: 1.55;
+}
+
+.login-assistant-confirm small {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.45;
+}
+
+.login-assistant-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.login-assistant-listening-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--primary);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+}
+
+.login-assistant-listening-status small {
+  width: 100%;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.login-assistant-footer {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.login-assistant-footer > small {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.5;
+}
+
 .auth-card {
   position: relative;
   width: 100%;
@@ -4021,6 +4192,16 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 @media (max-width: 620px) {
   .auth-role-choice {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .login-voice-assistant {
+    right: 12px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 20px;
   }
 }
 
