@@ -2329,6 +2329,80 @@ Object.assign(translations, {
     en: "Delete Group",
     ko: "그룹 삭제 확인"
   },
+  "管理这段对话": {
+    en: "Manage Conversation",
+    ko: "대화 관리"
+  },
+  "可以修改名称、调整顺序或移动到其他分组。": {
+    en: "Rename it, change its order, or move it to another group.",
+    ko: "이름을 바꾸거나 순서를 조정하거나 다른 그룹으로 이동할 수 있습니다."
+  },
+  "对话名称": {
+    en: "Conversation name",
+    ko: "대화 이름"
+  },
+  "所在分组": {
+    en: "Group",
+    ko: "그룹"
+  },
+  "当前顺序": {
+    en: "Current position",
+    ko: "현재 순서"
+  },
+  "第 {current} / {total} 位": {
+    en: "Position {current} of {total}",
+    ko: "{total}개 중 {current}번째"
+  },
+  "上移": { en: "Move Up", ko: "위로 이동" },
+  "下移": { en: "Move Down", ko: "아래로 이동" },
+  "保存修改": { en: "Save Changes", ko: "변경 저장" },
+  "管理分组": { en: "Manage Group", ko: "그룹 관리" },
+  "可以修改名称、调整位置或删除分组。": {
+    en: "Rename the group, change its position, or delete it.",
+    ko: "그룹 이름을 바꾸거나 위치를 조정하거나 삭제할 수 있습니다."
+  },
+  "分组位置": { en: "Group position", ko: "그룹 위치" },
+  "删除前可以指定其中对话要移动到的目标分组。": {
+    en: "Before deleting, choose where its conversations should be moved.",
+    ko: "삭제하기 전에 대화를 옮길 대상 그룹을 선택할 수 있습니다."
+  },
+  "至少保留一个分组。": {
+    en: "Keep at least one group.",
+    ko: "그룹은 최소 하나 이상 유지해야 합니다."
+  },
+  "关闭": { en: "Close", ko: "닫기" },
+  "管理分组：{group}": {
+    en: "Manage group: {group}",
+    ko: "그룹 관리: {group}"
+  },
+  "修改名称、移动或删除分组": {
+    en: "Rename, move, or delete group",
+    ko: "그룹 이름 변경, 이동 또는 삭제"
+  },
+  "管理对话：{title}": {
+    en: "Manage conversation: {title}",
+    ko: "대화 관리: {title}"
+  },
+  "改名、移动或调整位置": {
+    en: "Rename, move, or reorder",
+    ko: "이름 변경, 이동 또는 순서 조정"
+  },
+  "确定删除分组“{group}”吗？分组内的对话会保留。": {
+    en: "Delete the group “{group}”? Its conversations will be kept.",
+    ko: "“{group}” 그룹을 삭제할까요? 그룹 안의 대화는 보관됩니다."
+  },
+  "其中 {count} 个对话移动到": {
+    en: "Move its {count} conversations to",
+    ko: "이 그룹의 대화 {count}개를 다음으로 이동"
+  },
+  "至少保留一个分组，请先创建另一个分组。": {
+    en: "At least one group must remain. Create another group first.",
+    ko: "그룹은 최소 하나 이상 남아야 합니다. 먼저 다른 그룹을 만드세요."
+  },
+  "分组名称已存在": {
+    en: "This group name already exists.",
+    ko: "이미 사용 중인 그룹 이름입니다."
+  },
   "{name}快吃完了，什么时候去开药？": {
     en: "{name} is running low. When should I arrange a refill?",
     ko: "{name}이(가) 곧 떨어집니다. 언제 처방을 받아야 하나요?"

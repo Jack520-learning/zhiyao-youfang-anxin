@@ -6269,6 +6269,9 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--primary);
   font-size: calc(11px * var(--chat-font-scale));
   letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ai-conversation-group-heading small {
@@ -6305,9 +6308,8 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   align-items: center;
 }
 
-.ai-conversation-group-heading .ai-conversation-group-delete:hover {
-  background: var(--red-soft);
-  color: var(--red);
+.ai-conversation-group-heading .ai-conversation-group-manage {
+  color: var(--primary);
 }
 
 .ai-group-empty {
@@ -6386,6 +6388,79 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   background: var(--red-soft);
   color: var(--red);
   opacity: 1;
+}
+
+.conversation-position-controls,
+.group-manager-section,
+.group-delete-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+}
+
+.conversation-position-controls > div:first-child,
+.group-manager-section > div:first-child,
+.group-delete-section > div:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.conversation-position-controls strong,
+.group-manager-section strong,
+.group-delete-section strong {
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+}
+
+.conversation-position-controls span,
+.group-manager-section span,
+.group-delete-section span {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.45;
+}
+
+.conversation-position-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.conversation-position-buttons .btn {
+  min-height: 40px;
+  padding: 0 11px;
+  white-space: nowrap;
+}
+
+.group-delete-section {
+  border-color: color-mix(in srgb, var(--red) 24%, var(--line));
+  background: var(--red-soft);
+}
+
+.group-delete-section .btn-danger {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 680px) {
+  .conversation-position-controls,
+  .group-manager-section,
+  .group-delete-section {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .conversation-position-buttons {
+    justify-content: flex-start;
+  }
 }
 
 .ai-conversation-list strong,
