@@ -75,6 +75,22 @@ export function buildFollowUpQuestions(input: {
   const questions: string[] = [];
   const normalizedCombined = normalize(combined);
 
+  if (input.followUpContext === "guided-operation") {
+    if (
+      /拍照加药/.test(answer) &&
+      /手动加药|输入药名/.test(answer)
+    ) {
+      questions.push(
+        t("拍照加药"),
+        t("输入药名加药"),
+        t("先不加了")
+      );
+    } else if (/确认后/.test(answer)) {
+      questions.push(t("确认"), t("取消"));
+    }
+    return uniqueQuestions(questions, input.history || []);
+  }
+
   if (input.followUpContext === "confirmation") {
     if (answer.includes("确认执行")) {
       questions.push(t("确认执行"), t("取消"));

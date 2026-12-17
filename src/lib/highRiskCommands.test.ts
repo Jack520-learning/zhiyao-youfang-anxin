@@ -120,6 +120,21 @@ describe("high-risk elder commands", () => {
         })
       })
     );
+    expect(
+      parseHighRiskCommand("氨氯地平还剩5片", {
+        medications: [medication],
+        doseEvents: [],
+        contacts: [contact]
+      })
+    ).toEqual(
+      expect.objectContaining({
+        kind: "action",
+        action: expect.objectContaining({
+          type: "update-supply",
+          remainingDoses: 5
+        })
+      })
+    );
   });
 
   it("distinguishes first confirmation, final confirmation and cancellation", () => {

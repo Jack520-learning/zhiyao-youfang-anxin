@@ -117,6 +117,7 @@ export interface ChatMessage {
   pending?: boolean;
   followUpContext?:
     | "daily"
+    | "guided-operation"
     | "page-command"
     | "confirmation"
     | "medicine";

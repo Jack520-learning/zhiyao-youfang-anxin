@@ -503,11 +503,22 @@ export function ProfilePage() {
   );
 
   useEffect(() => {
-    if (window.location.hash !== "#health-profile") return;
+    const editHealthRequested =
+      new URLSearchParams(window.location.search).get("edit") ===
+      "health";
+    if (
+      window.location.hash !== "#health-profile" &&
+      !editHealthRequested
+    ) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       const section = document.getElementById("health-profile");
       if (section instanceof HTMLDetailsElement && role === "elder") {
         section.open = true;
+      }
+      if (editHealthRequested && role === "elder") {
+        openHealthEditor();
       }
       section?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 180);

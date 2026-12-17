@@ -116,4 +116,23 @@ describe("contextual follow-up questions", () => {
     });
     expect(questions).toEqual(["确认", "取消"]);
   });
+
+  it("guides add-medication choices and confirmations", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "我要加药",
+        answer:
+          "好的，可以加药。您是想拍照加药，还是输入药名手动加药？",
+        followUpContext: "guided-operation"
+      })
+    ).toEqual(["拍照加药", "输入药名加药", "先不加了"]);
+    expect(
+      buildFollowUpQuestions({
+        query: "拍照加药",
+        answer:
+          "您选择的是拍照加药。确认后我会打开拍照页面，可以吗？",
+        followUpContext: "guided-operation"
+      })
+    ).toEqual(["确认", "取消"]);
+  });
 });

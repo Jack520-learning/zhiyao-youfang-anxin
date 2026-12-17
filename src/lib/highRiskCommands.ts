@@ -36,6 +36,12 @@ export type HighRiskElderAction =
       medicationName: string;
     }
   | {
+      type: "update-supply";
+      medicationId: string;
+      medicationName: string;
+      remainingDoses: number;
+    }
+  | {
       type: "call-contact";
       contactId: string;
       contactName: string;
@@ -115,6 +121,18 @@ function extractDosage(text: string): string | undefined {
     : undefined;
 }
 
+function extractRemainingDoses(text: string): number | undefined {
+  const match = text.match(
+    /(?:还剩|只剩|还有|剩下|剩|余量是?)([0-9一二两三四五六七八九十]+)(?:片|粒|袋|次)/
+  );
+  if (!match) return undefined;
+  const normalized = normalizeChineseNumber(match[1]);
+  const amount = Number(normalized);
+  return Number.isFinite(amount) && amount >= 0
+    ? Math.floor(amount)
+    : undefined;
+}
+
 function isAdviceQuestion(text: string): boolean {
   return /(可以|能不能|要不要|是否|应不应该).*(吗|么|呢)$/.test(
     text
@@ -162,6 +180,25 @@ export function parseHighRiskCommand(
   }
 
   const medication = findMedication(text, context.medications);
+
+  const remainingDoses = extractRemainingDoses(text);
+  if (remainingDoses !== undefined) {
+    if (!medication) {
+      return {
+        kind: "clarify",
+        responseKey: "没有找到要更新余量的药物，请说出完整药名。"
+      };
+    }
+    return {
+      kind: "action",
+      action: {
+        type: "update-supply",
+        medicationId: medication.id,
+        medicationName: medication.name,
+        remainingDoses
+      }
+    };
+  }
 
   if (/(删除|删掉|移除|remove|delete|삭제|지워)/.test(text)) {
     if (!medication) {
@@ -333,6 +370,16 @@ export function describeHighRiskAction(
       "删除{name}及其相关服药记录",
       locale,
       { name: medicationName }
+    );
+  }
+  if (action.type === "update-supply") {
+    return translateStaticText(
+      "将{name}的剩余药量更新为{count}次",
+      locale,
+      {
+        name: medicationName,
+        count: action.remainingDoses
+      }
     );
   }
   return translateStaticText(

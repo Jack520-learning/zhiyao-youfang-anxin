@@ -99,6 +99,11 @@ import {
   type HighRiskElderAction
 } from "../lib/highRiskCommands";
 import {
+  parseGuidedOperation,
+  parseGuidedOperationReply,
+  type GuidedOperation
+} from "../lib/guidedOperations";
+import {
   nowIso,
   getNextDose,
   getTodayDoses,
@@ -590,6 +595,8 @@ export function ChatPage() {
     action: HighRiskElderAction;
     stage: 1 | 2;
   } | null>(null);
+  const pendingGuidedOperationRef =
+    useRef<GuidedOperation | null>(null);
 
   useEffect(() => {
     try {
@@ -1271,6 +1278,22 @@ export function ChatPage() {
         }
       };
     }
+    if (action.type === "update-supply") {
+      state.updateMedication(action.medicationId, {
+        remainingDoses: action.remainingDoses
+      });
+      return {
+        responseKey:
+          "已将{name}的剩余药量更新为{count}次。",
+        values: {
+          name: localizeDrugName(
+            action.medicationName,
+            responseLanguage
+          ),
+          count: String(action.remainingDoses)
+        }
+      };
+    }
     if (action.type === "delete-medication") {
       state.deleteMedication(action.medicationId);
       return {
@@ -1287,6 +1310,124 @@ export function ChatPage() {
       responseKey: "正在拨打{name}的电话。",
       values: { name: action.contactName },
       callPhone: action.phone
+    };
+  }
+
+  function guidedOperationPrompt(
+    operation: GuidedOperation
+  ): {
+    responseKey: string;
+    values?: Record<string, string>;
+  } {
+    if (operation.type === "add-medication") {
+      if (operation.stage === "choose") {
+        return {
+          responseKey:
+            "好的，可以加药。您是想拍照加药，还是输入药名手动加药？"
+        };
+      }
+      return operation.mode === "photo"
+        ? {
+            responseKey:
+              "您选择的是拍照加药。确认后我会打开拍照页面，可以吗？"
+          }
+        : {
+            responseKey:
+              "您选择的是输入药名手动加药。确认后我会打开手动填写页面，可以吗？"
+          };
+    }
+    if (operation.type === "edit-health-profile") {
+      return {
+        responseKey:
+          "您要打开并修改健康资料。确认后我会进入健康资料编辑页面，可以吗？"
+      };
+    }
+    if (operation.type === "set-reminders") {
+      return {
+        responseKey: operation.enabled
+          ? "您要打开吃药提醒。确认后才会修改，可以吗？"
+          : "您要关闭吃药提醒。确认后才会修改，可以吗？"
+      };
+    }
+    const voiceLabel =
+      operation.voiceMode === "warm"
+        ? "温和女声"
+        : operation.voiceMode === "clear"
+          ? "明亮女声"
+          : operation.voiceMode === "male"
+            ? "清晰男声"
+            : operation.voiceMode === "calm"
+              ? "沉稳男声"
+              : "我的专属音色";
+    return {
+      responseKey:
+        "您要{action}。确认后才会生效，可以吗？",
+      values: {
+        action: translateStaticText(
+          "将朗读音色切换为{voice}",
+          getAppLocale(),
+          {
+            voice: translateStaticText(
+              voiceLabel,
+              getAppLocale()
+            )
+          }
+        )
+      }
+    };
+  }
+
+  function executeGuidedOperation(
+    operation: GuidedOperation
+  ): {
+    responseKey: string;
+    values?: Record<string, string>;
+    navigatePath?: string;
+  } {
+    const state = useAppStore.getState();
+    if (operation.type === "add-medication") {
+      if (operation.mode === "photo") {
+        return {
+          responseKey: "好的，正在打开拍照加药。",
+          navigatePath: "/add-medication?from=chat&capture=1"
+        };
+      }
+      return {
+        responseKey: "好的，正在打开输入药名加药。",
+        navigatePath: "/add-medication?from=chat&mode=manual"
+      };
+    }
+    if (operation.type === "edit-health-profile") {
+      return {
+        responseKey: "好的，正在打开健康资料编辑。",
+        navigatePath: "/profile?edit=health#health-profile"
+      };
+    }
+    if (operation.type === "set-reminders") {
+      state.updatePreferences({
+        remindersEnabled: operation.enabled
+      });
+      return {
+        responseKey: operation.enabled
+          ? "好的，已经打开吃药提醒。"
+          : "好的，已经关闭吃药提醒。"
+      };
+    }
+    if (
+      operation.voiceMode === "custom" &&
+      !state.preferences.customVoices.length
+    ) {
+      return {
+        responseKey:
+          "您还没有创建专属音色，我先为您打开我的页面。",
+        navigatePath: "/profile"
+      };
+    }
+    state.updatePreferences({
+      voiceMode: operation.voiceMode
+    });
+    return {
+      responseKey: "好的，已经切换朗读音色。"
     };
   }
 
@@ -1590,6 +1731,7 @@ export function ChatPage() {
           responseKey: parsedHighRisk.responseKey
         };
       } else if (parsedHighRisk?.kind === "action") {
+        pendingGuidedOperationRef.current = null;
         pendingHighRiskRef.current = {
           action: parsedHighRisk.action,
           stage: 1
@@ -1649,6 +1791,93 @@ export function ChatPage() {
         window.setTimeout(() => {
           window.location.href = `tel:${phone}`;
         }, 900);
+      }
+      return;
+    }
+
+    let guidedReply:
+      | {
+          responseKey: string;
+          values?: Record<string, string>;
+          navigatePath?: string;
+        }
+      | undefined;
+    const pendingGuided = pendingGuidedOperationRef.current;
+    if (pendingGuided) {
+      const guidedResponse = parseGuidedOperationReply(
+        clean,
+        pendingGuided
+      );
+      if (guidedResponse?.kind === "cancel") {
+        pendingGuidedOperationRef.current = null;
+        guidedReply = {
+          responseKey:
+            "好的，不做了，保持原来的设置。"
+        };
+      } else if (
+        guidedResponse?.kind === "choose" &&
+        pendingGuided.type === "add-medication"
+      ) {
+        const confirmedOperation: GuidedOperation = {
+          type: "add-medication",
+          mode: guidedResponse.mode,
+          stage: "confirm"
+        };
+        pendingGuidedOperationRef.current = confirmedOperation;
+        guidedReply = guidedOperationPrompt(confirmedOperation);
+      } else if (guidedResponse?.kind === "confirm") {
+        pendingGuidedOperationRef.current = null;
+        guidedReply =
+          executeGuidedOperation(pendingGuided);
+      } else {
+        pendingGuidedOperationRef.current = null;
+      }
+    }
+
+    if (!guidedReply) {
+      const guidedOperation = parseGuidedOperation(clean);
+      if (guidedOperation) {
+        pendingGuidedOperationRef.current = guidedOperation;
+        guidedReply = guidedOperationPrompt(guidedOperation);
+      }
+    }
+
+    if (guidedReply) {
+      const replyText = translateStaticText(
+        guidedReply.responseKey,
+        responseLanguage,
+        guidedReply.values
+      );
+      const replyId = createId("chat");
+      addChatMessage(
+        {
+          id: replyId,
+          role: "assistant",
+          content: replyText,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName:
+            responseCustomDialectName || undefined,
+          answerMode: "quick",
+          followUpContext: "guided-operation"
+        },
+        targetConversationId
+      );
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      autoSpeakAnswer(
+        replyId,
+        replyText,
+        responseLanguage,
+        responseDialect,
+        responseCustomDialectName,
+        voiceOnly
+      );
+      if (guidedReply.navigatePath) {
+        const path = guidedReply.navigatePath;
+        window.setTimeout(() => navigate(path), 650);
       }
       return;
     }

@@ -2,7 +2,11 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import {
+  MemoryRouter,
+  Route,
+  Routes
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPage } from "./ChatPage";
 import { useAppStore } from "../store/useAppStore";
@@ -1819,6 +1823,77 @@ describe("ChatPage guided page commands", () => {
         ".ai-mode-dock-button.continuous.active"
       )
     ).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("guides add-medication mode selection and waits for confirmation before opening", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <Routes>
+            <Route
+              path="/chat"
+              element={<ChatPage />}
+            />
+            <Route
+              path="/add-medication"
+              element={<div>拍照加药页面已打开</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const send = async (text: string) => {
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      await act(async () => {
+        valueSetter?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    };
+
+    await send("我要加药");
+    expect(document.body.textContent).toContain("拍照加药");
+    expect(document.body.textContent).toContain("输入药名手动加药");
+    expect(document.body.textContent).not.toContain(
+      "拍照加药页面已打开"
+    );
+
+    await send("拍照");
+    expect(document.body.textContent).toContain(
+      "确认后我会打开拍照页面"
+    );
+    expect(document.body.textContent).not.toContain(
+      "拍照加药页面已打开"
+    );
+
+    await send("确认");
+    await act(async () => {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 750)
+      );
+    });
+    expect(document.body.textContent).toContain(
+      "拍照加药页面已打开"
+    );
     await act(async () => root.unmount());
   });
 });
