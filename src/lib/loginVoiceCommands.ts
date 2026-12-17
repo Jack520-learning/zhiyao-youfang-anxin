@@ -21,6 +21,13 @@ export type LoginAssistantAction =
       type: "submit-login";
     }
   | {
+      type: "submit-register";
+    }
+  | {
+      type: "account-status";
+      hasAccount: boolean;
+    }
+  | {
       type: "help";
     };
 
@@ -45,6 +52,20 @@ export function parseLoginAssistantCommand(
   }
   if (/清空|重新填写|重置表单|clear|reset|지우|초기화/.test(text)) {
     return { type: "clear-fields" };
+  }
+  if (
+    /^(我|本人)?(没有账号|没账号|无账号|没有账户|还没有账号|没有注册)/.test(
+      text
+    )
+  ) {
+    return { type: "account-status", hasAccount: false };
+  }
+  if (
+    /^(我|本人)?(有账号|已有账号|有账户|已经注册|有老人账号|有家属账号)/.test(
+      text
+    )
+  ) {
+    return { type: "account-status", hasAccount: true };
   }
 
   const role: UserRole | undefined = /管理员|后台/.test(text)
@@ -116,4 +137,62 @@ export function maskLoginUsername(username: string): string {
   return `${value.slice(0, 2)}${"*".repeat(
     Math.min(4, value.length - 2)
   )}`;
+}
+
+export function extractLoginAssistantName(
+  input: string
+): string | undefined {
+  const raw = input.trim();
+  if (!raw || /密码|账号|验证码|password|account/.test(raw)) {
+    return undefined;
+  }
+  const value = raw
+    .replace(
+      /^(我叫|我的名字是|我的姓名是|名字是|姓名是|称呼是|叫我|我是)/u,
+      ""
+    )
+    .replace(/^[，,\s]+|[。！!，,\s]+$/g, "")
+    .trim();
+  if (
+    value.length < 2 ||
+    value.length > 24 ||
+    !/^[\u4e00-\u9fa5A-Za-z·\s]+$/u.test(value)
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
+export function parseLoginNameConfirmation(
+  input: string
+): "confirm" | "retry" | "cancel" | undefined {
+  const text = input
+    .toLowerCase()
+    .replace(/[\s，。,.!?！？]/g, "");
+  if (/^(取消|算了|不操作了|cancel|취소)$/.test(text)) {
+    return "cancel";
+  }
+  if (
+    /(不是|不对|错了|说错了|重新说|重说|改一下)|^(retry|wrong|아니|다시)$/.test(
+      text
+    )
+  ) {
+    return "retry";
+  }
+  if (
+    /^(对|是|没错|正确|确认|就是)/.test(text) ||
+    /^(yes|correct|ok|맞아|맞아요|확인)$/.test(text)
+  ) {
+    return "confirm";
+  }
+  return undefined;
+}
+
+export function isAccountSubmitAction(
+  action: LoginAssistantAction
+): boolean {
+  return (
+    action.type === "submit-login" ||
+    action.type === "submit-register"
+  );
 }

@@ -4048,6 +4048,78 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   line-height: 1.65;
 }
 
+.login-assistant-choice,
+.login-assistant-credential-form {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--surface-soft);
+}
+
+.login-assistant-choice > div,
+.login-assistant-confirm-actions,
+.login-assistant-role-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.login-assistant-form-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.login-assistant-form-head small {
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale));
+}
+
+.login-assistant-name-entry {
+  display: grid;
+  gap: 8px;
+}
+
+.login-assistant-credential-form > label,
+.login-assistant-name-entry label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 700;
+}
+
+.login-assistant-credential-form input,
+.login-assistant-name-entry input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+}
+
+.login-assistant-role-picks button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.login-assistant-role-picks button.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 .login-assistant-confirm {
   display: grid;
   gap: 8px;
@@ -4070,6 +4142,26 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--ink);
   font-size: calc(14px * var(--font-scale));
   line-height: 1.55;
+}
+
+.login-assistant-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: var(--surface);
+}
+
+.login-assistant-identity span {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.login-assistant-identity strong {
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
 }
 
 .login-assistant-confirm small {

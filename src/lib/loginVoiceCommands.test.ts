@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractLoginAssistantName,
   maskLoginUsername,
-  parseLoginAssistantCommand
+  parseLoginAssistantCommand,
+  parseLoginNameConfirmation
 } from "./loginVoiceCommands";
 
 describe("login voice assistant commands", () => {
@@ -21,6 +23,14 @@ describe("login voice assistant commands", () => {
     });
     expect(parseLoginAssistantCommand("帮我登录")).toEqual({
       type: "submit-login"
+    });
+    expect(parseLoginAssistantCommand("我有账号")).toEqual({
+      type: "account-status",
+      hasAccount: true
+    });
+    expect(parseLoginAssistantCommand("没有账号")).toEqual({
+      type: "account-status",
+      hasAccount: false
     });
   });
 
@@ -45,5 +55,14 @@ describe("login voice assistant commands", () => {
     expect(maskLoginUsername("wangqian123")).toBe("wa****");
     expect(maskLoginUsername("王阿")).toBe("王*");
     expect(maskLoginUsername("")).toBe("未填写");
+  });
+
+  it("extracts and confirms the elder's simple name", () => {
+    expect(extractLoginAssistantName("我叫王阿姨")).toBe("王阿姨");
+    expect(extractLoginAssistantName("姓名是李叔叔")).toBe("李叔叔");
+    expect(extractLoginAssistantName("我的密码是123456")).toBeUndefined();
+    expect(parseLoginNameConfirmation("对，是对的")).toBe("confirm");
+    expect(parseLoginNameConfirmation("不是，重新说")).toBe("retry");
+    expect(parseLoginNameConfirmation("取消")).toBe("cancel");
   });
 });
