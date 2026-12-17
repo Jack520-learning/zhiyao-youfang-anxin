@@ -968,6 +968,195 @@ describe("ChatPage new conversation", () => {
     }
   });
 
+  it("drags a conversation out of its group into the ungrouped area", async () => {
+    const createdAt = "2026-12-17T07:48:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt),
+      conversations: [
+        {
+          id: "ungroup-me",
+          title: "要移出分组的对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "ungroup-me"
+    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.dataset?.chatConversationId === "ungroup-me") {
+        return {
+          x: 0,
+          y: 30,
+          top: 30,
+          left: 0,
+          right: 240,
+          bottom: 90,
+          width: 240,
+          height: 60,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatGroupId === "assistant") {
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 240,
+          bottom: 110,
+          width: 240,
+          height: 110,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatUngroupedId) {
+        return {
+          x: 0,
+          y: 120,
+          top: 120,
+          left: 0,
+          right: 240,
+          bottom: 220,
+          width: 240,
+          height: 100,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      return originalRect.call(this);
+    };
+    const pointerEvent = (
+      type: string,
+      clientX: number,
+      clientY: number
+    ) => {
+      const event = new Event(type, {
+        bubbles: true,
+        cancelable: true
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 11 },
+        button: { value: 0 },
+        clientX: { value: clientX },
+        clientY: { value: clientY }
+      });
+      return event;
+    };
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      const row = document.querySelector<HTMLElement>(
+        '[data-chat-conversation-id="ungroup-me"]'
+      )!;
+      await act(async () => {
+        row
+          .querySelector<HTMLElement>(".ai-conversation-open")!
+          .dispatchEvent(pointerEvent("pointerdown", 80, 40));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.dispatchEvent(
+          pointerEvent("pointermove", 80, 160)
+        );
+        window.dispatchEvent(
+          pointerEvent("pointerup", 80, 160)
+        );
+      });
+      expect(
+        useAppStore
+          .getState()
+          .conversations.find(
+            (conversation) => conversation.id === "ungroup-me"
+          )?.groupId
+      ).toBe("__ungrouped__");
+      expect(
+        document.querySelector(
+          '[data-chat-ungrouped-id] [data-chat-conversation-id="ungroup-me"]'
+        )
+      ).not.toBeNull();
+      expect(document.querySelector(".modal")).toBeNull();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("can delete every group and conversation and shows medication shortcuts", async () => {
+    const createdAt = "2026-12-17T07:52:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt).filter(
+        (group) => group.id === "assistant"
+      ),
+      conversations: [
+        {
+          id: "last-group-conversation",
+          title: "最后一条对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "last-group-conversation"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="删除分组：问药识药"]'
+        )!
+        .click()
+    );
+    const destination = document.querySelector<HTMLSelectElement>(
+      ".modal select"
+    );
+    expect(destination?.value).toBe(
+      "__delete_group_conversations__"
+    );
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(".modal .btn-danger")!
+        .click()
+    );
+
+    expect(useAppStore.getState().conversationGroups).toEqual([]);
+    expect(useAppStore.getState().conversations).toEqual([]);
+    expect(document.body.textContent).toContain("还没有对话");
+    expect(document.body.textContent).toContain("开始问药");
+    expect(document.body.textContent).toContain("拍照识药");
+    expect(document.body.textContent).toContain("药品百科");
+    expect(document.body.textContent).toContain("识中药材");
+
+    const startButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".ai-conversations-empty-actions button"
+      )
+    ).find((button) => button.textContent?.includes("开始问药"))!;
+    await act(async () => startButton.click());
+    expect(
+      useAppStore.getState().conversationGroups.length
+    ).toBeGreaterThan(0);
+    expect(useAppStore.getState().conversations).toHaveLength(1);
+
+    await act(async () => root.unmount());
+  });
+
   it("replaces welcome recommendations with the actual current medicines", async () => {
     const createdAt = "2026-12-17T07:40:00.000Z";
     const medicationBase = {

@@ -2419,6 +2419,43 @@ Object.assign(translations, {
     en: "This group name already exists.",
     ko: "이미 사용 중인 그룹 이름입니다."
   },
+  "未分组": { en: "Ungrouped", ko: "그룹 없음" },
+  "把对话拖到这里可移出分组": {
+    en: "Drag a conversation here to remove it from its group",
+    ko: "대화를 여기로 끌어 그룹에서 제외하세요"
+  },
+  "松手移出分组": {
+    en: "Release to remove from the group",
+    ko: "손을 떼면 그룹에서 제외됩니다"
+  },
+  "确定删除分组“{group}”吗？请选择其中对话的处理方式。": {
+    en: "Delete the group “{group}”? Choose what to do with its conversations.",
+    ko: "“{group}” 그룹을 삭제할까요? 그룹 안 대화의 처리 방법을 선택하세요."
+  },
+  "移出分组（未分组）": {
+    en: "Remove from group (Ungrouped)",
+    ko: "그룹에서 제외(그룹 없음)"
+  },
+  "一并删除这些对话": {
+    en: "Delete these conversations too",
+    ko: "이 대화들도 함께 삭제"
+  },
+  "这是最后一个分组；可把对话移到“未分组”，或一并删除。": {
+    en: "This is the last group. Move its conversations to Ungrouped or delete them too.",
+    ko: "마지막 그룹입니다. 대화를 그룹 없음으로 옮기거나 함께 삭제할 수 있습니다."
+  },
+  "还没有对话": {
+    en: "No conversations yet",
+    ko: "아직 대화가 없습니다"
+  },
+  "可以直接开始问药，或使用下面功能。": {
+    en: "Start a medication question or use one of the features below.",
+    ko: "바로 약 문의를 시작하거나 아래 기능을 사용하세요."
+  },
+  "开始问药": {
+    en: "Start Medication Question",
+    ko: "약 문의 시작"
+  },
   "{name}快吃完了，什么时候去开药？": {
     en: "{name} is running low. When should I arrange a refill?",
     ko: "{name}이(가) 곧 떨어집니다. 언제 처방을 받아야 하나요?"

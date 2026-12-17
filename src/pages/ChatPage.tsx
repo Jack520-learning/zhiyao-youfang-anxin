@@ -146,7 +146,8 @@ import {
   limitRecentConversations,
   MAX_RECENT_CONVERSATIONS,
   resolveConversationGroupId,
-  sortConversationGroup
+  sortConversationGroup,
+  UNGROUPED_CONVERSATION_GROUP_ID
 } from "../lib/conversationGroups";
 import { varyRegeneratedAnswer } from "../lib/answerVariation";
 import {
@@ -187,6 +188,10 @@ import {
 } from "../lib/contentTranslation";
 import { buildWelcomeRecommendations } from "../lib/welcomeRecommendations";
 import { getMedicationSupplyStatus } from "../lib/medicationSupply";
+
+const UNGROUPED = UNGROUPED_CONVERSATION_GROUP_ID;
+const DELETE_GROUP_CONVERSATIONS =
+  "__delete_group_conversations__";
 
 function isLocalizedDailyConversationQuery(
   query: string,
@@ -472,7 +477,10 @@ export function ChatPage() {
   });
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const activeGroupId = resolveConversationGroupId(
-    selectedGroupId || activeConversation?.groupId,
+    (selectedGroupId === UNGROUPED ? "" : selectedGroupId) ||
+      (activeConversation?.groupId === UNGROUPED
+        ? ""
+        : activeConversation?.groupId),
     conversationGroups
   );
   const [streamingMessageId, setStreamingMessageId] = useState("");
@@ -821,18 +829,21 @@ export function ChatPage() {
     ].join("|");
     if (initialQueryHandled.current === signature) return;
     initialQueryHandled.current = signature;
-    setSelectedGroupId(groupId);
-    setCollapsedGroupIds((current) =>
-      current.includes(groupId)
-        ? current.filter((id) => id !== groupId)
-        : current
-    );
     const state = useAppStore.getState();
-    const existingConversation = latestConversationForGroup(
-      state.conversations,
-      groupId,
-      state.conversationGroups
-    );
+    const existingConversation = groupId
+      ? latestConversationForGroup(
+          state.conversations,
+          groupId,
+          state.conversationGroups
+        )
+      : sortConversationGroup(
+          limitRecentConversations(
+            state.conversations.filter(
+              (conversation) =>
+                conversation.groupId === UNGROUPED
+            )
+          )
+        )[0];
     const shouldCreateConversation =
       Boolean(initialQuery) || searchParams.get("concern") === "1";
     const conversationId =
@@ -850,6 +861,24 @@ export function ChatPage() {
       .conversations.find(
         (conversation) => conversation.id === conversationId
       );
+    const selectionGroupId =
+      groupId ||
+      (target?.groupId === UNGROUPED
+        ? UNGROUPED
+        : target?.groupId
+          ? resolveConversationGroupId(
+              target.groupId,
+              useAppStore.getState().conversationGroups
+            )
+          : "");
+    setSelectedGroupId(selectionGroupId);
+    if (selectionGroupId && selectionGroupId !== UNGROUPED) {
+      setCollapsedGroupIds((current) =>
+        current.includes(selectionGroupId)
+          ? current.filter((id) => id !== selectionGroupId)
+          : current
+      );
+    }
     setView(
       target?.messages.some((message) => message.role === "user") ||
         target?.medicineContext
@@ -2474,13 +2503,36 @@ export function ChatPage() {
 
   function startNewConversation(groupId?: string) {
     speech.stop();
-    const targetGroupId = resolveConversationGroupId(
-      groupId || activeConversation?.groupId || selectedGroupId,
-      conversationGroups
+    const candidateGroupId =
+      groupId &&
+      groupId !== UNGROUPED
+        ? groupId
+        : activeConversation?.groupId &&
+            activeConversation.groupId !== UNGROUPED
+          ? activeConversation.groupId
+          : selectedGroupId &&
+              selectedGroupId !== UNGROUPED
+            ? selectedGroupId
+            : conversationGroups[0]?.id;
+    const targetGroupId = candidateGroupId
+      ? resolveConversationGroupId(
+          candidateGroupId,
+          conversationGroups
+        )
+      : undefined;
+    const createdId = createConversation(targetGroupId);
+    const stateAfterCreate = useAppStore.getState();
+    const createdConversation = stateAfterCreate.conversations.find(
+      (conversation) => conversation.id === createdId
     );
-    setSelectedGroupId(targetGroupId);
-    expandConversationGroup(targetGroupId);
-    createConversation(targetGroupId);
+    const createdGroupId = resolveConversationGroupId(
+      createdConversation?.groupId,
+      stateAfterCreate.conversationGroups
+    );
+    setSelectedGroupId(createdGroupId);
+    if (createdGroupId) {
+      expandConversationGroup(createdGroupId);
+    }
     sessionStorage.removeItem("chat-open-conversation");
     setView("home");
     setInput("");
@@ -2579,11 +2631,21 @@ export function ChatPage() {
     setConversationToDelete(undefined);
     if (wasActive) {
       const state = useAppStore.getState();
-      const nextSameGroup = latestConversationForGroup(
-        state.conversations,
-        groupId,
-        state.conversationGroups
-      );
+      const nextSameGroup =
+        groupId === UNGROUPED
+          ? sortConversationGroup(
+              limitRecentConversations(
+                state.conversations.filter(
+                  (conversation) =>
+                    conversation.groupId === UNGROUPED
+                )
+              )
+            )[0]
+          : latestConversationForGroup(
+              state.conversations,
+              groupId,
+              state.conversationGroups
+            );
       setActiveConversation(nextSameGroup?.id || "");
       setSelectedGroupId(groupId);
       setView(
@@ -2676,7 +2738,7 @@ export function ChatPage() {
     const findDropTarget = (clientY: number) => {
       const sections = Array.from(
         document.querySelectorAll<HTMLElement>(
-          "[data-chat-group-id]"
+          "[data-chat-group-id], [data-chat-ungrouped-id]"
         )
       )
         .map((section) => {
@@ -2703,7 +2765,11 @@ export function ChatPage() {
             )
             .sort((left, right) => left.rect.top - right.rect.top);
           return {
-            groupId: section.dataset.chatGroupId || "",
+            groupId:
+              section.dataset.chatGroupId ||
+              (section.dataset.chatUngroupedId
+                ? UNGROUPED
+                : ""),
             rect,
             rows
           };
@@ -2870,9 +2936,22 @@ export function ChatPage() {
   }
 
   function openGroupDelete(group: ConversationGroup) {
+    const remainingGroups = conversationGroups.filter(
+      (item) => item.id !== group.id
+    );
+    const hasConversations = conversations.some(
+      (conversation) =>
+        conversation.groupId !== UNGROUPED &&
+        resolveConversationGroupId(
+          conversation.groupId,
+          conversationGroups
+        ) === group.id
+    );
     const destination =
-      conversationGroups.find((item) => item.id !== group.id)?.id ||
-      "";
+      remainingGroups[0]?.id ||
+      (hasConversations
+        ? DELETE_GROUP_CONVERSATIONS
+        : UNGROUPED);
     setGroupDeleteDestinationId(destination);
     setGroupToDelete(group);
   }
@@ -2880,25 +2959,75 @@ export function ChatPage() {
   function confirmDeleteGroup() {
     if (!groupToDelete) return;
     const deletedGroupId = groupToDelete.id;
-    const destinationGroupId =
-      groupDeleteDestinationId ||
-      conversationGroups.find((group) => group.id !== deletedGroupId)
-        ?.id ||
-      "";
-    const hasRemainingGroups = conversationGroups.some(
+    const remainingGroups = conversationGroups.filter(
       (group) => group.id !== deletedGroupId
     );
-    if (!hasRemainingGroups) return;
-    deleteConversationGroup(deletedGroupId, destinationGroupId);
+    const affectedIds = new Set(
+      conversations
+        .filter(
+          (conversation) =>
+            conversation.groupId !== UNGROUPED &&
+            resolveConversationGroupId(
+              conversation.groupId,
+              conversationGroups
+            ) === deletedGroupId
+        )
+        .map((conversation) => conversation.id)
+    );
+    const activeWasAffected = affectedIds.has(activeConversationId);
+    const destinationGroupId =
+      groupDeleteDestinationId ||
+      remainingGroups[0]?.id ||
+      DELETE_GROUP_CONVERSATIONS;
+    const deleteConversations =
+      destinationGroupId === DELETE_GROUP_CONVERSATIONS;
+    deleteConversationGroup(
+      deletedGroupId,
+      deleteConversations ? null : destinationGroupId
+    );
     setCollapsedGroupIds((current) =>
       current.filter((id) => id !== deletedGroupId)
     );
     if (
       selectedGroupId === deletedGroupId ||
-      activeGroupId === deletedGroupId
+      activeGroupId === deletedGroupId ||
+      activeWasAffected
     ) {
-      setSelectedGroupId(destinationGroupId);
-      expandConversationGroup(destinationGroupId);
+      if (deleteConversations) {
+        const stateAfterDelete = useAppStore.getState();
+        const nextActive = stateAfterDelete.conversations.find(
+          (conversation) =>
+            conversation.id ===
+            stateAfterDelete.activeConversationId
+        );
+        if (nextActive) {
+          const nextGroupId =
+            nextActive.groupId === UNGROUPED
+              ? UNGROUPED
+              : resolveConversationGroupId(
+                  nextActive.groupId,
+                  stateAfterDelete.conversationGroups
+                );
+          setSelectedGroupId(nextGroupId);
+          setActiveConversation(nextActive.id);
+          setView(
+            nextActive.messages.some(
+              (message) => message.role === "user"
+            ) || nextActive.medicineContext
+              ? "conversation"
+              : "home"
+          );
+        } else {
+          setSelectedGroupId(remainingGroups[0]?.id || "");
+          setActiveConversation("");
+          setView("home");
+        }
+      } else if (destinationGroupId === UNGROUPED) {
+        setSelectedGroupId(UNGROUPED);
+      } else {
+        setSelectedGroupId(destinationGroupId);
+        expandConversationGroup(destinationGroupId);
+      }
     }
     setGroupToDelete(undefined);
     setGroupDeleteDestinationId("");
@@ -2907,12 +3036,17 @@ export function ChatPage() {
   function openConversation(id: string) {
     const conversation = conversations.find((item) => item.id === id);
     if (conversation) {
-      const targetGroupId = resolveConversationGroupId(
-        conversation.groupId,
-        conversationGroups
-      );
+      const targetGroupId =
+        conversation.groupId === UNGROUPED
+          ? UNGROUPED
+          : resolveConversationGroupId(
+              conversation.groupId,
+              conversationGroups
+            );
       setSelectedGroupId(targetGroupId);
-      expandConversationGroup(targetGroupId);
+      if (targetGroupId !== UNGROUPED) {
+        expandConversationGroup(targetGroupId);
+      }
     }
     const hasContent =
       Boolean(conversation?.messages.length) ||
@@ -2934,6 +3068,149 @@ export function ChatPage() {
     if (window.innerWidth < 900) setSidebarOpen(false);
   }
 
+  function renderConversationItem(
+    conversation: (typeof conversations)[number],
+    groupId: string
+  ) {
+    return (
+      <div
+        className={`ai-conversation-item ${
+          conversation.id === activeConversationId ? "active" : ""
+        } ${
+          draggingConversationId === conversation.id
+            ? "is-dragging"
+            : ""
+        } ${
+          conversationDragTarget?.conversationId ===
+          conversation.id
+            ? `drop-${conversationDragTarget.placement}`
+            : ""
+        }`}
+        data-chat-conversation-id={conversation.id}
+        data-chat-conversation-group-id={groupId}
+        key={conversation.id}
+        onPointerDown={(event) =>
+          beginConversationLongPress(event, conversation.id)
+        }
+      >
+        <div
+          className="ai-conversation-open"
+          role="button"
+          tabIndex={0}
+          onClick={() => openConversation(conversation.id)}
+          onKeyDown={(event) => {
+            if (
+              editingConversationId === conversation.id
+            ) {
+              return;
+            }
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openConversation(conversation.id);
+            }
+          }}
+        >
+          <MessageSquareText size={17} aria-hidden="true" />
+          <span>
+            {editingConversationId === conversation.id ? (
+              <input
+                className="ai-inline-rename-input ai-conversation-title-input"
+                value={editingConversationTitle}
+                maxLength={40}
+                autoFocus
+                aria-label={tr("对话名称")}
+                onFocus={(event) =>
+                  event.currentTarget.select()
+                }
+                onPointerDown={(event) =>
+                  event.stopPropagation()
+                }
+                onClick={(event) => event.stopPropagation()}
+                onDoubleClick={(event) =>
+                  event.stopPropagation()
+                }
+                onChange={(event) =>
+                  setEditingConversationTitle(event.target.value)
+                }
+                onBlur={() =>
+                  commitConversationInlineRename(conversation.id)
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    setEditingConversationTitle(
+                      conversation.title
+                    );
+                    setEditingConversationId("");
+                  }
+                }}
+              />
+            ) : (
+              <strong
+                className="ai-inline-rename-target"
+                title={tr("单击或双击修改名称")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  startConversationInlineRename(conversation);
+                }}
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                  startConversationInlineRename(conversation);
+                }}
+              >
+                {displayConversationTitleText(conversation.title)}
+              </strong>
+            )}
+            <small>
+              {new Date(conversation.updatedAt).toLocaleString(
+                getAppLocale(),
+                {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit"
+                }
+              )}
+            </small>
+          </span>
+        </div>
+        <div className="ai-conversation-actions">
+          <span
+            className="ai-conversation-drag-grip"
+            title={tr("长按拖动对话")}
+            aria-hidden="true"
+          >
+            <GripVertical size={15} />
+          </span>
+          <button
+            type="button"
+            className="ai-conversation-delete"
+            data-no-group-drag
+            data-no-conversation-drag
+            aria-label={tr("删除对话：{title}", {
+              title: displayConversationTitleText(
+                conversation.title
+              )
+            })}
+            title={tr("删除对话")}
+            onClick={() =>
+              removeConversation(
+                conversation.id,
+                conversation.title,
+                groupId
+              )
+            }
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   function scrollToConversationBottom() {
     const container = messagesRef.current;
     if (!container) return;
@@ -2951,6 +3228,7 @@ export function ChatPage() {
       conversations: sortConversationGroup(
         orderedConversations.filter(
           (conversation) =>
+            conversation.groupId !== UNGROUPED &&
             resolveConversationGroupId(
               conversation.groupId,
               conversationGroups
@@ -2958,6 +3236,11 @@ export function ChatPage() {
         )
       )
     }));
+  const ungroupedConversations = sortConversationGroup(
+    orderedConversations.filter(
+      (conversation) => conversation.groupId === UNGROUPED
+    )
+  );
   const selectedSkill = composerSkills.find(
     (skill) => skill.id === composerSkill
   );
@@ -3505,6 +3788,7 @@ export function ChatPage() {
   const groupToDeleteConversationCount = groupToDelete
     ? conversations.filter(
         (conversation) =>
+          conversation.groupId !== UNGROUPED &&
           resolveConversationGroupId(
             conversation.groupId,
             conversationGroups
@@ -3522,6 +3806,7 @@ export function ChatPage() {
   const draggingGroupConversationCount = draggingGroupId
     ? conversations.filter(
         (conversation) =>
+          conversation.groupId !== UNGROUPED &&
           resolveConversationGroupId(
             conversation.groupId,
             conversationGroups
@@ -3534,16 +3819,20 @@ export function ChatPage() {
           conversation.id === draggingConversationId
       )
     : undefined;
-  const draggingConversationGroup = draggingConversation
-    ? conversationGroups.find(
-        (group) =>
-          group.id ===
-          resolveConversationGroupId(
-            draggingConversation.groupId,
-            conversationGroups
-          )
-      )
-    : undefined;
+  const draggingConversationGroupName = draggingConversation
+    ? draggingConversation.groupId === UNGROUPED
+      ? tr("未分组")
+      : tr(
+          conversationGroups.find(
+            (group) =>
+              group.id ===
+              resolveConversationGroupId(
+                draggingConversation.groupId,
+                conversationGroups
+              )
+          )?.name || ""
+        )
+    : "";
 
   return (
     <div className="page chat-page">
@@ -4109,6 +4398,118 @@ export function ChatPage() {
                   );
                 }
               )}
+              {!conversationGroups.length &&
+              !conversations.length ? (
+                <div className="ai-conversations-empty">
+                  <span className="ai-conversations-empty-icon">
+                    <Sparkles size={23} aria-hidden="true" />
+                  </span>
+                  <strong>{tr("还没有对话")}</strong>
+                  <p>
+                    {tr(
+                      "可以直接开始问药，或使用下面功能。"
+                    )}
+                  </p>
+                  <div className="ai-conversations-empty-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => startNewConversation()}
+                    >
+                      <MessageCircleHeart
+                        size={17}
+                        aria-hidden="true"
+                      />
+                      {tr("开始问药")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={startCameraScan}
+                    >
+                      <Camera size={17} aria-hidden="true" />
+                      {tr("拍照识药")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => navigate("/catalog")}
+                    >
+                      <BookOpenText
+                        size={17}
+                        aria-hidden="true"
+                      />
+                      {tr("药品百科")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => navigate("/herbs")}
+                    >
+                      <Leaf size={17} aria-hidden="true" />
+                      {tr("识中药材")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setNewGroupOpen(true)}
+                    >
+                      <FolderPlus
+                        size={17}
+                        aria-hidden="true"
+                      />
+                      {tr("新建分组")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <section
+                  className={`ai-conversation-group ai-conversation-group-ungrouped ${
+                    conversationDragTarget?.groupId ===
+                      UNGROUPED &&
+                    !conversationDragTarget.conversationId
+                      ? "drop-before"
+                      : ""
+                  } ${
+                    draggingConversationId
+                      ? "is-active-drop-zone"
+                      : ""
+                  }`}
+                  data-chat-ungrouped-id={UNGROUPED}
+                >
+                  <div className="ai-conversation-group-heading">
+                    <ArrowDown
+                      className="ai-ungrouped-drop-icon"
+                      size={15}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong>{tr("未分组")}</strong>
+                      <small>
+                        {tr("{count} 个对话", {
+                          count: ungroupedConversations.length
+                        })}
+                      </small>
+                    </span>
+                  </div>
+                  {ungroupedConversations.length ? (
+                    ungroupedConversations.map((conversation) =>
+                      renderConversationItem(
+                        conversation,
+                        UNGROUPED
+                      )
+                    )
+                  ) : (
+                    <p className="ai-group-empty">
+                      {draggingConversationId
+                        ? tr("松手移出分组")
+                        : tr(
+                            "把对话拖到这里可移出分组"
+                          )}
+                    </p>
+                  )}
+                </section>
+              )}
             </div>
           </aside>
 
@@ -4604,7 +5005,7 @@ export function ChatPage() {
             <p>
               {tr(
                 groupToDeleteConversationCount > 0
-                  ? "确定删除分组“{group}”吗？分组内的对话会保留。"
+                  ? "确定删除分组“{group}”吗？请选择其中对话的处理方式。"
                   : "确定删除空分组“{group}”吗？",
                 { group: tr(groupToDelete.name) }
               )}
@@ -4628,19 +5029,31 @@ export function ChatPage() {
                       {tr(group.name)}
                     </option>
                   ))}
+                  <option value={UNGROUPED}>
+                    {tr("移出分组（未分组）")}
+                  </option>
+                  <option value={DELETE_GROUP_CONVERSATIONS}>
+                    {tr("一并删除这些对话")}
+                  </option>
                 </select>
               </label>
             ) : null}
-            {!groupDeleteRemainingGroups.length ? (
-              <div className="notice warm" style={{ marginTop: 14 }}>
-                {tr("至少保留一个分组，请先创建另一个分组。")}
+            {!groupDeleteRemainingGroups.length &&
+            groupToDeleteConversationCount > 0 ? (
+              <div className="notice" style={{ marginTop: 14 }}>
+                {tr(
+                  "这是最后一个分组；可把对话移到“未分组”，或一并删除。"
+                )}
               </div>
             ) : null}
             <div className="modal-actions">
               <button
                 type="button"
                 className="btn btn-danger"
-                disabled={!groupDeleteRemainingGroups.length}
+                disabled={
+                  groupToDeleteConversationCount > 0 &&
+                  !groupDeleteDestinationId
+                }
                 onClick={confirmDeleteGroup}
               >
                 <Trash2 size={18} aria-hidden="true" />
@@ -4696,8 +5109,8 @@ export function ChatPage() {
                 draggingConversation.title
               )}
             </strong>
-            {draggingConversationGroup ? (
-              <small>{tr(draggingConversationGroup.name)}</small>
+            {draggingConversationGroupName ? (
+              <small>{draggingConversationGroupName}</small>
             ) : null}
           </span>
         </div>
