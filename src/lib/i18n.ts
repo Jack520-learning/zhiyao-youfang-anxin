@@ -616,19 +616,6 @@ const translations: Record<string, TranslationEntry> = {
   "语音功能正在使用中，请稍后再试。": { en: "Voice input is already in use. Please try again shortly.", ko: "음성 기능을 사용 중입니다. 잠시 후 다시 시도하세요." },
   "本地账号": { en: "Local account", ko: "로컬 계정" },
   "搜药名，或直接说不舒服": { en: "Search a medicine or describe how you feel", ko: "약 이름 검색 또는 증상 입력" },
-  "用药查询": { en: "Medication Search", ko: "약 조회" },
-  "搜索老人当前用药、药品百科和中药材。": {
-    en: "Search the elder's current medicines, drug encyclopedia, and Chinese herbs.",
-    ko: "어르신의 현재 약, 의약품 백과, 한약재를 검색합니다."
-  },
-  "搜索药名、药品百科或中药材": {
-    en: "Search medicines, drug encyclopedia, or Chinese herbs",
-    ko: "약 이름, 의약품 백과 또는 한약재 검색"
-  },
-  "没有直接找到，请核对药名或换一个关键词。": {
-    en: "No direct match. Check the medicine name or try another keyword.",
-    ko: "직접 일치하는 결과가 없습니다. 약 이름을 확인하거나 다른 검색어를 입력하세요."
-  },
   "手写": { en: "Write", ko: "손글씨" },
   "按住说": { en: "Hold to Talk", ko: "눌러서 말하기" },
   "搜索": { en: "Search", ko: "검색" },

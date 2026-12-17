@@ -11,7 +11,6 @@ import {
   HeartPulse,
   PhoneCall,
   RefreshCw,
-  Search,
   ShieldAlert,
   UsersRound
 } from "lucide-react";
@@ -44,7 +43,6 @@ import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
 } from "../lib/nameLocalization";
-import { HomeSearch } from "./HomePage";
 
 export function FamilyPage() {
   const navigate = useNavigate();
@@ -264,28 +262,6 @@ export function FamilyPage() {
           <span className="family-code">{familyCode}</span>
         </div>
       </header>
-
-      <section
-        className="card card-pad family-medication-search"
-        aria-label={tr("用药查询")}
-      >
-        <div className="section-heading">
-          <div>
-            <h2>{tr("用药查询")}</h2>
-            <p>
-              {tr(
-                "搜索老人当前用药、药品百科和中药材。"
-              )}
-            </p>
-          </div>
-          <Search
-            size={23}
-            color="var(--primary)"
-            aria-hidden="true"
-          />
-        </div>
-        <HomeSearch />
-      </section>
 
       <ProactiveRiskPanel limit={4} />
 
