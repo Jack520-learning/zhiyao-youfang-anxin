@@ -6184,6 +6184,28 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   gap: 4px;
 }
 
+.ai-layout-undo {
+  display: inline-flex;
+  min-height: 32px;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  margin: 0 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: calc(10px * var(--chat-font-scale));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ai-layout-undo:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+}
+
 .ai-group-create {
   display: grid;
   gap: 8px;
