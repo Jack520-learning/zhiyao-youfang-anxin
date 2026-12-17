@@ -1770,4 +1770,55 @@ describe("ChatPage guided page commands", () => {
     ).toBe(true);
     await act(async () => root.unmount());
   });
+
+  it("enters continuous chat on wake and executes page actions spoken during the conversation", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/chat?group=assistant&wake=1"]}
+        >
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    expect(
+      document.querySelector(
+        ".ai-mode-dock-button.continuous.active"
+      )
+    ).not.toBeNull();
+
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(textarea, "字体调大一点");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+    expect(useAppStore.getState().preferences.fontScale).toBe(
+      "large"
+    );
+    expect(
+      document.querySelector(
+        ".ai-mode-dock-button.continuous.active"
+      )
+    ).not.toBeNull();
+    await act(async () => root.unmount());
+  });
 });
