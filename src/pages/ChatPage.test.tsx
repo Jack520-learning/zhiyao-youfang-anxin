@@ -569,6 +569,11 @@ describe("ChatPage new conversation", () => {
         </MemoryRouter>
       );
     });
+    expect(
+      document.querySelector(
+        'button[aria-label="删除分组：今日问药"]'
+      )
+    ).not.toBeNull();
 
     await act(async () =>
       document
@@ -730,7 +735,14 @@ describe("ChatPage new conversation", () => {
     });
     const originalRect = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this.dataset?.chatGroupId === "assistant") {
+      const groupId =
+        this.dataset?.chatGroupId ||
+        (
+          this.closest?.(
+            "[data-chat-group-id]"
+          ) as HTMLElement | null
+        )?.dataset.chatGroupId;
+      if (groupId === "assistant") {
         return {
           x: 0,
           y: 10,
@@ -743,7 +755,7 @@ describe("ChatPage new conversation", () => {
           toJSON: () => ({})
         } as DOMRect;
       }
-      if (this.dataset?.chatGroupId === "home") {
+      if (groupId === "home") {
         return {
           x: 0,
           y: 100,
@@ -790,10 +802,18 @@ describe("ChatPage new conversation", () => {
           '[data-chat-group-id="assistant"]'
         )!;
       await act(async () => {
-        assistantSection.dispatchEvent(
+        assistantSection
+          .querySelector<HTMLButtonElement>(
+            ".ai-conversation-open"
+          )!
+          .dispatchEvent(
           pointerEvent("pointerdown", 80, 30)
         );
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        window.dispatchEvent(
+          pointerEvent("pointermove", 96, 48)
+        );
+        await new Promise((resolve) => setTimeout(resolve, 230));
       });
       expect(
         assistantSection.classList.contains("is-dragging")

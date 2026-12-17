@@ -2282,7 +2282,7 @@ export function ChatPage() {
     if (
       target instanceof Element &&
       target.closest(
-        "button, a, input, select, textarea, [data-no-group-drag]"
+        "input, select, textarea, [data-no-group-drag]"
       )
     ) {
       return;
@@ -2291,8 +2291,13 @@ export function ChatPage() {
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
+    let lastX = startX;
+    let lastY = startY;
     let active = false;
     let pressTimer = 0;
+    let suppressNextClick:
+      | ((clickEvent: MouseEvent) => void)
+      | null = null;
 
     const findDropTarget = (clientY: number) => {
       const sections = Array.from(
@@ -2306,15 +2311,27 @@ export function ChatPage() {
         )
         .map((section) => ({
           groupId: section.dataset.chatGroupId || "",
-          rect: section.getBoundingClientRect()
+          rect: section
+            .querySelector<HTMLElement>(
+              ".ai-conversation-group-heading"
+            )
+            ?.getBoundingClientRect()
         }))
         .filter(
           (item) =>
             item.groupId &&
+            item.rect &&
             item.rect.height > 0 &&
             item.rect.width > 0
         )
-        .sort((left, right) => left.rect.top - right.rect.top);
+        .sort(
+          (left, right) =>
+            (left.rect?.top || 0) - (right.rect?.top || 0)
+        )
+        .map((item) => ({
+          groupId: item.groupId,
+          rect: item.rect as DOMRect
+        }));
       if (!sections.length) return undefined;
       const next = sections.find(
         (item) =>
@@ -2332,18 +2349,33 @@ export function ChatPage() {
       };
     };
 
-    const cleanup = () => {
+    const removeClickSuppression = () => {
+      if (!suppressNextClick) return;
+      window.removeEventListener(
+        "click",
+        suppressNextClick,
+        true
+      );
+      suppressNextClick = null;
+    };
+
+    const cleanup = (keepClickSuppression = false) => {
       window.clearTimeout(pressTimer);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleCancel);
+      if (!keepClickSuppression) removeClickSuppression();
       document.body.classList.remove("chat-group-dragging");
       dragCleanupRef.current = null;
     };
 
     const finish = (commit: boolean) => {
       const dropTarget = dragTargetRef.current;
-      cleanup();
+      const keepClickSuppression = active && commit;
+      cleanup(keepClickSuppression);
+      if (keepClickSuppression && suppressNextClick) {
+        window.setTimeout(removeClickSuppression, 0);
+      }
       if (active && commit && dropTarget) {
         placeConversationGroup(
           groupId,
@@ -2359,14 +2391,8 @@ export function ChatPage() {
     const handleMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
       if (!active) {
-        if (
-          Math.hypot(
-            moveEvent.clientX - startX,
-            moveEvent.clientY - startY
-          ) > 10
-        ) {
-          finish(false);
-        }
+        lastX = moveEvent.clientX;
+        lastY = moveEvent.clientY;
         return;
       }
       moveEvent.preventDefault();
@@ -2374,6 +2400,17 @@ export function ChatPage() {
         x: moveEvent.clientX,
         y: moveEvent.clientY
       });
+      const list = document.querySelector<HTMLElement>(
+        ".ai-conversation-list"
+      );
+      if (list) {
+        const listRect = list.getBoundingClientRect();
+        if (moveEvent.clientY < listRect.top + 42) {
+          list.scrollTop -= 14;
+        } else if (moveEvent.clientY > listRect.bottom - 42) {
+          list.scrollTop += 14;
+        }
+      }
       const nextTarget = findDropTarget(moveEvent.clientY);
       dragTargetRef.current = nextTarget;
       setDragTarget(nextTarget);
@@ -2398,11 +2435,21 @@ export function ChatPage() {
     pressTimer = window.setTimeout(() => {
       active = true;
       document.body.classList.add("chat-group-dragging");
+      suppressNextClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        removeClickSuppression();
+      };
+      window.addEventListener(
+        "click",
+        suppressNextClick,
+        true
+      );
       setDraggingGroupId(groupId);
-      setDragPoint({ x: startX, y: startY });
+      setDragPoint({ x: lastX, y: lastY });
       setDragTarget(undefined);
       dragTargetRef.current = undefined;
-    }, 320);
+    }, 280);
   }
 
   function toggleConversationGroup(groupId: string) {
@@ -2711,13 +2758,7 @@ export function ChatPage() {
             ) === group.id
         )
       )
-    }))
-    .filter(
-      ({ group, conversations: groupConversations }) =>
-        groupConversations.length > 0 ||
-        group.id === activeGroupId ||
-        group.system === false
-    );
+    }));
   const selectedSkill = composerSkills.find(
     (skill) => skill.id === composerSkill
   );
@@ -3521,6 +3562,10 @@ export function ChatPage() {
                 ) : null}
               </form>
             ) : null}
+            <p className="ai-group-drag-tip">
+              <GripVertical size={13} aria-hidden="true" />
+              {tr("长按拖动调整分组位置")}
+            </p>
             <div className="ai-conversation-list">
               {groupedConversationSections.map(
                 ({ group, conversations: groupConversations }) => {
@@ -3555,6 +3600,7 @@ export function ChatPage() {
                         <button
                           type="button"
                           className="ai-conversation-group-toggle"
+                          data-no-group-drag
                           aria-expanded={!isCollapsed}
                           aria-label={tr(
                             isCollapsed
@@ -3598,6 +3644,7 @@ export function ChatPage() {
                           <button
                             type="button"
                             className="ai-conversation-group-add"
+                            data-no-group-drag
                             aria-label={tr("在“{group}”中新建对话", {
                               group: tr(group.name)
                             })}
@@ -3611,6 +3658,7 @@ export function ChatPage() {
                           <button
                             type="button"
                             className="ai-conversation-group-manage"
+                            data-no-group-drag
                             aria-label={tr("管理分组：{group}", {
                               group: tr(group.name)
                             })}
@@ -3618,6 +3666,21 @@ export function ChatPage() {
                             onClick={() => openGroupManager(group)}
                           >
                             <Settings2
+                              size={14}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-conversation-group-delete"
+                            data-no-group-drag
+                            aria-label={tr("删除分组：{group}", {
+                              group: tr(group.name)
+                            })}
+                            title={tr("删除分组")}
+                            onClick={() => openGroupDelete(group)}
+                          >
+                            <Trash2
                               size={14}
                               aria-hidden="true"
                             />
@@ -3667,6 +3730,7 @@ export function ChatPage() {
                               <button
                                 type="button"
                                 className="ai-conversation-move"
+                                data-no-group-drag
                                 aria-label={tr("管理对话：{title}", {
                                   title: displayConversationTitleText(
                                     conversation.title
@@ -3689,6 +3753,7 @@ export function ChatPage() {
                               <button
                                 type="button"
                                 className="ai-conversation-delete"
+                                data-no-group-drag
                                 aria-label={tr("删除对话：{title}", {
                                   title: displayConversationTitleText(
                                     conversation.title

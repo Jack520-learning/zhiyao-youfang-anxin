@@ -6253,8 +6253,8 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 2px 5px 1px 7px;
+  gap: 4px;
+  padding: 2px 3px 1px 4px;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -6287,12 +6287,12 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 
 .ai-conversation-group-heading button {
   display: grid;
-  width: 28px;
+  width: 24px;
   height: 28px;
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -6318,14 +6318,31 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--primary);
 }
 
+.ai-conversation-group-heading .ai-conversation-group-delete:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
 .ai-group-drag-grip {
   flex: 0 0 auto;
   color: var(--muted);
   opacity: 0.58;
 }
 
+.ai-group-drag-tip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 6px 7px;
+  color: var(--muted);
+  font-size: calc(9px * var(--chat-font-scale));
+  line-height: 1.4;
+}
+
 .ai-conversation-group.is-dragging {
   cursor: grabbing;
+  max-height: 56px;
+  overflow: hidden;
   opacity: 0.36;
 }
 
