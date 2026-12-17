@@ -332,6 +332,12 @@ interface AppActions {
     direction: -1 | 1,
     groupId?: string
   ) => void;
+  placeConversation: (
+    conversationId: string,
+    targetGroupId: string,
+    targetConversationId?: string,
+    placement?: "before" | "after"
+  ) => void;
   renameConversation: (conversationId: string, title: string) => void;
   setActiveConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
@@ -1938,6 +1944,125 @@ export const useAppStore = create<AppStore>()(
                 conversationId,
                 groupId,
                 direction
+              }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      placeConversation: (
+        conversationId,
+        requestedTargetGroupId,
+        targetConversationId,
+        placement = "before"
+      ) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const source = state.conversations.find(
+            (conversation) => conversation.id === conversationId
+          );
+          if (!source) return {};
+          const sourceGroupId = resolveConversationGroupId(
+            source.groupId,
+            conversationGroups
+          );
+          const targetGroupId = resolveConversationGroupId(
+            requestedTargetGroupId,
+            conversationGroups
+          );
+          const conversationsForGroup = (
+            groupId: string,
+            excludeId?: string
+          ) =>
+            sortConversationGroup(
+              limitRecentConversations(
+                state.conversations.filter(
+                  (conversation) =>
+                    conversation.id !== excludeId &&
+                    resolveConversationGroupId(
+                      conversation.groupId,
+                      conversationGroups
+                    ) === groupId
+                )
+              )
+            );
+          const targetGroupConversations = conversationsForGroup(
+            targetGroupId,
+            conversationId
+          );
+          if (targetConversationId) {
+            const targetIndex = targetGroupConversations.findIndex(
+              (conversation) =>
+                conversation.id === targetConversationId
+            );
+            const insertIndex =
+              targetIndex < 0
+                ? 0
+                : targetIndex + (placement === "after" ? 1 : 0);
+            targetGroupConversations.splice(
+              insertIndex,
+              0,
+              source
+            );
+          } else {
+            targetGroupConversations.unshift(source);
+          }
+          const targetPositions = new Map(
+            targetGroupConversations.map((conversation, index) => [
+              conversation.id,
+              index
+            ])
+          );
+          const sourceGroupPositions =
+            sourceGroupId !== targetGroupId
+              ? new Map(
+                  conversationsForGroup(
+                    sourceGroupId,
+                    conversationId
+                  ).map((conversation, index) => [
+                    conversation.id,
+                    index
+                  ])
+                )
+              : new Map<string, number>();
+          return {
+            conversationGroups,
+            conversations: limitRecentConversations(
+              state.conversations.map((conversation) => {
+                if (conversation.id === conversationId) {
+                  return {
+                    ...conversation,
+                    groupId: targetGroupId,
+                    position: targetPositions.get(conversationId)
+                  };
+                }
+                if (targetPositions.has(conversation.id)) {
+                  return {
+                    ...conversation,
+                    groupId: targetGroupId,
+                    position: targetPositions.get(conversation.id)
+                  };
+                }
+                if (sourceGroupPositions.has(conversation.id)) {
+                  return {
+                    ...conversation,
+                    position: sourceGroupPositions.get(
+                      conversation.id
+                    )
+                  };
+                }
+                return conversation;
+              })
+            ),
+            auditEvents: [
+              auditEvent("settings-updated", "拖动调整问药对话位置", {
+                conversationId,
+                sourceGroupId,
+                targetGroupId,
+                ...(targetConversationId
+                  ? { targetConversationId }
+                  : {})
               }),
               ...state.auditEvents
             ].slice(0, 100)

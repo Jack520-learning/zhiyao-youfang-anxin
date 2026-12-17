@@ -434,132 +434,22 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
-  it("moves a conversation between groups and deletes a custom group safely", async () => {
+  it("renames groups and conversations inline without opening a dialog", async () => {
     const createdAt = "2026-12-17T07:30:00.000Z";
-    const customGroup = {
-      id: "group-haha",
-      name: "哈哈哈",
-      system: false,
-      createdAt
-    };
-    useAppStore.setState({
-      hydrated: true,
-      conversationGroups: [
-        ...createDefaultConversationGroups(createdAt),
-        customGroup
-      ],
-      conversations: [
-        {
-          id: "movable-conversation",
-          title: "需要移动的对话",
-          groupId: "assistant",
-          createdAt,
-          updatedAt: createdAt,
-          messages: []
-        }
-      ],
-      activeConversationId: "movable-conversation"
-    });
-    const root = createRoot(document.getElementById("root")!);
-    await act(async () => {
-      root.render(
-        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
-          <ChatPage />
-        </MemoryRouter>
-      );
-    });
-
-    const moveButton = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="管理对话：需要移动的对话"]'
-    );
-    expect(moveButton).not.toBeNull();
-    await act(async () => moveButton!.click());
-    const titleInput = document.querySelector<HTMLInputElement>(
-      ".modal input.input"
-    )!;
-    await act(async () => {
-      const valueSetter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set;
-      valueSetter?.call(titleInput, "改名后的对话");
-      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const select = document.querySelector<HTMLSelectElement>(
-      ".modal select"
-    )!;
-    await act(async () => {
-      select.value = customGroup.id;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    const confirmMove = document.querySelector<HTMLButtonElement>(
-      ".modal .btn-primary"
-    );
-    await act(async () => confirmMove!.click());
-    expect(
-      useAppStore
-        .getState()
-        .conversations.find(
-          (conversation) =>
-            conversation.id === "movable-conversation"
-        )?.groupId
-    ).toBe(customGroup.id);
-    expect(
-      useAppStore
-        .getState()
-        .conversations.find(
-          (conversation) =>
-            conversation.id === "movable-conversation"
-        )?.title
-    ).toBe("改名后的对话");
-
-    const manageGroup = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="管理分组：哈哈哈"]'
-    );
-    expect(manageGroup).not.toBeNull();
-    await act(async () => manageGroup!.click());
-    const deleteGroup = document.querySelector<HTMLButtonElement>(
-      ".modal .btn-danger"
-    );
-    expect(deleteGroup).not.toBeNull();
-    await act(async () => deleteGroup!.click());
-    const confirmDeleteGroup =
-      document.querySelector<HTMLButtonElement>(
-        ".modal .btn-danger"
-      );
-    await act(async () => confirmDeleteGroup!.click());
-    const state = useAppStore.getState();
-    expect(
-      state.conversationGroups.some(
-        (group) => group.id === customGroup.id
-      )
-    ).toBe(false);
-    expect(
-      state.conversations.find(
-        (conversation) =>
-          conversation.id === "movable-conversation"
-      )?.groupId
-    ).toBe("assistant");
-
-    await act(async () => root.unmount());
-  });
-
-  it("renames, reorders and deletes a default group", async () => {
-    const createdAt = "2026-12-17T07:35:00.000Z";
     useAppStore.setState({
       hydrated: true,
       conversationGroups: createDefaultConversationGroups(createdAt),
       conversations: [
         {
-          id: "default-group-conversation",
-          title: "默认分组对话",
+          id: "inline-rename-conversation",
+          title: "需要改名的对话",
           groupId: "assistant",
           createdAt,
           updatedAt: createdAt,
           messages: []
         }
       ],
-      activeConversationId: "default-group-conversation"
+      activeConversationId: "inline-rename-conversation"
     });
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
@@ -569,35 +459,31 @@ describe("ChatPage new conversation", () => {
         </MemoryRouter>
       );
     });
-    expect(
-      document.querySelector(
-        'button[aria-label="删除分组：今日问药"]'
-      )
-    ).not.toBeNull();
 
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>(
-          'button[aria-label="管理分组：问药识药"]'
-        )!
-        .click()
-    );
-    const groupNameInput = document.querySelector<HTMLInputElement>(
-      ".modal input.input"
+    const assistantSection = document.querySelector<HTMLElement>(
+      '[data-chat-group-id="assistant"]'
     )!;
+    await act(async () => {
+      assistantSection
+        .querySelector<HTMLElement>(
+          ".ai-conversation-group-heading strong"
+        )!
+        .click();
+    });
+    const groupInput = assistantSection.querySelector<HTMLInputElement>(
+      ".ai-group-title-input"
+    )!;
+    expect(groupInput).not.toBeNull();
+    expect(document.querySelector(".modal")).toBeNull();
     await act(async () => {
       const valueSetter = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value"
       )?.set;
-      valueSetter?.call(groupNameInput, "我的问药");
-      groupNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      valueSetter?.call(groupInput, "我的问药");
+      groupInput.dispatchEvent(new Event("input", { bubbles: true }));
+      groupInput.blur();
     });
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>(".modal .btn-primary")!
-        .click()
-    );
     expect(
       useAppStore
         .getState()
@@ -605,47 +491,215 @@ describe("ChatPage new conversation", () => {
         ?.name
     ).toBe("我的问药");
 
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>(
-          'button[aria-label="管理分组：我的问药"]'
-        )!
-        .click()
-    );
-    const moveDown = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(".modal button")
-    ).find((button) => button.textContent?.trim() === "下移")!;
-    await act(async () => moveDown.click());
-    expect(useAppStore.getState().conversationGroups[1].id).toBe(
-      "assistant"
-    );
-
-    const deleteGroup = document.querySelector<HTMLButtonElement>(
-      ".modal .btn-danger"
+    const title = document.querySelector<HTMLElement>(
+      '[data-chat-conversation-id="inline-rename-conversation"] strong'
     )!;
-    await act(async () => deleteGroup.click());
-    const confirmDeleteGroup =
-      document.querySelector<HTMLButtonElement>(
-        ".modal .btn-danger"
+    await act(async () => title.click());
+    const conversationInput =
+      document.querySelector<HTMLInputElement>(
+        ".ai-conversation-title-input"
       )!;
-    await act(async () => confirmDeleteGroup.click());
-    const state = useAppStore.getState();
+    expect(conversationInput).not.toBeNull();
+    expect(document.querySelector(".modal")).toBeNull();
+    await act(async () => {
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set;
+      valueSetter?.call(conversationInput, "改好的对话");
+      conversationInput.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+      conversationInput.blur();
+    });
     expect(
-      state.conversationGroups.some(
-        (group) => group.id === "assistant"
-      )
-    ).toBe(false);
-    expect(
-      state.conversations.find(
-        (conversation) =>
-          conversation.id === "default-group-conversation"
-      )?.groupId
-    ).toBe("home");
+      useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) =>
+            conversation.id === "inline-rename-conversation"
+        )?.title
+    ).toBe("改好的对话");
 
     await act(async () => root.unmount());
   });
 
-  it("changes the order of conversations inside a group", async () => {
+  it("long-press drags a conversation to another group and allows deleting any group", async () => {
+    const createdAt = "2026-12-17T07:35:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt),
+      conversations: [
+        {
+          id: "dragged-conversation",
+          title: "要移动的对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        },
+        {
+          id: "home-conversation",
+          title: "今日对话",
+          groupId: "home",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "dragged-conversation"
+    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const conversationId =
+        this.dataset?.chatConversationId;
+      if (conversationId === "dragged-conversation") {
+        return {
+          x: 0,
+          y: 30,
+          top: 30,
+          left: 0,
+          right: 240,
+          bottom: 90,
+          width: 240,
+          height: 60,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (conversationId === "home-conversation") {
+        return {
+          x: 0,
+          y: 160,
+          top: 160,
+          left: 0,
+          right: 240,
+          bottom: 220,
+          width: 240,
+          height: 60,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatGroupId === "assistant") {
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 240,
+          bottom: 140,
+          width: 240,
+          height: 140,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatGroupId === "home") {
+        return {
+          x: 0,
+          y: 140,
+          top: 140,
+          left: 0,
+          right: 240,
+          bottom: 260,
+          width: 240,
+          height: 120,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      return originalRect.call(this);
+    };
+    const pointerEvent = (
+      type: string,
+      clientX: number,
+      clientY: number
+    ) => {
+      const event = new Event(type, {
+        bubbles: true,
+        cancelable: true
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 9 },
+        button: { value: 0 },
+        clientX: { value: clientX },
+        clientY: { value: clientY }
+      });
+      return event;
+    };
+
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      expect(
+        document.querySelector(
+          'button[aria-label="删除分组：今日问药"]'
+        )
+      ).not.toBeNull();
+
+      const draggedRow = document.querySelector<HTMLElement>(
+        '[data-chat-conversation-id="dragged-conversation"]'
+      )!;
+      await act(async () => {
+        draggedRow
+          .querySelector<HTMLElement>(".ai-conversation-open")!
+          .dispatchEvent(pointerEvent("pointerdown", 80, 45));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(draggedRow.classList.contains("is-dragging")).toBe(true);
+      expect(
+        document.querySelector(".ai-conversation-drag-preview")
+      ).not.toBeNull();
+      expect(document.querySelector(".modal")).toBeNull();
+
+      await act(async () => {
+        window.dispatchEvent(
+          pointerEvent("pointermove", 80, 230)
+        );
+        window.dispatchEvent(
+          pointerEvent("pointerup", 80, 230)
+        );
+      });
+      expect(
+        useAppStore
+          .getState()
+          .conversations.find(
+            (conversation) =>
+              conversation.id === "dragged-conversation"
+          )?.groupId
+      ).toBe("home");
+
+      const deleteGroup = document.querySelector<HTMLButtonElement>(
+        'button[aria-label="删除分组：问药识药"]'
+      )!;
+      await act(async () => deleteGroup.click());
+      const confirmDeleteGroup =
+        document.querySelector<HTMLButtonElement>(
+          ".modal .btn-danger"
+        )!;
+      await act(async () => confirmDeleteGroup.click());
+      const state = useAppStore.getState();
+      expect(
+        state.conversationGroups.some(
+          (group) => group.id === "assistant"
+        )
+      ).toBe(false);
+      expect(
+        state.conversations.find(
+          (conversation) =>
+            conversation.id === "dragged-conversation"
+        )?.groupId
+      ).toBe("home");
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("long-press drags a conversation to a new position inside its group", async () => {
     const createdAt = "2026-12-17T07:38:00.000Z";
     useAppStore.setState({
       hydrated: true,
@@ -670,42 +724,112 @@ describe("ChatPage new conversation", () => {
       ],
       activeConversationId: "conversation-a"
     });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.dataset?.chatConversationId === "conversation-a") {
+        return {
+          x: 0,
+          y: 100,
+          top: 100,
+          left: 0,
+          right: 240,
+          bottom: 160,
+          width: 240,
+          height: 60,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatConversationId === "conversation-b") {
+        return {
+          x: 0,
+          y: 30,
+          top: 30,
+          left: 0,
+          right: 240,
+          bottom: 90,
+          width: 240,
+          height: 60,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      if (this.dataset?.chatGroupId === "assistant") {
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 240,
+          bottom: 200,
+          width: 240,
+          height: 200,
+          toJSON: () => ({})
+        } as DOMRect;
+      }
+      return originalRect.call(this);
+    };
+    const pointerEvent = (
+      type: string,
+      clientX: number,
+      clientY: number
+    ) => {
+      const event = new Event(type, {
+        bubbles: true,
+        cancelable: true
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 10 },
+        button: { value: 0 },
+        clientX: { value: clientX },
+        clientY: { value: clientY }
+      });
+      return event;
+    };
+
     const root = createRoot(document.getElementById("root")!);
-    await act(async () => {
-      root.render(
-        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
-          <ChatPage />
-        </MemoryRouter>
-      );
-    });
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
 
-    const manageA = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".ai-conversation-move"
-      )
-    ).find(
-      (button) =>
-        button.getAttribute("aria-label") === "管理对话：对话 A"
-    )!;
-    await act(async () => manageA.click());
-    const moveUp = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(".modal button")
-    ).find((button) => button.textContent?.trim() === "上移")!;
-    expect(moveUp.disabled).toBe(false);
-    await act(async () => moveUp.click());
+      const rowA = document.querySelector<HTMLElement>(
+        '[data-chat-conversation-id="conversation-a"]'
+      )!;
+      await act(async () => {
+        rowA
+          .querySelector<HTMLElement>(".ai-conversation-open")!
+          .dispatchEvent(pointerEvent("pointerdown", 80, 120));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.dispatchEvent(
+          pointerEvent("pointermove", 80, 50)
+        );
+        window.dispatchEvent(
+          pointerEvent("pointerup", 80, 50)
+        );
+      });
 
-    const positions = Object.fromEntries(
-      useAppStore
-        .getState()
-        .conversations.map((conversation) => [
+      const state = useAppStore.getState();
+      const positions = Object.fromEntries(
+        state.conversations.map((conversation) => [
           conversation.id,
           conversation.position
         ])
-    );
-    expect(positions["conversation-a"]).toBe(0);
-    expect(positions["conversation-b"]).toBe(1);
-
-    await act(async () => root.unmount());
+      );
+      expect(positions["conversation-a"]).toBe(0);
+      expect(positions["conversation-b"]).toBe(1);
+      expect(
+        state.conversations.find(
+          (conversation) => conversation.id === "conversation-a"
+        )?.groupId
+      ).toBe("assistant");
+      expect(document.querySelector(".modal")).toBeNull();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+      await act(async () => root.unmount());
+    }
   });
 
   it("reorders whole group blocks by long-pressing and dragging", async () => {
@@ -804,11 +928,11 @@ describe("ChatPage new conversation", () => {
       await act(async () => {
         assistantSection
           .querySelector<HTMLButtonElement>(
-            ".ai-conversation-open"
+            ".ai-conversation-group-heading"
           )!
           .dispatchEvent(
-          pointerEvent("pointerdown", 80, 30)
-        );
+            pointerEvent("pointerdown", 80, 30)
+          );
         await new Promise((resolve) => setTimeout(resolve, 100));
         window.dispatchEvent(
           pointerEvent("pointermove", 96, 48)

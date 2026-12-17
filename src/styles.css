@@ -6369,12 +6369,15 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 }
 
 body.chat-group-dragging,
-body.chat-group-dragging * {
+body.chat-group-dragging *,
+body.chat-conversation-dragging,
+body.chat-conversation-dragging * {
   cursor: grabbing !important;
   user-select: none !important;
 }
 
-.ai-group-drag-preview {
+.ai-group-drag-preview,
+.ai-conversation-drag-preview {
   position: fixed;
   z-index: 220;
   display: flex;
@@ -6392,20 +6395,23 @@ body.chat-group-dragging * {
   transform: translate(14px, 14px) rotate(-1deg);
 }
 
-.ai-group-drag-preview > span {
+.ai-group-drag-preview > span,
+.ai-conversation-drag-preview > span {
   display: grid;
   min-width: 0;
   gap: 2px;
 }
 
-.ai-group-drag-preview strong {
+.ai-group-drag-preview strong,
+.ai-conversation-drag-preview strong {
   overflow: hidden;
   font-size: calc(13px * var(--chat-font-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ai-group-drag-preview small {
+.ai-group-drag-preview small,
+.ai-conversation-drag-preview small {
   color: var(--muted);
   font-size: calc(10px * var(--chat-font-scale));
 }
@@ -6417,6 +6423,7 @@ body.chat-group-dragging * {
 }
 
 .ai-conversation-item {
+  position: relative;
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -6439,6 +6446,7 @@ body.chat-group-dragging * {
   padding: 10px 4px 10px 10px;
   background: transparent;
   color: var(--muted);
+  cursor: pointer;
   text-align: left;
 }
 
@@ -6464,28 +6472,85 @@ body.chat-group-dragging * {
   opacity: 0.62;
 }
 
-.ai-conversation-move {
+.ai-conversation-drag-grip {
   display: grid;
-  width: 30px;
+  width: 24px;
   height: 34px;
   place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
   color: var(--muted);
-  opacity: 0.62;
-}
-
-.ai-conversation-move:hover {
-  background: var(--primary-soft);
-  color: var(--primary);
-  opacity: 1;
+  opacity: 0.48;
 }
 
 .ai-conversation-delete:hover {
   background: var(--red-soft);
   color: var(--red);
   opacity: 1;
+}
+
+.ai-conversation-item.is-dragging {
+  max-height: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ai-conversation-item.drop-before::before,
+.ai-conversation-item.drop-after::after {
+  position: absolute;
+  z-index: 5;
+  right: 4px;
+  left: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.ai-conversation-item.drop-before::before {
+  top: -4px;
+}
+
+.ai-conversation-item.drop-after::after {
+  bottom: -4px;
+}
+
+.ai-inline-rename-target {
+  cursor: text;
+  border-radius: 5px;
+}
+
+.ai-inline-rename-target:hover {
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  color: var(--primary);
+}
+
+.ai-inline-rename-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--primary);
+  border-radius: 7px;
+  padding: 2px 6px;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  outline: none;
+}
+
+.ai-group-title-input {
+  height: 24px;
+  font-size: calc(11px * var(--chat-font-scale));
+}
+
+.ai-conversation-title-input {
+  height: 27px;
+  margin-bottom: 2px;
+  font-size: calc(12px * var(--chat-font-scale));
 }
 
 .conversation-position-controls,

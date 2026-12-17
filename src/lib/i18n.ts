@@ -2391,6 +2391,18 @@ Object.assign(translations, {
     en: "Press and hold, then drag to reorder groups",
     ko: "길게 누른 뒤 끌어서 그룹 순서를 바꾸세요"
   },
+  "长按组块或对话拖动排序": {
+    en: "Press and hold a group or conversation, then drag to reorder",
+    ko: "그룹이나 대화를 길게 누른 뒤 끌어서 순서를 바꾸세요"
+  },
+  "单击或双击修改名称": {
+    en: "Click or double-click to rename",
+    ko: "클릭하거나 두 번 클릭하여 이름 변경"
+  },
+  "长按拖动对话": {
+    en: "Press and hold to drag the conversation",
+    ko: "길게 눌러 대화 끌기"
+  },
   "确定删除分组“{group}”吗？分组内的对话会保留。": {
     en: "Delete the group “{group}”? Its conversations will be kept.",
     ko: "“{group}” 그룹을 삭제할까요? 그룹 안의 대화는 보관됩니다."

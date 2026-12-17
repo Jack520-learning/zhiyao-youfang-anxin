@@ -1,7 +1,6 @@
 import {
   ArrowLeft,
   ArrowDown,
-  ArrowRightLeft,
   BellOff,
   BellRing,
   BookOpenText,
@@ -9,7 +8,6 @@ import {
   ChevronRight,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   CircleHelp,
   ClipboardList,
   Copy,
@@ -27,7 +25,6 @@ import {
   Plus,
   RotateCcw,
   Send,
-  Settings2,
   ShieldCheck,
   Sparkles,
   Square,
@@ -413,17 +410,11 @@ export function ChatPage() {
   const renameConversationGroup = useAppStore(
     (state) => state.renameConversationGroup
   );
-  const moveConversationGroupOrder = useAppStore(
-    (state) => state.moveConversationGroupOrder
-  );
   const placeConversationGroup = useAppStore(
     (state) => state.placeConversationGroup
   );
-  const moveConversationToGroup = useAppStore(
-    (state) => state.moveConversationToGroup
-  );
-  const moveConversationPosition = useAppStore(
-    (state) => state.moveConversationPosition
+  const placeConversation = useAppStore(
+    (state) => state.placeConversation
   );
   const renameConversation = useAppStore(
     (state) => state.renameConversation
@@ -492,21 +483,16 @@ export function ChatPage() {
     title: string;
     groupId: string;
   }>();
-  const [conversationToMove, setConversationToMove] = useState<{
-    id: string;
-    title: string;
-    groupId: string;
-  }>();
-  const [conversationTitleDraft, setConversationTitleDraft] =
-    useState("");
-  const [moveTargetGroupId, setMoveTargetGroupId] = useState("");
   const [groupToDelete, setGroupToDelete] =
     useState<ConversationGroup>();
   const [groupDeleteDestinationId, setGroupDeleteDestinationId] =
     useState("");
-  const [groupToManage, setGroupToManage] =
-    useState<ConversationGroup>();
-  const [groupNameDraft, setGroupNameDraft] = useState("");
+  const [editingGroupId, setEditingGroupId] = useState("");
+  const [editingGroupName, setEditingGroupName] = useState("");
+  const [editingConversationId, setEditingConversationId] =
+    useState("");
+  const [editingConversationTitle, setEditingConversationTitle] =
+    useState("");
   const [draggingGroupId, setDraggingGroupId] = useState("");
   const [dragPoint, setDragPoint] = useState({ x: 0, y: 0 });
   const [dragTarget, setDragTarget] = useState<{
@@ -517,6 +503,27 @@ export function ChatPage() {
     { groupId: string; placement: "before" | "after" } | undefined
   >(undefined);
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const [draggingConversationId, setDraggingConversationId] =
+    useState("");
+  const [conversationDragPoint, setConversationDragPoint] =
+    useState({ x: 0, y: 0 });
+  const [conversationDragTarget, setConversationDragTarget] =
+    useState<{
+      groupId: string;
+      conversationId?: string;
+      placement: "before" | "after";
+    }>();
+  const conversationDragTargetRef = useRef<
+    | {
+        groupId: string;
+        conversationId?: string;
+        placement: "before" | "after";
+      }
+    | undefined
+  >(undefined);
+  const conversationDragCleanupRef = useRef<
+    (() => void) | null
+  >(null);
   const [copiedMessageId, setCopiedMessageId] = useState("");
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
@@ -559,7 +566,11 @@ export function ChatPage() {
   useEffect(() => {
     return () => {
       dragCleanupRef.current?.();
+      conversationDragCleanupRef.current?.();
       document.body.classList.remove("chat-group-dragging");
+      document.body.classList.remove(
+        "chat-conversation-dragging"
+      );
     };
   }, []);
 
@@ -2589,82 +2600,273 @@ export function ChatPage() {
     }
   }
 
-  function openMoveConversation(
-    conversation: { id: string; title: string; groupId: string }
-  ) {
-    setConversationTitleDraft(conversation.title);
-    setMoveTargetGroupId(conversation.groupId);
-    setConversationToMove(conversation);
+  function startGroupInlineRename(group: ConversationGroup) {
+    setEditingConversationId("");
+    setEditingConversationTitle("");
+    setEditingGroupId(group.id);
+    setEditingGroupName(group.name);
   }
 
-  function confirmMoveConversation() {
-    if (!conversationToMove) return;
-    const cleanTitle = conversationTitleDraft
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 40);
-    if (cleanTitle && cleanTitle !== conversationToMove.title) {
-      renameConversation(conversationToMove.id, cleanTitle);
-    }
-    const targetGroupId = resolveConversationGroupId(
-      moveTargetGroupId || conversationToMove.groupId,
-      conversationGroups
-    );
-    if (targetGroupId !== conversationToMove.groupId) {
-      moveConversationToGroup(conversationToMove.id, targetGroupId);
-      setSelectedGroupId(targetGroupId);
-      expandConversationGroup(targetGroupId);
-    }
-    if (conversationToMove.id === activeConversationId) {
-      setView(
-        activeConversation?.messages.some(
-          (message) => message.role === "user"
-        ) || activeConversation?.medicineContext
-          ? "conversation"
-          : "home"
-      );
-    }
-    setConversationToMove(undefined);
-    setConversationTitleDraft("");
-    setMoveTargetGroupId("");
-  }
-
-  function moveManagedConversationPosition(direction: -1 | 1) {
-    if (!conversationToMove) return;
-    moveConversationPosition(
-      conversationToMove.id,
-      direction,
-      conversationToMove.groupId
-    );
-  }
-
-  function openGroupManager(group: ConversationGroup) {
-    setGroupNameDraft(group.name);
-    setGroupError("");
-    setGroupToManage(group);
-  }
-
-  function saveGroupName() {
-    if (!groupToManage) return;
-    const cleanName = groupNameDraft
+  function commitGroupInlineRename(groupId: string) {
+    const cleanName = editingGroupName
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 24);
-    if (!cleanName) return;
     if (
-      conversationGroups.some(
+      cleanName &&
+      !conversationGroups.some(
         (group) =>
-          group.id !== groupToManage.id &&
-          group.name === cleanName
+          group.id !== groupId && group.name === cleanName
       )
     ) {
-      setGroupError(tr("分组名称已存在"));
+      renameConversationGroup(groupId, cleanName);
+    }
+    setEditingGroupId("");
+    setEditingGroupName("");
+  }
+
+  function startConversationInlineRename(
+    conversation: (typeof conversations)[number]
+  ) {
+    setEditingGroupId("");
+    setEditingGroupName("");
+    setEditingConversationId(conversation.id);
+    setEditingConversationTitle(conversation.title);
+  }
+
+  function commitConversationInlineRename(conversationId: string) {
+    const cleanTitle = editingConversationTitle
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 40);
+    if (cleanTitle) {
+      renameConversation(conversationId, cleanTitle);
+    }
+    setEditingConversationId("");
+    setEditingConversationTitle("");
+  }
+
+  function beginConversationLongPress(
+    event: ReactPointerEvent<HTMLElement>,
+    conversationId: string
+  ) {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "input, select, textarea, [data-no-conversation-drag]"
+      )
+    ) {
       return;
     }
-    renameConversationGroup(groupToManage.id, cleanName);
-    setGroupToManage(undefined);
-    setGroupNameDraft("");
-    setGroupError("");
+    event.stopPropagation();
+    conversationDragCleanupRef.current?.();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let lastX = startX;
+    let lastY = startY;
+    let active = false;
+    let pressTimer = 0;
+    let suppressNextClick:
+      | ((clickEvent: MouseEvent) => void)
+      | null = null;
+
+    const findDropTarget = (clientY: number) => {
+      const sections = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "[data-chat-group-id]"
+        )
+      )
+        .map((section) => {
+          const rect = section.getBoundingClientRect();
+          const rows = Array.from(
+            section.querySelectorAll<HTMLElement>(
+              "[data-chat-conversation-id]"
+            )
+          )
+            .filter(
+              (row) =>
+                row.dataset.chatConversationId !== conversationId
+            )
+            .map((row) => ({
+              conversationId:
+                row.dataset.chatConversationId || "",
+              rect: row.getBoundingClientRect()
+            }))
+            .filter(
+              (row) =>
+                row.conversationId &&
+                row.rect.height > 0 &&
+                row.rect.width > 0
+            )
+            .sort((left, right) => left.rect.top - right.rect.top);
+          return {
+            groupId: section.dataset.chatGroupId || "",
+            rect,
+            rows
+          };
+        })
+        .filter(
+          (section) =>
+            section.groupId &&
+            section.rect.height > 0 &&
+            section.rect.width > 0
+        )
+        .sort((left, right) => left.rect.top - right.rect.top);
+      if (!sections.length) return undefined;
+      const containing = sections.find(
+        (section) =>
+          clientY >= section.rect.top &&
+          clientY <= section.rect.bottom
+      );
+      const targetGroup =
+        containing ||
+        [...sections].sort((left, right) => {
+          const leftDistance = Math.min(
+            Math.abs(clientY - left.rect.top),
+            Math.abs(clientY - left.rect.bottom)
+          );
+          const rightDistance = Math.min(
+            Math.abs(clientY - right.rect.top),
+            Math.abs(clientY - right.rect.bottom)
+          );
+          return leftDistance - rightDistance;
+        })[0];
+      const nextRow = targetGroup.rows.find(
+        (row) =>
+          clientY < row.rect.top + row.rect.height / 2
+      );
+      if (nextRow) {
+        return {
+          groupId: targetGroup.groupId,
+          conversationId: nextRow.conversationId,
+          placement: "before" as const
+        };
+      }
+      const lastRow = targetGroup.rows.at(-1);
+      if (lastRow) {
+        return {
+          groupId: targetGroup.groupId,
+          conversationId: lastRow.conversationId,
+          placement: "after" as const
+        };
+      }
+      return {
+        groupId: targetGroup.groupId,
+        placement: "before" as const
+      };
+    };
+
+    const removeClickSuppression = () => {
+      if (!suppressNextClick) return;
+      window.removeEventListener(
+        "click",
+        suppressNextClick,
+        true
+      );
+      suppressNextClick = null;
+    };
+
+    const cleanup = (keepClickSuppression = false) => {
+      window.clearTimeout(pressTimer);
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+      if (!keepClickSuppression) removeClickSuppression();
+      document.body.classList.remove(
+        "chat-conversation-dragging"
+      );
+      conversationDragCleanupRef.current = null;
+    };
+
+    const finish = (commit: boolean) => {
+      const dropTarget = conversationDragTargetRef.current;
+      const keepClickSuppression = active && commit;
+      cleanup(keepClickSuppression);
+      if (keepClickSuppression && suppressNextClick) {
+        window.setTimeout(removeClickSuppression, 0);
+      }
+      if (active && commit && dropTarget) {
+        placeConversation(
+          conversationId,
+          dropTarget.groupId,
+          dropTarget.conversationId,
+          dropTarget.placement
+        );
+        setSelectedGroupId(dropTarget.groupId);
+        expandConversationGroup(dropTarget.groupId);
+      }
+      conversationDragTargetRef.current = undefined;
+      setDraggingConversationId("");
+      setConversationDragTarget(undefined);
+    };
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if (!active) {
+        lastX = moveEvent.clientX;
+        lastY = moveEvent.clientY;
+        return;
+      }
+      moveEvent.preventDefault();
+      setConversationDragPoint({
+        x: moveEvent.clientX,
+        y: moveEvent.clientY
+      });
+      const list = document.querySelector<HTMLElement>(
+        ".ai-conversation-list"
+      );
+      if (list) {
+        const listRect = list.getBoundingClientRect();
+        if (moveEvent.clientY < listRect.top + 42) {
+          list.scrollTop -= 14;
+        } else if (moveEvent.clientY > listRect.bottom - 42) {
+          list.scrollTop += 14;
+        }
+      }
+      const nextTarget = findDropTarget(moveEvent.clientY);
+      conversationDragTargetRef.current = nextTarget;
+      setConversationDragTarget(nextTarget);
+    };
+
+    const handleUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      finish(true);
+    };
+
+    const handleCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      finish(false);
+    };
+
+    conversationDragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handleMove, {
+      passive: false
+    });
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    pressTimer = window.setTimeout(() => {
+      active = true;
+      document.body.classList.add(
+        "chat-conversation-dragging"
+      );
+      suppressNextClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        removeClickSuppression();
+      };
+      window.addEventListener(
+        "click",
+        suppressNextClick,
+        true
+      );
+      setDraggingConversationId(conversationId);
+      setConversationDragPoint({ x: lastX, y: lastY });
+      setConversationDragTarget(undefined);
+      conversationDragTargetRef.current = undefined;
+    }, 280);
   }
 
   function openGroupDelete(group: ConversationGroup) {
@@ -2672,9 +2874,6 @@ export function ChatPage() {
       conversationGroups.find((item) => item.id !== group.id)?.id ||
       "";
     setGroupDeleteDestinationId(destination);
-    setGroupToManage(undefined);
-    setGroupNameDraft("");
-    setGroupError("");
     setGroupToDelete(group);
   }
 
@@ -3303,27 +3502,6 @@ export function ChatPage() {
     history: messages,
     locale: activeLocale
   });
-  const managedConversationGroupConversations = conversationToMove
-    ? sortConversationGroup(
-        orderedConversations.filter(
-          (conversation) =>
-            resolveConversationGroupId(
-              conversation.groupId,
-              conversationGroups
-            ) === conversationToMove.groupId
-        )
-      )
-    : [];
-  const managedConversationIndex = conversationToMove
-    ? managedConversationGroupConversations.findIndex(
-        (conversation) => conversation.id === conversationToMove.id
-      )
-    : -1;
-  const managedGroupIndex = groupToManage
-    ? conversationGroups.findIndex(
-        (group) => group.id === groupToManage.id
-      )
-    : -1;
   const groupToDeleteConversationCount = groupToDelete
     ? conversations.filter(
         (conversation) =>
@@ -3350,6 +3528,22 @@ export function ChatPage() {
           ) === draggingGroupId
       ).length
     : 0;
+  const draggingConversation = draggingConversationId
+    ? conversations.find(
+        (conversation) =>
+          conversation.id === draggingConversationId
+      )
+    : undefined;
+  const draggingConversationGroup = draggingConversation
+    ? conversationGroups.find(
+        (group) =>
+          group.id ===
+          resolveConversationGroupId(
+            draggingConversation.groupId,
+            conversationGroups
+          )
+      )
+    : undefined;
 
   return (
     <div className="page chat-page">
@@ -3564,7 +3758,7 @@ export function ChatPage() {
             ) : null}
             <p className="ai-group-drag-tip">
               <GripVertical size={13} aria-hidden="true" />
-              {tr("长按拖动调整分组位置")}
+              {tr("长按组块或对话拖动排序")}
             </p>
             <div className="ai-conversation-list">
               {groupedConversationSections.map(
@@ -3577,7 +3771,11 @@ export function ChatPage() {
                   const dropPlacement =
                     dragTarget?.groupId === group.id
                       ? dragTarget.placement
-                      : "";
+                      : conversationDragTarget?.groupId ===
+                            group.id &&
+                          !conversationDragTarget.conversationId
+                        ? "before"
+                        : "";
                   return (
                     <section
                       className={`ai-conversation-group ${
@@ -3633,7 +3831,62 @@ export function ChatPage() {
                           aria-hidden="true"
                         />
                         <span>
-                          <strong>{tr(group.name)}</strong>
+                          {editingGroupId === group.id ? (
+                            <input
+                              className="ai-inline-rename-input ai-group-title-input"
+                              value={editingGroupName}
+                              maxLength={24}
+                              autoFocus
+                              aria-label={tr("分组名称")}
+                              onFocus={(event) =>
+                                event.currentTarget.select()
+                              }
+                              onPointerDown={(event) =>
+                                event.stopPropagation()
+                              }
+                              onClick={(event) =>
+                                event.stopPropagation()
+                              }
+                              onDoubleClick={(event) =>
+                                event.stopPropagation()
+                              }
+                              onChange={(event) =>
+                                setEditingGroupName(
+                                  event.target.value
+                                )
+                              }
+                              onBlur={() =>
+                                commitGroupInlineRename(group.id)
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  event.currentTarget.blur();
+                                } else if (
+                                  event.key === "Escape"
+                                ) {
+                                  event.preventDefault();
+                                  setEditingGroupName(group.name);
+                                  setEditingGroupId("");
+                                }
+                              }}
+                            />
+                          ) : (
+                            <strong
+                              className="ai-inline-rename-target"
+                              title={tr("单击或双击修改名称")}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                startGroupInlineRename(group);
+                              }}
+                              onDoubleClick={(event) => {
+                                event.stopPropagation();
+                                startGroupInlineRename(group);
+                              }}
+                            >
+                              {tr(group.name)}
+                            </strong>
+                          )}
                           <small>
                             {tr("{count} 个对话", {
                               count: groupConversations.length
@@ -3654,21 +3907,6 @@ export function ChatPage() {
                             }
                           >
                             <Plus size={15} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="ai-conversation-group-manage"
-                            data-no-group-drag
-                            aria-label={tr("管理分组：{group}", {
-                              group: tr(group.name)
-                            })}
-                            title={tr("修改名称、移动或删除分组")}
-                            onClick={() => openGroupManager(group)}
-                          >
-                            <Settings2
-                              size={14}
-                              aria-hidden="true"
-                            />
                           </button>
                           <button
                             type="button"
@@ -3694,26 +3932,127 @@ export function ChatPage() {
                               conversation.id === activeConversationId
                                 ? "active"
                                 : ""
+                            } ${
+                              draggingConversationId === conversation.id
+                                ? "is-dragging"
+                                : ""
+                            } ${
+                              conversationDragTarget?.conversationId ===
+                              conversation.id
+                                ? `drop-${conversationDragTarget.placement}`
+                                : ""
                             }`}
+                            data-chat-conversation-id={conversation.id}
+                            data-chat-conversation-group-id={group.id}
                             key={conversation.id}
+                            onPointerDown={(event) =>
+                              beginConversationLongPress(
+                                event,
+                                conversation.id
+                              )
+                            }
                           >
-                            <button
-                              type="button"
+                            <div
                               className="ai-conversation-open"
+                              role="button"
+                              tabIndex={0}
                               onClick={() =>
                                 openConversation(conversation.id)
                               }
+                              onKeyDown={(event) => {
+                                if (
+                                  editingConversationId ===
+                                  conversation.id
+                                ) {
+                                  return;
+                                }
+                                if (
+                                  event.key === "Enter" ||
+                                  event.key === " "
+                                ) {
+                                  event.preventDefault();
+                                  openConversation(conversation.id);
+                                }
+                              }}
                             >
                               <MessageSquareText
                                 size={17}
                                 aria-hidden="true"
                               />
                               <span>
-                                <strong>
-                                  {displayConversationTitleText(
-                                    conversation.title
-                                  )}
-                                </strong>
+                                {editingConversationId ===
+                                conversation.id ? (
+                                  <input
+                                    className="ai-inline-rename-input ai-conversation-title-input"
+                                    value={
+                                      editingConversationTitle
+                                    }
+                                    maxLength={40}
+                                    autoFocus
+                                    aria-label={tr("对话名称")}
+                                    onFocus={(event) =>
+                                      event.currentTarget.select()
+                                    }
+                                    onPointerDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    onClick={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    onDoubleClick={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    onChange={(event) =>
+                                      setEditingConversationTitle(
+                                        event.target.value
+                                      )
+                                    }
+                                    onBlur={() =>
+                                      commitConversationInlineRename(
+                                        conversation.id
+                                      )
+                                    }
+                                    onKeyDown={(event) => {
+                                      if (
+                                        event.key === "Enter"
+                                      ) {
+                                        event.preventDefault();
+                                        event.currentTarget.blur();
+                                      } else if (
+                                        event.key === "Escape"
+                                      ) {
+                                        event.preventDefault();
+                                        setEditingConversationTitle(
+                                          conversation.title
+                                        );
+                                        setEditingConversationId("");
+                                      }
+                                    }}
+                                  />
+                                ) : (
+                                  <strong
+                                    className="ai-inline-rename-target"
+                                    title={tr(
+                                      "单击或双击修改名称"
+                                    )}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      startConversationInlineRename(
+                                        conversation
+                                      );
+                                    }}
+                                    onDoubleClick={(event) => {
+                                      event.stopPropagation();
+                                      startConversationInlineRename(
+                                        conversation
+                                      );
+                                    }}
+                                  >
+                                    {displayConversationTitleText(
+                                      conversation.title
+                                    )}
+                                  </strong>
+                                )}
                                 <small>
                                   {new Date(
                                     conversation.updatedAt
@@ -3725,35 +4064,20 @@ export function ChatPage() {
                                   })}
                                 </small>
                               </span>
-                            </button>
+                            </div>
                             <div className="ai-conversation-actions">
-                              <button
-                                type="button"
-                                className="ai-conversation-move"
-                                data-no-group-drag
-                                aria-label={tr("管理对话：{title}", {
-                                  title: displayConversationTitleText(
-                                    conversation.title
-                                  )
-                                })}
-                                title={tr("改名、移动或调整位置")}
-                                onClick={() =>
-                                  openMoveConversation({
-                                    id: conversation.id,
-                                    title: conversation.title,
-                                    groupId: group.id
-                                  })
-                                }
+                              <span
+                                className="ai-conversation-drag-grip"
+                                title={tr("长按拖动对话")}
+                                aria-hidden="true"
                               >
-                                <ArrowRightLeft
-                                  size={15}
-                                  aria-hidden="true"
-                                />
-                              </button>
+                                <GripVertical size={15} />
+                              </span>
                               <button
                                 type="button"
                                 className="ai-conversation-delete"
                                 data-no-group-drag
+                                data-no-conversation-drag
                                 aria-label={tr("删除对话：{title}", {
                                   title: displayConversationTitleText(
                                     conversation.title
@@ -4260,262 +4584,6 @@ export function ChatPage() {
           </section>
         </div>
       ) : null}
-      {conversationToMove ? (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={() => {
-            setConversationToMove(undefined);
-            setConversationTitleDraft("");
-            setMoveTargetGroupId("");
-          }}
-        >
-          <section
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="manage-conversation-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <h2 id="manage-conversation-title">
-              {tr("管理这段对话")}
-            </h2>
-            <p>
-              {tr("可以修改名称、调整顺序或移动到其他分组。")}
-            </p>
-            <label className="field" style={{ marginTop: 16 }}>
-              <span className="field-label">
-                {tr("对话名称")}
-              </span>
-              <input
-                className="input"
-                value={conversationTitleDraft}
-                maxLength={40}
-                onChange={(event) => {
-                  setConversationTitleDraft(event.target.value);
-                }}
-              />
-            </label>
-            <label className="field" style={{ marginTop: 12 }}>
-              <span className="field-label">
-                {tr("所在分组")}
-              </span>
-              <select
-                className="select"
-                value={moveTargetGroupId}
-                onChange={(event) =>
-                  setMoveTargetGroupId(event.target.value)
-                }
-              >
-                {conversationGroups
-                  .map((group) => (
-                    <option value={group.id} key={group.id}>
-                      {tr(group.name)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <div className="conversation-position-controls">
-              <div>
-                <strong>{tr("当前顺序")}</strong>
-                <span>
-                  {tr("第 {current} / {total} 位", {
-                    current:
-                      managedConversationIndex >= 0
-                        ? managedConversationIndex + 1
-                        : 1,
-                    total: Math.max(
-                      managedConversationGroupConversations.length,
-                      1
-                    )
-                  })}
-                </span>
-              </div>
-              <div className="conversation-position-buttons">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={managedConversationIndex <= 0}
-                  onClick={() =>
-                    moveManagedConversationPosition(-1)
-                  }
-                >
-                  <ChevronUp size={17} aria-hidden="true" />
-                  {tr("上移")}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={
-                    managedConversationIndex < 0 ||
-                    managedConversationIndex >=
-                      managedConversationGroupConversations.length - 1
-                  }
-                  onClick={() =>
-                    moveManagedConversationPosition(1)
-                  }
-                >
-                  <ChevronDown size={17} aria-hidden="true" />
-                  {tr("下移")}
-                </button>
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!conversationTitleDraft.trim()}
-                onClick={confirmMoveConversation}
-              >
-                {tr("保存修改")}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setConversationToMove(undefined);
-                  setConversationTitleDraft("");
-                  setMoveTargetGroupId("");
-                }}
-              >
-                {tr("取消")}
-              </button>
-            </div>
-          </section>
-        </div>
-      ) : null}
-      {groupToManage ? (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={() => {
-            setGroupToManage(undefined);
-            setGroupNameDraft("");
-            setGroupError("");
-          }}
-        >
-          <section
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="manage-group-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <h2 id="manage-group-title">{tr("管理分组")}</h2>
-            <p>{tr("可以修改名称、调整位置或删除分组。")}</p>
-            <label className="field" style={{ marginTop: 16 }}>
-              <span className="field-label">
-                {tr("分组名称")}
-              </span>
-              <input
-                className="input"
-                value={groupNameDraft}
-                maxLength={24}
-                onChange={(event) => {
-                  setGroupNameDraft(event.target.value);
-                  setGroupError("");
-                }}
-              />
-            </label>
-            {groupError ? (
-              <p className="auth-error" role="alert">
-                {tr(groupError)}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ marginTop: 12 }}
-              disabled={!groupNameDraft.trim()}
-              onClick={saveGroupName}
-            >
-              {tr("保存名称")}
-            </button>
-            <div className="group-manager-section">
-              <div>
-                <strong>{tr("分组位置")}</strong>
-                <span>
-                  {tr("第 {current} / {total} 位", {
-                    current: managedGroupIndex + 1,
-                    total: conversationGroups.length
-                  })}
-                </span>
-              </div>
-              <div className="conversation-position-buttons">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={managedGroupIndex <= 0}
-                  onClick={() =>
-                    moveConversationGroupOrder(
-                      groupToManage.id,
-                      -1
-                    )
-                  }
-                >
-                  <ChevronUp size={17} aria-hidden="true" />
-                  {tr("上移")}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={
-                    managedGroupIndex < 0 ||
-                    managedGroupIndex >=
-                      conversationGroups.length - 1
-                  }
-                  onClick={() =>
-                    moveConversationGroupOrder(
-                      groupToManage.id,
-                      1
-                    )
-                  }
-                >
-                  <ChevronDown size={17} aria-hidden="true" />
-                  {tr("下移")}
-                </button>
-              </div>
-            </div>
-            <div className="group-delete-section">
-              <div>
-                <strong>{tr("删除分组")}</strong>
-                <span>
-                  {tr(
-                    "删除前可以指定其中对话要移动到的目标分组。"
-                  )}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={conversationGroups.length <= 1}
-                onClick={() => openGroupDelete(groupToManage)}
-              >
-                <Trash2 size={17} aria-hidden="true" />
-                {tr("删除分组")}
-              </button>
-            </div>
-            {conversationGroups.length <= 1 ? (
-              <p className="field-hint">
-                {tr("至少保留一个分组。")}
-              </p>
-            ) : null}
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setGroupToManage(undefined);
-                  setGroupNameDraft("");
-                  setGroupError("");
-                }}
-              >
-                {tr("关闭")}
-              </button>
-            </div>
-          </section>
-        </div>
-      ) : null}
       {groupToDelete ? (
         <div
           className="modal-backdrop"
@@ -4609,6 +4677,28 @@ export function ChatPage() {
                 count: draggingGroupConversationCount
               })}
             </small>
+          </span>
+        </div>
+      ) : null}
+      {draggingConversation ? (
+        <div
+          className="ai-conversation-drag-preview"
+          style={{
+            left: conversationDragPoint.x,
+            top: conversationDragPoint.y
+          }}
+          aria-hidden="true"
+        >
+          <MessageSquareText size={16} />
+          <span>
+            <strong>
+              {displayConversationTitleText(
+                draggingConversation.title
+              )}
+            </strong>
+            {draggingConversationGroup ? (
+              <small>{tr(draggingConversationGroup.name)}</small>
+            ) : null}
           </span>
         </div>
       ) : null}

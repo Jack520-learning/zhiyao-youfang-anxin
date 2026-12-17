@@ -355,5 +355,23 @@ describe("grouped conversations", () => {
         (conversation) => conversation.id === secondId
       );
     expect(second?.position).toBe(1);
+
+    const homeConversationId =
+      useAppStore.getState().createConversation("home");
+    useAppStore
+      .getState()
+      .placeConversation(
+        secondId,
+        "home",
+        homeConversationId,
+        "before"
+      );
+    const placed = useAppStore
+      .getState()
+      .conversations.find(
+        (conversation) => conversation.id === secondId
+      );
+    expect(placed?.groupId).toBe("home");
+    expect(placed?.position).toBe(0);
   });
 });
