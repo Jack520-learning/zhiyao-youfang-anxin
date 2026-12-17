@@ -28,7 +28,6 @@ describe("ChatPage new conversation", () => {
     Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
     document.body.innerHTML = '<div id="root"></div>';
     localStorage.removeItem("zhiyao-chat-mode");
-    sessionStorage.removeItem("zhiyao-wake-command");
     sessionStorage.clear();
     localStorage.removeItem("chat-collapsed-groups");
 
@@ -1529,7 +1528,6 @@ describe("ChatPage guided page commands", () => {
     Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
     document.body.innerHTML = '<div id="root"></div>';
     localStorage.removeItem("zhiyao-chat-mode");
-    sessionStorage.removeItem("zhiyao-wake-command");
     const initial = createInitialState({
       role: "elder",
       familyCode: "CMD123"
@@ -1770,37 +1768,6 @@ describe("ChatPage guided page commands", () => {
         text.includes("最让您开心")
       )
     ).toBe(true);
-    await act(async () => root.unmount());
-  });
-
-  it("enters chat after wake and executes an operation spoken with the wake phrase", async () => {
-    sessionStorage.setItem(
-      "zhiyao-wake-command",
-      "字体调大一点"
-    );
-    const root = createRoot(document.getElementById("root")!);
-    await act(async () => {
-      root.render(
-        <MemoryRouter
-          initialEntries={["/chat?group=assistant&wake=1"]}
-        >
-          <ChatPage />
-        </MemoryRouter>
-      );
-    });
-    await act(async () => {
-      await new Promise((resolve) =>
-        window.setTimeout(resolve, 420)
-      );
-    });
-    expect(useAppStore.getState().preferences.fontScale).toBe(
-      "large"
-    );
-    expect(
-      document.querySelector(
-        ".ai-mode-dock-button.continuous.active"
-      )
-    ).not.toBeNull();
     await act(async () => root.unmount());
   });
 });

@@ -380,14 +380,6 @@ function AssistantMarkdown({ content }: { content: string }) {
   return <div className="assistant-markdown">{blocks}</div>;
 }
 
-function readWakeCommandFromSession(): string {
-  try {
-    return sessionStorage.getItem("zhiyao-wake-command") || "";
-  } catch {
-    return "";
-  }
-}
-
 export function ChatPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -588,12 +580,6 @@ export function ChatPage() {
   const generationRunRef = useRef(0);
   const speechRunRef = useRef(0);
   const regenerationVariationRef = useRef(0);
-  const wakeCommandAtLaunchRef = useRef(
-    new URLSearchParams(location.search).get("wake") === "1"
-      ? readWakeCommandFromSession()
-      : ""
-  );
-  const wakeCommandHandledRef = useRef(false);
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
   const continuousBusyRef = useRef(false);
   const continuousRestartTimerRef = useRef(0);
@@ -993,7 +979,6 @@ export function ChatPage() {
   useEffect(() => {
     window.clearTimeout(continuousRestartTimerRef.current);
     if (!continuousVoiceEnabled) return;
-    if (wakeCommandAtLaunchRef.current.trim()) return;
     setVoiceInputMode("voiceOnly");
     speech.clearError();
     if (!speech.supported) {
@@ -1014,28 +999,6 @@ export function ChatPage() {
       window.clearTimeout(continuousRestartTimerRef.current);
     };
   }, [continuousVoiceEnabled, speech.supported]);
-
-  useEffect(() => {
-    if (wakeCommandHandledRef.current) return;
-    if (
-      new URLSearchParams(location.search).get("wake") !== "1"
-    ) {
-      return;
-    }
-    wakeCommandHandledRef.current = true;
-    const command = wakeCommandAtLaunchRef.current.trim();
-    try {
-      sessionStorage.removeItem("zhiyao-wake-command");
-    } catch {
-      // Ignore storage access failures.
-    }
-    if (!command) return;
-    window.setTimeout(() => {
-      void submitQuestion(command, true, {
-        voiceOnly: true
-      });
-    }, 220);
-  }, []);
 
   useEffect(
     () => () => {
@@ -1470,7 +1433,6 @@ export function ChatPage() {
     options?: SubmitQuestionOptions
   ) {
     const clean = question.trim();
-    wakeCommandAtLaunchRef.current = "";
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
       responseLanguage === "zh-CN"
