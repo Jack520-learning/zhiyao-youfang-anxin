@@ -1983,6 +1983,14 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   font-weight: 500;
 }
 
+.family-medication-search {
+  margin-bottom: 16px;
+}
+
+.family-medication-search .home-search-wrap {
+  margin-bottom: 0;
+}
+
 .metric {
   padding: 22px;
 }

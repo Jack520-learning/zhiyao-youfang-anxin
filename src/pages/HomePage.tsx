@@ -320,9 +320,6 @@ export function HomePage() {
             </button>
           </aside>
         </div>
-        <section className="home-search-lower" aria-label="搜索与识别用药">
-          <HomeSearch />
-        </section>
         <MedicationAdherenceCard
           report={adherence}
           timeZone={profile.timeZone}
@@ -618,9 +615,6 @@ export function HomePage() {
           })}
         </div>
       </section>
-      <section className="home-search-lower" aria-label="搜索与识别用药">
-        <HomeSearch />
-      </section>
       <MedicationAdherenceCard
         report={adherence}
         timeZone={profile.timeZone}
@@ -673,8 +667,10 @@ function DiscomfortNotice({
   );
 }
 
-function HomeSearch() {
+export function HomeSearch() {
   const navigate = useNavigate();
+  const role = useAppStore((state) => state.role);
+  const isFamily = role === "family";
   const medications = useAppStore((state) => state.medications);
   const [query, setQuery] = useState("");
   const [handwritingOpen, setHandwritingOpen] = useState(false);
@@ -731,7 +727,7 @@ function HomeSearch() {
 
   function askAi() {
     const keyword = query.trim();
-    if (!keyword) return;
+    if (!keyword || isFamily) return;
     navigate(chatPathForGroup("home", { query: keyword }));
   }
 
@@ -743,7 +739,7 @@ function HomeSearch() {
           event.preventDefault();
           if (results.length === 1) {
             navigate(`/medications/${results[0].id}`);
-          } else {
+          } else if (!isFamily) {
             askAi();
           }
         }}
@@ -764,7 +760,11 @@ function HomeSearch() {
           onChange={(event) => {
             if (!composingRef.current) setQuery(event.target.value);
           }}
-          placeholder="搜药名，或直接说不舒服"
+          placeholder={
+            isFamily
+              ? tr("搜索药名、药品百科或中药材")
+              : tr("搜药名，或直接说不舒服")
+          }
           aria-label="搜索药物或提问"
         />
         <button
@@ -915,14 +915,29 @@ function HomeSearch() {
             </>
           ) : null}
           {!results.length && !catalogResults.length && !herbResults.length ? (
-            <p className="search-empty">没有直接找到，可以让智能助手继续帮您核对。</p>
+            <p className="search-empty">
+              {isFamily
+                ? tr("没有直接找到，请核对药名或换一个关键词。")
+                : tr(
+                    "没有直接找到，可以让智能助手继续帮您核对。"
+                  )}
+            </p>
           ) : null}
-          <button type="button" className="btn btn-warm search-ask" onClick={askAi}>
-            <MessageCircleHeart size={19} aria-hidden="true" />
-            {tr("问智能助手：“{query}”", {
-              query: query.trim()
-            })}
-          </button>
+          {!isFamily ? (
+            <button
+              type="button"
+              className="btn btn-warm search-ask"
+              onClick={askAi}
+            >
+              <MessageCircleHeart
+                size={19}
+                aria-hidden="true"
+              />
+              {tr("问智能助手：“{query}”", {
+                query: query.trim()
+              })}
+            </button>
+          ) : null}
         </div>
       ) : null}
       <HandwritingPad
