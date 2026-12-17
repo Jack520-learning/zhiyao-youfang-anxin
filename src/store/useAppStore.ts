@@ -2399,10 +2399,14 @@ export const useAppStore = create<AppStore>()(
             state.conversations
           ).map((conversation) => ({
             ...conversation,
-            groupId: resolveConversationGroupId(
-              conversation.groupId,
-              state.conversationGroups
-            ),
+            groupId:
+              conversation.groupId ===
+              UNGROUPED_CONVERSATION_GROUP_ID
+                ? UNGROUPED_CONVERSATION_GROUP_ID
+                : resolveConversationGroupId(
+                    conversation.groupId,
+                    state.conversationGroups
+                  ),
             messages: conversation.messages.map((message) => ({
               ...message,
               imageDataUrls: undefined,

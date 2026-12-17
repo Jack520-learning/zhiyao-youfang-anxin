@@ -386,6 +386,14 @@ describe("ChatPage new conversation", () => {
           createdAt,
           updatedAt: createdAt,
           messages: []
+        },
+        {
+          id: "existing-home-conversation",
+          title: "今日问药对话",
+          groupId: "home",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
         }
       ],
       activeConversationId: "current-assistant-conversation"
@@ -845,6 +853,11 @@ describe("ChatPage new conversation", () => {
           'button[aria-label="删除分组：今日问药"]'
         )
       ).not.toBeNull();
+      expect(
+        document.querySelector(
+          '[data-chat-group-id="catalog"]'
+        )
+      ).toBeNull();
 
       const draggedRow = document.querySelector<HTMLElement>(
         '[data-chat-conversation-id="dragged-conversation"]'
@@ -879,7 +892,7 @@ describe("ChatPage new conversation", () => {
       ).toBe("home");
 
       const deleteGroup = document.querySelector<HTMLButtonElement>(
-        'button[aria-label="删除分组：问药识药"]'
+        'button[aria-label="删除分组：今日问药"]'
       )!;
       await act(async () => deleteGroup.click());
       const confirmDeleteGroup =
@@ -890,7 +903,7 @@ describe("ChatPage new conversation", () => {
       const state = useAppStore.getState();
       expect(
         state.conversationGroups.some(
-          (group) => group.id === "assistant"
+          (group) => group.id === "home"
         )
       ).toBe(false);
       expect(
@@ -898,7 +911,7 @@ describe("ChatPage new conversation", () => {
           (conversation) =>
             conversation.id === "dragged-conversation"
         )?.groupId
-      ).toBe("home");
+      ).toBe("assistant");
     } finally {
       HTMLElement.prototype.getBoundingClientRect = originalRect;
       await act(async () => root.unmount());

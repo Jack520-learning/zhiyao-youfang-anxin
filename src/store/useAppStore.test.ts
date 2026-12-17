@@ -397,6 +397,15 @@ describe("grouped conversations", () => {
             conversation.id === initial.activeConversationId
         )?.groupId
     ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
+    expect(
+      useAppStore
+        .getState()
+        .getCloudSnapshot()
+        .conversations?.find(
+          (conversation) =>
+            conversation.id === initial.activeConversationId
+        )?.groupId
+    ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
 
     useAppStore.setState({
       conversationGroups: initial.conversationGroups.filter(

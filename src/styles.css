@@ -6240,7 +6240,6 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 }
 
 .ai-conversation-group + .ai-conversation-group {
-  border-top: 1px dashed var(--line);
   padding-top: 7px;
 }
 

@@ -3267,7 +3267,13 @@ export function ChatPage() {
             ) === group.id
         )
       )
-    }));
+    }))
+    .filter(
+      ({ group, conversations: groupConversations }) =>
+        groupConversations.length > 0 ||
+        group.id === activeGroupId ||
+        group.system === false
+    );
   const ungroupedConversations = sortConversationGroup(
     orderedConversations.filter(
       (conversation) => conversation.groupId === UNGROUPED
@@ -3853,7 +3859,7 @@ export function ChatPage() {
     : undefined;
   const draggingConversationGroupName = draggingConversation
     ? draggingConversation.groupId === UNGROUPED
-      ? tr("未分组")
+      ? ""
       : tr(
           conversationGroups.find(
             (group) =>
