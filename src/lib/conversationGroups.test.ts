@@ -10,7 +10,8 @@ import {
   normalizeConversationGroups,
   normalizeConversations,
   resolveConversationGroupId,
-  sortConversationGroup
+  sortConversationGroup,
+  UNGROUPED_CONVERSATION_GROUP_ID
 } from "./conversationGroups";
 
 function conversation(index: number): Conversation {
@@ -170,5 +171,30 @@ describe("conversation grouping and retention", () => {
 
     expect(merged.some((group) => group.id === "assistant")).toBe(false);
     expect(merged.some((group) => group.id === "group-remote")).toBe(true);
+  });
+
+  it("supports deleting all groups and preserving ungrouped conversations", () => {
+    expect(normalizeConversationGroups([])).toEqual([]);
+    expect(resolveConversationGroupId("assistant", [])).toBe("");
+    const normalized = normalizeConversations(
+      [
+        {
+          ...conversation(1),
+          groupId: "deleted-group"
+        },
+        {
+          ...conversation(2),
+          groupId: UNGROUPED_CONVERSATION_GROUP_ID
+        }
+      ],
+      []
+    );
+    expect(normalized).toHaveLength(2);
+    expect(
+      normalized.every(
+        (item) =>
+          item.groupId === UNGROUPED_CONVERSATION_GROUP_ID
+      )
+    ).toBe(true);
   });
 });

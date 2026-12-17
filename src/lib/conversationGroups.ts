@@ -2,6 +2,7 @@ import type { Conversation, ConversationGroup } from "../types";
 
 export const MAX_RECENT_CONVERSATIONS = 20;
 export const DEFAULT_CONVERSATION_GROUP_ID = "assistant";
+export const UNGROUPED_CONVERSATION_GROUP_ID = "__ungrouped__";
 
 const DEFAULT_GROUP_DEFINITIONS = [
   { id: "assistant", name: "问药识药" },
@@ -75,7 +76,9 @@ export function normalizeConversationGroups(
     });
     if (normalized.length >= 60) break;
   }
-  return normalized.length ? normalized : defaults;
+  return normalized.length || Array.isArray(groups)
+    ? normalized
+    : defaults;
 }
 
 export function mergeConversationGroups(
@@ -86,6 +89,7 @@ export function mergeConversationGroups(
   );
   if (!provided.length) return normalizeConversationGroups();
   const primary = normalizeConversationGroups(provided[0]);
+  if (!primary.length) return [];
   const defaultIds = new Set(
     createDefaultConversationGroups().map((group) => group.id)
   );
@@ -120,6 +124,7 @@ export function resolveConversationGroupId(
   groups?: ConversationGroup[]
 ): string {
   const normalized = normalizeConversationGroups(groups);
+  if (!normalized.length) return "";
   if (normalized.some((group) => group.id === value)) {
     return String(value);
   }
@@ -187,18 +192,25 @@ export function latestConversationForGroup(
   groups?: ConversationGroup[]
 ): Conversation | undefined {
   const normalizedGroups = normalizeConversationGroups(groups);
-  const normalizedGroupId = resolveConversationGroupId(
-    groupId,
-    normalizedGroups
-  );
+  const normalizedGroupId =
+    groupId === UNGROUPED_CONVERSATION_GROUP_ID
+      ? UNGROUPED_CONVERSATION_GROUP_ID
+      : resolveConversationGroupId(groupId, normalizedGroups);
+  if (!normalizedGroupId) return undefined;
   return sortConversationGroup(
     limitRecentConversations(
       conversations.filter(
         (conversation) =>
-          resolveConversationGroupId(
-            conversation.groupId,
-            normalizedGroups
-          ) === normalizedGroupId
+          normalizedGroupId ===
+          UNGROUPED_CONVERSATION_GROUP_ID
+            ? conversation.groupId ===
+              UNGROUPED_CONVERSATION_GROUP_ID
+            : conversation.groupId !==
+                UNGROUPED_CONVERSATION_GROUP_ID &&
+              resolveConversationGroupId(
+                conversation.groupId,
+                normalizedGroups
+              ) === normalizedGroupId
       )
     )
   )[0];
@@ -237,14 +249,17 @@ export function normalizeConversations(
       (group) => group.id === DEFAULT_CONVERSATION_GROUP_ID
     )?.id ||
     normalizedGroups[0]?.id ||
-    DEFAULT_CONVERSATION_GROUP_ID;
+    UNGROUPED_CONVERSATION_GROUP_ID;
   return limitRecentConversations(
     (Array.isArray(conversations) ? conversations : []).map(
       (conversation) => ({
         ...conversation,
-        groupId: validGroupIds.has(conversation.groupId || "")
-          ? conversation.groupId
-          : fallbackGroupId,
+        groupId:
+          conversation.groupId ===
+            UNGROUPED_CONVERSATION_GROUP_ID ||
+          validGroupIds.has(conversation.groupId || "")
+            ? conversation.groupId
+            : fallbackGroupId,
         messages: Array.isArray(conversation.messages)
           ? conversation.messages
           : []

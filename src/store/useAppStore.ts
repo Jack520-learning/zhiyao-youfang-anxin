@@ -39,6 +39,7 @@ import {
   isTrackableRiskCheck
 } from "../lib/riskTracking";
 import {
+  createDefaultConversationGroups,
   DEFAULT_CONVERSATION_GROUP_ID,
   latestConversationForGroup,
   limitRecentConversations,
@@ -47,7 +48,8 @@ import {
   normalizeConversationGroups,
   normalizeConversations,
   resolveConversationGroupId,
-  sortConversationGroup
+  sortConversationGroup,
+  UNGROUPED_CONVERSATION_GROUP_ID
 } from "../lib/conversationGroups";
 import {
   captureWorkspace,
@@ -321,7 +323,7 @@ interface AppActions {
   ) => void;
   deleteConversationGroup: (
     groupId: string,
-    destinationGroupId?: string
+    destinationGroupId?: string | null
   ) => void;
   moveConversationToGroup: (
     conversationId: string,
@@ -1454,12 +1456,21 @@ export const useAppStore = create<AppStore>()(
             state.conversations.find((item) => item.id === activeId) ??
             createConversationRecord(
               "新对话",
-              DEFAULT_CONVERSATION_GROUP_ID
+              conversationGroups.length
+                ? resolveConversationGroupId(
+                    DEFAULT_CONVERSATION_GROUP_ID,
+                    conversationGroups
+                  )
+                : UNGROUPED_CONVERSATION_GROUP_ID
             );
-          const existingGroupId = resolveConversationGroupId(
-            existing.groupId,
-            conversationGroups
-          );
+          const existingGroupId =
+            existing.groupId ===
+            UNGROUPED_CONVERSATION_GROUP_ID
+              ? UNGROUPED_CONVERSATION_GROUP_ID
+              : resolveConversationGroupId(
+                  existing.groupId,
+                  conversationGroups
+                );
           const shouldRename =
             message.role === "user" &&
             (existing.title === "新对话" ||
@@ -1535,9 +1546,15 @@ export const useAppStore = create<AppStore>()(
       createConversation: (requestedGroupId) => {
         let createdId = "";
         setState((state) => {
-          const conversationGroups = normalizeConversationGroups(
+          const normalizedGroups = normalizeConversationGroups(
             state.conversationGroups
           );
+          const conversationGroups = normalizedGroups.length
+            ? normalizedGroups
+            : createDefaultConversationGroups().filter(
+                (group) =>
+                  group.id === DEFAULT_CONVERSATION_GROUP_ID
+              );
           const activeGroupId = state.conversations.find(
             (conversation) => conversation.id === state.activeConversationId
           )?.groupId;
@@ -1585,9 +1602,15 @@ export const useAppStore = create<AppStore>()(
       ensureGroupConversation: (requestedGroupId) => {
         let targetId = "";
         setState((state) => {
-          const conversationGroups = normalizeConversationGroups(
+          const normalizedGroups = normalizeConversationGroups(
             state.conversationGroups
           );
+          const conversationGroups = normalizedGroups.length
+            ? normalizedGroups
+            : createDefaultConversationGroups().filter(
+                (group) =>
+                  group.id === DEFAULT_CONVERSATION_GROUP_ID
+              );
           const groupId = resolveConversationGroupId(
             requestedGroupId,
             conversationGroups
@@ -1800,23 +1823,49 @@ export const useAppStore = create<AppStore>()(
           const group = conversationGroups.find(
             (item) => item.id === requestedGroupId
           );
-          if (!group || conversationGroups.length <= 1) return {};
+          if (!group) return {};
           const conversationGroupsNext = conversationGroups.filter(
             (item) => item.id !== group.id
           );
+          const shouldDeleteConversations =
+            requestedDestinationGroupId === null;
           const destinationGroupId =
-            conversationGroupsNext.find(
-              (item) => item.id === requestedDestinationGroupId
-            )?.id ||
-            resolveConversationGroupId(undefined, conversationGroupsNext);
-          return {
-            conversationGroups: conversationGroupsNext,
-            conversations: limitRecentConversations(
-              state.conversations.map((conversation) =>
+            requestedDestinationGroupId ===
+            UNGROUPED_CONVERSATION_GROUP_ID
+              ? UNGROUPED_CONVERSATION_GROUP_ID
+              : conversationGroupsNext.find(
+                  (item) =>
+                    item.id === requestedDestinationGroupId
+                )?.id ||
                 resolveConversationGroupId(
-                  conversation.groupId,
-                  conversationGroups
-                ) === group.id
+                  undefined,
+                  conversationGroupsNext
+                ) ||
+                UNGROUPED_CONVERSATION_GROUP_ID;
+          const affectedIds = new Set(
+            state.conversations
+              .filter(
+                (conversation) =>
+                  conversation.groupId !==
+                    UNGROUPED_CONVERSATION_GROUP_ID &&
+                  resolveConversationGroupId(
+                    conversation.groupId,
+                    conversationGroups
+                  ) === group.id
+              )
+              .map((conversation) => conversation.id)
+          );
+          const conversations = limitRecentConversations(
+            state.conversations
+              .filter(
+                (conversation) =>
+                  !(
+                    shouldDeleteConversations &&
+                    affectedIds.has(conversation.id)
+                  )
+              )
+              .map((conversation) =>
+                affectedIds.has(conversation.id)
                   ? {
                       ...conversation,
                       groupId: destinationGroupId,
@@ -1824,11 +1873,23 @@ export const useAppStore = create<AppStore>()(
                     }
                   : conversation
               )
-            ),
+          );
+          return {
+            conversationGroups: conversationGroupsNext,
+            conversations,
+            activeConversationId: affectedIds.has(
+              state.activeConversationId
+            )
+              ? shouldDeleteConversations
+                ? conversations[0]?.id || ""
+                : state.activeConversationId
+              : state.activeConversationId,
             auditEvents: [
               auditEvent("settings-updated", "删除问药对话分组", {
                 group: group.name,
-                destinationGroupId
+                destinationGroupId: shouldDeleteConversations
+                  ? "__deleted_with_group__"
+                  : destinationGroupId
               }),
               ...state.auditEvents
             ].slice(0, 100)
@@ -1963,14 +2024,21 @@ export const useAppStore = create<AppStore>()(
             (conversation) => conversation.id === conversationId
           );
           if (!source) return {};
-          const sourceGroupId = resolveConversationGroupId(
-            source.groupId,
-            conversationGroups
-          );
-          const targetGroupId = resolveConversationGroupId(
-            requestedTargetGroupId,
-            conversationGroups
-          );
+          const sourceGroupId =
+            source.groupId === UNGROUPED_CONVERSATION_GROUP_ID
+              ? UNGROUPED_CONVERSATION_GROUP_ID
+              : resolveConversationGroupId(
+                  source.groupId,
+                  conversationGroups
+                );
+          const targetGroupId =
+            requestedTargetGroupId ===
+            UNGROUPED_CONVERSATION_GROUP_ID
+              ? UNGROUPED_CONVERSATION_GROUP_ID
+              : resolveConversationGroupId(
+                  requestedTargetGroupId,
+                  conversationGroups
+                );
           const conversationsForGroup = (
             groupId: string,
             excludeId?: string
@@ -1980,10 +2048,14 @@ export const useAppStore = create<AppStore>()(
                 state.conversations.filter(
                   (conversation) =>
                     conversation.id !== excludeId &&
-                    resolveConversationGroupId(
-                      conversation.groupId,
-                      conversationGroups
-                    ) === groupId
+                    (groupId ===
+                    UNGROUPED_CONVERSATION_GROUP_ID
+                      ? conversation.groupId ===
+                        UNGROUPED_CONVERSATION_GROUP_ID
+                      : resolveConversationGroupId(
+                          conversation.groupId,
+                          conversationGroups
+                        ) === groupId)
                 )
               )
             );

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../data/seed";
+import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
 import { createBlankWorkspace } from "../lib/workspaces";
 import { useAppStore } from "./useAppStore";
 
@@ -373,5 +374,48 @@ describe("grouped conversations", () => {
       );
     expect(placed?.groupId).toBe("home");
     expect(placed?.position).toBe(0);
+  });
+
+  it("supports ungrouped conversations and deleting the final group", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    useAppStore
+      .getState()
+      .placeConversation(
+        initial.activeConversationId,
+        UNGROUPED_CONVERSATION_GROUP_ID
+      );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) =>
+            conversation.id === initial.activeConversationId
+        )?.groupId
+    ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
+
+    useAppStore.setState({
+      conversationGroups: initial.conversationGroups.filter(
+        (group) => group.id === "assistant"
+      ),
+      conversations: initial.conversations,
+      activeConversationId: initial.activeConversationId
+    });
+    useAppStore
+      .getState()
+      .deleteConversationGroup("assistant", null);
+    expect(useAppStore.getState().conversationGroups).toEqual([]);
+    expect(useAppStore.getState().conversations).toEqual([]);
+    expect(useAppStore.getState().activeConversationId).toBe("");
+
+    useAppStore.getState().createConversation();
+    const recreated = useAppStore.getState();
+    expect(recreated.conversationGroups).toHaveLength(1);
+    expect(recreated.conversations).toHaveLength(1);
+    expect(recreated.conversations[0].groupId).toBe("assistant");
   });
 });
