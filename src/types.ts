@@ -258,9 +258,24 @@ export interface LearnedDialect {
   createdAt: string;
 }
 
+export type DiscomfortSymptomCode =
+  | "dizziness"
+  | "chest_tightness"
+  | "stomach"
+  | "bleeding"
+  | "other";
+
+export interface DiscomfortRecord {
+  id: string;
+  symptoms: DiscomfortSymptomCode[];
+  note?: string;
+  medicationNames: string[];
+  createdAt: string;
+}
+
 export interface FamilyAlert {
   id: string;
-  type: "concern" | "sos" | "refill";
+  type: "concern" | "sos" | "refill" | "discomfort";
   title: string;
   message: string;
   createdAt: string;
@@ -271,6 +286,9 @@ export interface FamilyAlert {
   remainingDoses?: number;
   daysRemaining?: number | null;
   urgent?: boolean;
+  symptomCodes?: DiscomfortSymptomCode[];
+  note?: string;
+  medicationNames?: string[];
 }
 
 export interface AccountWorkspace {
@@ -287,6 +305,7 @@ export interface AccountWorkspace {
   intakeDraft?: IntakeDraft;
   auditEvents: AuditEvent[];
   familyAlerts: FamilyAlert[];
+  discomfortRecords?: DiscomfortRecord[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
   conversationDeletedAt?: string;
@@ -313,6 +332,7 @@ export interface AppState {
   intakeDraft?: IntakeDraft;
   auditEvents: AuditEvent[];
   familyAlerts: FamilyAlert[];
+  discomfortRecords?: DiscomfortRecord[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
   conversationDeletedAt?: string;
@@ -349,6 +369,7 @@ export interface CloudSnapshot {
   riskChecks: RiskCheck[];
   emergencyContacts: EmergencyContact[];
   familyAlerts?: FamilyAlert[];
+  discomfortRecords?: DiscomfortRecord[];
   conversations?: Conversation[];
   conversationGroups?: ConversationGroup[];
   preferences?: AppPreferences;

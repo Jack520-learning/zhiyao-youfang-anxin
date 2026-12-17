@@ -35,6 +35,10 @@ import {
   preserveLocalDraftImage
 } from "../lib/cloudSnapshot";
 import {
+  mergeDiscomfortRecords,
+  normalizeDiscomfortRecords
+} from "../lib/discomfort";
+import {
   collectTrackableRiskChecks,
   isTrackableRiskCheck
 } from "../lib/riskTracking";
@@ -73,6 +77,7 @@ import type {
   ConsentSettings,
   DoseEvent,
   DoseStatus,
+  DiscomfortRecord,
   ElderProfile,
   EmergencyContact,
   FamilyAlert,
@@ -283,6 +288,7 @@ interface AppActions {
   updateEmergencyContacts: (contacts: EmergencyContact[]) => void;
   mergeFamilyEmergencyContacts: (contacts: EmergencyContact[]) => void;
   addFamilyAlert: (alert: FamilyAlert) => void;
+  addDiscomfortRecord: (record: DiscomfortRecord) => void;
   markFamilyAlertHandled: (id: string) => void;
   saveIntakeDraft: (draft: IntakeDraft) => void;
   clearIntakeDraft: () => void;
@@ -1247,6 +1253,16 @@ export const useAppStore = create<AppStore>()(
             alert,
             ...state.familyAlerts.filter((item) => item.id !== alert.id)
           ]).slice(0, 100),
+          lastLocalSaveAt: nowIso()
+        })),
+      addDiscomfortRecord: (record) =>
+        setState((state) => ({
+          discomfortRecords: [
+            record,
+            ...(state.discomfortRecords ?? []).filter(
+              (item) => item.id !== record.id
+            )
+          ].slice(0, 100),
           lastLocalSaveAt: nowIso()
         })),
       markFamilyAlertHandled: (id) =>
@@ -2402,6 +2418,11 @@ export const useAppStore = create<AppStore>()(
           familyAlerts: state.consent.shareEmergency
             ? pruneHandledAlerts(state.familyAlerts).slice(0, 100)
             : [],
+          discomfortRecords: state.consent.shareEmergency
+            ? normalizeDiscomfortRecords(
+                state.discomfortRecords
+              ).slice(0, 100)
+            : [],
           conversationGroups: state.conversationGroups,
           conversations: limitRecentConversations(
             state.conversations
@@ -2441,6 +2462,10 @@ export const useAppStore = create<AppStore>()(
         setState((state) => {
           const familyAlerts = pruneHandledAlerts(
             snapshot.familyAlerts ?? state.familyAlerts
+          );
+          const discomfortRecords = mergeDiscomfortRecords(
+            state.discomfortRecords,
+            snapshot.discomfortRecords
           );
           const hasPendingLocalConversationChanges = Boolean(
             (state.conversationDeletedAt &&
@@ -2524,6 +2549,7 @@ export const useAppStore = create<AppStore>()(
           ),
           emergencyContacts: snapshot.emergencyContacts,
           familyAlerts,
+          discomfortRecords,
           consent: snapshot.consent,
           conversationGroups,
           conversations,
@@ -2631,6 +2657,9 @@ export const useAppStore = create<AppStore>()(
                   ...workspace,
                   conversationGroups: workspaceGroups,
                   conversations: workspaceConversations,
+                  discomfortRecords: normalizeDiscomfortRecords(
+                    workspace.discomfortRecords
+                  ),
                   activeConversationId:
                     workspaceConversations.some(
                       (conversation) =>
@@ -2694,7 +2723,10 @@ export const useAppStore = create<AppStore>()(
               Intl.DateTimeFormat().resolvedOptions().timeZone ||
               "Asia/Shanghai"
           },
-          familyAlerts: pruneHandledAlerts(saved.familyAlerts ?? [])
+          familyAlerts: pruneHandledAlerts(saved.familyAlerts ?? []),
+          discomfortRecords: normalizeDiscomfortRecords(
+            saved.discomfortRecords
+          )
         };
       },
       onRehydrateStorage: () => (state) => {

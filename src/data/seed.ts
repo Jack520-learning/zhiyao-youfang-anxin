@@ -81,6 +81,7 @@ export function createInitialState(options?: {
     activeConversationId: initialConversationId,
     auditEvents: [auditEvent],
     familyAlerts: [],
+    discomfortRecords: [],
     preferences: {
       notificationsEnabled: false,
       remindersEnabled: true,

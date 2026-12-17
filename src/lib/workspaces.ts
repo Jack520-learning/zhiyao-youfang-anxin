@@ -9,6 +9,7 @@ import {
   normalizeConversationGroups,
   normalizeConversations
 } from "./conversationGroups";
+import { normalizeDiscomfortRecords } from "./discomfort";
 import type {
   AccountWorkspace,
   AppPreferences,
@@ -58,6 +59,7 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
     intakeDraft: state.intakeDraft,
     auditEvents: [...state.auditEvents],
     familyAlerts: [...state.familyAlerts],
+    discomfortRecords: [...(state.discomfortRecords ?? [])],
     preferences: {
       ...state.preferences,
       customVoices: [...state.preferences.customVoices],
@@ -89,6 +91,7 @@ export function workspacePatch(
   | "intakeDraft"
   | "auditEvents"
   | "familyAlerts"
+  | "discomfortRecords"
   | "preferences"
   | "lastLocalSaveAt"
   | "conversationDeletedAt"
@@ -111,6 +114,9 @@ export function workspacePatch(
     intakeDraft: workspace.intakeDraft,
     auditEvents: workspace.auditEvents,
     familyAlerts: workspace.familyAlerts,
+    discomfortRecords: normalizeDiscomfortRecords(
+      workspace.discomfortRecords
+    ),
     preferences: workspace.preferences,
     lastLocalSaveAt: workspace.lastLocalSaveAt,
     conversationDeletedAt: workspace.conversationDeletedAt,
@@ -195,6 +201,9 @@ export function workspaceFromCloud(
       snapshot.conversations || []
     ),
     familyAlerts: snapshot.familyAlerts || [],
+    discomfortRecords: normalizeDiscomfortRecords(
+      snapshot.discomfortRecords
+    ),
     conversationGroups,
     conversations: normalizeConversations(
       snapshot.conversations || workspace.conversations,

@@ -17,6 +17,7 @@ import {
 import { localizeQueryForRuleAnalysis } from "./queryLanguage";
 import { localizeDrugNameFromDictionary } from "./nameDictionaries";
 import { formatRefillAlertCopy } from "./refill";
+import { formatDiscomfortAlertCopy } from "./discomfort";
 import {
   DIALECT_DOSE_CONFIRMATIONS,
   dialectProfileForId
@@ -844,6 +845,9 @@ export function localizeFamilyAlertForScenario(
 ): { title: string; message: string } {
   if (alert.type === "refill") {
     return formatRefillAlertCopy(alert);
+  }
+  if (alert.type === "discomfort") {
+    return formatDiscomfortAlertCopy(alert);
   }
   const locale = getAppLocale();
   const dialect = getChineseDialect();

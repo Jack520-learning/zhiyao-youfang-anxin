@@ -827,6 +827,76 @@ function localizedRefillRequestPush(record, snapshot, body) {
   };
 }
 
+function localizedDiscomfortPush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const symptomLabels = {
+    en: {
+      dizziness: "dizziness",
+      chest_tightness: "chest tightness",
+      stomach: "stomach discomfort",
+      bleeding: "bleeding",
+      other: "other discomfort"
+    },
+    ko: {
+      dizziness: "어지러움",
+      chest_tightness: "가슴 답답함",
+      stomach: "위 불편",
+      bleeding: "출혈",
+      other: "기타 불편"
+    },
+    zh: {
+      dizziness: "头晕",
+      chest_tightness: "胸闷",
+      stomach: "胃不舒服",
+      bleeding: "出血",
+      other: "其他"
+    }
+  };
+  const labels =
+    scenario.locale === "en-US"
+      ? symptomLabels.en
+      : scenario.locale === "ko-KR"
+        ? symptomLabels.ko
+        : symptomLabels.zh;
+  const symptoms = Array.isArray(body.symptomCodes)
+    ? Array.from(
+        new Set(
+          body.symptomCodes
+            .map((code) => labels[code])
+            .filter(Boolean)
+        )
+      )
+    : [];
+  const symptomsText =
+    symptoms.length > 0
+      ? symptoms.join(scenario.locale === "zh-CN" ? "、" : ", ")
+      : labels.other;
+  const note = String(body.note || "").trim().slice(0, 500);
+  const elderName =
+    String(body.elderName || snapshot.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "The older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  if (scenario.locale === "en-US") {
+    return {
+      title: "Discomfort After Medication",
+      body: `${elderName} reported ${symptomsText}.${note ? ` Note: ${note}` : ""} Open the visit summary for details.`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: "복약 후 불편 기록",
+      body: `${elderName}님이 ${symptomsText}을(를) 기록했습니다.${note ? ` 추가 설명: ${note}` : ""} 진료 요약에서 자세히 확인하세요.`
+    };
+  }
+  return {
+    title: "服药后不舒服",
+    body: `${elderName}记录了：${symptomsText}。${note ? `补充：${note}` : "请查看复诊摘要。"}`
+  };
+}
+
 function localizedSosPush(record, snapshot, body) {
   const scenario = notificationScenario(record, snapshot);
   const elderName =
@@ -4326,11 +4396,20 @@ const server = createServer(async (request, response) => {
         return json(response, 404, { error: "尚未找到老人同步摘要" });
       }
       const type = String(body.type || "");
-      if (type !== "refill") {
+      if (type !== "refill" && type !== "discomfort") {
         return json(response, 400, { error: "不支持的提醒类型" });
       }
-      if (family.snapshot.consent?.shareMedicationSummary === false) {
+      if (
+        type === "refill" &&
+        family.snapshot.consent?.shareMedicationSummary === false
+      ) {
         return json(response, 403, { error: "老人尚未授权共享用药提醒" });
+      }
+      if (
+        type === "discomfort" &&
+        family.snapshot.consent?.shareEmergency === false
+      ) {
+        return json(response, 403, { error: "老人尚未授权共享身体不适记录" });
       }
       const existing = (family.snapshot.familyAlerts || []).find(
         (item) => item.id === body.id
@@ -4344,23 +4423,61 @@ const server = createServer(async (request, response) => {
         : `family-${Date.now()}-${randomBytes(3).toString("hex")}`;
       const remaining = Number(body.remainingDoses);
       const days = Number(body.daysRemaining);
-      const alert = {
-        id: alertId,
-        type: "refill",
-        title: String(body.title || "药快吃完了").slice(0, 80),
-        message: String(
-          body.message ||
-            "老人请您帮忙安排开药，请打开家属摘要查看详情。"
-        ).slice(0, 500),
-        createdAt: new Date().toISOString(),
-        referenceId: String(body.referenceId || "").slice(0, 80),
-        medicationName: String(body.medicationName || "").slice(0, 80),
-        remainingDoses: Number.isFinite(remaining)
-          ? Math.max(0, Math.floor(remaining))
-          : undefined,
-        daysRemaining: Number.isFinite(days) ? Math.max(0, days) : null,
-        urgent: body.urgent === true
-      };
+      const allowedSymptoms = new Set([
+        "dizziness",
+        "chest_tightness",
+        "stomach",
+        "bleeding",
+        "other"
+      ]);
+      const alert =
+        type === "refill"
+          ? {
+              id: alertId,
+              type: "refill",
+              title: String(body.title || "药快吃完了").slice(0, 80),
+              message: String(
+                body.message ||
+                  "老人请您帮忙安排开药，请打开家属摘要查看详情。"
+              ).slice(0, 500),
+              createdAt: new Date().toISOString(),
+              referenceId: String(body.referenceId || "").slice(0, 80),
+              medicationName: String(body.medicationName || "").slice(0, 80),
+              remainingDoses: Number.isFinite(remaining)
+                ? Math.max(0, Math.floor(remaining))
+                : undefined,
+              daysRemaining: Number.isFinite(days)
+                ? Math.max(0, days)
+                : null,
+              urgent: body.urgent === true
+            }
+          : {
+              id: alertId,
+              type: "discomfort",
+              title: String(body.title || "服药后不舒服").slice(0, 80),
+              message: String(
+                body.message ||
+                  "老人记录了服药后不舒服，请打开复诊摘要查看详情。"
+              ).slice(0, 500),
+              createdAt: new Date().toISOString(),
+              referenceId: String(body.referenceId || "").slice(0, 80),
+              symptomCodes: Array.isArray(body.symptomCodes)
+                ? Array.from(
+                    new Set(
+                      body.symptomCodes.filter((code) =>
+                        allowedSymptoms.has(code)
+                      )
+                    )
+                  ).slice(0, 5)
+                : [],
+              note: String(body.note || "").trim().slice(0, 500),
+              medicationNames: Array.isArray(body.medicationNames)
+                ? body.medicationNames
+                    .map((name) => String(name || "").trim().slice(0, 80))
+                    .filter(Boolean)
+                    .slice(0, 10)
+                : []
+            };
       family.snapshot.familyAlerts = pruneHandledAlerts([
         alert,
         ...(family.snapshot.familyAlerts || []).filter(
@@ -4373,11 +4490,27 @@ const server = createServer(async (request, response) => {
       for (const record of subscriptions.filter(
         (item) => item.role === "family"
       )) {
-        const copy = localizedRefillRequestPush(
-          record,
-          family.snapshot,
-          { ...body, elderName: body.elderName || family.snapshot.elderName }
-        );
+        const copy =
+          type === "refill"
+            ? localizedRefillRequestPush(
+                record,
+                family.snapshot,
+                {
+                  ...body,
+                  elderName: body.elderName || family.snapshot.elderName
+                }
+              )
+            : localizedDiscomfortPush(
+                record,
+                family.snapshot,
+                {
+                  ...body,
+                  elderName: body.elderName || family.snapshot.elderName,
+                  symptomCodes: alert.symptomCodes,
+                  note: alert.note,
+                  medicationNames: alert.medicationNames
+                }
+              );
         const valid = await sendPush(record.subscription, {
           title: copy.title,
           body: copy.body,

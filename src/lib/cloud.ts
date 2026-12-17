@@ -53,6 +53,9 @@ export async function sendFamilyAlert(input: {
     | "remainingDoses"
     | "daysRemaining"
     | "urgent"
+    | "symptomCodes"
+    | "note"
+    | "medicationNames"
   >;
 }): Promise<FamilyAlert> {
   const response = await fetch("/api/family-alert", {

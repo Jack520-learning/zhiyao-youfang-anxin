@@ -24,6 +24,7 @@ import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { formatChineseDate, getTodayDoses } from "../lib/time";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
+import { discomfortSymptomLabel } from "../lib/discomfort";
 import { useAppStore } from "../store/useAppStore";
 import { updateFamilyAlertStatus } from "../lib/cloud";
 import { trackableRiskChecks } from "../lib/riskTracking";
@@ -55,6 +56,9 @@ export function FamilyPage() {
   const consent = useAppStore((state) => state.consent);
   const contacts = useAppStore((state) => state.emergencyContacts);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const storedDiscomfortRecords = useAppStore(
+    (state) => state.discomfortRecords
+  );
   const lastSyncedAt = useAppStore((state) => state.lastSyncedAt);
   const preferences = useAppStore((state) => state.preferences);
   const updatePreferences = useAppStore((state) => state.updatePreferences);
@@ -110,10 +114,18 @@ export function FamilyPage() {
   const doseMedicationNames = Array.from(
     new Set(doses.map((dose) => dose.medication.name))
   );
+  const familyMedicationNames = Array.from(
+    new Set([
+      ...doseMedicationNames,
+      ...(storedDiscomfortRecords ?? []).flatMap(
+        (record) => record.medicationNames
+      )
+    ])
+  );
   const localizedDoseMedicationNames =
-    useLocalizedDrugNames(doseMedicationNames);
+    useLocalizedDrugNames(familyMedicationNames);
   const doseMedicationNameMap = new Map(
-    doseMedicationNames.map((name, index) => [
+    familyMedicationNames.map((name, index) => [
       name,
       localizedDoseMedicationNames.values[index] || "…"
     ])
@@ -122,6 +134,15 @@ export function FamilyPage() {
     getAppLocale() === "zh-CN"
       ? name
       : doseMedicationNameMap.get(name) || "…";
+  const recentDiscomfortRecords = [
+    ...(storedDiscomfortRecords ?? [])
+  ]
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt).getTime() -
+        new Date(left.createdAt).getTime()
+    )
+    .slice(0, 3);
   const personNames = Array.from(
     new Set(
       [
@@ -559,7 +580,9 @@ export function FamilyPage() {
             <div className="section-heading">
               <div>
                 <h2 style={{ fontSize: 19 }}>{tr("复诊摘要")}</h2>
-                <p>当前药物、疾病和过敏信息</p>
+                <p>
+                  {tr("当前药物、疾病、过敏和服药后不适记录")}
+                </p>
               </div>
               <FileHeart size={22} color="var(--primary)" aria-hidden="true" />
             </div>
@@ -575,6 +598,55 @@ export function FamilyPage() {
                   {displayAllergyValues[index]}
                 </span>
               ))}
+            </div>
+            <div className="visit-discomfort-section">
+              <h3>{tr("近期服药后不适")}</h3>
+              {recentDiscomfortRecords.length ? (
+                <div className="visit-discomfort-list">
+                  {recentDiscomfortRecords.map((record) => {
+                    const symptomText = record.symptoms
+                      .map(discomfortSymptomLabel)
+                      .join(listSeparator());
+                    const medicationText = record.medicationNames
+                      .map(displayDoseMedicationName)
+                      .join(listSeparator());
+                    return (
+                      <article key={record.id}>
+                        <div>
+                          <strong>
+                            {symptomText || tr("其他")}
+                          </strong>
+                          <time dateTime={record.createdAt}>
+                            {new Date(
+                              record.createdAt
+                            ).toLocaleString(getAppLocale(), {
+                              timeZone: profile.timeZone
+                            })}
+                          </time>
+                        </div>
+                        {medicationText ? (
+                          <p>
+                            {tr("当时用药：{names}", {
+                              names: medicationText
+                            })}
+                          </p>
+                        ) : null}
+                        {record.note ? (
+                          <p>
+                            {tr("补充：{note}", {
+                              note: record.note
+                            })}
+                          </p>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="visit-discomfort-empty">
+                  {tr("暂无服药后不适记录。")}
+                </p>
+              )}
             </div>
             <button className="btn" type="button" style={{ width: "100%", marginTop: 14 }} onClick={() => navigate("/medications")}>
               {tr("查看 {count} 种当前药物", {

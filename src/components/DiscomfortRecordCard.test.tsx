@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from "vitest";
+import { createInitialState } from "../data/seed";
+import { sendFamilyAlert } from "../lib/cloud";
+import { useAppStore } from "../store/useAppStore";
+import { DiscomfortRecordCard } from "./DiscomfortRecordCard";
+
+vi.mock("idb-keyval", () => ({
+  get: vi.fn(async () => undefined),
+  set: vi.fn(async () => undefined),
+  del: vi.fn(async () => undefined)
+}));
+
+vi.mock("../lib/cloud", () => ({
+  sendFamilyAlert: vi.fn(async (input) => ({
+    ...input.alert,
+    createdAt: "2026-12-17T08:30:00.000Z"
+  }))
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+function findButton(text: string) {
+  return Array.from(document.querySelectorAll("button")).find((button) =>
+    button.textContent?.includes(text)
+  );
+}
+
+describe("DiscomfortRecordCard", () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CARD12"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    vi.mocked(sendFamilyAlert).mockClear();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("saves the selected symptom and sends one family alert", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <DiscomfortRecordCard
+          elderName="王阿姨"
+          medicationNames={["苯磺酸氨氯地平片"]}
+        />
+      );
+    });
+
+    await act(async () => {
+      findButton("头晕")?.click();
+      findButton("胃不舒服")?.click();
+    });
+    await act(async () => {
+      findButton("发送给家属并记入复诊摘要")?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const state = useAppStore.getState();
+    expect(state.discomfortRecords?.[0]).toEqual(
+      expect.objectContaining({
+        symptoms: ["dizziness", "stomach"],
+        medicationNames: ["苯磺酸氨氯地平片"]
+      })
+    );
+    expect(state.familyAlerts[0]).toEqual(
+      expect.objectContaining({
+        type: "discomfort",
+        symptomCodes: ["dizziness", "stomach"]
+      })
+    );
+    expect(sendFamilyAlert).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("已记录并发送给家属");
+
+    await act(async () => root.unmount());
+  });
+});

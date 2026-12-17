@@ -157,6 +157,49 @@ describe("medication supply tracking", () => {
   });
 });
 
+describe("post-medication discomfort records", () => {
+  it("persists a record, includes it in the cloud summary, and merges it back", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DIS123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const record = {
+      id: "discomfort-record-1",
+      symptoms: ["dizziness", "stomach"] as const,
+      note: "服药后半小时开始",
+      medicationNames: ["苯磺酸氨氯地平片"],
+      createdAt: "2026-12-17T08:30:00.000Z"
+    };
+
+    useAppStore.getState().addDiscomfortRecord({
+      ...record,
+      symptoms: [...record.symptoms]
+    });
+    expect(useAppStore.getState().discomfortRecords).toEqual([
+      expect.objectContaining({
+        id: "discomfort-record-1",
+        symptoms: ["dizziness", "stomach"]
+      })
+    ]);
+
+    const snapshot = useAppStore.getState().getCloudSnapshot();
+    expect(snapshot.discomfortRecords).toHaveLength(1);
+    expect(snapshot.discomfortRecords?.[0].note).toBe(
+      "服药后半小时开始"
+    );
+
+    useAppStore.setState({ ...initial, hydrated: true });
+    useAppStore.getState().mergeFamilySummary(snapshot);
+    expect(useAppStore.getState().discomfortRecords?.[0]).toEqual(
+      expect.objectContaining({
+        id: "discomfort-record-1",
+        medicationNames: ["苯磺酸氨氯地平片"]
+      })
+    );
+  });
+});
+
 describe("grouped conversations", () => {
   it("reuses one conversation for repeated visits to the same module group", () => {
     const initial = createInitialState({

@@ -1061,6 +1061,132 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   }
 }
 
+.discomfort-record-card {
+  margin-top: 18px;
+  border-color: color-mix(in srgb, var(--red) 20%, var(--line));
+}
+
+.discomfort-symptom-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.discomfort-symptom-button {
+  display: grid;
+  min-height: 96px;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.discomfort-symptom-button:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: var(--primary-soft);
+}
+
+.discomfort-symptom-button.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.discomfort-note-area {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.discomfort-note-area > label {
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 750;
+}
+
+.discomfort-note-area textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 13px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(16px * var(--font-scale));
+  line-height: 1.55;
+}
+
+.discomfort-note-area textarea:focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.discomfort-voice-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.discomfort-voice-button {
+  min-height: 50px;
+}
+
+.discomfort-voice-button.listening {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.discomfort-voice-interim {
+  color: var(--muted);
+  font-size: calc(14px * var(--font-scale));
+}
+
+.discomfort-submit-button {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.discomfort-record-result {
+  margin-top: 12px;
+}
+
+.discomfort-record-result > span {
+  display: grid;
+  gap: 3px;
+}
+
+.discomfort-record-result small {
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.5;
+}
+
+@media (max-width: 820px) {
+  .discomfort-symptom-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .discomfort-symptom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .hero-task {
   position: relative;
   overflow: hidden;
@@ -2462,6 +2588,54 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   flex-wrap: wrap;
   gap: 7px 10px;
   margin-top: 12px;
+}
+
+.visit-discomfort-section {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.visit-discomfort-section h3 {
+  font-size: calc(15px * var(--font-scale));
+}
+
+.visit-discomfort-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.visit-discomfort-list article {
+  border: 1px solid color-mix(in srgb, var(--amber) 25%, var(--line));
+  border-radius: 12px;
+  padding: 10px 11px;
+  background: color-mix(in srgb, var(--amber-soft) 55%, var(--surface));
+}
+
+.visit-discomfort-list article > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.visit-discomfort-list strong {
+  font-size: calc(14px * var(--font-scale));
+}
+
+.visit-discomfort-list time {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  white-space: nowrap;
+}
+
+.visit-discomfort-list p,
+.visit-discomfort-empty {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.55;
 }
 
 .family-review-button {

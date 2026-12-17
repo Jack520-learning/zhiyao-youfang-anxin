@@ -437,6 +437,99 @@ const translations: Record<string, TranslationEntry> = {
     en: "Audio could not start. Please try again later.",
     ko: "읽기를 시작하지 못했습니다. 잠시 후 다시 시도하세요."
   },
+  "头晕": { en: "Dizziness", ko: "어지러움" },
+  "胸闷": { en: "Chest tightness", ko: "가슴 답답함" },
+  "胃不舒服": { en: "Stomach discomfort", ko: "위 불편" },
+  "出血": { en: "Bleeding", ko: "출혈" },
+  "其他": { en: "Other", ko: "기타" },
+  "服药后不舒服": {
+    en: "Discomfort After Medication",
+    ko: "복약 후 불편"
+  },
+  "记录服药后不舒服": {
+    en: "Record Discomfort After Medication",
+    ko: "복약 후 불편 기록"
+  },
+  "点选现在的感觉，也可以补充说明。": {
+    en: "Select how you feel now; you can also add details.",
+    ko: "현재 느끼는 증상을 선택하고 설명을 덧붙일 수 있습니다."
+  },
+  "选择不舒服的感觉": {
+    en: "Select discomfort symptoms",
+    ko: "불편한 증상 선택"
+  },
+  "胸闷或出血时不要等待回复；明显不适应立即联系急救。": {
+    en: "Do not wait for a reply with chest tightness or bleeding; contact emergency services if clearly unwell.",
+    ko: "가슴 답답함이나 출혈이 있으면 답장을 기다리지 말고, 심하게 불편하면 즉시 응급 도움을 요청하세요."
+  },
+  "补充说明（可选）": {
+    en: "Additional Details (Optional)",
+    ko: "추가 설명(선택)"
+  },
+  "例如：吃完药半小时后有点头晕": {
+    en: "For example: I felt a little dizzy half an hour after taking the medicine",
+    ko: "예: 약을 먹고 30분 후에 조금 어지러웠어요"
+  },
+  "按住说话，补充哪里不舒服": {
+    en: "Hold to speak and describe the discomfort",
+    ko: "눌러서 불편한 부분을 말하세요"
+  },
+  "正在识别…": {
+    en: "Recognizing…",
+    ko: "인식 중…"
+  },
+  "正在听：{text}": {
+    en: "Listening: {text}",
+    ko: "듣는 중: {text}"
+  },
+  "正在发送…": {
+    en: "Sending…",
+    ko: "전송 중…"
+  },
+  "发送给家属并记入复诊摘要": {
+    en: "Send to Family and Add to Visit Summary",
+    ko: "가족에게 보내고 진료 요약에 기록"
+  },
+  "已记录并发送给家属": {
+    en: "Recorded and Sent to Family",
+    ko: "기록하고 가족에게 전송했습니다"
+  },
+  "已记录，网络恢复后会同步给家属": {
+    en: "Recorded; will sync to family when the network returns",
+    ko: "기록됨, 연결되면 가족에게 동기화됩니다"
+  },
+  "已保存到本地复诊摘要，未开启家属共享": {
+    en: "Saved to the local visit summary; family sharing is off",
+    ko: "가족 공유가 꺼져 있어 기기 진료 요약에 저장했습니다"
+  },
+  "当时在用：{names}": {
+    en: "Medicines in use: {names}",
+    ko: "당시 복용 중: {names}"
+  },
+  "补充说明：{note}": {
+    en: "Additional note: {note}",
+    ko: "추가 설명: {note}"
+  },
+  "当前药物、疾病、过敏和服药后不适记录": {
+    en: "Current medicines, conditions, allergies, and post-medication discomfort records",
+    ko: "현재 약, 질환, 알레르기, 복약 후 불편 기록"
+  },
+  "近期服药后不适": {
+    en: "Recent Discomfort After Medication",
+    ko: "최근 복약 후 불편"
+  },
+  "当时用药：{names}": {
+    en: "Medicines taken at the time: {names}",
+    ko: "당시 복용 약: {names}"
+  },
+  "补充：{note}": {
+    en: "Note: {note}",
+    ko: "추가: {note}"
+  },
+  "暂无服药后不适记录。": {
+    en: "No post-medication discomfort records yet.",
+    ko: "아직 복약 후 불편 기록이 없습니다."
+  },
   "今天的用药安排": { en: "Today's Schedule", ko: "오늘의 복약 일정" },
   "全部用药": { en: "All Medications", ko: "전체 복약" },
   "确认已服": { en: "Confirm Taken", ko: "복용 확인" },

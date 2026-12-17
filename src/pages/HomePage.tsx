@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { HandwritingPad } from "../components/HandwritingPad";
+import { DiscomfortRecordCard } from "../components/DiscomfortRecordCard";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
@@ -365,6 +366,10 @@ export function HomePage() {
             </button>
           </aside>
         </div>
+        <DiscomfortRecordCard
+          elderName={displayProfileName}
+          medicationNames={activeMedicationNames}
+        />
         <section className="home-search-lower" aria-label="搜索与识别用药">
           <HomeSearch />
         </section>
@@ -553,6 +558,11 @@ export function HomePage() {
           </button>
         </aside>
       </div>
+
+      <DiscomfortRecordCard
+        elderName={displayProfileName}
+        medicationNames={activeMedicationNames}
+      />
 
       {latestRisk && displayLatestRisk ? (
         <section className="card card-pad" style={{ marginTop: 20 }}>
