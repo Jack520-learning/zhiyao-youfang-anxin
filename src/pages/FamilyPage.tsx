@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   Clock3,
   FileHeart,
   HeartPulse,
@@ -212,6 +213,14 @@ export function FamilyPage() {
           </p>
         </div>
         <div className="family-header-actions">
+          <button
+            className="btn"
+            type="button"
+            onClick={() => navigate("/multi-drug")}
+          >
+            <ClipboardList size={18} aria-hidden="true" />
+            {tr("多药对账")}
+          </button>
           <span className="family-live-status" aria-live="polite">
             <RefreshCw size={15} aria-hidden="true" />
             {tr("实时同步")}

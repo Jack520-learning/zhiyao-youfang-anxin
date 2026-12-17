@@ -133,11 +133,17 @@ export function AppShell() {
       navigate("/family", { replace: true });
     } else if (
       role === "elder" &&
-      ["/family", "/admin", "/impact", "/evaluation"].includes(
+      (["/family", "/admin", "/impact", "/evaluation"].includes(
         location.pathname
-      )
+      ) ||
+        location.pathname.startsWith("/multi-drug"))
     ) {
-      navigate("/today", { replace: true });
+      navigate(
+        location.pathname.startsWith("/multi-drug")
+          ? "/medications"
+          : "/today",
+        { replace: true }
+      );
     } else if (
       role === "admin" &&
       !["/admin", "/evaluation", "/impact"].includes(location.pathname)
@@ -347,22 +353,24 @@ export function AppShell() {
             {renderSideNavItems(trailingSideNavItems)}
           </nav>
           <div className="side-bottom">
-            <div className="sync-pill" aria-live="polite">
-              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {syncStatus === "offline" || syncStatus === "error" ? (
-                  <CloudOff size={17} aria-hidden="true" />
-                ) : syncStatus === "syncing" ? (
-                  <RefreshCw size={17} aria-hidden="true" />
-                ) : (
-                  <Cloud size={17} aria-hidden="true" />
-                )}
-                {syncLabel(syncStatus)}
-              </span>
-              <span
-                className={`sync-dot ${syncStatus}`}
-                aria-hidden="true"
-              />
-            </div>
+            {role !== "elder" ? (
+              <div className="sync-pill" aria-live="polite">
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {syncStatus === "offline" || syncStatus === "error" ? (
+                    <CloudOff size={17} aria-hidden="true" />
+                  ) : syncStatus === "syncing" ? (
+                    <RefreshCw size={17} aria-hidden="true" />
+                  ) : (
+                    <Cloud size={17} aria-hidden="true" />
+                  )}
+                  {syncLabel(syncStatus)}
+                </span>
+                <span
+                  className={`sync-dot ${syncStatus}`}
+                  aria-hidden="true"
+                />
+              </div>
+            ) : null}
             <button
               className="role-switch"
               type="button"

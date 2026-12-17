@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { conversationGroupForPath } from "../lib/conversationGroups";
+import { useAppStore } from "../store/useAppStore";
 
 const items = [
   { path: "/chat", label: "智能问药", icon: MessageCircleHeart },
@@ -17,13 +18,19 @@ const items = [
 export function DiscoveryNav() {
   const navigate = useNavigate();
   const location = useLocation();
+  const role = useAppStore((state) => state.role);
   const currentGroup = conversationGroupForPath(
     location.pathname,
     new URLSearchParams(location.search)
   );
+  const visibleItems = items.filter((item) => {
+    if (role === "elder" && item.path === "/multi-drug") return false;
+    if (role === "family" && item.path === "/chat") return false;
+    return true;
+  });
   return (
     <nav className="discovery-nav" aria-label="识药与问药功能">
-      {items.map(({ path, label, icon: Icon }) => {
+      {visibleItems.map(({ path, label, icon: Icon }) => {
         const active =
           location.pathname === path ||
           location.pathname.startsWith(`${path}/`);
