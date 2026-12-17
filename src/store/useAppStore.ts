@@ -70,6 +70,7 @@ import type {
   CloudSnapshot,
   Conversation,
   ConversationGroup,
+  ConversationLayoutSnapshot,
   ConsentSettings,
   DoseEvent,
   DoseStatus,
@@ -340,6 +341,9 @@ interface AppActions {
     targetGroupId: string,
     targetConversationId?: string,
     placement?: "before" | "after"
+  ) => void;
+  restoreConversationLayout: (
+    layout: ConversationLayoutSnapshot
   ) => void;
   renameConversation: (conversationId: string, title: string) => void;
   setActiveConversation: (id: string) => void;
@@ -1663,6 +1667,8 @@ export const useAppStore = create<AppStore>()(
             const groupPositions = state.conversations
               .filter(
                 (item) =>
+                  item.groupId !==
+                    UNGROUPED_CONVERSATION_GROUP_ID &&
                   resolveConversationGroupId(
                     item.groupId,
                     conversationGroups
@@ -1956,6 +1962,8 @@ export const useAppStore = create<AppStore>()(
             .filter(
               (conversation) =>
                 conversation.id !== conversationId &&
+                conversation.groupId !==
+                  UNGROUPED_CONVERSATION_GROUP_ID &&
                 resolveConversationGroupId(
                   conversation.groupId,
                   conversationGroups
@@ -2009,6 +2017,8 @@ export const useAppStore = create<AppStore>()(
             limitRecentConversations(
               state.conversations.filter(
                 (conversation) =>
+                  conversation.groupId !==
+                    UNGROUPED_CONVERSATION_GROUP_ID &&
                   resolveConversationGroupId(
                     conversation.groupId,
                     conversationGroups
@@ -2098,7 +2108,9 @@ export const useAppStore = create<AppStore>()(
                     UNGROUPED_CONVERSATION_GROUP_ID
                       ? conversation.groupId ===
                         UNGROUPED_CONVERSATION_GROUP_ID
-                      : resolveConversationGroupId(
+                      : conversation.groupId !==
+                          UNGROUPED_CONVERSATION_GROUP_ID &&
+                        resolveConversationGroupId(
                           conversation.groupId,
                           conversationGroups
                         ) === groupId)
@@ -2183,6 +2195,76 @@ export const useAppStore = create<AppStore>()(
                   ? { targetConversationId }
                   : {})
               }),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
+      restoreConversationLayout: (layout) =>
+        setState((state) => {
+          const conversationGroups = normalizeConversationGroups(
+            state.conversationGroups
+          );
+          const groupsById = new Map(
+            conversationGroups.map((group) => [group.id, group])
+          );
+          const orderedGroups = layout.groupIds
+            .map((groupId) => groupsById.get(groupId))
+            .filter(
+              (group): group is ConversationGroup => Boolean(group)
+            );
+          const orderedIds = new Set(
+            orderedGroups.map((group) => group.id)
+          );
+          const nextGroups = [
+            ...orderedGroups,
+            ...conversationGroups.filter(
+              (group) => !orderedIds.has(group.id)
+            )
+          ];
+          const validGroupIds = new Set(
+            nextGroups.map((group) => group.id)
+          );
+          const layoutById = new Map(
+            layout.conversations.map((entry) => [
+              entry.id,
+              entry
+            ])
+          );
+          const conversations = limitRecentConversations(
+            state.conversations.map((conversation) => {
+              const entry = layoutById.get(conversation.id);
+              if (!entry) return conversation;
+              const groupId =
+                entry.groupId ===
+                  UNGROUPED_CONVERSATION_GROUP_ID ||
+                validGroupIds.has(entry.groupId)
+                  ? entry.groupId
+                  : conversation.groupId;
+              return {
+                ...conversation,
+                groupId,
+                position: entry.position
+              };
+            })
+          );
+          return {
+            conversationGroups: nextGroups,
+            conversations,
+            activeConversationId:
+              layout.activeConversationId &&
+              conversations.some(
+                (conversation) =>
+                  conversation.id ===
+                  layout.activeConversationId
+              )
+                ? layout.activeConversationId
+                : state.activeConversationId,
+            lastLocalSaveAt: nowIso(),
+            auditEvents: [
+              auditEvent(
+                "settings-updated",
+                "撤回问药对话顺序移动"
+              ),
               ...state.auditEvents
             ].slice(0, 100)
           };

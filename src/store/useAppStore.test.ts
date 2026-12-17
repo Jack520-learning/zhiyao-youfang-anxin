@@ -484,4 +484,101 @@ describe("grouped conversations", () => {
     ).toBe(true);
     expect(state.conversations).toEqual([]);
   });
+
+  it("restores the previous group and conversation layout after undo", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const layout = {
+      groupIds: initial.conversationGroups.map((group) => group.id),
+      conversations: initial.conversations.map((conversation) => ({
+        id: conversation.id,
+        groupId: conversation.groupId || "",
+        position: conversation.position
+      })),
+      activeConversationId: initial.activeConversationId
+    };
+
+    useAppStore
+      .getState()
+      .moveConversationGroupOrder("assistant", 1);
+    useAppStore
+      .getState()
+      .placeConversation(
+        initial.activeConversationId,
+        UNGROUPED_CONVERSATION_GROUP_ID
+      );
+    useAppStore.getState().restoreConversationLayout(layout);
+
+    const state = useAppStore.getState();
+    expect(state.conversationGroups[0].id).toBe("assistant");
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === initial.activeConversationId
+      )?.groupId
+    ).toBe("assistant");
+  });
+
+  it("moves only the dragged conversation into a group and leaves ungrouped conversations untouched", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    const timestamp = "2026-12-17T09:00:00.000Z";
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [
+        {
+          id: "assistant-a",
+          title: "问药对话",
+          groupId: "assistant",
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          messages: []
+        },
+        {
+          id: "home-to-move",
+          title: "要拖入的对话",
+          groupId: "home",
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          messages: []
+        },
+        {
+          id: "ungrouped-untouched",
+          title: "不该移动的对话",
+          groupId: UNGROUPED_CONVERSATION_GROUP_ID,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          messages: []
+        }
+      ],
+      activeConversationId: "assistant-a"
+    });
+
+    useAppStore
+      .getState()
+      .placeConversation(
+        "home-to-move",
+        "assistant",
+        "assistant-a",
+        "after"
+      );
+    const state = useAppStore.getState();
+    expect(
+      state.conversations.find(
+        (conversation) => conversation.id === "home-to-move"
+      )?.groupId
+    ).toBe("assistant");
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === "ungrouped-untouched"
+      )?.groupId
+    ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
+  });
 });

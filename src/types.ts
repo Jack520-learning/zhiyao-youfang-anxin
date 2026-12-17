@@ -125,6 +125,16 @@ export interface ConversationGroup {
   createdAt: string;
 }
 
+export interface ConversationLayoutSnapshot {
+  groupIds: string[];
+  conversations: Array<{
+    id: string;
+    groupId: string;
+    position?: number;
+  }>;
+  activeConversationId?: string;
+}
+
 export interface LocalAccount {
   id: string;
   username: string;
