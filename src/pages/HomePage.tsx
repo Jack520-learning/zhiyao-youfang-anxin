@@ -23,6 +23,7 @@ import { HandwritingPad } from "../components/HandwritingPad";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
+import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
@@ -243,6 +244,12 @@ export function HomePage() {
           contactName={displayContactName}
           contactPhone={firstContact?.phone}
         />
+        <TodayMedicationAudioCard
+          doses={todayDoses}
+          timeZone={profile.timeZone}
+          voiceMode={preferences.voiceMode}
+          customVoiceId={preferences.customVoiceId}
+        />
         {lastAction ? (
           <div className="notice" style={{ marginBottom: 18 }}>
             刚才记录为“{lastAction.label}”。
@@ -386,6 +393,12 @@ export function HomePage() {
         status={concernStatus}
         contactName={displayContactName}
         contactPhone={firstContact?.phone}
+      />
+      <TodayMedicationAudioCard
+        doses={todayDoses}
+        timeZone={profile.timeZone}
+        voiceMode={preferences.voiceMode}
+        customVoiceId={preferences.customVoiceId}
       />
       {lastAction ? (
         <div className="notice" style={{ marginBottom: 18 }}>

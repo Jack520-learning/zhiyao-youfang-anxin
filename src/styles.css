@@ -802,6 +802,78 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   margin-top: 18px;
 }
 
+.today-medication-audio-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--primary-soft) 82%, white),
+      var(--surface)
+    );
+}
+
+.today-medication-audio-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+
+.today-medication-audio-copy h2 {
+  margin: 0;
+  font-size: calc(21px * var(--font-scale));
+}
+
+.today-medication-audio-copy p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: calc(14px * var(--font-scale));
+  line-height: 1.55;
+}
+
+.today-medication-audio-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--primary);
+  color: #fff;
+}
+
+.today-medication-audio-card > .btn {
+  min-width: 168px;
+  flex: 0 0 auto;
+}
+
+.today-medication-audio-stop {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.today-medication-audio-error {
+  width: 100%;
+  margin-top: 4px;
+}
+
+@media (max-width: 680px) {
+  .today-medication-audio-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .today-medication-audio-card > .btn {
+    width: 100%;
+  }
+}
+
 .adherence-rate {
   min-width: 92px;
   text-align: right;

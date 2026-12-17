@@ -419,6 +419,24 @@ const translations: Record<string, TranslationEntry> = {
   "等会儿提醒": { en: "Remind Later", ko: "나중에 알림" },
   "没有服用": { en: "Not Taken", ko: "복용하지 않음" },
   "下一次": { en: "Next", ko: "다음 복약" },
+  "听今天用药": {
+    en: "Listen to Today's Medicines",
+    ko: "오늘 복약 듣기"
+  },
+  "会读出时间、药名、剂量和饭前饭后提醒": {
+    en: "Reads the time, medicine name, dose, and before- or after-meal instructions",
+    ko: "시간, 약 이름, 복용량, 식전·식후 안내를 읽어드립니다"
+  },
+  "停止朗读": { en: "Stop Reading", ko: "읽기 중지" },
+  "再说一遍": { en: "Play Again", ko: "다시 듣기" },
+  "正在准备朗读…": {
+    en: "Preparing audio…",
+    ko: "읽을 내용을 준비하는 중…"
+  },
+  "朗读暂时没有成功，请稍后再试。": {
+    en: "Audio could not start. Please try again later.",
+    ko: "읽기를 시작하지 못했습니다. 잠시 후 다시 시도하세요."
+  },
   "今天的用药安排": { en: "Today's Schedule", ko: "오늘의 복약 일정" },
   "全部用药": { en: "All Medications", ko: "전체 복약" },
   "确认已服": { en: "Confirm Taken", ko: "복용 확인" },
