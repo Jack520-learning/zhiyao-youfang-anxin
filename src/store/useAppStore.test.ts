@@ -230,4 +230,76 @@ describe("grouped conversations", () => {
       )
     ).toBe(true);
   });
+
+  it("deletes the last conversation without creating a replacement", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+
+    useAppStore
+      .getState()
+      .deleteConversation(initial.activeConversationId);
+    const state = useAppStore.getState();
+
+    expect(state.conversations).toHaveLength(0);
+    expect(state.activeConversationId).toBe("");
+  });
+
+  it("moves conversations and deletes custom groups without losing records", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const customGroupId =
+      useAppStore.getState().createConversationGroup("哈哈哈");
+    const customConversationId =
+      useAppStore.getState().ensureGroupConversation(customGroupId);
+    const originalConversationId = initial.activeConversationId;
+
+    useAppStore
+      .getState()
+      .moveConversationToGroup(
+        originalConversationId,
+        customGroupId
+      );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) =>
+            conversation.id === originalConversationId
+        )?.groupId
+    ).toBe(customGroupId);
+
+    useAppStore
+      .getState()
+      .deleteConversationGroup(customGroupId);
+    const state = useAppStore.getState();
+    expect(
+      state.conversationGroups.some(
+        (group) => group.id === customGroupId
+      )
+    ).toBe(false);
+    expect(
+      state.conversations
+        .filter((conversation) =>
+          [originalConversationId, customConversationId].includes(
+            conversation.id
+          )
+        )
+        .every(
+          (conversation) => conversation.groupId === "assistant"
+        )
+    ).toBe(true);
+
+    useAppStore.getState().deleteConversationGroup("assistant");
+    expect(
+      useAppStore
+        .getState()
+        .conversationGroups.some((group) => group.id === "assistant")
+    ).toBe(true);
+  });
 });

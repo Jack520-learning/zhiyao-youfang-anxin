@@ -124,6 +124,27 @@ export function limitRecentConversations(
     .slice(0, MAX_RECENT_CONVERSATIONS);
 }
 
+export function latestConversationForGroup(
+  conversations: Conversation[],
+  groupId: string,
+  groups?: ConversationGroup[]
+): Conversation | undefined {
+  const normalizedGroups = normalizeConversationGroups(groups);
+  const normalizedGroupId = resolveConversationGroupId(
+    groupId,
+    normalizedGroups
+  );
+  return limitRecentConversations(
+    conversations.filter(
+      (conversation) =>
+        resolveConversationGroupId(
+          conversation.groupId,
+          normalizedGroups
+        ) === normalizedGroupId
+    )
+  )[0];
+}
+
 export function normalizeConversations(
   conversations: Conversation[] | undefined,
   groups?: ConversationGroup[]

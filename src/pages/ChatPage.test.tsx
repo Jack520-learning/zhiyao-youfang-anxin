@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPage } from "./ChatPage";
 import { useAppStore } from "../store/useAppStore";
+import { createDefaultConversationGroups } from "../lib/conversationGroups";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -367,6 +368,235 @@ describe("ChatPage new conversation", () => {
     );
     expect(audioMessage?.querySelector("audio")).toBeNull();
     expect(audioMessage?.querySelector("audio[controls]")).toBeNull();
+
+    await act(async () => root.unmount());
+  });
+
+  it("deletes the last conversation and creates the next one in the same group", async () => {
+    const createdAt = "2026-12-17T07:23:00.000Z";
+    const customGroup = {
+      id: "group-haha",
+      name: "哈哈哈",
+      system: false,
+      createdAt
+    };
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: [
+        ...createDefaultConversationGroups(createdAt),
+        customGroup
+      ],
+      conversations: [
+        {
+          id: "only-haha-conversation",
+          title: "新对话",
+          groupId: customGroup.id,
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "only-haha-conversation"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=group-haha"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const deleteButton = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="删除对话：新对话"]'
+    );
+    expect(deleteButton).not.toBeNull();
+    await act(async () => deleteButton!.click());
+    const confirmDelete = document.querySelector<HTMLButtonElement>(
+      ".modal .btn-danger"
+    );
+    expect(confirmDelete).not.toBeNull();
+    await act(async () => confirmDelete!.click());
+
+    expect(useAppStore.getState().conversations).toHaveLength(0);
+    expect(useAppStore.getState().activeConversationId).toBe("");
+    expect(document.body.textContent).toContain("这个分组还没有对话");
+
+    const globalAdd = document.querySelector<HTMLButtonElement>(
+      '.ai-sidebar-heading-actions button[aria-label="新建对话"]'
+    );
+    expect(globalAdd).not.toBeNull();
+    await act(async () => globalAdd!.click());
+    const created = useAppStore.getState().conversations;
+    expect(created).toHaveLength(1);
+    expect(created[0].groupId).toBe(customGroup.id);
+
+    await act(async () => root.unmount());
+  });
+
+  it("moves a conversation between groups and deletes a custom group safely", async () => {
+    const createdAt = "2026-12-17T07:30:00.000Z";
+    const customGroup = {
+      id: "group-haha",
+      name: "哈哈哈",
+      system: false,
+      createdAt
+    };
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: [
+        ...createDefaultConversationGroups(createdAt),
+        customGroup
+      ],
+      conversations: [
+        {
+          id: "movable-conversation",
+          title: "需要移动的对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "movable-conversation"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const moveButton = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="移动对话：需要移动的对话"]'
+    );
+    expect(moveButton).not.toBeNull();
+    await act(async () => moveButton!.click());
+    const select = document.querySelector<HTMLSelectElement>(
+      ".modal select"
+    )!;
+    await act(async () => {
+      select.value = customGroup.id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const confirmMove = document.querySelector<HTMLButtonElement>(
+      ".modal .btn-primary"
+    );
+    await act(async () => confirmMove!.click());
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (conversation) =>
+            conversation.id === "movable-conversation"
+        )?.groupId
+    ).toBe(customGroup.id);
+
+    const deleteGroup = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="删除分组：哈哈哈"]'
+    );
+    expect(deleteGroup).not.toBeNull();
+    await act(async () => deleteGroup!.click());
+    const confirmDeleteGroup =
+      document.querySelector<HTMLButtonElement>(
+        ".modal .btn-danger"
+      );
+    await act(async () => confirmDeleteGroup!.click());
+    const state = useAppStore.getState();
+    expect(
+      state.conversationGroups.some(
+        (group) => group.id === customGroup.id
+      )
+    ).toBe(false);
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === "movable-conversation"
+      )?.groupId
+    ).toBe("assistant");
+
+    await act(async () => root.unmount());
+  });
+
+  it("replaces welcome recommendations with the actual current medicines", async () => {
+    const createdAt = "2026-12-17T07:40:00.000Z";
+    const medicationBase = {
+      dosage: "1片",
+      frequency: "每日 1 次",
+      times: ["08:00"],
+      relation: "饭后",
+      instructions: "",
+      startDate: "2026-01-01",
+      status: "active" as const,
+      reminderEnabled: true,
+      remainingDoses: 30,
+      source: {
+        type: "prescription" as const,
+        title: "已确认处方",
+        capturedAt: createdAt,
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt,
+      updatedAt: createdAt
+    };
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt),
+      conversations: [
+        {
+          id: "welcome-dynamic-conversation",
+          title: "新对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "welcome-dynamic-conversation",
+      medications: [
+        {
+          ...medicationBase,
+          id: "med-amlodipine",
+          name: "苯磺酸氨氯地平片",
+          genericName: "氨氯地平",
+          ingredients: ["氨氯地平"]
+        },
+        {
+          ...medicationBase,
+          id: "med-atorvastatin",
+          name: "阿托伐他汀钙片",
+          genericName: "阿托伐他汀",
+          ingredients: ["阿托伐他汀"]
+        }
+      ],
+      doseEvents: [],
+      profile: {
+        ...useAppStore.getState().profile,
+        conditions: [],
+        allergies: []
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const recommendations = Array.from(
+      document.querySelectorAll(".ai-recommendation")
+    ).map((item) => item.textContent || "");
+    expect(
+      recommendations.some((item) =>
+        item.includes("苯磺酸氨氯地平片")
+      )
+    ).toBe(true);
+    expect(recommendations.join(" ")).not.toContain("华法林");
 
     await act(async () => root.unmount());
   });

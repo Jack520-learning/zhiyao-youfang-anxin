@@ -3,6 +3,7 @@ import type { Conversation } from "../types";
 import {
   conversationGroupForPath,
   createDefaultConversationGroups,
+  latestConversationForGroup,
   limitRecentConversations,
   MAX_RECENT_CONVERSATIONS,
   normalizeConversationGroups,
@@ -63,6 +64,18 @@ describe("conversation grouping and retention", () => {
     expect(limited).toHaveLength(MAX_RECENT_CONVERSATIONS);
     expect(limited[0].id).toBe("conversation-24");
     expect(limited.at(-1)?.id).toBe("conversation-5");
+  });
+
+  it("finds the latest conversation in the selected group", () => {
+    const latest = latestConversationForGroup(
+      [
+        { ...conversation(1), groupId: "catalog" },
+        { ...conversation(3), groupId: "herbs" },
+        { ...conversation(2), groupId: "catalog" }
+      ],
+      "catalog"
+    );
+    expect(latest?.id).toBe("conversation-2");
   });
 
   it("migrates legacy conversations into the default module group", () => {

@@ -648,6 +648,10 @@ const translations: Record<string, TranslationEntry> = {
     en: "Everyday settings are shown first. Use large text or voice if reading or hearing is difficult.",
     ko: "자주 쓰는 설정을 먼저 표시합니다. 보기나 듣기가 어려우면 큰 글씨와 음성을 사용하세요."
   },
+  "常用设置都在这里；账号、专属音色和多药对账由家人在家属端协助设置。": {
+    en: "Everyday settings are here. A family member can manage accounts, custom voices, and medication reconciliation in the family view.",
+    ko: "자주 쓰는 설정은 여기에 있습니다. 계정, 전용 음성, 다약 대조는 가족이 가족 모드에서 설정할 수 있습니다."
+  },
   "选择后整个老人端页面会一起放大": { en: "Changes text size across the elder interface", ko: "어르신 화면 전체 글자를 함께 조절합니다" },
   "让文字更黑、边界更清楚": { en: "Make text darker and boundaries clearer", ko: "글자를 더 진하게 하고 경계를 선명하게 합니다" },
   "让回答和提醒读给您听": { en: "Read answers and reminders aloud", ko: "답변과 알림을 소리로 읽어드립니다" },
@@ -2276,6 +2280,102 @@ Object.assign(translations, {
   "例如：高血压用药": {
     en: "For example: Blood pressure medicines",
     ko: "예: 고혈압 약"
+  },
+  "移动这段对话？": {
+    en: "Move this conversation?",
+    ko: "이 대화를 이동할까요?"
+  },
+  "将“{title}”移动到其他分组。": {
+    en: "Move “{title}” to another group.",
+    ko: "“{title}”을(를) 다른 그룹으로 이동합니다."
+  },
+  "目标分组": {
+    en: "Destination group",
+    ko: "대상 그룹"
+  },
+  "确认移动": {
+    en: "Move Conversation",
+    ko: "이동 확인"
+  },
+  "移动对话：{title}": {
+    en: "Move conversation: {title}",
+    ko: "대화 이동: {title}"
+  },
+  "移动到其他分组": {
+    en: "Move to another group",
+    ko: "다른 그룹으로 이동"
+  },
+  "删除分组：{group}": {
+    en: "Delete group: {group}",
+    ko: "그룹 삭제: {group}"
+  },
+  "删除分组": {
+    en: "Delete group",
+    ko: "그룹 삭제"
+  },
+  "删除这个分组？": {
+    en: "Delete this group?",
+    ko: "이 그룹을 삭제할까요?"
+  },
+  "“{group}”中的对话会保留，并移动到“问药识药”分组。": {
+    en: "Conversations in “{group}” will be kept and moved to Ask & Identify.",
+    ko: "“{group}”의 대화는 보관되며 ‘약 문의·식별’ 그룹으로 이동합니다."
+  },
+  "确定删除空分组“{group}”吗？": {
+    en: "Delete the empty group “{group}”?",
+    ko: "빈 그룹 “{group}”을(를) 삭제할까요?"
+  },
+  "确认删除分组": {
+    en: "Delete Group",
+    ko: "그룹 삭제 확인"
+  },
+  "{name}快吃完了，什么时候去开药？": {
+    en: "{name} is running low. When should I arrange a refill?",
+    ko: "{name}이(가) 곧 떨어집니다. 언제 처방을 받아야 하나요?"
+  },
+  "今天{name}还没确认，现在该怎么处理？": {
+    en: "{name} has not been confirmed today. What should I do now?",
+    ko: "오늘 {name} 복용이 아직 확인되지 않았습니다. 지금 어떻게 해야 하나요?"
+  },
+  "{name}怎么吃？今天要注意什么？": {
+    en: "How should I take {name}, and what should I watch for today?",
+    ko: "{name}은(는) 어떻게 먹고 오늘 무엇을 주의해야 하나요?"
+  },
+  "{first}和{second}能一起吃吗？": {
+    en: "Can {first} and {second} be taken together?",
+    ko: "{first}와(과) {second}을(를) 함께 먹어도 되나요?"
+  },
+  "我对{name}过敏，现在用药要注意什么？": {
+    en: "I am allergic to {name}. What should I watch for with my current medicines?",
+    ko: "{name} 알레르기가 있습니다. 현재 약을 먹을 때 무엇을 주의해야 하나요?"
+  },
+  "有{name}时，现在这些药要注意什么？": {
+    en: "With {name}, what should I watch for with these medicines?",
+    ko: "{name}이(가) 있을 때 현재 약들은 무엇을 주의해야 하나요?"
+  },
+  "{name}忘了吃，现在能补吗？": {
+    en: "I forgot to take {name}. Can I take it now?",
+    ko: "{name} 복용을 잊었습니다. 지금 먹어도 되나요?"
+  },
+  "拍一张药盒照片，帮我录入正在吃的药": {
+    en: "Take a photo of a medicine box to add my current medicines",
+    ko: "약 상자 사진을 찍어 현재 복용약을 등록해 주세요"
+  },
+  "怎么录入我现在正在吃的药？": {
+    en: "How do I add the medicines I am taking now?",
+    ko: "현재 먹고 있는 약은 어떻게 등록하나요?"
+  },
+  "出现哪些不舒服需要马上停药并就医？": {
+    en: "Which symptoms mean I should stop the medicine and seek care immediately?",
+    ko: "어떤 불편함이 있으면 바로 약을 중단하고 진료를 받아야 하나요?"
+  },
+  "需要修改时，请让家人在家属端操作。": {
+    en: "Ask a family member to make changes in the family view.",
+    ko: "변경이 필요하면 가족이 가족 모드에서 수정하도록 하세요."
+  },
+  "还没有紧急联系人，请让家人在家属端添加。": {
+    en: "No emergency contact yet. Ask a family member to add one in the family view.",
+    ko: "아직 긴급 연락처가 없습니다. 가족이 가족 모드에서 추가하도록 하세요."
   },
   "创建": {
     en: "Create",

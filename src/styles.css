@@ -6298,6 +6298,18 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--primary);
 }
 
+.ai-conversation-group-actions,
+.ai-conversation-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.ai-conversation-group-heading .ai-conversation-group-delete:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
 .ai-group-empty {
   margin: 3px 7px 5px;
   color: var(--muted);
@@ -6342,7 +6354,7 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 
 .ai-conversation-delete {
   display: grid;
-  width: 34px;
+  width: 30px;
   height: 34px;
   place-items: center;
   border: 0;
@@ -6350,6 +6362,24 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   background: transparent;
   color: var(--muted);
   opacity: 0.62;
+}
+
+.ai-conversation-move {
+  display: grid;
+  width: 30px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.62;
+}
+
+.ai-conversation-move:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+  opacity: 1;
 }
 
 .ai-conversation-delete:hover {
