@@ -180,6 +180,74 @@ export interface AdminAccountSummary extends ServerAccount {
   hasSession: boolean;
 }
 
+export type ContentReviewStatus =
+  | "pending"
+  | "approved"
+  | "changes_requested"
+  | "rejected";
+
+export interface ContentReviewRecord {
+  key: string;
+  itemType: "medication" | "herb";
+  itemId: string;
+  itemName: string;
+  status: ContentReviewStatus;
+  note: string;
+  reviewer: string;
+  updatedAt: string;
+}
+
+export type FeedbackCategory =
+  | "content"
+  | "ocr"
+  | "reminder"
+  | "sync"
+  | "voice"
+  | "other";
+
+export interface FeedbackRecord {
+  id: string;
+  familyCode: string;
+  role: "elder" | "family";
+  page: string;
+  category: FeedbackCategory;
+  message: string;
+  status: "new" | "in_progress" | "resolved";
+  createdAt: string;
+  updatedAt: string;
+  resolution?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface AdminAuditEvent {
+  id: string;
+  action: string;
+  target: string;
+  detail: string;
+  operator: string;
+  createdAt: string;
+}
+
+export interface AdminOperations {
+  serverStartedAt: string;
+  reminderRuns: number;
+  lastReminderRunAt: string | null;
+  pushAttempts: number;
+  pushDelivered: number;
+  pushFailed: number;
+  pushInvalid: number;
+  totalFamilies: number;
+  subscribedFamilies: number;
+  elderSubscriptions: number;
+  familySubscriptions: number;
+  missingElderChannels: number;
+  missingFamilyChannels: number;
+  openFeedback: number;
+  reviewRecords: number;
+  auditEvents: AdminAuditEvent[];
+}
+
 export function fetchAdminOverview(token: string): Promise<{
   overview: AdminOverview;
   accounts: AdminAccountSummary[];
@@ -197,6 +265,70 @@ export function setAdminAccountDisabled(
     token,
     body: { accountId, disabled }
   });
+}
+
+export function fetchContentReviews(
+  token: string
+): Promise<{ reviews: ContentReviewRecord[] }> {
+  return accountRequest("/api/admin/reviews", { token });
+}
+
+export function updateContentReview(
+  token: string,
+  input: {
+    itemType: "medication" | "herb";
+    itemId: string;
+    itemName: string;
+    status: ContentReviewStatus;
+    note?: string;
+    reviewer?: string;
+  }
+): Promise<{ ok: boolean; review: ContentReviewRecord }> {
+  return accountRequest("/api/admin/reviews/update", {
+    method: "POST",
+    token,
+    body: input
+  });
+}
+
+export function submitUserFeedback(input: {
+  familyCode: string;
+  role: "elder" | "family";
+  page: string;
+  category: FeedbackCategory;
+  message: string;
+}): Promise<{ ok: boolean; feedback: FeedbackRecord }> {
+  return accountRequest("/api/feedback", {
+    method: "POST",
+    body: input
+  });
+}
+
+export function fetchAdminFeedback(
+  token: string
+): Promise<{ feedback: FeedbackRecord[] }> {
+  return accountRequest("/api/admin/feedback", { token });
+}
+
+export function updateAdminFeedback(
+  token: string,
+  input: {
+    id: string;
+    status: FeedbackRecord["status"];
+    resolution?: string;
+  }
+): Promise<{ ok: boolean; feedback: FeedbackRecord }> {
+  return accountRequest("/api/admin/feedback/update", {
+    method: "POST",
+    token,
+    body: input
+  });
+}
+
+export function fetchAdminOperations(
+  token: string
+): Promise<{ operations: AdminOperations }> {
+  return accountRequest("/api/admin/operations", { token });
 }
 
 export async function updateServerAccount(input: {

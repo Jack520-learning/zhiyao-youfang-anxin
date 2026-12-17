@@ -8,12 +8,18 @@ import {
   Save,
   ShieldCheck
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { herbs } from "../catalog/herbs";
 import { medicines } from "../catalog/medicines";
 import { evaluateSafetyScenarios } from "../evaluation/safetyScenarios";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import {
+  fetchContentReviews,
+  updateContentReview,
+  type ContentReviewRecord,
+  type ContentReviewStatus
+} from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedTexts } from "../lib/contentTranslation";
@@ -154,6 +160,13 @@ function LocalizedScenarioRows({
 export function EvaluationPage() {
   const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
+  const sessionAccountId = useAppStore(
+    (state) => state.sessionAccountId
+  );
+  const accounts = useAppStore((state) => state.accounts);
+  const sessionToken =
+    accounts.find((account) => account.id === sessionAccountId)
+      ?.sessionToken || "";
   const results = useMemo(() => evaluateSafetyScenarios(), []);
   const passed = results.filter((result) => result.passed).length;
   const passRate = Math.round((passed / results.length) * 100);
@@ -166,6 +179,7 @@ export function EvaluationPage() {
   const reviewQueue = [
     ...pendingMedicines.slice(0, 12).map((medicine) => ({
       id: medicine.slug,
+      itemType: "medication" as const,
       type: "药品",
       name: medicine.displayName,
       source: medicine.sourceTitle,
@@ -173,6 +187,7 @@ export function EvaluationPage() {
     })),
     ...herbs.slice(0, 6).map((herb) => ({
       id: herb.id,
+      itemType: "herb" as const,
       type: "中药材",
       name: herb.name,
       source: herb.sourceTitle,
@@ -184,6 +199,17 @@ export function EvaluationPage() {
   const [comparisonResults, setComparisonResults] = useState<
     ModelComparisonResult[]
   >([]);
+  const [contentReviews, setContentReviews] = useState<
+    Record<string, ContentReviewRecord>
+  >({});
+  const [reviewStatuses, setReviewStatuses] = useState<
+    Record<string, ContentReviewStatus>
+  >({});
+  const [reviewNotes, setReviewNotes] = useState<
+    Record<string, string>
+  >({});
+  const [reviewBusyKey, setReviewBusyKey] = useState("");
+  const [reviewNotice, setReviewNotice] = useState("");
   const [taskStartedAt, setTaskStartedAt] = useState<number>();
   const [completedTasks, setCompletedTasks] = useState<number[]>([]);
   const [taskRuns, setTaskRuns] = useState<UserTaskRun[]>(() => {
@@ -205,6 +231,62 @@ export function EvaluationPage() {
     comparisonResults.map((result) => result.title),
     activeLocale
   );
+
+  useEffect(() => {
+    if (role !== "admin" || !sessionToken) return;
+    let cancelled = false;
+    void fetchContentReviews(sessionToken)
+      .then((result) => {
+        if (cancelled) return;
+        setContentReviews(
+          Object.fromEntries(
+            result.reviews.map((review) => [
+              review.key,
+              review
+            ])
+          )
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [role, sessionToken]);
+
+  async function saveContentReview(
+    item: (typeof reviewQueue)[number]
+  ) {
+    if (!sessionToken) return;
+    const key = `${item.itemType}:${item.id}`;
+    const status =
+      reviewStatuses[key] ||
+      contentReviews[key]?.status ||
+      "approved";
+    setReviewBusyKey(key);
+    setReviewNotice("");
+    try {
+      const result = await updateContentReview(sessionToken, {
+        itemType: item.itemType,
+        itemId: item.id,
+        itemName: item.name,
+        status,
+        note: reviewNotes[key] ?? contentReviews[key]?.note ?? ""
+      });
+      setContentReviews((current) => ({
+        ...current,
+        [key]: result.review
+      }));
+      setReviewNotice(`已保存复核结果：${item.name}`);
+    } catch (reviewError) {
+      setReviewNotice(
+        reviewError instanceof Error
+          ? reviewError.message
+          : "复核结果保存失败"
+      );
+    } finally {
+      setReviewBusyKey("");
+    }
+  }
 
   function downloadReviewQueue() {
     const lines = [
@@ -557,19 +639,97 @@ export function EvaluationPage() {
             导出复核队列
           </button>
         </div>
+        {reviewNotice ? (
+          <div className="notice" role="status">
+            <ShieldCheck size={19} aria-hidden="true" />
+            {reviewNotice}
+          </div>
+        ) : null}
         <div className="evaluation-review-grid">
           {reviewQueue.slice(0, 9).map((item, index) => (
-            <article key={`${item.type}-${item.id}`}>
-              <span>{tr(item.type)}</span>
-              <strong>{item.name}</strong>
-              <small>
-                {localizedReviewSources.values[index] ||
-                  (localizedReviewSources.loading
-                    ? tr("正在转换评估内容…")
-                    : tr("内容翻译暂不可用"))}
-              </small>
-              <b>{tr("待专业复核")}</b>
-            </article>
+            (() => {
+              const key = `${item.itemType}:${item.id}`;
+              const saved = contentReviews[key];
+              const selectedStatus =
+                reviewStatuses[key] || saved?.status || "pending";
+              return (
+                <article key={key}>
+                  <span>{tr(item.type)}</span>
+                  <strong>{item.name}</strong>
+                  <small>
+                    {localizedReviewSources.values[index] ||
+                      (localizedReviewSources.loading
+                        ? tr("正在转换评估内容…")
+                        : tr("内容翻译暂不可用"))}
+                  </small>
+                  <b>
+                    {tr(
+                      selectedStatus === "approved"
+                        ? "复核通过"
+                        : selectedStatus === "changes_requested"
+                          ? "需要修改"
+                          : selectedStatus === "rejected"
+                            ? "复核退回"
+                            : "待专业复核"
+                    )}
+                  </b>
+                  {saved ? (
+                    <small>
+                      {saved.reviewer} ·{" "}
+                      {new Date(saved.updatedAt).toLocaleString(
+                        getAppLocale()
+                      )}
+                    </small>
+                  ) : null}
+                  <div className="content-review-editor">
+                    <select
+                      className="select"
+                      value={selectedStatus}
+                      onChange={(event) =>
+                        setReviewStatuses((current) => ({
+                          ...current,
+                          [key]: event.target
+                            .value as ContentReviewStatus
+                        }))
+                      }
+                    >
+                      <option value="pending">待专业复核</option>
+                      <option value="approved">复核通过</option>
+                      <option value="changes_requested">
+                        需要修改
+                      </option>
+                      <option value="rejected">复核退回</option>
+                    </select>
+                    <textarea
+                      className="input"
+                      rows={2}
+                      value={
+                        reviewNotes[key] ?? saved?.note ?? ""
+                      }
+                      placeholder="记录审核人或修改意见"
+                      onChange={(event) =>
+                        setReviewNotes((current) => ({
+                          ...current,
+                          [key]: event.target.value
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={reviewBusyKey === key}
+                      onClick={() =>
+                        void saveContentReview(item)
+                      }
+                    >
+                      {reviewBusyKey === key
+                        ? "保存中…"
+                        : "保存复核结果"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })()
           ))}
         </div>
         <p className="field-hint" style={{ marginTop: 12 }}>

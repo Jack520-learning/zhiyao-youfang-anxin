@@ -18,9 +18,14 @@ import { safetyScenarios } from "../evaluation/safetyScenarios";
 import {
   AccountRequestError,
   fetchAdminOverview,
+  fetchAdminFeedback,
+  fetchAdminOperations,
   setAdminAccountDisabled,
+  updateAdminFeedback,
   type AdminAccountSummary,
-  type AdminOverview
+  type AdminOperations,
+  type AdminOverview,
+  type FeedbackRecord
 } from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
@@ -31,6 +36,27 @@ const roleLabels = {
   family: "家属账号",
   admin: "后台管理员"
 } as const;
+
+const feedbackCategoryLabels: Record<
+  FeedbackRecord["category"],
+  string
+> = {
+  content: "药品或药材内容",
+  ocr: "拍照或手写识别",
+  reminder: "提醒或日期时间",
+  sync: "账号或同步",
+  voice: "语音输入或朗读",
+  other: "其他问题"
+};
+
+const feedbackStatusLabels: Record<
+  FeedbackRecord["status"],
+  string
+> = {
+  new: "新反馈",
+  in_progress: "处理中",
+  resolved: "已解决"
+};
 
 export function AdminPage() {
   const navigate = useNavigate();
@@ -47,6 +73,15 @@ export function AdminPage() {
   const sessionToken = currentAccount?.sessionToken || "";
   const [overview, setOverview] = useState<AdminOverview>();
   const [adminAccounts, setAdminAccounts] = useState<AdminAccountSummary[]>([]);
+  const [operations, setOperations] = useState<AdminOperations>();
+  const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
+  const [feedbackDrafts, setFeedbackDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [feedbackStatuses, setFeedbackStatuses] = useState<
+    Record<string, FeedbackRecord["status"]>
+  >({});
+  const [feedbackBusyId, setFeedbackBusyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
@@ -63,9 +98,16 @@ export function AdminPage() {
     if (showLoading) setLoading(true);
     setError("");
     try {
-      const result = await fetchAdminOverview(sessionToken);
+      const [result, operationResult, feedbackResult] =
+        await Promise.all([
+          fetchAdminOverview(sessionToken),
+          fetchAdminOperations(sessionToken),
+          fetchAdminFeedback(sessionToken)
+        ]);
       setOverview(result.overview);
       setAdminAccounts(result.accounts);
+      setOperations(operationResult.operations);
+      setFeedback(feedbackResult.feedback);
       syncServerAccounts(result.accounts, sessionToken);
     } catch (loadError) {
       if (
@@ -138,6 +180,31 @@ export function AdminPage() {
       );
     } finally {
       setUpdatingId("");
+    }
+  }
+
+  async function saveFeedback(feedbackItem: FeedbackRecord) {
+    if (!currentAccount?.sessionToken) return;
+    setFeedbackBusyId(feedbackItem.id);
+    try {
+      await updateAdminFeedback(currentAccount.sessionToken, {
+        id: feedbackItem.id,
+        status:
+          feedbackStatuses[feedbackItem.id] || feedbackItem.status,
+        resolution:
+          feedbackDrafts[feedbackItem.id] ??
+          feedbackItem.resolution ??
+          ""
+      });
+      await loadOverview();
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "反馈状态保存失败"
+      );
+    } finally {
+      setFeedbackBusyId("");
     }
   }
 
@@ -284,6 +351,178 @@ export function AdminPage() {
           </ul>
         </section>
       </div>
+
+      <div className="admin-content-grid" style={{ marginTop: 16 }}>
+        <section className="card card-pad">
+          <div className="section-heading">
+            <div>
+              <h2>提醒与运行状态</h2>
+              <p>只展示运行计数，不显示任何老人隐私正文。</p>
+            </div>
+            <ShieldCheck
+              size={24}
+              color="var(--primary)"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="admin-operations-grid">
+            <div>
+              <strong>{operations?.subscribedFamilies ?? 0}</strong>
+              <span>已建立提醒渠道的家庭</span>
+            </div>
+            <div>
+              <strong>{operations?.elderSubscriptions ?? 0}</strong>
+              <span>老人端通知订阅</span>
+            </div>
+            <div>
+              <strong>{operations?.familySubscriptions ?? 0}</strong>
+              <span>家属端通知订阅</span>
+            </div>
+            <div>
+              <strong>{operations?.pushFailed ?? 0}</strong>
+              <span>本次运行推送失败</span>
+            </div>
+            <div>
+              <strong>{operations?.missingElderChannels ?? 0}</strong>
+              <span>缺少老人提醒渠道</span>
+            </div>
+            <div>
+              <strong>{operations?.openFeedback ?? 0}</strong>
+              <span>待处理问题反馈</span>
+            </div>
+          </div>
+          <p className="field-hint" style={{ marginTop: 12 }}>
+            最近提醒扫描：
+            {operations?.lastReminderRunAt
+              ? new Date(
+                  operations.lastReminderRunAt
+                ).toLocaleString(getAppLocale())
+              : tr("尚未记录")}
+            {" · "}
+            累计扫描 {operations?.reminderRuns ?? 0} 次
+          </p>
+        </section>
+
+        <section className="card card-pad">
+          <div className="section-heading">
+            <div>
+              <h2>管理员操作审计</h2>
+              <p>记录账号治理、内容复核和反馈处理操作。</p>
+            </div>
+            <ClipboardCheck
+              size={24}
+              color="var(--primary)"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="admin-audit-list">
+            {(operations?.auditEvents || [])
+              .slice(0, 12)
+              .map((event) => (
+                <article key={event.id}>
+                  <span>
+                    <strong>{tr(event.action)}</strong>
+                    <small>
+                      {event.target}
+                      {event.detail ? ` · ${event.detail}` : ""}
+                    </small>
+                  </span>
+                  <time dateTime={event.createdAt}>
+                    {event.operator} ·{" "}
+                    {new Date(event.createdAt).toLocaleString(
+                      getAppLocale()
+                    )}
+                  </time>
+                </article>
+              ))}
+            {!operations?.auditEvents?.length ? (
+              <p className="field-hint">暂无管理员审计记录。</p>
+            ) : null}
+          </div>
+        </section>
+      </div>
+
+      <section className="card card-pad" style={{ marginTop: 16 }}>
+        <div className="section-heading">
+          <div>
+            <h2>问题反馈处理队列</h2>
+            <p>
+              用户反馈只记录问题描述和页面位置，不自动附带聊天或病例照片。
+            </p>
+          </div>
+          <Settings2 size={23} color="var(--primary)" aria-hidden="true" />
+        </div>
+        <div className="admin-feedback-list">
+          {feedback.slice(0, 20).map((item) => (
+            <article key={item.id}>
+              <div className="admin-feedback-head">
+                <span>
+                  <strong>
+                    {tr(feedbackCategoryLabels[item.category])}
+                  </strong>
+                  <small>
+                    {item.page} ·{" "}
+                    {new Date(item.createdAt).toLocaleString(
+                      getAppLocale()
+                    )}{" "}
+                    · {tr(item.role === "family" ? "家属端" : "老人端")}
+                  </small>
+                </span>
+                <span className={`chip ${item.status === "resolved" ? "risk-low" : "risk-medium"}`}>
+                  {tr(feedbackStatusLabels[item.status])}
+                </span>
+              </div>
+              <p>{item.message}</p>
+              <div className="admin-feedback-edit">
+                <select
+                  className="select"
+                  value={
+                    feedbackStatuses[item.id] || item.status
+                  }
+                  onChange={(event) =>
+                    setFeedbackStatuses((current) => ({
+                      ...current,
+                      [item.id]: event.target.value as FeedbackRecord["status"]
+                    }))
+                  }
+                >
+                  <option value="new">新反馈</option>
+                  <option value="in_progress">处理中</option>
+                  <option value="resolved">已解决</option>
+                </select>
+                <input
+                  className="input"
+                  value={
+                    feedbackDrafts[item.id] ??
+                    item.resolution ??
+                    ""
+                  }
+                  placeholder="填写处理说明"
+                  onChange={(event) =>
+                    setFeedbackDrafts((current) => ({
+                      ...current,
+                      [item.id]: event.target.value
+                    }))
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={feedbackBusyId === item.id}
+                  onClick={() => void saveFeedback(item)}
+                >
+                  {feedbackBusyId === item.id
+                    ? "保存中…"
+                    : "保存处理结果"}
+                </button>
+              </div>
+            </article>
+          ))}
+          {!feedback.length ? (
+            <p className="field-hint">暂时没有问题反馈。</p>
+          ) : null}
+        </div>
+      </section>
 
       <section className="card card-pad" style={{ marginTop: 16 }}>
         <div className="section-heading">

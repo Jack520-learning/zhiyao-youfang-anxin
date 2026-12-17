@@ -46,6 +46,7 @@ import {
 import { VoiceCloneRecorder } from "../components/VoiceCloneRecorder";
 import { LinkedAccountManager } from "../components/LinkedAccountManager";
 import { CameraCaptureModal } from "../components/CameraCaptureModal";
+import { FeedbackForm } from "../components/FeedbackForm";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { formatTimeZoneLabel } from "../lib/time";
@@ -1830,6 +1831,7 @@ export function ProfilePage() {
           </details>
 
         </div>
+        <FeedbackForm />
         <CameraCaptureModal
           open={medicalRecordCameraOpen}
           onClose={() => setMedicalRecordCameraOpen(false)}
@@ -2278,6 +2280,7 @@ export function ProfilePage() {
         </div>
       ) : null}
 
+      <FeedbackForm />
       {toast ? <div className="toast" role="status">{tr(toast)}</div> : null}
     </div>
   );
