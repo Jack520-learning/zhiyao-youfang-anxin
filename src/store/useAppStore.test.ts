@@ -485,43 +485,6 @@ describe("grouped conversations", () => {
     expect(state.conversations).toEqual([]);
   });
 
-  it("restores the previous group and conversation layout after undo", () => {
-    const initial = createInitialState({
-      role: "elder",
-      familyCode: "GRP123"
-    });
-    useAppStore.setState({ ...initial, hydrated: true });
-    const layout = {
-      groupIds: initial.conversationGroups.map((group) => group.id),
-      conversations: initial.conversations.map((conversation) => ({
-        id: conversation.id,
-        groupId: conversation.groupId || "",
-        position: conversation.position
-      })),
-      activeConversationId: initial.activeConversationId
-    };
-
-    useAppStore
-      .getState()
-      .moveConversationGroupOrder("assistant", 1);
-    useAppStore
-      .getState()
-      .placeConversation(
-        initial.activeConversationId,
-        UNGROUPED_CONVERSATION_GROUP_ID
-      );
-    useAppStore.getState().restoreConversationLayout(layout);
-
-    const state = useAppStore.getState();
-    expect(state.conversationGroups[0].id).toBe("assistant");
-    expect(
-      state.conversations.find(
-        (conversation) =>
-          conversation.id === initial.activeConversationId
-      )?.groupId
-    ).toBe("assistant");
-  });
-
   it("moves only the dragged conversation into a group and leaves ungrouped conversations untouched", () => {
     const initial = createInitialState({
       role: "elder",

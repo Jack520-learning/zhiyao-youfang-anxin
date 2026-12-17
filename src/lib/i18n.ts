@@ -2407,11 +2407,6 @@ Object.assign(translations, {
     en: "Press and hold to drag the conversation",
     ko: "길게 눌러 대화 끌기"
   },
-  "撤回移动": { en: "Undo Move", ko: "이동 취소" },
-  "撤回上一次移动": {
-    en: "Undo the last move",
-    ko: "마지막 이동 취소"
-  },
   "确定删除分组“{group}”吗？分组内的对话会保留。": {
     en: "Delete the group “{group}”? Its conversations will be kept.",
     ko: "“{group}” 그룹을 삭제할까요? 그룹 안의 대화는 보관됩니다."

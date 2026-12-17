@@ -30,7 +30,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
-  Undo2,
   Volume2,
   VolumeX,
   Zap
@@ -136,7 +135,6 @@ import type {
   AssistantStage,
   ChatMessage,
   ConversationGroup,
-  ConversationLayoutSnapshot,
   RiskCheck
 } from "../types";
 import { dateKey } from "../lib/time";
@@ -425,9 +423,6 @@ export function ChatPage() {
   const placeConversation = useAppStore(
     (state) => state.placeConversation
   );
-  const restoreConversationLayout = useAppStore(
-    (state) => state.restoreConversationLayout
-  );
   const renameConversation = useAppStore(
     (state) => state.renameConversation
   );
@@ -539,14 +534,6 @@ export function ChatPage() {
   const conversationDragCleanupRef = useRef<
     (() => void) | null
   >(null);
-  const [conversationLayoutUndo, setConversationLayoutUndo] =
-    useState<{
-      layout: ConversationLayoutSnapshot;
-      selectedGroupId: string;
-    }>();
-  const layoutUndoTimeoutRef = useRef<number | undefined>(
-    undefined
-  );
   const [copiedMessageId, setCopiedMessageId] = useState("");
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
@@ -590,9 +577,6 @@ export function ChatPage() {
     return () => {
       dragCleanupRef.current?.();
       conversationDragCleanupRef.current?.();
-      if (layoutUndoTimeoutRef.current) {
-        window.clearTimeout(layoutUndoTimeoutRef.current);
-      }
       document.body.classList.remove("chat-group-dragging");
       document.body.classList.remove(
         "chat-conversation-dragging"
@@ -2324,113 +2308,6 @@ export function ChatPage() {
     );
   }
 
-  function createConversationLayoutSnapshot(
-    selected: string = selectedGroupId
-  ): {
-    layout: ConversationLayoutSnapshot;
-    selectedGroupId: string;
-  } {
-    const state = useAppStore.getState();
-    return {
-      layout: {
-        groupIds: state.conversationGroups.map(
-          (group) => group.id
-        ),
-        conversations: state.conversations.map((conversation) => ({
-          id: conversation.id,
-          groupId:
-            conversation.groupId === UNGROUPED
-              ? UNGROUPED
-              : resolveConversationGroupId(
-                  conversation.groupId,
-                  state.conversationGroups
-                ) || UNGROUPED,
-          position: conversation.position
-        })),
-        activeConversationId: state.activeConversationId
-      },
-      selectedGroupId: selected
-    };
-  }
-
-  function conversationLayoutChanged(
-    snapshot: ConversationLayoutSnapshot
-  ) {
-    const state = useAppStore.getState();
-    const currentGroupIds = state.conversationGroups.map(
-      (group) => group.id
-    );
-    if (
-      currentGroupIds.length !== snapshot.groupIds.length ||
-      currentGroupIds.some(
-        (groupId, index) =>
-          groupId !== snapshot.groupIds[index]
-      )
-    ) {
-      return true;
-    }
-    const previous = new Map(
-      snapshot.conversations.map((entry) => [entry.id, entry])
-    );
-    for (const conversation of state.conversations) {
-      const previousEntry = previous.get(conversation.id);
-      if (!previousEntry) return true;
-      const currentGroupId =
-        conversation.groupId === UNGROUPED
-          ? UNGROUPED
-          : resolveConversationGroupId(
-              conversation.groupId,
-              state.conversationGroups
-            ) || UNGROUPED;
-      const previousGroupId =
-        previousEntry.groupId === UNGROUPED
-          ? UNGROUPED
-          : previousEntry.groupId;
-      if (
-        currentGroupId !== previousGroupId ||
-        conversation.position !== previousEntry.position
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function showConversationLayoutUndo(
-    undo: {
-      layout: ConversationLayoutSnapshot;
-      selectedGroupId: string;
-    }
-  ) {
-    if (layoutUndoTimeoutRef.current) {
-      window.clearTimeout(layoutUndoTimeoutRef.current);
-    }
-    setConversationLayoutUndo(undo);
-    layoutUndoTimeoutRef.current = window.setTimeout(() => {
-      setConversationLayoutUndo(undefined);
-      layoutUndoTimeoutRef.current = undefined;
-    }, 10_000);
-  }
-
-  function undoLastConversationMove() {
-    if (!conversationLayoutUndo) return;
-    restoreConversationLayout(conversationLayoutUndo.layout);
-    setSelectedGroupId(conversationLayoutUndo.selectedGroupId);
-    if (
-      conversationLayoutUndo.selectedGroupId &&
-      conversationLayoutUndo.selectedGroupId !== UNGROUPED
-    ) {
-      expandConversationGroup(
-        conversationLayoutUndo.selectedGroupId
-      );
-    }
-    if (layoutUndoTimeoutRef.current) {
-      window.clearTimeout(layoutUndoTimeoutRef.current);
-      layoutUndoTimeoutRef.current = undefined;
-    }
-    setConversationLayoutUndo(undefined);
-  }
-
   function beginGroupLongPress(
     event: ReactPointerEvent<HTMLElement>,
     groupId: string
@@ -2535,16 +2412,11 @@ export function ChatPage() {
         window.setTimeout(removeClickSuppression, 0);
       }
       if (active && commit && dropTarget) {
-        const beforeLayout =
-          createConversationLayoutSnapshot();
         placeConversationGroup(
           groupId,
           dropTarget.groupId,
           dropTarget.placement
         );
-        if (conversationLayoutChanged(beforeLayout.layout)) {
-          showConversationLayoutUndo(beforeLayout);
-        }
       }
       dragTargetRef.current = undefined;
       setDraggingGroupId("");
@@ -3023,17 +2895,12 @@ export function ChatPage() {
         window.setTimeout(removeClickSuppression, 0);
       }
       if (active && commit && dropTarget) {
-        const beforeLayout =
-          createConversationLayoutSnapshot();
         placeConversation(
           conversationId,
           dropTarget.groupId,
           dropTarget.conversationId,
           dropTarget.placement
         );
-        if (conversationLayoutChanged(beforeLayout.layout)) {
-          showConversationLayoutUndo(beforeLayout);
-        }
         setSelectedGroupId(dropTarget.groupId);
         expandConversationGroup(dropTarget.groupId);
       }
@@ -4215,17 +4082,6 @@ export function ChatPage() {
                   </p>
                 ) : null}
               </form>
-            ) : null}
-            {conversationLayoutUndo ? (
-              <button
-                type="button"
-                className="ai-layout-undo"
-                aria-label={tr("撤回上一次移动")}
-                onClick={undoLastConversationMove}
-              >
-                <Undo2 size={14} aria-hidden="true" />
-                {tr("撤回移动")}
-              </button>
             ) : null}
             <div className="ai-conversation-list">
               {groupedConversationSections.map(

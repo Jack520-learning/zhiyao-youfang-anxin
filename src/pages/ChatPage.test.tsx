@@ -890,20 +890,6 @@ describe("ChatPage new conversation", () => {
               conversation.id === "dragged-conversation"
           )?.groupId
       ).toBe("home");
-      const undoMove = document.querySelector<HTMLButtonElement>(
-        ".ai-layout-undo"
-      );
-      expect(undoMove).not.toBeNull();
-      await act(async () => undoMove!.click());
-      expect(
-        useAppStore
-          .getState()
-          .conversations.find(
-            (conversation) =>
-              conversation.id === "dragged-conversation"
-          )?.groupId
-      ).toBe("assistant");
-      expect(document.querySelector(".ai-layout-undo")).toBeNull();
 
       const deleteGroup = document.querySelector<HTMLButtonElement>(
         'button[aria-label="删除分组：今日问药"]'
@@ -1192,15 +1178,6 @@ describe("ChatPage new conversation", () => {
         .conversationGroups.map((group) => group.id);
       expect(order[0]).toBe("home");
       expect(order[1]).toBe("assistant");
-      const undoGroupMove =
-        document.querySelector<HTMLButtonElement>(
-          ".ai-layout-undo"
-        );
-      expect(undoGroupMove).not.toBeNull();
-      await act(async () => undoGroupMove!.click());
-      expect(
-        useAppStore.getState().conversationGroups[0].id
-      ).toBe("assistant");
       expect(document.body.classList.contains("chat-group-dragging")).toBe(
         false
       );
