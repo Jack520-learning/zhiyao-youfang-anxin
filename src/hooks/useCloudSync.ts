@@ -42,6 +42,13 @@ export function useCloudSync() {
   const consent = useAppStore((state) => state.consent);
   const emergencyContacts = useAppStore((state) => state.emergencyContacts);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const discomfortRecords = useAppStore(
+    (state) => state.discomfortRecords
+  );
+  const medicationChanges = useAppStore(
+    (state) => state.medicationChanges
+  );
+  const familyReplies = useAppStore((state) => state.familyReplies);
   const conversations = useAppStore((state) => state.conversations);
 
   useEffect(() => {
@@ -266,6 +273,9 @@ export function useCloudSync() {
     consent,
     emergencyContacts,
     familyAlerts,
+    discomfortRecords,
+    medicationChanges,
+    familyReplies,
     conversations,
     connectionTick
   ]);

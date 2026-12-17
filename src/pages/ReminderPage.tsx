@@ -3,17 +3,36 @@ import {
   Check,
   CircleHelp,
   Clock3,
+  LoaderCircle,
+  Mic,
+  PackageOpen,
   PhoneCall,
-  ShieldAlert
+  ShieldAlert,
+  Square,
+  Stethoscope
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { handleMissedDose } from "../lib/riskEngine";
+import {
+  MISSED_DOSE_REASON_OPTIONS
+} from "../lib/missedDose";
 import { getTodayDoses, humanizeRelation } from "../lib/time";
+import { getMedicationSupplyStatus } from "../lib/medicationSupply";
+import {
+  createRefillAlert,
+  findPendingRefillAlert
+} from "../lib/refill";
+import { sendFamilyAlert } from "../lib/cloud";
+import { createId } from "../lib/ids";
+import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useAppStore } from "../store/useAppStore";
-import type { RiskCheck } from "../types";
+import type {
+  MissedDoseReason,
+  RiskCheck
+} from "../types";
 import { getAppLocale, tr } from "../lib/i18n";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
 import { chatPathForGroup } from "../lib/conversationGroups";
@@ -32,9 +51,27 @@ export function ReminderPage() {
   const contacts = useAppStore((state) => state.emergencyContacts);
   const updateDose = useAppStore((state) => state.updateDose);
   const addRiskCheck = useAppStore((state) => state.addRiskCheck);
+  const familyCode = useAppStore((state) => state.familyCode);
+  const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const addFamilyAlert = useAppStore(
+    (state) => state.addFamilyAlert
+  );
   const medication = medications.find((item) => item.id === id);
   const [riskCheck, setRiskCheck] = useState<RiskCheck>();
   const [recorded, setRecorded] = useState(false);
+  const [selectedReason, setSelectedReason] = useState<
+    MissedDoseReason | ""
+  >("");
+  const [reasonNote, setReasonNote] = useState("");
+  const [refillStatus, setRefillStatus] = useState<
+    "idle" | "sending" | "sent" | "queued"
+  >("idle");
+  const reasonSpeech = useQwenSpeechRecognition((transcript) => {
+    if (!transcript.trim()) return;
+    setReasonNote((current) =>
+      [current.trim(), transcript.trim()].filter(Boolean).join(" ")
+    );
+  });
   const localizedMedicationNames = useLocalizedDrugNames(
     medication ? [medication.name] : []
   );
@@ -76,13 +113,48 @@ export function ReminderPage() {
       : localizedContactNames.values[0] || "…";
 
   function recordMissedDose() {
+    if (!selectedReason) return;
     const check = handleMissedDose(medication!, medications);
     setRiskCheck(check);
     addRiskCheck(check);
     if (dose) {
-      updateDose(medication!.id, dose.scheduledAt, "skipped", dose.doseId);
+      updateDose(
+        medication!.id,
+        dose.scheduledAt,
+        "skipped",
+        dose.doseId,
+        {
+          reason: selectedReason,
+          reasonNote: reasonNote.trim() || undefined
+        }
+      );
     }
     setRecorded(true);
+  }
+
+  async function requestRefill() {
+    if (!medication) return;
+    if (findPendingRefillAlert(familyAlerts, medication.id)) {
+      setRefillStatus("sent");
+      return;
+    }
+    setRefillStatus("sending");
+    const alert = createRefillAlert({
+      id: createId("refill"),
+      supply: getMedicationSupplyStatus(medication)
+    });
+    addFamilyAlert(alert);
+    try {
+      const syncedAlert = await sendFamilyAlert({
+        familyCode,
+        elderName: profile.name,
+        alert
+      });
+      addFamilyAlert(syncedAlert);
+      setRefillStatus("sent");
+    } catch {
+      setRefillStatus("queued");
+    }
   }
 
   return (
@@ -115,11 +187,105 @@ export function ReminderPage() {
           <p style={{ marginTop: 16, color: "var(--muted)", lineHeight: 1.7 }}>
             {tr("如果您已经服用，请返回记录为“已服用”。系统不会因为提醒超时自动认定漏服。")}
           </p>
+          <div className="missed-reason-block">
+            <h2>{tr("这次为什么没有服用？")}</h2>
+            <div
+              className="missed-reason-grid"
+              role="group"
+              aria-label={tr("选择没有服用的原因")}
+            >
+              {MISSED_DOSE_REASON_OPTIONS.map((option) => (
+                <button
+                  type="button"
+                  className={
+                    selectedReason === option.value ? "active" : ""
+                  }
+                  aria-pressed={selectedReason === option.value}
+                  disabled={recorded}
+                  key={option.value}
+                  onClick={() => setSelectedReason(option.value)}
+                >
+                  {tr(option.label)}
+                </button>
+              ))}
+            </div>
+            <label className="field" style={{ marginTop: 12 }}>
+              <span className="field-label">
+                {tr("补充说明（可选）")}
+              </span>
+              <textarea
+                className="input"
+                rows={2}
+                maxLength={500}
+                value={reasonNote}
+                disabled={recorded}
+                placeholder={tr("可以补充原因，例如药盒已经空了")}
+                onChange={(event) =>
+                  setReasonNote(event.target.value)
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className={`btn missed-reason-voice ${
+                reasonSpeech.listening ? "listening" : ""
+              }`}
+              disabled={
+                !reasonSpeech.supported ||
+                reasonSpeech.processing ||
+                recorded
+              }
+              onContextMenu={(event) => event.preventDefault()}
+              onPointerDown={(event) => {
+                if (
+                  event.button !== 0 ||
+                  reasonSpeech.listening ||
+                  reasonSpeech.processing
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                event.currentTarget.setPointerCapture(event.pointerId);
+                void reasonSpeech.start();
+              }}
+              onPointerUp={reasonSpeech.stop}
+              onPointerCancel={reasonSpeech.stop}
+            >
+              {reasonSpeech.processing ? (
+                <LoaderCircle
+                  size={18}
+                  className="spin"
+                  aria-hidden="true"
+                />
+              ) : reasonSpeech.listening ? (
+                <Square size={17} aria-hidden="true" />
+              ) : (
+                <Mic size={19} aria-hidden="true" />
+              )}
+              {reasonSpeech.processing
+                ? tr("正在识别…")
+                : reasonSpeech.listening
+                  ? tr("松开结束")
+                  : tr("按住语音补充原因")}
+            </button>
+            {reasonSpeech.interim ? (
+              <p className="field-hint">
+                {tr("正在听：{text}", {
+                  text: reasonSpeech.interim
+                })}
+              </p>
+            ) : null}
+            {reasonSpeech.error ? (
+              <div className="notice warm" role="alert">
+                {reasonSpeech.error}
+              </div>
+            ) : null}
+          </div>
           <button
             className="btn btn-primary btn-large"
             type="button"
             style={{ width: "100%", marginTop: 20 }}
-            disabled={recorded}
+            disabled={recorded || !selectedReason}
             onClick={recordMissedDose}
           >
             <Check size={21} aria-hidden="true" />
@@ -127,6 +293,41 @@ export function ReminderPage() {
               ? tr("已记录为没有服用")
               : tr("我确定这次没有服用")}
           </button>
+          {recorded && selectedReason === "ran_out" ? (
+            <button
+              type="button"
+              className="btn btn-large"
+              style={{ width: "100%", marginTop: 10 }}
+              disabled={refillStatus === "sending"}
+              onClick={() => void requestRefill()}
+            >
+              {refillStatus === "sending" ? (
+                <LoaderCircle
+                  size={19}
+                  className="spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <PackageOpen size={19} aria-hidden="true" />
+              )}
+              {refillStatus === "sent"
+                ? tr("已提醒家人")
+                : refillStatus === "queued"
+                  ? tr("已保存，等待同步")
+                  : tr("请家人开药")}
+            </button>
+          ) : null}
+          {recorded && selectedReason === "side_effect" ? (
+            <button
+              type="button"
+              className="btn btn-large"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => navigate("/today#discomfort-record")}
+            >
+              <Stethoscope size={19} aria-hidden="true" />
+              {tr("去记录哪里不舒服")}
+            </button>
+          ) : null}
           <button
             className="btn btn-large"
             type="button"

@@ -95,6 +95,11 @@ const SafetyPage = lazy(() =>
     default: module.SafetyPage
   }))
 );
+const VisitSummaryPage = lazy(() =>
+  import("./pages/VisitSummaryPage").then((module) => ({
+    default: module.VisitSummaryPage
+  }))
+);
 
 function RouteLoading() {
   return (
@@ -147,6 +152,10 @@ export default function App() {
           <Route path="family" element={loadRoute(<FamilyPage />)} />
           <Route path="profile" element={loadRoute(<ProfilePage />)} />
           <Route path="safety" element={loadRoute(<SafetyPage />)} />
+          <Route
+            path="visit-summary"
+            element={loadRoute(<VisitSummaryPage />)}
+          />
           <Route path="*" element={loadRoute(<NotFoundPage />)} />
         </Route>
       </Routes>

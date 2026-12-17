@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   Clock3,
+  FileHeart,
   MessageCircleHeart,
   Mic,
   Leaf,
@@ -25,6 +26,7 @@ import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
+import { FamilyResponsePanel } from "../components/FamilyResponsePanel";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import {
@@ -277,6 +279,16 @@ export function HomePage() {
               {tr("当前没有待确认的药物。")}
             </p>
           </div>
+          <div className="header-actions">
+            <button
+              className="btn"
+              type="button"
+              onClick={() => navigate("/visit-summary")}
+            >
+              <FileHeart size={20} aria-hidden="true" />
+              {tr("复诊摘要")}
+            </button>
+          </div>
         </header>
         <DiscomfortNotice
           status={concernStatus}
@@ -289,6 +301,7 @@ export function HomePage() {
           voiceMode={preferences.voiceMode}
           customVoiceId={preferences.customVoiceId}
         />
+        <FamilyResponsePanel />
         {lastAction ? (
           <div className="notice" style={{ marginBottom: 18 }}>
             刚才记录为“{lastAction.label}”。
@@ -412,6 +425,14 @@ export function HomePage() {
           <button
             className="btn"
             type="button"
+            onClick={() => navigate("/visit-summary")}
+          >
+            <FileHeart size={20} aria-hidden="true" />
+            {tr("复诊摘要")}
+          </button>
+          <button
+            className="btn"
+            type="button"
             onClick={() => navigate(chatPathForGroup("assistant"))}
           >
             <MessageCircleHeart size={20} aria-hidden="true" />
@@ -445,6 +466,7 @@ export function HomePage() {
         voiceMode={preferences.voiceMode}
         customVoiceId={preferences.customVoiceId}
       />
+      <FamilyResponsePanel />
       {lastAction ? (
         <div className="notice" style={{ marginBottom: 18 }}>
           {tr("刚才记录为“{label}”。", {

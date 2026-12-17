@@ -200,6 +200,106 @@ describe("post-medication discomfort records", () => {
   });
 });
 
+describe("care coordination records", () => {
+  it("records medication changes and explicit missed-dose reasons in the cloud summary", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CARE12"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const medication = {
+      id: "med-care",
+      name: "阿托伐他汀钙片",
+      genericName: "阿托伐他汀",
+      ingredients: ["阿托伐他汀"],
+      dosage: "1片",
+      frequency: "每日 1 次",
+      times: ["20:00"],
+      relation: "睡前",
+      instructions: "",
+      startDate: "2026-01-01",
+      status: "active" as const,
+      reminderEnabled: true,
+      source: {
+        type: "prescription" as const,
+        title: "已确认处方",
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z"
+    };
+    const riskCheck = {
+      id: "risk-care",
+      level: "low" as const,
+      title: "未发现明显相互作用",
+      summary: "已完成核查",
+      nextStep: "按医嘱使用",
+      reasons: [],
+      sourceIds: [],
+      involvedMedicationIds: ["med-care"],
+      medicationSnapshot: ["阿托伐他汀钙片"],
+      createdAt: "2026-01-01T00:00:00.000Z"
+    };
+    useAppStore.getState().addMedication(medication, riskCheck);
+    useAppStore
+      .getState()
+      .updateMedication("med-care", { dosage: "半片" });
+    useAppStore
+      .getState()
+      .updateDose(
+        "med-care",
+        "2026-12-17T12:00:00.000Z",
+        "skipped",
+        "dose-care",
+        {
+          reason: "ran_out",
+          reasonNote: "药盒已经空了"
+        }
+      );
+
+    const state = useAppStore.getState();
+    expect(state.medicationChanges?.[0]).toEqual(
+      expect.objectContaining({
+        medicationId: "med-care",
+        action: "updated",
+        changedFields: ["dosage"]
+      })
+    );
+    expect(state.medicationChanges?.[1]?.action).toBe("added");
+    const snapshot = state.getCloudSnapshot();
+    expect(snapshot.medicationChanges).toHaveLength(2);
+    expect(
+      snapshot.doseEvents.find((event) => event.id === "dose-care")
+    ).toEqual(
+      expect.objectContaining({
+        reason: "ran_out",
+        reasonNote: "药盒已经空了"
+      })
+    );
+  });
+
+  it("merges family replies and their read state from another device", () => {
+    const initial = createInitialState({
+      role: "family",
+      familyCode: "CARE12"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    useAppStore.getState().addFamilyReply({
+      id: "reply-1",
+      message: "马上联系您",
+      sentBy: "女儿",
+      createdAt: "2026-12-17T08:00:00.000Z"
+    });
+    expect(useAppStore.getState().familyReplies?.[0].message).toBe(
+      "马上联系您"
+    );
+    useAppStore.getState().markFamilyRepliesRead(["reply-1"]);
+    expect(useAppStore.getState().familyReplies?.[0].readAt).toBeTruthy();
+  });
+});
+
 describe("grouped conversations", () => {
   it("reuses one conversation for repeated visits to the same module group", () => {
     const initial = createInitialState({

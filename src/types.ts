@@ -8,6 +8,14 @@ export type MedicationStatus = "active" | "stopped" | "pending";
 
 export type DoseStatus = "taken" | "later" | "skipped" | "unsure" | "pending";
 
+export type MissedDoseReason =
+  | "forgot"
+  | "ran_out"
+  | "side_effect"
+  | "clinician_paused"
+  | "refused"
+  | "other";
+
 export type SourceType =
   | "prescription"
   | "medicine-label"
@@ -66,6 +74,8 @@ export interface DoseEvent {
   status: DoseStatus;
   updatedAt: string;
   note?: string;
+  reason?: MissedDoseReason;
+  reasonNote?: string;
 }
 
 export interface FamilyRiskReview {
@@ -273,6 +283,30 @@ export interface DiscomfortRecord {
   createdAt: string;
 }
 
+export type MedicationChangeAction =
+  | "added"
+  | "updated"
+  | "stopped"
+  | "deleted";
+
+export interface MedicationChange {
+  id: string;
+  medicationId: string;
+  medicationName: string;
+  action: MedicationChangeAction;
+  changedFields?: string[];
+  changedBy: string;
+  createdAt: string;
+}
+
+export type FamilyAlertAcknowledgement =
+  | "seen"
+  | "contacting"
+  | "contacted"
+  | "refill_arranged"
+  | "sent_to_care"
+  | "unable_to_reach";
+
 export interface FamilyAlert {
   id: string;
   type: "concern" | "sos" | "refill" | "discomfort";
@@ -289,6 +323,19 @@ export interface FamilyAlert {
   symptomCodes?: DiscomfortSymptomCode[];
   note?: string;
   medicationNames?: string[];
+  acknowledgement?: FamilyAlertAcknowledgement;
+  handlingNote?: string;
+  assignedTo?: string;
+  updatedAt?: string;
+}
+
+export interface FamilyReply {
+  id: string;
+  alertId?: string;
+  message: string;
+  createdAt: string;
+  sentBy: string;
+  readAt?: string;
 }
 
 export interface AccountWorkspace {
@@ -306,6 +353,8 @@ export interface AccountWorkspace {
   auditEvents: AuditEvent[];
   familyAlerts: FamilyAlert[];
   discomfortRecords?: DiscomfortRecord[];
+  medicationChanges?: MedicationChange[];
+  familyReplies?: FamilyReply[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
   conversationDeletedAt?: string;
@@ -333,6 +382,8 @@ export interface AppState {
   auditEvents: AuditEvent[];
   familyAlerts: FamilyAlert[];
   discomfortRecords?: DiscomfortRecord[];
+  medicationChanges?: MedicationChange[];
+  familyReplies?: FamilyReply[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
   conversationDeletedAt?: string;
@@ -370,6 +421,8 @@ export interface CloudSnapshot {
   emergencyContacts: EmergencyContact[];
   familyAlerts?: FamilyAlert[];
   discomfortRecords?: DiscomfortRecord[];
+  medicationChanges?: MedicationChange[];
+  familyReplies?: FamilyReply[];
   conversations?: Conversation[];
   conversationGroups?: ConversationGroup[];
   preferences?: AppPreferences;

@@ -39,6 +39,14 @@ import {
   normalizeDiscomfortRecords
 } from "../lib/discomfort";
 import {
+  mergeMedicationChanges,
+  normalizeMedicationChanges
+} from "../lib/medicationChanges";
+import {
+  mergeFamilyReplies,
+  normalizeFamilyReplies
+} from "../lib/familyCare";
+import {
   collectTrackableRiskChecks,
   isTrackableRiskCheck
 } from "../lib/riskTracking";
@@ -81,10 +89,13 @@ import type {
   ElderProfile,
   EmergencyContact,
   FamilyAlert,
+  FamilyReply,
   FamilyRiskReview,
   IntakeDraft,
   LocalAccount,
   Medication,
+  MedicationChange,
+  MissedDoseReason,
   RiskCheck,
   UserRole
 } from "../types";
@@ -135,6 +146,15 @@ function pruneHandledAlerts(alerts: FamilyAlert[]): FamilyAlert[] {
   return alerts.filter(
     (alert) =>
       !alert.handledAt || new Date(alert.handledAt).getTime() >= cutoff
+  );
+}
+
+function actorName(state: AppState): string {
+  return (
+    state.accounts.find((account) => account.id === state.sessionAccountId)
+      ?.displayName ||
+    state.profile.name ||
+    "老人"
   );
 }
 
@@ -289,6 +309,8 @@ interface AppActions {
   mergeFamilyEmergencyContacts: (contacts: EmergencyContact[]) => void;
   addFamilyAlert: (alert: FamilyAlert) => void;
   addDiscomfortRecord: (record: DiscomfortRecord) => void;
+  addFamilyReply: (reply: FamilyReply) => void;
+  markFamilyRepliesRead: (ids?: string[]) => void;
   markFamilyAlertHandled: (id: string) => void;
   saveIntakeDraft: (draft: IntakeDraft) => void;
   clearIntakeDraft: () => void;
@@ -301,7 +323,11 @@ interface AppActions {
     medicationId: string,
     scheduledAt: string,
     status: DoseStatus,
-    doseId: string
+    doseId: string,
+    details?: {
+      reason?: MissedDoseReason;
+      reasonNote?: string;
+    }
   ) => void;
   cancelDoseRecord: (
     medicationId: string,
@@ -1265,6 +1291,26 @@ export const useAppStore = create<AppStore>()(
           ].slice(0, 100),
           lastLocalSaveAt: nowIso()
         })),
+      addFamilyReply: (reply) =>
+        setState((state) => ({
+          familyReplies: mergeFamilyReplies(
+            [reply],
+            state.familyReplies
+          ),
+          lastLocalSaveAt: nowIso()
+        })),
+      markFamilyRepliesRead: (ids) =>
+        setState((state) => {
+          const selected = ids ? new Set(ids) : null;
+          const readAt = nowIso();
+          return {
+            familyReplies: (state.familyReplies ?? []).map((reply) =>
+              !reply.readAt && (!selected || selected.has(reply.id))
+                ? { ...reply, readAt }
+                : reply
+            )
+          };
+        }),
       markFamilyAlertHandled: (id) =>
         setState((state) => {
           const account = state.accounts.find(
@@ -1289,26 +1335,73 @@ export const useAppStore = create<AppStore>()(
         }),
       clearIntakeDraft: () => setState({ intakeDraft: undefined }),
       addMedication: (medication, riskCheck) =>
-        setState((state) => ({
-          medications: [medication, ...state.medications],
-          riskChecks: [riskCheck, ...state.riskChecks].slice(0, 100),
-          intakeDraft: undefined,
-          lastLocalSaveAt: nowIso(),
-          auditEvents: [
-            auditEvent(
-              "medication-added",
-              `新增药物并完成风险核查：${medication.name}`,
-              { riskLevel: riskCheck.level }
-            ),
-            ...state.auditEvents
-          ].slice(0, 100)
-        })),
+        setState((state) => {
+          const createdAt = nowIso();
+          const change: MedicationChange = {
+            id: createId("med-change"),
+            medicationId: medication.id,
+            medicationName: medication.name,
+            action: "added",
+            changedBy: actorName(state),
+            createdAt
+          };
+          return {
+            medications: [medication, ...state.medications],
+            riskChecks: [riskCheck, ...state.riskChecks].slice(0, 100),
+            medicationChanges: [
+              change,
+              ...(state.medicationChanges ?? [])
+            ].slice(0, 100),
+            intakeDraft: undefined,
+            lastLocalSaveAt: createdAt,
+            auditEvents: [
+              auditEvent(
+                "medication-added",
+                `新增药物并完成风险核查：${medication.name}`,
+                { riskLevel: riskCheck.level }
+              ),
+              ...state.auditEvents
+            ].slice(0, 100)
+          };
+        }),
       updateMedication: (id, patch) =>
         setState((state) => {
           const updatedAt = nowIso();
+          const previous = state.medications.find(
+            (item) => item.id === id
+          );
           const updatesStock =
             "remainingDoses" in patch ||
             "refillReminderDays" in patch;
+          const changedFields = previous
+            ? Object.keys(patch).filter(
+                (key) =>
+                  JSON.stringify(
+                    (previous as unknown as Record<string, unknown>)[
+                      key
+                    ]
+                  ) !==
+                  JSON.stringify(
+                    (patch as Record<string, unknown>)[key]
+                  )
+              )
+            : [];
+          const change: MedicationChange | undefined =
+            previous && changedFields.length
+              ? {
+                  id: createId("med-change"),
+                  medicationId: previous.id,
+                  medicationName:
+                    patch.name || previous.name,
+                  action:
+                    patch.status === "stopped"
+                      ? "stopped"
+                      : "updated",
+                  changedFields,
+                  changedBy: actorName(state),
+                  createdAt: updatedAt
+                }
+              : undefined;
           return {
             medications: state.medications.map((medication) =>
               medication.id === id
@@ -1320,6 +1413,9 @@ export const useAppStore = create<AppStore>()(
                   }
                 : medication
             ),
+            medicationChanges: change
+              ? [change, ...(state.medicationChanges ?? [])].slice(0, 100)
+              : state.medicationChanges,
             auditEvents: [
               auditEvent(
                 "medication-updated",
@@ -1342,6 +1438,19 @@ export const useAppStore = create<AppStore>()(
             riskChecks: state.riskChecks.filter(
               (riskCheck) => !riskCheck.involvedMedicationIds.includes(id)
             ),
+            medicationChanges: medication
+              ? [
+                  {
+                    id: createId("med-change"),
+                    medicationId: medication.id,
+                    medicationName: medication.name,
+                    action: "deleted" as const,
+                    changedBy: actorName(state),
+                    createdAt: nowIso()
+                  },
+                  ...(state.medicationChanges ?? [])
+                ].slice(0, 100)
+              : state.medicationChanges,
             auditEvents: [
               auditEvent(
                 "medication-updated",
@@ -1372,7 +1481,13 @@ export const useAppStore = create<AppStore>()(
           ),
           lastLocalSaveAt: nowIso()
         })),
-      updateDose: (medicationId, scheduledAt, status, doseId) =>
+      updateDose: (
+        medicationId,
+        scheduledAt,
+        status,
+        doseId,
+        details
+      ) =>
         setState((state) => {
           const updatedAt = nowIso();
           const previous = state.doseEvents.find((item) => item.id === doseId);
@@ -1385,7 +1500,11 @@ export const useAppStore = create<AppStore>()(
             medicationId,
             scheduledAt,
             status,
-            updatedAt
+            updatedAt,
+            ...(details?.reason ? { reason: details.reason } : {}),
+            ...(details?.reasonNote
+              ? { reasonNote: details.reasonNote.trim().slice(0, 500) }
+              : {})
           };
           return {
             doseEvents: [
@@ -2423,6 +2542,17 @@ export const useAppStore = create<AppStore>()(
                 state.discomfortRecords
               ).slice(0, 100)
             : [],
+          medicationChanges: state.consent.shareMedicationSummary
+            ? normalizeMedicationChanges(
+                state.medicationChanges
+              ).slice(0, 100)
+            : [],
+          familyReplies: state.consent.shareEmergency
+            ? normalizeFamilyReplies(state.familyReplies).slice(
+                0,
+                100
+              )
+            : [],
           conversationGroups: state.conversationGroups,
           conversations: limitRecentConversations(
             state.conversations
@@ -2466,6 +2596,14 @@ export const useAppStore = create<AppStore>()(
           const discomfortRecords = mergeDiscomfortRecords(
             state.discomfortRecords,
             snapshot.discomfortRecords
+          );
+          const medicationChanges = mergeMedicationChanges(
+            state.medicationChanges,
+            snapshot.medicationChanges
+          );
+          const familyReplies = mergeFamilyReplies(
+            state.familyReplies,
+            snapshot.familyReplies
           );
           const hasPendingLocalConversationChanges = Boolean(
             (state.conversationDeletedAt &&
@@ -2550,6 +2688,8 @@ export const useAppStore = create<AppStore>()(
           emergencyContacts: snapshot.emergencyContacts,
           familyAlerts,
           discomfortRecords,
+          medicationChanges,
+          familyReplies,
           consent: snapshot.consent,
           conversationGroups,
           conversations,
@@ -2660,6 +2800,12 @@ export const useAppStore = create<AppStore>()(
                   discomfortRecords: normalizeDiscomfortRecords(
                     workspace.discomfortRecords
                   ),
+                  medicationChanges: normalizeMedicationChanges(
+                    workspace.medicationChanges
+                  ),
+                  familyReplies: normalizeFamilyReplies(
+                    workspace.familyReplies
+                  ),
                   activeConversationId:
                     workspaceConversations.some(
                       (conversation) =>
@@ -2726,6 +2872,12 @@ export const useAppStore = create<AppStore>()(
           familyAlerts: pruneHandledAlerts(saved.familyAlerts ?? []),
           discomfortRecords: normalizeDiscomfortRecords(
             saved.discomfortRecords
+          ),
+          medicationChanges: normalizeMedicationChanges(
+            saved.medicationChanges
+          ),
+          familyReplies: normalizeFamilyReplies(
+            saved.familyReplies
           )
         };
       },

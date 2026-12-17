@@ -142,6 +142,7 @@ export function DiscomfortRecordCard({
 
   return (
     <section
+      id="discomfort-record"
       className="card card-pad discomfort-record-card"
       aria-labelledby="discomfort-record-title"
     >

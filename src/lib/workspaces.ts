@@ -10,6 +10,8 @@ import {
   normalizeConversations
 } from "./conversationGroups";
 import { normalizeDiscomfortRecords } from "./discomfort";
+import { normalizeMedicationChanges } from "./medicationChanges";
+import { normalizeFamilyReplies } from "./familyCare";
 import type {
   AccountWorkspace,
   AppPreferences,
@@ -60,6 +62,8 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
     auditEvents: [...state.auditEvents],
     familyAlerts: [...state.familyAlerts],
     discomfortRecords: [...(state.discomfortRecords ?? [])],
+    medicationChanges: [...(state.medicationChanges ?? [])],
+    familyReplies: [...(state.familyReplies ?? [])],
     preferences: {
       ...state.preferences,
       customVoices: [...state.preferences.customVoices],
@@ -92,6 +96,8 @@ export function workspacePatch(
   | "auditEvents"
   | "familyAlerts"
   | "discomfortRecords"
+  | "medicationChanges"
+  | "familyReplies"
   | "preferences"
   | "lastLocalSaveAt"
   | "conversationDeletedAt"
@@ -116,6 +122,12 @@ export function workspacePatch(
     familyAlerts: workspace.familyAlerts,
     discomfortRecords: normalizeDiscomfortRecords(
       workspace.discomfortRecords
+    ),
+    medicationChanges: normalizeMedicationChanges(
+      workspace.medicationChanges
+    ),
+    familyReplies: normalizeFamilyReplies(
+      workspace.familyReplies
     ),
     preferences: workspace.preferences,
     lastLocalSaveAt: workspace.lastLocalSaveAt,
@@ -203,6 +215,12 @@ export function workspaceFromCloud(
     familyAlerts: snapshot.familyAlerts || [],
     discomfortRecords: normalizeDiscomfortRecords(
       snapshot.discomfortRecords
+    ),
+    medicationChanges: normalizeMedicationChanges(
+      snapshot.medicationChanges
+    ),
+    familyReplies: normalizeFamilyReplies(
+      snapshot.familyReplies
     ),
     conversationGroups,
     conversations: normalizeConversations(

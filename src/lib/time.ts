@@ -174,6 +174,8 @@ export function getTodayDoses(
   doseId: string;
   recordedAt?: string;
   note?: string;
+  reason?: import("../types").MissedDoseReason;
+  reasonNote?: string;
 }> {
   const key = dateKey(day, timeZone);
   return medications
@@ -196,7 +198,9 @@ export function getTodayDoses(
           status: event?.status ?? "pending",
           doseId,
           recordedAt: event?.updatedAt,
-          note: event?.note
+          note: event?.note,
+          reason: event?.reason,
+          reasonNote: event?.reasonNote
         };
       })
     )

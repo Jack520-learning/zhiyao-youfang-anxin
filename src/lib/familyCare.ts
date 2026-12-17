@@ -1,0 +1,100 @@
+import type {
+  FamilyAlertAcknowledgement,
+  FamilyReply
+} from "../types";
+import { tr } from "./i18n";
+
+const acknowledgements = new Set<FamilyAlertAcknowledgement>([
+  "seen",
+  "contacting",
+  "contacted",
+  "refill_arranged",
+  "sent_to_care",
+  "unable_to_reach"
+]);
+
+export function isFamilyAlertAcknowledgement(
+  value: unknown
+): value is FamilyAlertAcknowledgement {
+  return acknowledgements.has(value as FamilyAlertAcknowledgement);
+}
+
+export function familyAcknowledgementLabel(
+  acknowledgement?: FamilyAlertAcknowledgement
+): string {
+  switch (acknowledgement) {
+    case "seen":
+      return tr("家人已收到");
+    case "contacting":
+      return tr("家人正在联系");
+    case "contacted":
+      return tr("家人已联系老人");
+    case "refill_arranged":
+      return tr("家人已安排开药");
+    case "sent_to_care":
+      return tr("家人已安排送医");
+    case "unable_to_reach":
+      return tr("家人暂时联系不上");
+    default:
+      return "";
+  }
+}
+
+export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
+  if (!Array.isArray(replies)) return [];
+  return replies
+    .filter(
+      (reply): reply is Partial<FamilyReply> =>
+        Boolean(reply) && typeof reply === "object"
+    )
+    .map((reply) => ({
+      id: String(reply.id || "").slice(0, 80),
+      alertId: reply.alertId
+        ? String(reply.alertId).slice(0, 80)
+        : undefined,
+      message: String(reply.message || "").trim().slice(0, 200),
+      createdAt:
+        typeof reply.createdAt === "string" &&
+        Number.isFinite(new Date(reply.createdAt).getTime())
+          ? reply.createdAt
+          : new Date(0).toISOString(),
+      sentBy: String(reply.sentBy || "").slice(0, 30),
+      readAt:
+        typeof reply.readAt === "string" &&
+        Number.isFinite(new Date(reply.readAt).getTime())
+          ? reply.readAt
+          : undefined
+    }))
+    .filter((reply) => reply.id && reply.message)
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt).getTime() -
+        new Date(left.createdAt).getTime()
+    )
+    .slice(0, 100);
+}
+
+export function mergeFamilyReplies(
+  localReplies: FamilyReply[] = [],
+  remoteReplies: FamilyReply[] = []
+): FamilyReply[] {
+  const merged = new Map<string, FamilyReply>();
+  for (const reply of normalizeFamilyReplies(localReplies)) {
+    merged.set(reply.id, reply);
+  }
+  for (const reply of normalizeFamilyReplies(remoteReplies)) {
+    const existing = merged.get(reply.id);
+    merged.set(reply.id, {
+      ...existing,
+      ...reply,
+      readAt: reply.readAt || existing?.readAt
+    });
+  }
+  return Array.from(merged.values())
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt).getTime() -
+        new Date(left.createdAt).getTime()
+    )
+    .slice(0, 100);
+}

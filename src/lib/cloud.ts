@@ -1,7 +1,9 @@
 import type {
   CloudSnapshot,
   EmergencyContact,
-  FamilyAlert
+  FamilyAlert,
+  FamilyAlertAcknowledgement,
+  FamilyReply
 } from "../types";
 import {
   getAppLocale,
@@ -155,7 +157,15 @@ export async function updateFamilyAlertStatus(input: {
   familyCode: string;
   alertId: string;
   handledBy: string;
-}): Promise<void> {
+  handled?: boolean;
+  acknowledgement?: FamilyAlertAcknowledgement;
+  handlingNote?: string;
+  assignedTo?: string;
+  reply?: string;
+}): Promise<{
+  alert: FamilyAlert;
+  reply?: FamilyReply;
+}> {
   const response = await fetch(
     `/api/family/${encodeURIComponent(
       input.familyCode.toUpperCase()
@@ -164,12 +174,20 @@ export async function updateFamilyAlertStatus(input: {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        handled: true,
-        handledBy: input.handledBy
+        handled: input.handled,
+        handledBy: input.handledBy,
+        acknowledgement: input.acknowledgement,
+        handlingNote: input.handlingNote,
+        assignedTo: input.assignedTo,
+        reply: input.reply
       })
     }
   );
   if (!response.ok) throw new Error(`记录状态同步失败：${response.status}`);
+  return (await response.json()) as {
+    alert: FamilyAlert;
+    reply?: FamilyReply;
+  };
 }
 
 export async function updateFamilyRiskReview(input: {

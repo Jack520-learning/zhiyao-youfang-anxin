@@ -82,6 +82,8 @@ export function createInitialState(options?: {
     auditEvents: [auditEvent],
     familyAlerts: [],
     discomfortRecords: [],
+    medicationChanges: [],
+    familyReplies: [],
     preferences: {
       notificationsEnabled: false,
       remindersEnabled: true,

@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { AddMedicationPage } from "./AddMedicationPage";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
+import { MedicationChangeList } from "../components/MedicationChangeList";
 import { isAsNeededFrequency } from "../lib/dosage";
 import { getMedicationSupplyStatus } from "../lib/medicationSupply";
 import { useAppStore } from "../store/useAppStore";
@@ -337,6 +338,7 @@ export function MedicationsPage() {
           })}
         </div>
       )}
+      {!addMode ? <MedicationChangeList /> : null}
     </div>
   );
 }
