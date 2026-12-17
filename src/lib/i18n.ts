@@ -2399,6 +2399,10 @@ Object.assign(translations, {
     en: "Click or double-click to rename",
     ko: "클릭하거나 두 번 클릭하여 이름 변경"
   },
+  "双击修改名称": {
+    en: "Double-click to rename",
+    ko: "두 번 클릭하여 이름 변경"
+  },
   "长按拖动对话": {
     en: "Press and hold to drag the conversation",
     ko: "길게 눌러 대화 끌기"

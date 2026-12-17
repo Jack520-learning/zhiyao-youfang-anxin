@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPage } from "./ChatPage";
 import { useAppStore } from "../store/useAppStore";
 import { createDefaultConversationGroups } from "../lib/conversationGroups";
+import { createInitialState } from "../data/seed";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -425,6 +426,132 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("establishes the requested default group and continues its latest conversation", async () => {
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: "offline" })
+      }))
+    );
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      useAppStore.setState({
+        ...initial,
+        hydrated: true,
+        conversationGroups: initial.conversationGroups.filter(
+          (group) => group.id !== "assistant"
+        ),
+        conversations: [],
+        activeConversationId: "",
+        preferences: {
+          ...initial.preferences,
+          soundEnabled: false
+        }
+      });
+      await act(async () => {
+        root.render(
+          <MemoryRouter
+            initialEntries={["/chat?group=assistant"]}
+          >
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      expect(
+        useAppStore
+          .getState()
+          .conversationGroups.some(
+            (group) => group.id === "assistant"
+          )
+      ).toBe(true);
+      expect(useAppStore.getState().conversations).toHaveLength(0);
+
+      const recommendation =
+        document.querySelector<HTMLButtonElement>(
+          ".ai-recommendation"
+        )!;
+      await act(async () => {
+        recommendation.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(useAppStore.getState().conversations).toHaveLength(1);
+      expect(useAppStore.getState().conversations[0].groupId).toBe(
+        "assistant"
+      );
+
+      const createdAt = "2026-12-17T07:24:00.000Z";
+      useAppStore.setState({
+        ...initial,
+        hydrated: true,
+        conversations: [
+          {
+            id: "same-entry-conversation",
+            title: "上次问药",
+            groupId: "assistant",
+            createdAt,
+            updatedAt: createdAt,
+            messages: [
+              {
+                id: "old-user",
+                role: "user" as const,
+                content: "上次问题",
+                createdAt
+              },
+              {
+                id: "old-assistant",
+                role: "assistant" as const,
+                content: "上次回答",
+                createdAt
+              }
+            ]
+          }
+        ],
+        activeConversationId: "same-entry-conversation",
+        preferences: {
+          ...initial.preferences,
+          soundEnabled: false
+        }
+      });
+      await act(async () => {
+        root.render(
+          <MemoryRouter
+            key="same-entry-reuse"
+            initialEntries={[
+              "/chat?group=assistant&q=接着问一个问题"
+            ]}
+          >
+            <ChatPage />
+          </MemoryRouter>
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      const assistantConversations =
+        useAppStore
+          .getState()
+          .conversations.filter(
+            (conversation) =>
+              conversation.groupId === "assistant"
+          );
+      expect(assistantConversations).toHaveLength(1);
+      expect(
+        assistantConversations[0].messages.some(
+          (message) =>
+            message.content === "接着问一个问题"
+        )
+      ).toBe(true);
+      await act(async () => root.unmount());
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
   it("deletes the last conversation and creates the next one in the same group", async () => {
     const createdAt = "2026-12-17T07:23:00.000Z";
     const customGroup = {
@@ -529,12 +656,17 @@ describe("ChatPage new conversation", () => {
     const assistantSection = document.querySelector<HTMLElement>(
       '[data-chat-group-id="assistant"]'
     )!;
+    const groupTitle = assistantSection.querySelector<HTMLElement>(
+      ".ai-conversation-group-heading strong"
+    )!;
+    await act(async () => groupTitle.click());
+    expect(
+      assistantSection.querySelector(".ai-group-title-input")
+    ).toBeNull();
     await act(async () => {
-      assistantSection
-        .querySelector<HTMLElement>(
-          ".ai-conversation-group-heading strong"
-        )!
-        .click();
+      groupTitle.dispatchEvent(
+        new MouseEvent("dblclick", { bubbles: true })
+      );
     });
     const groupInput = assistantSection.querySelector<HTMLInputElement>(
       ".ai-group-title-input"
@@ -561,6 +693,14 @@ describe("ChatPage new conversation", () => {
       '[data-chat-conversation-id="inline-rename-conversation"] strong'
     )!;
     await act(async () => title.click());
+    expect(
+      document.querySelector(".ai-conversation-title-input")
+    ).toBeNull();
+    await act(async () => {
+      title.dispatchEvent(
+        new MouseEvent("dblclick", { bubbles: true })
+      );
+    });
     const conversationInput =
       document.querySelector<HTMLInputElement>(
         ".ai-conversation-title-input"

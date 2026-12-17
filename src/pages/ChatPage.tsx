@@ -14,7 +14,6 @@ import {
   ExternalLink,
   FileText,
   FolderPlus,
-  GripVertical,
   LoaderCircle,
   Leaf,
   MessageCircleHeart,
@@ -403,6 +402,9 @@ export function ChatPage() {
   );
   const saveIntakeDraft = useAppStore((state) => state.saveIntakeDraft);
   const createConversation = useAppStore((state) => state.createConversation);
+  const ensureConversationGroup = useAppStore(
+    (state) => state.ensureConversationGroup
+  );
   const ensureGroupConversation = useAppStore(
     (state) => state.ensureGroupConversation
   );
@@ -829,11 +831,14 @@ export function ChatPage() {
     ].join("|");
     if (initialQueryHandled.current === signature) return;
     initialQueryHandled.current = signature;
+    const resolvedGroupId = groupId
+      ? ensureConversationGroup(groupId)
+      : "";
     const state = useAppStore.getState();
-    const existingConversation = groupId
+    const existingConversation = resolvedGroupId
       ? latestConversationForGroup(
           state.conversations,
-          groupId,
+          resolvedGroupId,
           state.conversationGroups
         )
       : sortConversationGroup(
@@ -849,7 +854,7 @@ export function ChatPage() {
     const conversationId =
       existingConversation?.id ||
       (shouldCreateConversation
-        ? ensureGroupConversation(groupId)
+        ? ensureGroupConversation(resolvedGroupId)
         : "");
     if (conversationId) {
       setActiveConversation(conversationId);
@@ -862,7 +867,7 @@ export function ChatPage() {
         (conversation) => conversation.id === conversationId
       );
     const selectionGroupId =
-      groupId ||
+      resolvedGroupId ||
       (target?.groupId === UNGROUPED
         ? UNGROUPED
         : target?.groupId
@@ -1035,14 +1040,7 @@ export function ChatPage() {
       liveConversation?.groupId
     );
     const targetConversationId =
-      !liveConversation ||
-      (view === "home" &&
-        liveConversation.messages.some(
-          (message) => message.role === "user"
-        ))
-        ? createConversation(liveGroupId)
-        : liveConversation?.id ||
-          ensureGroupConversation(liveGroupId);
+      liveConversation?.id || createConversation(liveGroupId);
     const createdAt = nowIso();
     addChatMessage(
       {
@@ -1146,14 +1144,7 @@ export function ChatPage() {
     const liveGroupId = currentCreationGroupId(
       liveConversation?.groupId
     );
-    if (
-      !isRegeneration &&
-      (!liveConversation ||
-        (view === "home" &&
-          liveConversation.messages.some(
-            (message) => message.role === "user"
-          )))
-    ) {
+    if (!isRegeneration && !liveConversation) {
       createConversation(liveGroupId);
     }
     setView("conversation");
@@ -2733,7 +2724,10 @@ export function ChatPage() {
       | ((clickEvent: MouseEvent) => void)
       | null = null;
 
-    const findDropTarget = (clientY: number) => {
+    const findDropTarget = (
+      clientX: number,
+      clientY: number
+    ) => {
       const sections = Array.from(
         document.querySelectorAll<HTMLElement>(
           "[data-chat-group-id], [data-chat-ungrouped-id]"
@@ -2779,15 +2773,84 @@ export function ChatPage() {
             section.rect.width > 0
         )
         .sort((left, right) => left.rect.top - right.rect.top);
-      if (!sections.length) return undefined;
-      const containing = sections.find(
+      if (!sections.length) {
+        return {
+          groupId: UNGROUPED,
+          placement: "before" as const
+        };
+      }
+      const resolveSectionTarget = (
+        section: (typeof sections)[number]
+      ) => {
+        const nextRow = section.rows.find(
+          (row) =>
+            clientY < row.rect.top + row.rect.height / 2
+        );
+        if (nextRow) {
+          return {
+            groupId: section.groupId,
+            conversationId: nextRow.conversationId,
+            placement: "before" as const
+          };
+        }
+        const lastRow = section.rows.at(-1);
+        if (lastRow) {
+          return {
+            groupId: section.groupId,
+            conversationId: lastRow.conversationId,
+            placement: "after" as const
+          };
+        }
+        return {
+          groupId: section.groupId,
+          placement: "before" as const
+        };
+      };
+      const list = document.querySelector<HTMLElement>(
+        ".ai-conversation-list"
+      );
+      if (list && list.getBoundingClientRect().width > 0) {
+        const listRect = list.getBoundingClientRect();
+        if (
+          clientX < listRect.left - 12 ||
+          clientX > listRect.right + 12
+        ) {
+          return {
+            groupId: UNGROUPED,
+            placement: "before" as const
+          };
+        }
+      }
+      const ungroupedSection = sections.find(
+        (section) => section.groupId === UNGROUPED
+      );
+      if (
+        ungroupedSection &&
+        clientY >= ungroupedSection.rect.top &&
+        clientY <= ungroupedSection.rect.bottom
+      ) {
+        return resolveSectionTarget(ungroupedSection);
+      }
+      const actualGroups = sections.filter(
+        (section) => section.groupId !== UNGROUPED
+      );
+      const containingGroup = actualGroups.find(
         (section) =>
           clientY >= section.rect.top &&
           clientY <= section.rect.bottom
       );
-      const targetGroup =
-        containing ||
-        [...sections].sort((left, right) => {
+      if (containingGroup) {
+        return resolveSectionTarget(containingGroup);
+      }
+      const lastGroup = actualGroups.at(-1);
+      if (!lastGroup || clientY > lastGroup.rect.bottom + 4) {
+        return {
+          groupId: UNGROUPED,
+          placement: "before" as const
+        };
+      }
+      const nearestGroup = [...actualGroups].sort(
+        (left, right) => {
           const leftDistance = Math.min(
             Math.abs(clientY - left.rect.top),
             Math.abs(clientY - left.rect.bottom)
@@ -2797,30 +2860,9 @@ export function ChatPage() {
             Math.abs(clientY - right.rect.bottom)
           );
           return leftDistance - rightDistance;
-        })[0];
-      const nextRow = targetGroup.rows.find(
-        (row) =>
-          clientY < row.rect.top + row.rect.height / 2
-      );
-      if (nextRow) {
-        return {
-          groupId: targetGroup.groupId,
-          conversationId: nextRow.conversationId,
-          placement: "before" as const
-        };
-      }
-      const lastRow = targetGroup.rows.at(-1);
-      if (lastRow) {
-        return {
-          groupId: targetGroup.groupId,
-          conversationId: lastRow.conversationId,
-          placement: "after" as const
-        };
-      }
-      return {
-        groupId: targetGroup.groupId,
-        placement: "before" as const
-      };
+        }
+      )[0];
+      return resolveSectionTarget(nearestGroup);
     };
 
     const removeClickSuppression = () => {
@@ -2890,7 +2932,10 @@ export function ChatPage() {
           list.scrollTop += 14;
         }
       }
-      const nextTarget = findDropTarget(moveEvent.clientY);
+      const nextTarget = findDropTarget(
+        moveEvent.clientX,
+        moveEvent.clientY
+      );
       conversationDragTargetRef.current = nextTarget;
       setConversationDragTarget(nextTarget);
     };
@@ -3149,11 +3194,7 @@ export function ChatPage() {
             ) : (
               <strong
                 className="ai-inline-rename-target"
-                title={tr("单击或双击修改名称")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  startConversationInlineRename(conversation);
-                }}
+                title={tr("双击修改名称")}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
                   startConversationInlineRename(conversation);
@@ -3176,13 +3217,6 @@ export function ChatPage() {
           </span>
         </div>
         <div className="ai-conversation-actions">
-          <span
-            className="ai-conversation-drag-grip"
-            title={tr("长按拖动对话")}
-            aria-hidden="true"
-          >
-            <GripVertical size={15} />
-          </span>
           <button
             type="button"
             className="ai-conversation-delete"
@@ -4043,10 +4077,6 @@ export function ChatPage() {
                 ) : null}
               </form>
             ) : null}
-            <p className="ai-group-drag-tip">
-              <GripVertical size={13} aria-hidden="true" />
-              {tr("长按组块或对话拖动排序")}
-            </p>
             <div className="ai-conversation-list">
               {groupedConversationSections.map(
                 ({ group, conversations: groupConversations }) => {
@@ -4078,10 +4108,7 @@ export function ChatPage() {
                         beginGroupLongPress(event, group.id)
                       }
                     >
-                      <div
-                        className="ai-conversation-group-heading"
-                        title={tr("长按拖动调整分组位置")}
-                      >
+                      <div className="ai-conversation-group-heading">
                         <button
                           type="button"
                           className="ai-conversation-group-toggle"
@@ -4112,11 +4139,6 @@ export function ChatPage() {
                             />
                           )}
                         </button>
-                        <GripVertical
-                          className="ai-group-drag-grip"
-                          size={14}
-                          aria-hidden="true"
-                        />
                         <span>
                           {editingGroupId === group.id ? (
                             <input
@@ -4161,11 +4183,7 @@ export function ChatPage() {
                           ) : (
                             <strong
                               className="ai-inline-rename-target"
-                              title={tr("单击或双击修改名称")}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                startGroupInlineRename(group);
-                              }}
+                              title={tr("双击修改名称")}
                               onDoubleClick={(event) => {
                                 event.stopPropagation();
                                 startGroupInlineRename(group);
@@ -4319,15 +4337,7 @@ export function ChatPage() {
                                 ) : (
                                   <strong
                                     className="ai-inline-rename-target"
-                                    title={tr(
-                                      "单击或双击修改名称"
-                                    )}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      startConversationInlineRename(
-                                        conversation
-                                      );
-                                    }}
+                                    title={tr("双击修改名称")}
                                     onDoubleClick={(event) => {
                                       event.stopPropagation();
                                       startConversationInlineRename(
@@ -4353,13 +4363,6 @@ export function ChatPage() {
                               </span>
                             </div>
                             <div className="ai-conversation-actions">
-                              <span
-                                className="ai-conversation-drag-grip"
-                                title={tr("长按拖动对话")}
-                                aria-hidden="true"
-                              >
-                                <GripVertical size={15} />
-                              </span>
                               <button
                                 type="button"
                                 className="ai-conversation-delete"
@@ -4459,21 +4462,6 @@ export function ChatPage() {
                       {tr("新建分组")}
                     </button>
                   </div>
-                </div>
-              ) : null}
-              {draggingConversationId ? (
-                <div
-                  className={`ai-conversation-detach-zone ${
-                    conversationDragTarget?.groupId ===
-                      UNGROUPED &&
-                    !conversationDragTarget.conversationId
-                      ? "drop-before"
-                      : ""
-                  }`}
-                  data-chat-ungrouped-id={UNGROUPED}
-                >
-                  <ArrowDown size={15} aria-hidden="true" />
-                  {tr("拖到这里松手，移出分组")}
                 </div>
               ) : null}
               {ungroupedConversations.length ? (
@@ -5061,7 +5049,6 @@ export function ChatPage() {
           }}
           aria-hidden="true"
         >
-          <GripVertical size={16} />
           <span>
             <strong>{tr(draggingGroup.name)}</strong>
             <small>

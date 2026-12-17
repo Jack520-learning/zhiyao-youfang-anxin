@@ -6323,22 +6323,6 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--red);
 }
 
-.ai-group-drag-grip {
-  flex: 0 0 auto;
-  color: var(--muted);
-  opacity: 0.58;
-}
-
-.ai-group-drag-tip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 2px 6px 7px;
-  color: var(--muted);
-  font-size: calc(9px * var(--chat-font-scale));
-  line-height: 1.4;
-}
-
 .ai-conversation-group.is-dragging {
   cursor: grabbing;
   max-height: 56px;
@@ -6426,32 +6410,6 @@ body.chat-conversation-dragging * {
   display: grid;
   gap: 4px;
   margin-bottom: 7px;
-  border-bottom: 1px dashed var(--line);
-  padding-bottom: 7px;
-}
-
-.ai-conversation-detach-zone {
-  display: flex;
-  min-height: 46px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--line));
-  border-radius: 12px;
-  padding: 8px;
-  background: color-mix(in srgb, var(--primary) 6%, transparent);
-  color: var(--primary);
-  font-size: calc(10px * var(--chat-font-scale));
-  font-weight: 700;
-  line-height: 1.4;
-  text-align: center;
-}
-
-.ai-conversation-detach-zone.drop-before {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
 .ai-conversations-empty {
@@ -6547,15 +6505,6 @@ body.chat-conversation-dragging * {
   background: transparent;
   color: var(--muted);
   opacity: 0.62;
-}
-
-.ai-conversation-drag-grip {
-  display: grid;
-  width: 24px;
-  height: 34px;
-  place-items: center;
-  color: var(--muted);
-  opacity: 0.48;
 }
 
 .ai-conversation-delete:hover {
