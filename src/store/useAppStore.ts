@@ -1503,6 +1503,7 @@ export const useAppStore = create<AppStore>()(
             conversationGroups,
             conversations,
             activeConversationId,
+            lastLocalSaveAt: nowIso(),
             riskChecks:
               message.riskCheck &&
               isTrackableRiskCheck(message.riskCheck)
@@ -1536,6 +1537,7 @@ export const useAppStore = create<AppStore>()(
             });
           return {
             conversations: limitRecentConversations(updated),
+            lastLocalSaveAt: nowIso(),
             riskChecks:
               message.riskCheck &&
               isTrackableRiskCheck(message.riskCheck)
@@ -1546,22 +1548,18 @@ export const useAppStore = create<AppStore>()(
       createConversation: (requestedGroupId) => {
         let createdId = "";
         setState((state) => {
-          const normalizedGroups = normalizeConversationGroups(
+          const conversationGroups = normalizeConversationGroups(
             state.conversationGroups
           );
-          const conversationGroups = normalizedGroups.length
-            ? normalizedGroups
-            : createDefaultConversationGroups().filter(
-                (group) =>
-                  group.id === DEFAULT_CONVERSATION_GROUP_ID
-              );
-          const activeGroupId = state.conversations.find(
-            (conversation) => conversation.id === state.activeConversationId
-          )?.groupId;
-          const groupId = resolveConversationGroupId(
-            requestedGroupId || activeGroupId,
-            conversationGroups
-          );
+          const groupId =
+            !requestedGroupId ||
+            requestedGroupId ===
+              UNGROUPED_CONVERSATION_GROUP_ID
+              ? UNGROUPED_CONVERSATION_GROUP_ID
+              : resolveConversationGroupId(
+                  requestedGroupId,
+                  conversationGroups
+                ) || UNGROUPED_CONVERSATION_GROUP_ID;
           const conversation = createConversationRecord(
             "新对话",
             groupId
@@ -1569,10 +1567,7 @@ export const useAppStore = create<AppStore>()(
           const groupPositions = state.conversations
             .filter(
               (item) =>
-                resolveConversationGroupId(
-                  item.groupId,
-                  conversationGroups
-                ) === groupId &&
+                item.groupId === groupId &&
                 typeof item.position === "number"
             )
             .map((item) => item.position as number);
@@ -1594,7 +1589,8 @@ export const useAppStore = create<AppStore>()(
                   conversation,
                   ...limited.slice(0, MAX_RECENT_CONVERSATIONS - 1)
                 ],
-            activeConversationId: conversation.id
+            activeConversationId: conversation.id,
+            lastLocalSaveAt: nowIso()
           };
         });
         return createdId;
@@ -1657,7 +1653,8 @@ export const useAppStore = create<AppStore>()(
           return {
             conversationGroups,
             conversations,
-            activeConversationId: target.id
+            activeConversationId: target.id,
+            lastLocalSaveAt: nowIso()
           };
         });
         return targetId;
@@ -1689,6 +1686,7 @@ export const useAppStore = create<AppStore>()(
           groupId = group.id;
           return {
             conversationGroups: [...conversationGroups, group],
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "新建问药对话分组", {
                 group: name
@@ -1728,6 +1726,7 @@ export const useAppStore = create<AppStore>()(
                 ? { ...item, name }
                 : item
             ),
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "修改问药对话分组名称", {
                 groupId: requestedGroupId,
@@ -1758,6 +1757,7 @@ export const useAppStore = create<AppStore>()(
           reordered.splice(nextIndex, 0, group);
           return {
             conversationGroups: reordered,
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "调整问药对话分组顺序", {
                 groupId: requestedGroupId,
@@ -1802,6 +1802,7 @@ export const useAppStore = create<AppStore>()(
           }
           return {
             conversationGroups: reordered,
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "拖动调整问药对话分组顺序", {
                 groupId: requestedGroupId,
@@ -1877,6 +1878,8 @@ export const useAppStore = create<AppStore>()(
           return {
             conversationGroups: conversationGroupsNext,
             conversations,
+            lastLocalSaveAt: nowIso(),
+            conversationDeletedAt: nowIso(),
             activeConversationId: affectedIds.has(
               state.activeConversationId
             )
@@ -1934,6 +1937,7 @@ export const useAppStore = create<AppStore>()(
                   : conversation
               )
             ),
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "移动问药对话分组", {
                 conversationId,
@@ -2000,6 +2004,7 @@ export const useAppStore = create<AppStore>()(
                   }
                 : conversation
             ),
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "调整问药对话顺序", {
                 conversationId,
@@ -2127,6 +2132,7 @@ export const useAppStore = create<AppStore>()(
                 return conversation;
               })
             ),
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "拖动调整问药对话位置", {
                 conversationId,
@@ -2156,6 +2162,7 @@ export const useAppStore = create<AppStore>()(
                 ? { ...conversation, title }
                 : conversation
             ),
+            lastLocalSaveAt: nowIso(),
             auditEvents: [
               auditEvent("settings-updated", "修改问药对话名称", {
                 conversationId,
@@ -2180,6 +2187,8 @@ export const useAppStore = create<AppStore>()(
           const conversations = limitRecentConversations(remaining);
           return {
             conversations,
+            lastLocalSaveAt: nowIso(),
+            conversationDeletedAt: nowIso(),
             activeConversationId:
               state.activeConversationId === id ||
               !conversations.some(
@@ -2207,7 +2216,8 @@ export const useAppStore = create<AppStore>()(
                     )
                   }
                 : conversation
-            )
+            ),
+            lastLocalSaveAt: nowIso()
           };
         }),
       setConversationMedicineContext: (draft, conversationId) =>
@@ -2232,7 +2242,8 @@ export const useAppStore = create<AppStore>()(
               );
             });
           return {
-            conversations: limitRecentConversations(updated)
+            conversations: limitRecentConversations(updated),
+            lastLocalSaveAt: nowIso()
           };
         }),
       addAuditEvent: (type, summary, metadata) =>
@@ -2378,17 +2389,37 @@ export const useAppStore = create<AppStore>()(
           const familyAlerts = pruneHandledAlerts(
             snapshot.familyAlerts ?? state.familyAlerts
           );
-          const conversationGroups = mergeConversationGroups(
-            state.conversationGroups,
-            snapshot.conversationGroups
+          const hasPendingLocalConversationChanges = Boolean(
+            (state.conversationDeletedAt &&
+              Date.parse(state.conversationDeletedAt) >=
+                Date.parse(snapshot.updatedAt)) ||
+              (state.lastSyncedAt &&
+                state.lastLocalSaveAt &&
+                Date.parse(state.lastLocalSaveAt) >=
+                  Date.parse(snapshot.updatedAt))
           );
-          const conversations = normalizeConversations(
-            preserveLocalConversationImages(
-              snapshot.conversations,
-              state.conversations
-            ) ?? state.conversations,
-            conversationGroups
-          );
+          const conversationGroups =
+            hasPendingLocalConversationChanges
+              ? normalizeConversationGroups(
+                  state.conversationGroups
+                )
+              : mergeConversationGroups(
+                  state.conversationGroups,
+                  snapshot.conversationGroups
+                );
+          const conversations =
+            hasPendingLocalConversationChanges
+              ? normalizeConversations(
+                  state.conversations,
+                  conversationGroups
+                )
+              : normalizeConversations(
+                  preserveLocalConversationImages(
+                    snapshot.conversations,
+                    state.conversations
+                  ) ?? state.conversations,
+                  conversationGroups
+                );
           const activeConversationId = conversations.some(
             (conversation) =>
               conversation.id === state.activeConversationId

@@ -9,10 +9,7 @@ import {
   fetchAdminOverview,
   fetchServerAccounts
 } from "../lib/accountApi";
-import {
-  cloudSnapshotFingerprint,
-  mergeConversationHistory
-} from "../lib/cloudSnapshot";
+import { cloudSnapshotFingerprint } from "../lib/cloudSnapshot";
 import { useAppStore } from "../store/useAppStore";
 import {
   isChatGenerationActive,
@@ -235,10 +232,8 @@ export function useCloudSync() {
           const localSnapshot = useAppStore.getState().getCloudSnapshot();
           const mergedSnapshot = {
             ...error.snapshot,
-            conversations: mergeConversationHistory(
-              error.snapshot.conversations,
-              localSnapshot.conversations
-            )
+            conversations: localSnapshot.conversations,
+            conversationGroups: localSnapshot.conversationGroups
           };
           lastUploadedElderFingerprintRef.current = "";
           useAppStore.getState().mergeFamilySummary(mergedSnapshot);

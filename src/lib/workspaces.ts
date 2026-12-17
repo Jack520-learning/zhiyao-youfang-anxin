@@ -66,6 +66,7 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
       ]
     },
     lastLocalSaveAt: state.lastLocalSaveAt,
+    conversationDeletedAt: state.conversationDeletedAt,
     lastSyncedAt: state.lastSyncedAt,
     cloudRevision: state.cloudRevision
   };
@@ -90,6 +91,7 @@ export function workspacePatch(
   | "familyAlerts"
   | "preferences"
   | "lastLocalSaveAt"
+  | "conversationDeletedAt"
   | "lastSyncedAt"
   | "cloudRevision"
 > {
@@ -111,6 +113,7 @@ export function workspacePatch(
     familyAlerts: workspace.familyAlerts,
     preferences: workspace.preferences,
     lastLocalSaveAt: workspace.lastLocalSaveAt,
+    conversationDeletedAt: workspace.conversationDeletedAt,
     lastSyncedAt: workspace.lastSyncedAt,
     cloudRevision: workspace.cloudRevision
   };

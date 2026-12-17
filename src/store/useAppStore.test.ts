@@ -414,8 +414,39 @@ describe("grouped conversations", () => {
 
     useAppStore.getState().createConversation();
     const recreated = useAppStore.getState();
-    expect(recreated.conversationGroups).toHaveLength(1);
+    expect(recreated.conversationGroups).toEqual([]);
     expect(recreated.conversations).toHaveLength(1);
-    expect(recreated.conversations[0].groupId).toBe("assistant");
+    expect(recreated.conversations[0].groupId).toBe(
+      UNGROUPED_CONVERSATION_GROUP_ID
+    );
+  });
+
+  it("does not restore conversations deleted locally from a stale cloud snapshot", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const staleRemoteSnapshot =
+      useAppStore.getState().getCloudSnapshot();
+
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [],
+      conversationGroups: [],
+      activeConversationId: "",
+      lastSyncedAt: undefined,
+      lastLocalSaveAt: initial.lastLocalSaveAt,
+      conversationDeletedAt: new Date(
+        Date.parse(staleRemoteSnapshot.updatedAt) + 1000
+      ).toISOString()
+    });
+    useAppStore
+      .getState()
+      .mergeFamilySummary(staleRemoteSnapshot);
+
+    expect(useAppStore.getState().conversations).toEqual([]);
+    expect(useAppStore.getState().conversationGroups).toEqual([]);
   });
 });

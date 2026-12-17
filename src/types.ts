@@ -284,6 +284,7 @@ export interface AccountWorkspace {
   familyAlerts: FamilyAlert[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
+  conversationDeletedAt?: string;
   lastSyncedAt?: string;
   cloudRevision?: number;
 }
@@ -309,6 +310,7 @@ export interface AppState {
   familyAlerts: FamilyAlert[];
   preferences: AppPreferences;
   lastLocalSaveAt?: string;
+  conversationDeletedAt?: string;
   lastSyncedAt?: string;
   cloudRevision?: number;
 }
