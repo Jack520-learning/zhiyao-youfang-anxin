@@ -4317,33 +4317,33 @@ export function ChatPage() {
         : "";
     const voiceTranscriptRevealed =
       revealedVoiceTranscriptIds.has(message.id);
-    const voiceTranscriptActions = voiceTranscript ? (
-      <div className="voice-transcript-panel">
-        <button
-          type="button"
-          className="voice-transcript-toggle"
-          aria-expanded={voiceTranscriptRevealed}
-          onClick={() => toggleVoiceTranscript(message.id)}
-        >
-          <FileText size={15} aria-hidden="true" />
-          {voiceTranscriptRevealed
-            ? tr("收起文字")
-            : tr("转文字")}
-        </button>
-        {voiceTranscriptRevealed ? (
-          <>
-            <p>{voiceTranscript}</p>
-            <button
-              type="button"
-              className="voice-transcript-fill"
-              onClick={() => fillVoiceTranscript(voiceTranscript)}
-            >
-              {tr("填入输入框")}
-            </button>
-          </>
-        ) : null}
-      </div>
+    const voiceTranscriptButton = voiceTranscript ? (
+      <button
+        type="button"
+        className="msg-action-btn voice-transcript-toggle"
+        aria-expanded={voiceTranscriptRevealed}
+        onClick={() => toggleVoiceTranscript(message.id)}
+      >
+        <FileText size={14} aria-hidden="true" />
+        {voiceTranscriptRevealed
+          ? tr("收起文字")
+          : tr("转文字")}
+      </button>
     ) : null;
+    const voiceTranscriptExpanded =
+      voiceTranscript && voiceTranscriptRevealed ? (
+        <div className="voice-transcript-panel">
+          <p>{voiceTranscript}</p>
+          <button
+            type="button"
+            className="msg-action-btn voice-transcript-fill"
+            onClick={() => fillVoiceTranscript(voiceTranscript)}
+          >
+            <FileText size={14} aria-hidden="true" />
+            {tr("填入输入框")}
+          </button>
+        </div>
+      ) : null;
     const followUpQuestions =
       message.role === "assistant" && message.content && !isStreaming
         ? buildFollowUpQuestions({
@@ -4414,7 +4414,6 @@ export function ChatPage() {
                   src={message.audioDataUrl}
                   durationMs={message.audioDurationMs}
                 />
-                {voiceTranscriptActions}
               </div>
             ) : (
               <div className="voice-only-message-fallback">
@@ -4425,7 +4424,6 @@ export function ChatPage() {
                     <small>{message.dialectName}</small>
                   ) : null}
                 </span>
-                {voiceTranscriptActions}
               </div>
             )
           ) : (
@@ -4444,6 +4442,7 @@ export function ChatPage() {
             )
           )}
         </div>
+        {voiceTranscriptExpanded}
         {message.imageDataUrls?.length ? (
           <div className="message-image-grid">
             {message.imageDataUrls.map((image, index) => (
@@ -4497,6 +4496,7 @@ export function ChatPage() {
         ) : null}
         {!isStreaming ? (
           <div className="message-actions">
+            {voiceTranscriptButton}
             {message.content ? (
               <button
                 type="button"

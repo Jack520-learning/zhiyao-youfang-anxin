@@ -319,15 +319,21 @@ describe("ChatPage new conversation", () => {
       document.querySelector(".message.user .message-bubble")?.textContent
     ).not.toContain("语音输入（不转文字）");
     expect(audioMessage?.textContent).not.toContain("这个药怎么吃");
-    const transcribeButton = audioMessage?.querySelector<
+    const transcribeButton = document.querySelector<
       HTMLButtonElement
     >(".voice-transcript-toggle");
     expect(transcribeButton?.textContent).toContain("转文字");
+    expect(transcribeButton?.classList.contains("msg-action-btn")).toBe(
+      true
+    );
     await act(async () => transcribeButton?.click());
-    expect(audioMessage?.textContent).toContain("这个药怎么吃");
-    const fillButton = audioMessage?.querySelector<
+    expect(document.body.textContent).toContain("这个药怎么吃");
+    const fillButton = document.querySelector<
       HTMLButtonElement
     >(".voice-transcript-fill");
+    expect(fillButton?.classList.contains("msg-action-btn")).toBe(
+      true
+    );
     await act(async () => fillButton?.click());
     expect(
       document.querySelector<HTMLTextAreaElement>(

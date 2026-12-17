@@ -8667,25 +8667,11 @@ body.chat-conversation-dragging * {
 
 .voice-transcript-panel {
   display: grid;
-  width: clamp(190px, 30vw, 280px);
+  width: min(100%, 520px);
   max-width: 100%;
-  justify-items: end;
+  justify-items: start;
   gap: 6px;
-}
-
-.voice-transcript-toggle,
-.voice-transcript-fill {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--line));
-  border-radius: 999px;
-  padding: 3px 9px;
-  background: var(--surface);
-  color: var(--primary);
-  font-size: calc(11px * var(--font-scale));
-  font-weight: 700;
+  margin-top: 6px;
 }
 
 .voice-transcript-panel p {
@@ -8699,10 +8685,6 @@ body.chat-conversation-dragging * {
   line-height: 1.55;
   text-align: left;
   white-space: pre-wrap;
-}
-
-.voice-transcript-fill {
-  color: var(--muted);
 }
 
 .voice-only-message-fallback {
