@@ -27,6 +27,8 @@ export interface QwenSpeechMetadata {
 
 export interface QwenSpeechOptions {
   detectDialect?: boolean;
+  silenceStopMs?: number;
+  maxDurationMs?: number;
 }
 
 export function useQwenSpeechRecognition(
@@ -43,6 +45,9 @@ export function useQwenSpeechRecognition(
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef(0);
   const holdingRef = useRef(false);
+  const silenceCleanupRef = useRef<(() => void) | undefined>(
+    undefined
+  );
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [interim, setInterim] = useState("");
@@ -58,11 +63,17 @@ export function useQwenSpeechRecognition(
 
   useEffect(() => {
     optionsRef.current = options;
-  }, [options.detectDialect]);
+  }, [
+    options.detectDialect,
+    options.maxDurationMs,
+    options.silenceStopMs
+  ]);
 
   useEffect(() => {
     return () => {
       holdingRef.current = false;
+      silenceCleanupRef.current?.();
+      silenceCleanupRef.current = undefined;
       if (recorderRef.current?.state === "recording") {
         recorderRef.current.stop();
       }
@@ -109,6 +120,8 @@ export function useQwenSpeechRecognition(
         if (event.data.size) chunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
+        silenceCleanupRef.current?.();
+        silenceCleanupRef.current = undefined;
         releaseStream();
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || mimeType || "audio/webm"
@@ -188,6 +201,68 @@ export function useQwenSpeechRecognition(
       recorderRef.current = recorder;
       startedAtRef.current = Date.now();
       recorder.start(180);
+      const silenceStopMs =
+        optionsRef.current.silenceStopMs;
+      const maxDurationMs =
+        optionsRef.current.maxDurationMs;
+      if (
+        typeof silenceStopMs === "number" &&
+        silenceStopMs > 0 &&
+        typeof window !== "undefined"
+      ) {
+        const AudioContextConstructor =
+          window.AudioContext ||
+          (
+            window as typeof window & {
+              webkitAudioContext?: typeof AudioContext;
+            }
+          ).webkitAudioContext;
+        if (AudioContextConstructor) {
+          try {
+            const audioContext = new AudioContextConstructor();
+            const source =
+              audioContext.createMediaStreamSource(stream);
+            const analyser = audioContext.createAnalyser();
+            analyser.fftSize = 1024;
+            source.connect(analyser);
+            const samples = new Uint8Array(analyser.fftSize);
+            let speechStarted = false;
+            let lastVoiceAt = Date.now();
+            const detectionStartedAt = Date.now();
+            const timer = window.setInterval(() => {
+              if (!holdingRef.current) return;
+              analyser.getByteTimeDomainData(samples);
+              let energy = 0;
+              for (const sample of samples) {
+                const normalized = (sample - 128) / 128;
+                energy += normalized * normalized;
+              }
+              const rms = Math.sqrt(energy / samples.length);
+              const now = Date.now();
+              if (rms >= 0.025) {
+                speechStarted = true;
+                lastVoiceAt = now;
+              }
+              if (
+                (speechStarted &&
+                  now - lastVoiceAt >= silenceStopMs) ||
+                (typeof maxDurationMs === "number" &&
+                  maxDurationMs > 0 &&
+                  now - detectionStartedAt >= maxDurationMs)
+              ) {
+                window.clearInterval(timer);
+                stop();
+              }
+            }, 100);
+            silenceCleanupRef.current = () => {
+              window.clearInterval(timer);
+              void audioContext.close().catch(() => undefined);
+            };
+          } catch {
+            silenceCleanupRef.current = undefined;
+          }
+        }
+      }
       setListening(true);
     } catch {
       holdingRef.current = false;
@@ -198,6 +273,8 @@ export function useQwenSpeechRecognition(
 
   function stop() {
     holdingRef.current = false;
+    silenceCleanupRef.current?.();
+    silenceCleanupRef.current = undefined;
     if (recorderRef.current?.state === "recording") {
       recorderRef.current.stop();
     } else {

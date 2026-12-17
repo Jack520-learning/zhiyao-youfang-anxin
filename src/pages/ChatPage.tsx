@@ -539,10 +539,13 @@ export function ChatPage() {
   const [speechNotice, setSpeechNotice] = useState("");
   const [voiceInputMode, setVoiceInputMode] =
     useState<VoiceInputMode>(() =>
+      searchParams.get("wake") === "1" ||
       localStorage.getItem("chat-voice-input-mode") === "voiceOnly"
         ? "voiceOnly"
         : "transcribe"
     );
+  const [continuousVoiceEnabled, setContinuousVoiceEnabled] =
+    useState(() => searchParams.get("wake") === "1");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem("chat-sidebar-width");
@@ -561,6 +564,12 @@ export function ChatPage() {
   const generationRunRef = useRef(0);
   const speechRunRef = useRef(0);
   const regenerationVariationRef = useRef(0);
+  const continuousVoiceRef = useRef(continuousVoiceEnabled);
+  const continuousBusyRef = useRef(false);
+  const continuousRestartTimerRef = useRef(0);
+  const ignoreNextSpeechRef = useRef(false);
+  const sendingRef = useRef(sending);
+  const speechBusyRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -586,6 +595,24 @@ export function ChatPage() {
 
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
+      if (ignoreNextSpeechRef.current) {
+        ignoreNextSpeechRef.current = false;
+        return;
+      }
+      if (continuousVoiceRef.current) {
+        continuousBusyRef.current = true;
+        void submitVoiceOnlyInput(
+          transcript,
+          metadata?.detectedDialect,
+          metadata?.audioDataUrl,
+          metadata?.audioDurationMs,
+          metadata?.emptyAudio
+        ).finally(() => {
+          continuousBusyRef.current = false;
+          scheduleContinuousListen(900);
+        });
+        return;
+      }
       if (voiceInputMode === "voiceOnly") {
         void submitVoiceOnlyInput(
           transcript,
@@ -599,7 +626,13 @@ export function ChatPage() {
         setSpeechNotice("");
       }
     },
-    { detectDialect: voiceInputMode === "voiceOnly" }
+    {
+      detectDialect:
+        voiceInputMode === "voiceOnly" ||
+        continuousVoiceEnabled,
+      silenceStopMs: continuousVoiceEnabled ? 2800 : undefined,
+      maxDurationMs: continuousVoiceEnabled ? 60000 : undefined
+    }
   );
   const activeLocale = getAppLocale();
   const activeDialect = getChineseDialect();
@@ -901,11 +934,58 @@ export function ChatPage() {
 
   useEffect(() => {
     const update = () => {
-      if (getSpeechStatus() === "idle") setSpeakingMessageId("");
+      if (getSpeechStatus() === "idle") {
+        setSpeakingMessageId("");
+        if (continuousVoiceRef.current) {
+          scheduleContinuousListen(700);
+        }
+      }
     };
     window.addEventListener("speech-state-change", update);
     return () => window.removeEventListener("speech-state-change", update);
   }, []);
+
+  useEffect(() => {
+    continuousVoiceRef.current = continuousVoiceEnabled;
+    sendingRef.current = sending;
+    speechBusyRef.current = speech.listening || speech.processing;
+  }, [
+    continuousVoiceEnabled,
+    sending,
+    speech.listening,
+    speech.processing
+  ]);
+
+  useEffect(() => {
+    window.clearTimeout(continuousRestartTimerRef.current);
+    if (!continuousVoiceEnabled) return;
+    setVoiceInputMode("voiceOnly");
+    speech.clearError();
+    if (!speech.supported) {
+      setSpeechNotice(
+        "当前浏览器不支持连续语音输入，请改用文字输入。"
+      );
+      return;
+    }
+    setSpeechNotice(
+      "连续语音对话已开启，请直接说话；停顿约 3 秒后会自动发送。"
+    );
+    window.clearTimeout(continuousRestartTimerRef.current);
+    continuousRestartTimerRef.current = window.setTimeout(() => {
+      stopSpeaking();
+      scheduleContinuousListen(300);
+    }, 650);
+    return () => {
+      window.clearTimeout(continuousRestartTimerRef.current);
+    };
+  }, [continuousVoiceEnabled, speech.supported]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(continuousRestartTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     latestSidebarWidth.current = sidebarWidth;
@@ -956,6 +1036,39 @@ export function ChatPage() {
       document.body.style.userSelect = "";
     };
   }, [isResizing]);
+
+  function scheduleContinuousListen(delay = 700) {
+    window.clearTimeout(continuousRestartTimerRef.current);
+    continuousRestartTimerRef.current = window.setTimeout(() => {
+      if (
+        !continuousVoiceRef.current ||
+        sendingRef.current ||
+        speechBusyRef.current ||
+        continuousBusyRef.current ||
+        getSpeechStatus() !== "idle"
+      ) {
+        return;
+      }
+      stopSpeaking();
+      speech.start();
+    }, delay);
+  }
+
+  function toggleContinuousVoice() {
+    const next = !continuousVoiceEnabled;
+    continuousVoiceRef.current = next;
+    if (!next) {
+      window.clearTimeout(continuousRestartTimerRef.current);
+      continuousBusyRef.current = false;
+      if (speech.listening || speech.processing) {
+        ignoreNextSpeechRef.current = true;
+      }
+      speech.stop();
+      stopSpeaking();
+      setSpeechNotice("已结束连续语音对话。");
+    }
+    setContinuousVoiceEnabled(next);
+  }
 
   async function submitVoiceOnlyInput(
     transcript: string,
@@ -4681,10 +4794,20 @@ export function ChatPage() {
                       ? "不转文字，按输入方言回答和朗读"
                       : "语音转成文字后发送"
                   )}
-                  disabled={!speech.supported || speech.processing}
+                  disabled={
+                    !speech.supported ||
+                    speech.processing ||
+                    continuousVoiceEnabled
+                  }
                   onContextMenu={(event) => event.preventDefault()}
                   onPointerDown={(event) => {
-                    if (event.button !== 0 || speech.listening) return;
+                    if (
+                      event.button !== 0 ||
+                      speech.listening ||
+                      continuousVoiceEnabled
+                    ) {
+                      return;
+                    }
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
                     stopSpeaking();
@@ -4712,7 +4835,10 @@ export function ChatPage() {
                     aria-pressed={voiceInputMode === "transcribe"}
                     title={tr("识别后把文字填入输入框")}
                     onClick={() => {
+                      continuousVoiceRef.current = false;
+                      setContinuousVoiceEnabled(false);
                       if (speech.listening || speech.processing) {
+                        ignoreNextSpeechRef.current = true;
                         speech.stop();
                       }
                       setVoiceInputMode("transcribe");
@@ -4739,6 +4865,26 @@ export function ChatPage() {
                     {tr("不转文字")}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className={`ai-continuous-voice-button ${
+                    continuousVoiceEnabled ? "active" : ""
+                  }`}
+                  aria-pressed={continuousVoiceEnabled}
+                  onClick={toggleContinuousVoice}
+                >
+                  {continuousVoiceEnabled ? (
+                    <Square size={17} aria-hidden="true" />
+                  ) : (
+                    <MessageCircleHeart
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {continuousVoiceEnabled
+                    ? tr("结束连续对话")
+                    : tr("连续语音对话")}
+                </button>
                 <span className="sr-only ai-voice-mode-hint">
                   {tr(
                     voiceInputMode === "voiceOnly"
@@ -4892,7 +5038,15 @@ export function ChatPage() {
             </div>
             </div>
             <div className={`ai-voice-status ${speech.error || speechNotice ? "error" : ""}`} aria-live="polite">
-              {speechNotice
+              {continuousVoiceEnabled
+                ? speech.error
+                  ? speech.error
+                  : speech.processing
+                  ? "正在识别刚才的话，请稍候…"
+                  : speech.listening
+                    ? "正在聆听，说完停顿约 3 秒会自动发送。"
+                    : "连续语音对话已开启，回答朗读结束后会自动继续聆听。"
+                : speechNotice
                 ? speechNotice
                 : speech.error
                 ? speech.error

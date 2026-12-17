@@ -9,6 +9,7 @@ import {
   House,
   LayoutDashboard,
   MessageCircleHeart,
+  Mic,
   Pill,
   RefreshCw,
   ShieldAlert,
@@ -23,6 +24,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
+import { useWakeWord } from "../lib/useWakeWord";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
@@ -99,6 +101,7 @@ export function AppShell() {
   const location = useLocation();
   const [sosOpen, setSosOpen] = useState(false);
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
+  const [wakeArmed, setWakeArmed] = useState(false);
   const [tapToReadEnabled, setTapToReadEnabled] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -113,6 +116,16 @@ export function AppShell() {
   const displayAccountName =
     localizedAccountNames.values[0] ||
     tr("本地账号");
+  const wake = useWakeWord({
+    enabled:
+      role === "elder" &&
+      wakeArmed &&
+      location.pathname !== "/chat",
+    onWake: () => {
+      setWakeArmed(false);
+      navigate("/chat?group=assistant&wake=1");
+    }
+  });
 
   useLayoutEffect(() => {
     document.body.dataset.theme = preferences.highContrast
@@ -337,6 +350,32 @@ export function AppShell() {
               </span>
             </button>
           ) : null}
+          {role === "elder" &&
+          location.pathname !== "/chat" ? (
+            <button
+              type="button"
+              className={`tap-to-read-toggle wake-word-toggle ${
+                wakeArmed && wake.listening ? "active" : ""
+              }`}
+              aria-pressed={wakeArmed}
+              disabled={!wake.supported}
+              onClick={() => setWakeArmed((current) => !current)}
+            >
+              <Mic size={19} aria-hidden="true" />
+              <span>
+                <strong>{tr("语音唤醒“小智小智”")}</strong>
+                <small>
+                  {!wake.supported
+                    ? tr("当前浏览器不支持语音唤醒")
+                    : wakeArmed
+                      ? wake.listening
+                        ? tr("正在等待“小智小智”")
+                        : tr("正在重新监听")
+                      : tr("开启后说出唤醒词进入连续问药")}
+                </small>
+              </span>
+            </button>
+          ) : null}
           <nav className="side-nav">
             {renderSideNavItems(sideNavItems)}
             {role === "elder" ? (
@@ -410,6 +449,24 @@ export function AppShell() {
                 <MessageCircleHeart size={21} aria-hidden="true" />
               </NavLink>
             ) : null}
+            {role === "elder" &&
+            location.pathname !== "/chat" ? (
+              <button
+                type="button"
+                className={`icon-btn wake-word-mobile ${
+                  wakeArmed && wake.listening ? "active" : ""
+                }`}
+                disabled={!wake.supported}
+                aria-label={tr("小智小智语音唤醒")}
+                aria-pressed={wakeArmed}
+                title={tr("小智小智语音唤醒")}
+                onClick={() =>
+                  setWakeArmed((current) => !current)
+                }
+              >
+                <Mic size={20} aria-hidden="true" />
+              </button>
+            ) : null}
             {role !== "admin" ? (
               <button
                 type="button"
@@ -468,6 +525,11 @@ export function AppShell() {
         <HealthProfilePrompt key={sessionAccountId || "signed-out"} />
       ) : null}
       {role !== "admin" ? <SpeechPlaybackDock /> : null}
+      {role === "elder" && wake.error ? (
+        <div className="wake-word-error notice warm" role="alert">
+          {wake.error}
+        </div>
+      ) : null}
 
       <nav
         className="mobile-nav"
