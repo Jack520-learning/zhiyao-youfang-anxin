@@ -2951,6 +2951,8 @@ Object.assign(translations, {
   "已开启": { en: "On", ko: "켜짐" },
   "监听中": { en: "Listening", ko: "듣는 중" },
   "开启后说“小智小智”": { en: "Turn on, then say “小智小智”", ko: "켜고 “小智小智”라고 말하세요" },
+  "打开页面后自动监听": { en: "Starts listening automatically when the page opens", ko: "페이지를 열면 자동으로 듣기 시작" },
+  "已暂停自动化唤醒，点击恢复": { en: "Automatic wake is paused; click to resume", ko: "자동 깨우기가 일시 중지됨, 클릭하면 재개" },
   "正在拨打{name}的电话。": { en: "Calling {name}.", ko: "{name}에게 전화 중입니다." },
   "好的，不做了，您不用着急，我们保持原来的记录。": { en: "Okay, we will not do it. Take your time; everything stays unchanged.", ko: "알겠습니다. 하지 않고 원래 기록을 그대로 두겠습니다. 서두르지 않으셔도 됩니다." },
   "知道您已经确认了，您别着急，我陪您慢慢核对。为了确保没有听错，请再说一次“确认执行”，我才会{action}；如果不想做，直接说“取消”也可以。": { en: "I heard your first confirmation. Take your time; I will check with you gently. To make sure I heard correctly, say “confirm execute” once more before I {action}. You can also say “cancel”.", ko: "첫 확인을 들었습니다. 천천히 다시 확인하겠습니다. 제가 잘못 듣지 않도록 {action} 작업 전에 “최종 확인”을 한 번 더 말해 주세요. 원하지 않으면 “취소”라고 하세요." },

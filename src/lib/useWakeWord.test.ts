@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   containsWakePhrase,
+  isWakeWordEnabledByDefault,
   normalizeWakeText
 } from "./useWakeWord";
 
@@ -18,5 +19,11 @@ describe("voice wake phrase detection", () => {
     expect(containsWakePhrase("小志小志")).toBe(true);
     expect(containsWakePhrase("xiao zhi xiao zhi")).toBe(true);
     expect(containsWakePhrase("今天按时吃药")).toBe(false);
+  });
+
+  it("enables automatic wake by default unless explicitly paused", () => {
+    expect(isWakeWordEnabledByDefault(null)).toBe(true);
+    expect(isWakeWordEnabledByDefault("1")).toBe(true);
+    expect(isWakeWordEnabledByDefault("0")).toBe(false);
   });
 });

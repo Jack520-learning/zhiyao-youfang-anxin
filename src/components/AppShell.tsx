@@ -24,7 +24,10 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
-import { useWakeWord } from "../lib/useWakeWord";
+import {
+  isWakeWordEnabledByDefault,
+  useWakeWord
+} from "../lib/useWakeWord";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
@@ -101,7 +104,15 @@ export function AppShell() {
   const location = useLocation();
   const [sosOpen, setSosOpen] = useState(false);
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
-  const [wakeArmed, setWakeArmed] = useState(false);
+  const [wakeArmed, setWakeArmed] = useState(() => {
+    try {
+      return isWakeWordEnabledByDefault(
+        window.localStorage.getItem("zhiyao-wake-enabled")
+      );
+    } catch {
+      return true;
+    }
+  });
   const [tapToReadEnabled, setTapToReadEnabled] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -118,11 +129,12 @@ export function AppShell() {
     tr("本地账号");
   const wake = useWakeWord({
     enabled:
+      hydrated &&
+      Boolean(sessionAccountId) &&
       role === "elder" &&
       wakeArmed &&
       location.pathname !== "/chat",
     onWake: () => {
-      setWakeArmed(false);
       navigate("/chat?group=assistant&wake=1");
     }
   });
@@ -294,6 +306,20 @@ export function AppShell() {
       return next;
     });
   }
+  function toggleWakeArmed() {
+    setWakeArmed((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(
+          "zhiyao-wake-enabled",
+          next ? "1" : "0"
+        );
+      } catch {
+        // The wake control still works for the current session.
+      }
+      return next;
+    });
+  }
   function navClass({ isActive }: { isActive: boolean }) {
     return isActive ? "active" : "";
   }
@@ -387,9 +413,7 @@ export function AppShell() {
                   }`}
                   aria-pressed={wakeArmed}
                   disabled={!wake.supported}
-                  onClick={() =>
-                    setWakeArmed((current) => !current)
-                  }
+                  onClick={toggleWakeArmed}
                 >
                   <span className="sidebar-assist-icon" aria-hidden="true">
                     <Mic size={18} />
@@ -404,8 +428,8 @@ export function AppShell() {
                         : wakeArmed
                           ? wake.listening
                             ? tr("正在等待“小智小智”")
-                            : tr("正在重新监听")
-                          : tr("开启后说“小智小智”")}
+                            : tr("打开页面后自动监听")
+                          : tr("已暂停自动化唤醒，点击恢复")}
                     </small>
                   </span>
                 </button>
@@ -507,9 +531,7 @@ export function AppShell() {
                 aria-label={tr("小智小智语音唤醒")}
                 aria-pressed={wakeArmed}
                 title={tr("小智小智语音唤醒")}
-                onClick={() =>
-                  setWakeArmed((current) => !current)
-                }
+                onClick={toggleWakeArmed}
               >
                 <Mic size={20} aria-hidden="true" />
               </button>
@@ -572,7 +594,9 @@ export function AppShell() {
         <HealthProfilePrompt key={sessionAccountId || "signed-out"} />
       ) : null}
       {role !== "admin" ? <SpeechPlaybackDock /> : null}
-      {role === "elder" && wake.error ? (
+      {role === "elder" &&
+      location.pathname !== "/chat" &&
+      wake.error ? (
         <div className="wake-word-error notice warm" role="alert">
           {wake.error}
         </div>

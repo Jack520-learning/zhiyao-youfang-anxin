@@ -61,6 +61,12 @@ export function containsWakePhrase(value: string): boolean {
   ].some((phrase) => normalized.includes(phrase));
 }
 
+export function isWakeWordEnabledByDefault(
+  storedValue: string | null
+): boolean {
+  return storedValue !== "0";
+}
+
 export function useWakeWord(options: {
   enabled: boolean;
   onWake: () => void;
@@ -105,6 +111,7 @@ export function useWakeWord(options: {
 
     recognition.onstart = () => {
       if (disposed) return;
+      fatal = false;
       setListening(true);
       setError("");
     };
@@ -150,6 +157,20 @@ export function useWakeWord(options: {
       scheduleRestart();
     };
 
+    const retryAfterGesture = () => {
+      if (disposed || detected || !fatal) return;
+      fatal = false;
+      window.clearTimeout(restartTimer);
+      setError("");
+      try {
+        recognition.start();
+      } catch {
+        scheduleRestart();
+      }
+    };
+    window.addEventListener("pointerdown", retryAfterGesture, true);
+    window.addEventListener("keydown", retryAfterGesture, true);
+
     try {
       recognition.start();
     } catch {
@@ -159,6 +180,16 @@ export function useWakeWord(options: {
     return () => {
       disposed = true;
       window.clearTimeout(restartTimer);
+      window.removeEventListener(
+        "pointerdown",
+        retryAfterGesture,
+        true
+      );
+      window.removeEventListener(
+        "keydown",
+        retryAfterGesture,
+        true
+      );
       try {
         recognition.abort();
       } catch {
