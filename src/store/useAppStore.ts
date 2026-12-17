@@ -1222,9 +1222,20 @@ export const useAppStore = create<AppStore>()(
           };
         }),
       updateProfile: (profile) =>
-        setState((state) => ({
-          profile: { ...state.profile, ...profile }
-        })),
+        setState((state) => {
+          const onlyTimeZone =
+            Object.keys(profile).length > 0 &&
+            Object.keys(profile).every((key) => key === "timeZone");
+          const updatedAt = onlyTimeZone ? undefined : nowIso();
+          return {
+            profile: {
+              ...state.profile,
+              ...profile,
+              ...(updatedAt ? { updatedAt } : {})
+            },
+            ...(updatedAt ? { lastLocalSaveAt: updatedAt } : {})
+          };
+        }),
       updateConsent: (consent) =>
         setState((state) => ({
           consent: { ...state.consent, ...consent },
@@ -2503,6 +2514,7 @@ export const useAppStore = create<AppStore>()(
             healthProfileCompleted: state.profile.healthProfileCompleted,
             healthProfilePromptSeen: state.profile.healthProfilePromptSeen,
             voiceEnabled: state.profile.voiceEnabled,
+            updatedAt: state.profile.updatedAt,
             ...(state.consent.shareMedicationSummary
               ? {
                   sex: state.profile.sex,
@@ -2511,7 +2523,9 @@ export const useAppStore = create<AppStore>()(
                   kidneyFunction: state.profile.kidneyFunction,
                   liverFunction: state.profile.liverFunction,
                   swallowingDifficulty: state.profile.swallowingDifficulty,
-                  alcoholUse: state.profile.alcoholUse
+                  alcoholUse: state.profile.alcoholUse,
+                  medicalRecordSummary:
+                    state.profile.medicalRecordSummary
                 }
               : {})
           },
@@ -2668,6 +2682,11 @@ export const useAppStore = create<AppStore>()(
               state.profile.swallowingDifficulty,
             alcoholUse:
               snapshot.profile.alcoholUse ?? state.profile.alcoholUse,
+            medicalRecordSummary:
+              snapshot.profile.medicalRecordSummary ??
+              state.profile.medicalRecordSummary,
+            updatedAt:
+              snapshot.profile.updatedAt ?? state.profile.updatedAt,
             healthProfileCompleted:
               snapshot.profile.healthProfileCompleted ??
               state.profile.healthProfileCompleted,

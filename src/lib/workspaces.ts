@@ -194,8 +194,13 @@ export function workspaceFromCloud(
       alcoholUse:
         snapshot.profile.alcoholUse ?? workspace.profile.alcoholUse,
       medicalRecordSummary:
+        snapshot.profile.medicalRecordSummary ??
         localProfile?.medicalRecordSummary ??
         workspace.profile.medicalRecordSummary,
+      updatedAt:
+        snapshot.profile.updatedAt ??
+        localProfile?.updatedAt ??
+        workspace.profile.updatedAt,
       healthProfileCompleted:
         snapshot.profile.healthProfileCompleted ??
         Boolean(snapshot.elderName),

@@ -102,6 +102,47 @@ describe("device accessibility preferences", () => {
   });
 });
 
+describe("real-time health profile synchronization", () => {
+  it("includes full health details and update time in the family snapshot", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "SYNC88"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    useAppStore.getState().updateProfile({
+      heightCm: 164,
+      weightKg: 61,
+      kidneyFunction: "moderate",
+      liverFunction: "impaired",
+      swallowingDifficulty: true,
+      alcoholUse: "occasional",
+      medicalRecordSummary: "近期复诊记录：调整了降压药方案"
+    });
+    const snapshot = useAppStore.getState().getCloudSnapshot();
+    expect(snapshot.profile.kidneyFunction).toBe("moderate");
+    expect(snapshot.profile.medicalRecordSummary).toContain("调整了降压药");
+    expect(snapshot.profile.updatedAt).toBeTruthy();
+
+    const familyInitial = createInitialState({
+      role: "family",
+      familyCode: "SYNC88"
+    });
+    useAppStore.setState({ ...familyInitial, hydrated: true });
+    useAppStore.getState().mergeFamilySummary(snapshot);
+    expect(useAppStore.getState().profile).toEqual(
+      expect.objectContaining({
+        heightCm: 164,
+        weightKg: 61,
+        kidneyFunction: "moderate",
+        medicalRecordSummary: "近期复诊记录：调整了降压药方案"
+      })
+    );
+    expect(useAppStore.getState().profile.updatedAt).toBe(
+      snapshot.profile.updatedAt
+    );
+  });
+});
+
 describe("medication supply tracking", () => {
   it("decrements remaining doses when taken and restores them when undone", () => {
     const initial = createInitialState({ role: "elder", familyCode: "ABC123" });

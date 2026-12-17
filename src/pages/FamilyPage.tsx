@@ -21,6 +21,7 @@ import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { FamilyAlertActions } from "../components/FamilyAlertActions";
 import { FamilyEldersOverview } from "../components/FamilyEldersOverview";
+import { FamilyHealthProfileCard } from "../components/FamilyHealthProfileCard";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { formatChineseDate, getTodayDoses } from "../lib/time";
@@ -297,6 +298,8 @@ export function FamilyPage() {
           </div>
         </section>
       </div>
+
+      <FamilyHealthProfileCard profile={profile} />
 
       {consent.shareMissedDose ? (
         <MedicationAdherenceCard

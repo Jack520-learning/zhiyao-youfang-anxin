@@ -237,6 +237,21 @@ export function AdminPage() {
       value: overview?.syncedFamilies ?? 0,
       note: "个家庭摘要",
       icon: Database
+    },
+    {
+      label: "完整健康资料",
+      value: overview?.completedHealthProfiles ?? 0,
+      note: "位老人已建立基础资料",
+      icon: UserRound
+    },
+    {
+      label: "健康协同记录",
+      value:
+        (overview?.discomfortRecords ?? 0) +
+        (overview?.medicationChangeRecords ?? 0) +
+        (overview?.familyReplyRecords ?? 0),
+      note: "条不适、变更与家属回应",
+      icon: Activity
     }
   ];
 
@@ -342,6 +357,7 @@ export function AdminPage() {
             <li>后台管理员：{overview?.adminAccounts ?? 0} 个</li>
             <li>家庭连接码：{overview?.linkedFamilies ?? 0} 个</li>
             <li>风险核查记录：{overview?.riskRecords ?? 0} 条</li>
+            <li>健康资料更新时间：{overview?.lastHealthProfileUpdateAt ? new Date(overview.lastHealthProfileUpdateAt).toLocaleString(getAppLocale()) : "尚未更新"}</li>
             <li>
               最近刷新：
               {overview?.generatedAt

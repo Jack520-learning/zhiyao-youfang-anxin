@@ -383,6 +383,26 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   background: var(--amber);
 }
 
+.mobile-sync-status {
+  display: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.mobile-sync-status.syncing svg {
+  animation: spin 1s linear infinite;
+}
+
+.mobile-sync-status.error,
+.mobile-sync-status.offline {
+  color: var(--amber);
+}
+
 .app-main {
   min-width: 0;
   padding: 28px clamp(22px, 4vw, 54px) 80px;
@@ -5026,6 +5046,10 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
     backdrop-filter: blur(18px);
   }
 
+  .mobile-sync-status {
+    display: grid;
+  }
+
   .mobile-topbar .brand {
     min-height: auto;
     margin: 0;
@@ -6527,6 +6551,65 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   margin-bottom: 18px;
 }
 
+.family-health-profile-card {
+  margin-top: 18px;
+}
+
+.family-health-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.family-health-facts > div {
+  display: grid;
+  gap: 4px;
+  border-radius: 12px;
+  padding: 10px 11px;
+  background: var(--surface-soft);
+}
+
+.family-health-facts span {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.family-health-facts strong {
+  font-size: calc(15px * var(--font-scale));
+}
+
+.family-health-record {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  border-radius: 13px;
+  padding: 11px 12px;
+  background: var(--primary-soft);
+}
+
+.family-health-record strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.family-health-record p {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.family-health-updated {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
 .family-elders-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -6780,6 +6863,10 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 }
 
 @media (max-width: 720px) {
+  .family-health-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .family-reply-list article,
   .admin-audit-list article {
     align-items: stretch;

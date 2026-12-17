@@ -184,6 +184,7 @@ export interface ElderProfile {
   swallowingDifficulty?: boolean;
   alcoholUse?: AlcoholUseStatus;
   medicalRecordSummary?: string;
+  updatedAt?: string;
 }
 
 export interface EmergencyContact {
@@ -413,6 +414,8 @@ export interface CloudSnapshot {
     | "liverFunction"
     | "swallowingDifficulty"
     | "alcoholUse"
+    | "medicalRecordSummary"
+    | "updatedAt"
   >;
   consent: ConsentSettings;
   medications: Medication[];

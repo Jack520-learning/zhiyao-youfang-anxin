@@ -4144,6 +4144,17 @@ const server = createServer(async (request, response) => {
         (total, snapshot) => total + (snapshot.conversations?.length || 0),
         0
       );
+      const healthProfileUpdateTimes = snapshots
+        .map((snapshot) => snapshot.profile?.updatedAt)
+        .filter(
+          (value) =>
+            typeof value === "string" &&
+            Number.isFinite(new Date(value).getTime())
+        )
+        .sort(
+          (left, right) =>
+            new Date(right).getTime() - new Date(left).getTime()
+        );
       return json(response, 200, {
         overview: {
           totalAccounts: allAccounts.length,
@@ -4169,6 +4180,38 @@ const server = createServer(async (request, response) => {
             (total, snapshot) => total + (snapshot.riskChecks?.length || 0),
             0
           ),
+          completedHealthProfiles: snapshots.filter(
+            (snapshot) =>
+              snapshot.profile?.healthProfileCompleted ||
+              Boolean(snapshot.elderName && snapshot.elderName.trim())
+          ).length,
+          medicalRecordSummaries: snapshots.filter(
+            (snapshot) =>
+              String(snapshot.profile?.medicalRecordSummary || "").trim()
+                .length > 0
+          ).length,
+          emergencyContactRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total + (snapshot.emergencyContacts?.length || 0),
+            0
+          ),
+          discomfortRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total + (snapshot.discomfortRecords?.length || 0),
+            0
+          ),
+          medicationChangeRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total + (snapshot.medicationChanges?.length || 0),
+            0
+          ),
+          familyReplyRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total + (snapshot.familyReplies?.length || 0),
+            0
+          ),
+          lastHealthProfileUpdateAt:
+            healthProfileUpdateTimes[0] || null,
           generatedAt: new Date().toISOString()
         },
         accounts: allAccounts

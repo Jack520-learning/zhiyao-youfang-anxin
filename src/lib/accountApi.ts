@@ -173,6 +173,13 @@ export interface AdminOverview {
   handledFamilyAlertRecords: number;
   conversationRecords: number;
   riskRecords: number;
+  completedHealthProfiles: number;
+  medicalRecordSummaries: number;
+  emergencyContactRecords: number;
+  discomfortRecords: number;
+  medicationChangeRecords: number;
+  familyReplyRecords: number;
+  lastHealthProfileUpdateAt?: string | null;
   generatedAt: string;
 }
 

@@ -392,24 +392,22 @@ export function AppShell() {
             {renderSideNavItems(trailingSideNavItems)}
           </nav>
           <div className="side-bottom">
-            {role !== "elder" ? (
-              <div className="sync-pill" aria-live="polite">
-                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {syncStatus === "offline" || syncStatus === "error" ? (
-                    <CloudOff size={17} aria-hidden="true" />
-                  ) : syncStatus === "syncing" ? (
-                    <RefreshCw size={17} aria-hidden="true" />
-                  ) : (
-                    <Cloud size={17} aria-hidden="true" />
-                  )}
-                  {syncLabel(syncStatus)}
-                </span>
-                <span
-                  className={`sync-dot ${syncStatus}`}
-                  aria-hidden="true"
-                />
-              </div>
-            ) : null}
+            <div className="sync-pill" aria-live="polite">
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {syncStatus === "offline" || syncStatus === "error" ? (
+                  <CloudOff size={17} aria-hidden="true" />
+                ) : syncStatus === "syncing" ? (
+                  <RefreshCw size={17} aria-hidden="true" />
+                ) : (
+                  <Cloud size={17} aria-hidden="true" />
+                )}
+                {syncLabel(syncStatus)}
+              </span>
+              <span
+                className={`sync-dot ${syncStatus}`}
+                aria-hidden="true"
+              />
+            </div>
             <button
               className="role-switch"
               type="button"
@@ -440,6 +438,19 @@ export function AppShell() {
             </span>
           </NavLink>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span
+              className={`mobile-sync-status ${syncStatus}`}
+              aria-label={syncLabel(syncStatus)}
+              title={syncLabel(syncStatus)}
+            >
+              {syncStatus === "offline" || syncStatus === "error" ? (
+                <CloudOff size={17} aria-hidden="true" />
+              ) : syncStatus === "syncing" ? (
+                <RefreshCw size={17} aria-hidden="true" />
+              ) : (
+                <Cloud size={17} aria-hidden="true" />
+              )}
+            </span>
             {role === "elder" && location.pathname !== "/chat" ? (
               <NavLink
                 to="/chat?group=assistant"
