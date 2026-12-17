@@ -2893,6 +2893,19 @@ Object.assign(translations, {
   "记录审核人或修改意见": { en: "Record reviewer or requested changes", ko: "검토자 또는 수정 의견 기록" },
   "保存复核结果": { en: "Save Review Result", ko: "검토 결과 저장" },
   "语音唤醒“小智小智”": { en: "Wake with “小智小智”", ko: "“小智小智” 음성 깨우기" },
+  "字体已经是最大了。": { en: "The text is already at its largest size.", ko: "글씨가 이미 가장 큽니다." },
+  "好的，已把字体调到特大字。": { en: "Done. I set the text to extra large.", ko: "완료했습니다. 글씨를 가장 크게 설정했습니다." },
+  "好的，已把字体调到大字。": { en: "Done. I set the text to large.", ko: "완료했습니다. 글씨를 크게 설정했습니다." },
+  "好的，字体已经恢复为标准大小。": { en: "Done. The text is back to standard size.", ko: "완료했습니다. 글씨를 기본 크기로 되돌렸습니다." },
+  "好的，已开启高对比模式。": { en: "Done. High contrast is on.", ko: "완료했습니다. 고대비 모드를 켰습니다." },
+  "好的，已关闭高对比模式。": { en: "Done. High contrast is off.", ko: "완료했습니다. 고대비 모드를 껐습니다." },
+  "好的，已开启自动语音朗读。": { en: "Done. Automatic read-aloud is on.", ko: "완료했습니다. 자동 읽기를 켰습니다." },
+  "好的，已关闭自动语音朗读。": { en: "Done. Automatic read-aloud is off.", ko: "완료했습니다. 자동 읽기를 껐습니다." },
+  "好的，已开启点读。": { en: "Done. Tap-to-read is on.", ko: "완료했습니다. 탭 읽기를 켰습니다." },
+  "好的，已关闭点读。": { en: "Done. Tap-to-read is off.", ko: "완료했습니다. 탭 읽기를 껐습니다." },
+  "已结束连续语音对话。": { en: "Continuous voice chat ended.", ko: "연속 음성 대화를 종료했습니다." },
+  "您当前就在问药识药页面。": { en: "You are already on the Ask & Identify page.", ko: "현재 이미 약 문의·식별 페이지에 있습니다." },
+  "好的，正在打开{page}。": { en: "Done. Opening {page}.", ko: "완료했습니다. {page} 페이지를 엽니다." },
   "当前浏览器不支持语音唤醒": { en: "This browser does not support voice wake", ko: "이 브라우저는 음성 깨우기를 지원하지 않습니다" },
   "正在等待“小智小智”": { en: "Waiting for “小智小智”", ko: "“小智小智” 대기 중" },
   "正在重新监听": { en: "Restarting listening", ko: "다시 듣는 중" },
@@ -2907,8 +2920,7 @@ Object.assign(translations, {
   "连续语音对话已开启，请直接说话；停顿约 3 秒后会自动发送。": { en: "Continuous voice chat is on. Speak directly; after about 3 seconds of silence it sends automatically.", ko: "연속 음성 대화가 켜졌습니다. 바로 말하세요. 약 3초 멈추면 자동 전송됩니다." },
   "正在识别刚才的话，请稍候…": { en: "Recognizing what you just said…", ko: "방금 말씀을 인식하는 중…" },
   "正在聆听，说完停顿约 3 秒会自动发送。": { en: "Listening. Pause for about 3 seconds after speaking to send.", ko: "듣는 중입니다. 말한 뒤 약 3초 멈추면 전송됩니다." },
-  "连续语音对话已开启，回答朗读结束后会自动继续聆听。": { en: "Continuous voice chat is on. Listening resumes after the answer finishes reading.", ko: "연속 음성 대화가 켜져 있습니다. 답변 낭독이 끝나면 다시 듣습니다." },
-  "已结束连续语音对话。": { en: "Continuous voice chat ended.", ko: "연속 음성 대화를 종료했습니다." }
+  "连续语音对话已开启，回答朗读结束后会自动继续聆听。": { en: "Continuous voice chat is on. Listening resumes after the answer finishes reading.", ko: "연속 음성 대화가 켜져 있습니다. 답변 낭독이 끝나면 다시 듣습니다." }
 });
 
 for (const [source, entry] of domainTranslations) {

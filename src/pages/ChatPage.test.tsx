@@ -1525,3 +1525,75 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 });
+
+describe("ChatPage guided page commands", () => {
+  beforeEach(() => {
+    Object.assign(globalThis, { ResizeObserver: ResizeObserverStub });
+    Object.assign(HTMLElement.prototype, { scrollTo: vi.fn() });
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CMD123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        fontScale: "standard"
+      }
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("changes the page font size when the elder asks by text", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(textarea, "字体调大一点");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+
+    expect(useAppStore.getState().preferences.fontScale).toBe(
+      "large"
+    );
+    expect(
+      useAppStore.getState().conversations.flatMap(
+        (conversation) => conversation.messages
+      ).some(
+        (message) =>
+          message.role === "assistant" &&
+          message.content.includes("已把字体调到大字")
+      )
+    ).toBe(true);
+    await act(async () => root.unmount());
+  });
+});

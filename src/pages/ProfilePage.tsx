@@ -502,6 +502,18 @@ export function ProfilePage() {
     []
   );
 
+  useEffect(() => {
+    if (window.location.hash !== "#health-profile") return;
+    const timer = window.setTimeout(() => {
+      const section = document.getElementById("health-profile");
+      if (section instanceof HTMLDetailsElement && role === "elder") {
+        section.open = true;
+      }
+      section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [role]);
+
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(familyCode);
@@ -1506,7 +1518,10 @@ export function ProfilePage() {
             {elderEmergencyContactSummary}
           </details>
 
-          <details className="card card-pad elder-detail-panel">
+          <details
+            id="health-profile"
+            className="card card-pad elder-detail-panel"
+          >
             <summary>
               <UserRound size={24} aria-hidden="true" />
               我的健康资料

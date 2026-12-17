@@ -183,6 +183,26 @@ export function AppShell() {
   }, [role, tapToReadEnabled]);
 
   useEffect(() => {
+    const applyTapToRead = (event: Event) => {
+      const next = Boolean(
+        (event as CustomEvent<boolean>).detail
+      );
+      window.localStorage.setItem(
+        "zhiyao-tap-to-read",
+        next ? "1" : "0"
+      );
+      setTapToReadEnabled(next);
+      if (!next) stopSpeaking();
+    };
+    window.addEventListener("zhiyao-tap-to-read", applyTapToRead);
+    return () =>
+      window.removeEventListener(
+        "zhiyao-tap-to-read",
+        applyTapToRead
+      );
+  }, []);
+
+  useEffect(() => {
     if (role === "admin" || !tapToReadEnabled) return;
     const handleTapToRead = (event: MouseEvent) => {
       if (event.button !== 0) return;

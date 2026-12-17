@@ -89,6 +89,10 @@ import {
 import { buildFollowUpQuestions } from "../lib/followUpQuestions";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import {
+  parseElderPageCommand,
+  type ElderPageCommand
+} from "../lib/pageCommands";
+import {
   nowIso,
   getNextDose,
   getTodayDoses,
@@ -1070,6 +1074,103 @@ export function ChatPage() {
     setContinuousVoiceEnabled(next);
   }
 
+  function executePageCommand(command: ElderPageCommand): {
+    responseKey: string;
+    values?: Record<string, string>;
+  } {
+    const state = useAppStore.getState();
+    if (command.type === "font-size") {
+      const current = state.preferences.fontScale;
+      let next = current;
+      if (command.action === "large") next = "large";
+      if (command.action === "extra-large") {
+        next = "extra-large";
+      }
+      if (command.action === "reset") next = "standard";
+      if (command.action === "up") {
+        next =
+          current === "standard"
+            ? "large"
+            : "extra-large";
+      }
+      if (command.action === "down") {
+        next =
+          current === "extra-large"
+            ? "large"
+            : "standard";
+      }
+      if (next !== current) {
+        updatePreferences({ fontScale: next });
+      }
+      if (next === current && command.action === "up" && current === "extra-large") {
+        return { responseKey: "字体已经是最大了。" };
+      }
+      return {
+        responseKey:
+          next === "extra-large"
+            ? "好的，已把字体调到特大字。"
+            : next === "large"
+              ? "好的，已把字体调到大字。"
+              : "好的，字体已经恢复为标准大小。"
+      };
+    }
+    if (command.type === "high-contrast") {
+      const current = state.preferences.highContrast;
+      const next =
+        command.action === "toggle"
+          ? !current
+          : command.action === "on";
+      if (next !== current) {
+        updatePreferences({ highContrast: next });
+      }
+      return {
+        responseKey: next
+          ? "好的，已开启高对比模式。"
+          : "好的，已关闭高对比模式。"
+      };
+    }
+    if (command.type === "auto-speech") {
+      setAutomaticSpeechEnabled(command.enabled);
+      if (!command.enabled && continuousVoiceRef.current) {
+        toggleContinuousVoice();
+      }
+      return {
+        responseKey: command.enabled
+          ? "好的，已开启自动语音朗读。"
+          : "好的，已关闭自动语音朗读。"
+      };
+    }
+    if (command.type === "tap-to-read") {
+      window.dispatchEvent(
+        new CustomEvent("zhiyao-tap-to-read", {
+          detail: command.enabled
+        })
+      );
+      return {
+        responseKey: command.enabled
+          ? "好的，已开启点读。"
+          : "好的，已关闭点读。"
+      };
+    }
+    if (command.type === "stop-continuous") {
+      if (continuousVoiceRef.current) {
+        toggleContinuousVoice();
+      }
+      return { responseKey: "已结束连续语音对话。" };
+    }
+    if (command.path.startsWith("/chat")) {
+      return { responseKey: "您当前就在问药识药页面。" };
+    }
+    window.setTimeout(
+      () => navigate(command.path),
+      650
+    );
+    return {
+      responseKey: "好的，正在打开{page}。",
+      values: { page: command.pageLabel }
+    };
+  }
+
   async function submitVoiceOnlyInput(
     transcript: string,
     detectedDialect?: string,
@@ -1304,6 +1405,54 @@ export function ChatPage() {
     };
     if (!isRegeneration) {
       addChatMessage(userMessage, targetConversationId);
+    }
+
+    const pageCommand = parseElderPageCommand(clean);
+    if (pageCommand) {
+      const commandResult = executePageCommand(pageCommand);
+      const commandValues =
+        pageCommand.type === "navigate" &&
+        commandResult.values?.page
+          ? {
+              ...commandResult.values,
+              page: translateStaticText(
+                commandResult.values.page,
+                responseLanguage
+              )
+            }
+          : commandResult.values;
+      const commandReply = translateStaticText(
+        commandResult.responseKey,
+        responseLanguage,
+        commandValues
+      );
+      const commandMessageId = createId("chat");
+      addChatMessage(
+        {
+          id: commandMessageId,
+          role: "assistant",
+          content: commandReply,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName:
+            responseCustomDialectName || undefined,
+          answerMode: "quick"
+        },
+        targetConversationId
+      );
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      autoSpeakAnswer(
+        commandMessageId,
+        commandReply,
+        responseLanguage,
+        responseDialect,
+        responseCustomDialectName,
+        voiceOnly
+      );
+      return;
     }
 
     const activeMedications = medications.filter(
