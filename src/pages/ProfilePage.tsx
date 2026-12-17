@@ -1156,6 +1156,49 @@ export function ProfilePage() {
     </>
   );
 
+  const elderEmergencyContactSummary = (
+    <>
+      <div className="section-heading">
+        <div>
+          <h2>紧急联系人</h2>
+          <p>需要修改时，请让家人在家属端操作。</p>
+        </div>
+        <Phone size={22} color="var(--primary)" aria-hidden="true" />
+      </div>
+      {contacts.length ? (
+        <div className="emergency-contact-list">
+          {contacts.map((contact, index) => (
+            <a
+              className="emergency-contact-item"
+              href={`tel:${contact.phone}`}
+              key={contact.id}
+            >
+              <span>
+                <strong>{displayContactName(index)}</strong>
+                <small>
+                  {tr(contact.relation)} ·{" "}
+                  {tr(
+                    contact.kind === "caregiver"
+                      ? "照护者"
+                      : contact.kind === "emergency"
+                        ? "紧急联系人"
+                        : "家属"
+                  )}
+                </small>
+              </span>
+              <span>{contact.phone}</span>
+              <Phone size={18} aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="field-hint">
+          还没有紧急联系人，请让家人在家属端添加。
+        </p>
+      )}
+    </>
+  );
+
   if (role === "elder") {
     return (
       <div className="page profile-page">
@@ -1166,13 +1209,12 @@ export function ProfilePage() {
               {displayProfileName} · {tr("这里只有常用设置")}
             </h1>
             <p className="page-description">
-              常用在外，其余收起；看不清或听不见可用大字和语音。
+              常用设置都在这里；账号、专属音色和多药对账由家人在家属端协助设置。
             </p>
           </div>
         </header>
 
         <div className="elder-settings-stack">
-          <LinkedAccountManager />
           <section className="card card-pad language-settings-card">
             <div className="section-heading">
               <div>
@@ -1204,7 +1246,6 @@ export function ProfilePage() {
                 </p>
               </div>
             </div>
-            {dialectSettingsPanel}
           </section>
           <section className="card card-pad">
             <div className="elder-setting-row" style={{ padding: 0 }}>
@@ -1353,23 +1394,6 @@ export function ProfilePage() {
                       ? tr("继续朗读")
                       : tr("试听当前音色")}
                 </button>
-                <VoiceCloneRecorder
-                  onCreated={addCustomVoice}
-                  customVoices={preferences.customVoices}
-                  selectedVoiceId={preferences.customVoiceId}
-                  onSelect={(voiceId, voiceName) => {
-                    stopSpeaking();
-                    updatePreferences({
-                      customVoiceId: voiceId,
-                      customVoiceName: voiceName,
-                      voiceMode: "custom"
-                    });
-                    setSpeechPlayback("idle");
-                    void previewVoice("custom", voiceId);
-                  }}
-                  onRename={renameCustomVoice}
-                  onDelete={deleteCustomVoice}
-                />
               </div>
             ) : null}
           </section>
@@ -1478,7 +1502,7 @@ export function ProfilePage() {
               复制连接码
             </button>
             <hr style={{ margin: "18px 0", border: 0, borderTop: "1px solid var(--line)" }} />
-            {emergencyContactEditor}
+            {elderEmergencyContactSummary}
           </details>
 
           <details className="card card-pad elder-detail-panel">
@@ -1805,103 +1829,7 @@ export function ProfilePage() {
             )}
           </details>
 
-          <details className="card card-pad elder-detail-panel">
-            <summary>
-              <LockKeyhole size={24} aria-hidden="true" />
-              隐私和数据
-              <span>可导出或删除</span>
-            </summary>
-            <div className="header-actions" style={{ marginTop: 14 }}>
-              <button className="btn" type="button" onClick={downloadData}>
-                <Download size={19} aria-hidden="true" />
-                导出档案
-              </button>
-              <button className="btn" type="button" onClick={logout}>
-                <LogOut size={19} aria-hidden="true" />
-                退出当前账号
-              </button>
-              <button
-                className="btn btn-danger"
-                type="button"
-                onClick={() => {
-                  setCancelPassword("");
-                  setCancelError("");
-                  setCancelAccountOpen(true);
-                }}
-              >
-                <Trash2 size={19} aria-hidden="true" />
-                注销老人账号
-              </button>
-            </div>
-            <details style={{ marginTop: 14 }}>
-              <summary className="text-link">查看最近操作记录</summary>
-              <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                {auditEvents.slice(0, 5).map((event, index) => (
-                  <div className="source-item" key={event.id}>
-                    <strong>
-                      {localizedAuditSummaries.values[index] ||
-                        translateDynamicText(event.summary)}
-                    </strong>
-                    <span>{new Date(event.createdAt).toLocaleString(getAppLocale())}</span>
-                  </div>
-                ))}
-              </div>
-            </details>
-          </details>
         </div>
-        {cancelAccountOpen ? (
-          <div
-            className="modal-backdrop"
-            role="presentation"
-            onMouseDown={() => setCancelAccountOpen(false)}
-          >
-            <section
-              className="modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="cancel-elder-account-title"
-              onMouseDown={(event) => event.stopPropagation()}
-            >
-              <h2 id="cancel-elder-account-title">注销老人账号</h2>
-              <p>
-                注销后会删除当前老人账号、健康资料、用药记录、对话记录和云端家庭摘要。家属账号会保留，但会失去这个家庭的访问权限。
-              </p>
-              <label className="field" style={{ marginTop: 16 }}>
-                <span className="field-label">输入当前老人账号密码确认</span>
-                <input
-                  className="input"
-                  type="password"
-                  value={cancelPassword}
-                  onChange={(event) => setCancelPassword(event.target.value)}
-                  autoComplete="current-password"
-                />
-              </label>
-              {cancelError ? (
-                <p className="auth-error" role="alert">
-                  {tr(cancelError)}
-                </p>
-              ) : null}
-              <div className="modal-actions">
-                <button
-                  className="btn btn-danger"
-                  type="button"
-                  disabled={cancelBusy}
-                  onClick={() => void cancelAccount()}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                  {cancelBusy ? "正在注销" : "确认注销老人账号"}
-                </button>
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() => setCancelAccountOpen(false)}
-                >
-                  取消
-                </button>
-              </div>
-            </section>
-          </div>
-        ) : null}
         <CameraCaptureModal
           open={medicalRecordCameraOpen}
           onClose={() => setMedicalRecordCameraOpen(false)}
