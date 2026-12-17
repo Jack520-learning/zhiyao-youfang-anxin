@@ -13,11 +13,14 @@ import {
 } from "../lib/auth";
 import {
   AccountRequestError,
+  completeServerAssistantLogin,
   createServerLinkedAccount,
   deleteServerAccount,
   loginServerAccount,
   logoutServerAccount,
+  prepareServerAssistantLogin,
   registerServerAccount,
+  resetServerAccountPassword,
   switchServerAccount,
   verifyServerAccountPassword,
   type AccountSessionResponse,
@@ -280,6 +283,26 @@ interface AppActions {
     username: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  prepareAssistantLogin: (input: {
+    displayName: string;
+    role?: UserRole;
+    familyCode?: string;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+    code?: string;
+    ticket?: string;
+    account?: ServerAccount;
+    passwordMasked?: string;
+  }>;
+  completeAssistantLogin: (
+    ticket: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  resetAccountPassword: (input: {
+    username: string;
+    displayName: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   switchAccount: (
     accountId: string,
     options?: { adminPassword?: string }
@@ -821,6 +844,146 @@ export const useAppStore = create<AppStore>()(
           ok: false,
           error: serverError || "账号或密码不正确"
         };
+      },
+      prepareAssistantLogin: async (input) => {
+        try {
+          const prepared = await prepareServerAssistantLogin(
+            input
+          );
+          return {
+            ok: true,
+            ticket: prepared.ticket,
+            account: prepared.account,
+            passwordMasked: prepared.passwordMasked
+          };
+        } catch (error) {
+          return {
+            ok: false,
+            error: toChineseErrorMessage(
+              error,
+              "无法连接账号服务，请检查网络后重试。"
+            ),
+            code:
+              error instanceof AccountRequestError
+                ? error.code
+                : undefined
+          };
+        }
+      },
+      completeAssistantLogin: async (ticket) => {
+        let serverSession: AccountSessionResponse;
+        try {
+          serverSession =
+            await completeServerAssistantLogin(ticket);
+        } catch (error) {
+          return {
+            ok: false,
+            error: toChineseErrorMessage(
+              error,
+              "自动登录没有完成，请重新确认特殊信息。"
+            )
+          };
+        }
+        const state = getState();
+        const accounts = mergeServerAccounts(
+          state.accounts,
+          serverSession.accounts,
+          serverSession.account.id,
+          serverSession.token
+        );
+        const accountIdx = accounts.findIndex(
+          (item) =>
+            item.serverAccountId === serverSession.account.id
+        );
+        if (accountIdx < 0) {
+          return { ok: false, error: "账号数据不完整" };
+        }
+        const account = accounts[accountIdx];
+        const workspaces = saveActiveWorkspace(state);
+        const targetKey = workspaceKey(
+          account.id,
+          account.familyCode
+        );
+        const existingWorkspace = workspaces[targetKey];
+        const targetWorkspace = serverSession.snapshot
+          ? workspaceFromCloud(
+              serverSession.snapshot,
+              serverSession.revision,
+              existingWorkspace?.preferences ?? state.preferences,
+              existingWorkspace?.profile ?? state.profile
+            )
+          : existingWorkspace ||
+            createBlankWorkspace(
+              account.familyCode,
+              state.preferences
+            );
+        setState({
+          ...workspacePatch(targetWorkspace),
+          accounts,
+          workspaces: {
+            ...workspaces,
+            [targetKey]: targetWorkspace
+          },
+          sessionAccountId: account.id,
+          role: account.role,
+          auditEvents: [
+            auditEvent(
+              "settings-updated",
+              `小智按已确认特殊信息自动登录${roleName(account.role)}账号`
+            ),
+            ...targetWorkspace.auditEvents
+          ].slice(0, 100)
+        });
+        return { ok: true };
+      },
+      resetAccountPassword: async ({
+        username,
+        displayName,
+        newPassword
+      }) => {
+        try {
+          const result = await resetServerAccountPassword({
+            username,
+            displayName,
+            newPassword
+          });
+          const normalizedUsername =
+            result.username.trim().toLowerCase();
+          const state = getState();
+          const target = state.accounts.find(
+            (item) =>
+              item.username.trim().toLowerCase() ===
+              normalizedUsername
+          );
+          if (target) {
+            const passwordRecord =
+              await createPasswordRecord(newPassword);
+            const encryptedPassword = await encryptPassword(
+              newPassword,
+              target.username
+            );
+            setState((current) => ({
+              accounts: current.accounts.map((item) =>
+                item.id === target.id
+                  ? {
+                      ...item,
+                      ...passwordRecord,
+                      encryptedPassword
+                    }
+                  : item
+              )
+            }));
+          }
+          return { ok: true };
+        } catch (error) {
+          return {
+            ok: false,
+            error: toChineseErrorMessage(
+              error,
+              "密码重置没有完成，请稍后重试。"
+            )
+          };
+        }
       },
       switchAccount: async (accountId, options) => {
         const state = getState();

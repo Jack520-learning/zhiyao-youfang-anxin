@@ -4176,6 +4176,29 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   gap: 8px;
 }
 
+.assistant-auto-login-preview input[readonly] {
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+  color: var(--ink);
+  cursor: default;
+}
+
+.login-assistant-auto-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--primary);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.login-assistant-reading-status {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  gap: 5px;
+}
+
 .login-assistant-listening-status {
   display: flex;
   align-items: center;
@@ -4203,6 +4226,23 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--muted);
   font-size: calc(11px * var(--font-scale));
   line-height: 1.5;
+}
+
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+
+.auth-forgot-button {
+  border: 0;
+  padding: 4px 2px;
+  background: transparent;
+  color: var(--primary);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .auth-card {

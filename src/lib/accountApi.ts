@@ -19,13 +19,47 @@ export interface AccountSessionResponse {
   revision?: number;
 }
 
+export interface AssistantLoginPreparation {
+  ticket: string;
+  account: ServerAccount;
+  passwordMasked: string;
+  resolvedAt: string;
+}
+
+export interface AssistantLoginSessionResponse
+  extends AccountSessionResponse {
+  autoFilled: {
+    username: string;
+    passwordMasked: string;
+  };
+  matchedAt: string;
+}
+
+export interface AssistantLoginCandidate {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+}
+
 export class AccountRequestError extends Error {
   status: number;
+  code?: string;
+  candidates?: AssistantLoginCandidate[];
 
-  constructor(message: string, status: number) {
+  constructor(
+    message: string,
+    status: number,
+    payload: {
+      code?: string;
+      candidates?: AssistantLoginCandidate[];
+    } = {}
+  ) {
     super(message);
     this.name = "AccountRequestError";
     this.status = status;
+    this.code = payload.code;
+    this.candidates = payload.candidates;
   }
 }
 
@@ -57,11 +91,14 @@ async function accountRequest<T>(
   });
   const payload = (await response.json().catch(() => ({}))) as {
     error?: string;
+    code?: string;
+    candidates?: AssistantLoginCandidate[];
   };
   if (!response.ok) {
     throw new AccountRequestError(
       payload.error || `账号服务请求失败：${response.status}`,
-      response.status
+      response.status,
+      payload
     );
   }
   return payload as T;
@@ -83,6 +120,42 @@ export function loginServerAccount(
   return accountRequest("/api/auth/login", {
     method: "POST",
     body: { username, password }
+  });
+}
+
+export function prepareServerAssistantLogin(input: {
+  displayName: string;
+  role?: UserRole;
+  familyCode?: string;
+}): Promise<AssistantLoginPreparation> {
+  return accountRequest("/api/auth/assistant-lookup", {
+    method: "POST",
+    body: input
+  });
+}
+
+export function completeServerAssistantLogin(
+  ticket: string
+): Promise<AssistantLoginSessionResponse> {
+  return accountRequest("/api/auth/assistant-login", {
+    method: "POST",
+    body: { ticket }
+  });
+}
+
+export function resetServerAccountPassword(input: {
+  username: string;
+  displayName: string;
+  newPassword: string;
+}): Promise<{
+  ok: boolean;
+  username: string;
+  displayName: string;
+  resetAt: string;
+}> {
+  return accountRequest("/api/auth/reset-password", {
+    method: "POST",
+    body: input
   });
 }
 

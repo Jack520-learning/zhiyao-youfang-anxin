@@ -143,6 +143,83 @@ describe("real-time health profile synchronization", () => {
   });
 });
 
+describe("assistant backend login", () => {
+  it("activates the real server session without storing or requiring a plaintext password", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "123321"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [],
+      sessionAccountId: undefined
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            token: "real-assistant-session",
+            account: {
+              id: "server-a-dmin",
+              username: "a_dmin",
+              displayName: "李阿姨",
+              role: "elder",
+              familyCode: "123321",
+              linkedFamilyCodes: ["123321"],
+              createdAt: "2026-01-01T00:00:00.000Z"
+            },
+            accounts: [
+              {
+                id: "server-a-dmin",
+                username: "a_dmin",
+                displayName: "李阿姨",
+                role: "elder",
+                familyCode: "123321",
+                linkedFamilyCodes: ["123321"],
+                createdAt: "2026-01-01T00:00:00.000Z"
+              }
+            ],
+            autoFilled: {
+              username: "a_dmin",
+              passwordMasked: "••••••••"
+            },
+            matchedAt: "2026-12-17T10:05:00.000Z"
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        )
+      )
+    );
+
+    try {
+      const result =
+        await useAppStore
+          .getState()
+          .completeAssistantLogin("assistant-ticket");
+      expect(result.ok).toBe(true);
+      const state = useAppStore.getState();
+      const active = state.accounts.find(
+        (account) =>
+          account.id === state.sessionAccountId
+      );
+      expect(active?.username).toBe("a_dmin");
+      expect(active?.sessionToken).toBe(
+        "real-assistant-session"
+      );
+      expect(active?.encryptedPassword).toBeUndefined();
+      expect(JSON.stringify(state)).not.toContain(
+        "plaintext-password"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("medication supply tracking", () => {
   it("decrements remaining doses when taken and restores them when undone", () => {
     const initial = createInitialState({ role: "elder", familyCode: "ABC123" });

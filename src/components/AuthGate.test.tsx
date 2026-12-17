@@ -12,6 +12,8 @@ import {
 } from "vitest";
 import { createInitialState } from "../data/seed";
 import { useAppStore } from "../store/useAppStore";
+import { speakText, stopSpeaking } from "../lib/speech";
+import type { ServerAccount } from "../lib/accountApi";
 import { AuthGate } from "./AuthGate";
 
 let wakeCallback: (() => void) | undefined;
@@ -20,6 +22,39 @@ let speechCallback:
   | undefined;
 const loginMock = vi.fn(async () => ({ ok: true }));
 const registerMock = vi.fn(async () => ({ ok: true }));
+const prepareAssistantLoginMock = vi.fn<
+  (input: {
+    displayName: string;
+    role?: ServerAccount["role"];
+    familyCode?: string;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+    code?: string;
+    ticket?: string;
+    account?: ServerAccount;
+    passwordMasked?: string;
+  }>
+>(async () => ({
+  ok: false,
+  error: "尚未配置后台测试账号"
+}));
+const completeAssistantLoginMock = vi.fn<
+  (ticket: string) => Promise<{
+    ok: boolean;
+    error?: string;
+  }>
+>(async () => ({ ok: true }));
+const resetPasswordMock = vi.fn<
+  (input: {
+    username: string;
+    displayName: string;
+    newPassword: string;
+  }) => Promise<{
+    ok: boolean;
+    error?: string;
+  }>
+>(async () => ({ ok: true }));
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -58,7 +93,7 @@ vi.mock("../lib/qwenSpeech", () => ({
 
 vi.mock("../lib/speech", () => ({
   getSpeechStatus: () => "idle",
-  speakText: vi.fn(async () => false),
+  speakText: vi.fn(async () => true),
   stopSpeaking: vi.fn()
 }));
 
@@ -80,12 +115,27 @@ describe("AuthGate voice assistant", () => {
     speechCallback = undefined;
     loginMock.mockClear();
     registerMock.mockClear();
+    prepareAssistantLoginMock.mockReset();
+    prepareAssistantLoginMock.mockResolvedValue({
+      ok: false,
+      error: "尚未配置后台测试账号"
+    });
+    completeAssistantLoginMock.mockClear();
+    resetPasswordMock.mockClear();
+    vi.mocked(speakText).mockClear();
+    vi.mocked(speakText).mockResolvedValue(true);
+    vi.mocked(stopSpeaking).mockClear();
     useAppStore.setState({
       ...createInitialState({ role: "elder" }),
       hydrated: true,
       sessionAccountId: undefined,
       loginAccount: loginMock as never,
-      registerAccount: registerMock as never
+      registerAccount: registerMock as never,
+      prepareAssistantLogin:
+        prepareAssistantLoginMock as never,
+      completeAssistantLogin:
+        completeAssistantLoginMock as never,
+      resetAccountPassword: resetPasswordMock as never
     });
   });
 
@@ -93,7 +143,7 @@ describe("AuthGate voice assistant", () => {
     document.body.innerHTML = "";
   });
 
-  it("requires confirmation for page changes and two confirmations for login", async () => {
+  it("confirms identity before auto-filling backend credentials and logging in", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => root.render(<AuthGate />));
     await act(async () => wakeCallback?.());
@@ -141,57 +191,58 @@ describe("AuthGate voice assistant", () => {
     expect(
       document.querySelector(".login-assistant-credential-form")
     ).toBeNull();
+    prepareAssistantLoginMock.mockResolvedValueOnce({
+      ok: true,
+      ticket: "assistant-ticket-1",
+      passwordMasked: "••••••••",
+      account: {
+        id: "server-a-dmin",
+        username: "a_dmin",
+        displayName: "王阿姨",
+        role: "elder",
+        familyCode: "123321",
+        linkedFamilyCodes: ["123321"],
+        createdAt: "2026-01-01T00:00:00.000Z"
+      }
+    });
     await act(async () => speechCallback?.("对"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(prepareAssistantLoginMock).toHaveBeenCalledWith({
+      displayName: "王阿姨"
+    });
+    const autoLoginPreview = document.querySelector(
+      ".assistant-auto-login-preview"
+    );
+    expect(autoLoginPreview?.textContent).toContain("后台自动登录");
     expect(document.body.textContent).toContain(
-      "特殊信息已确认：王阿姨"
+      "后台已实时匹配到账号 a_****"
     );
-    expect(document.body.textContent).toContain("登录信息");
-    const assistantUsernameInput =
+    const autoUsernameInput =
       document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[autocomplete="username"]'
+        ".assistant-auto-login-preview input:not([type])"
       )!;
-    const assistantPasswordInput =
+    const autoPasswordInput =
       document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[autocomplete="current-password"]'
+        '.assistant-auto-login-preview input[type="password"]'
       )!;
-    expect(assistantPasswordInput.type).toBe("password");
+    expect(autoUsernameInput.value).toBe("a_dmin");
+    expect(autoPasswordInput.type).toBe("password");
+    expect(autoPasswordInput.value).not.toContain("secret");
+    expect(document.body.textContent).toContain(
+      "账号和密码已自动填入"
+    );
     await act(async () => {
-      setInputValue(assistantUsernameInput, "wangqian123");
-      setInputValue(assistantPasswordInput, "secret123");
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 700)
+      );
     });
-    const verifyLogin = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "核对登录信息"
+    expect(completeAssistantLoginMock).toHaveBeenCalledWith(
+      "assistant-ticket-1"
     );
-    await act(async () => verifyLogin?.click());
-    expect(document.body.textContent).toContain("wa****");
-    expect(document.body.textContent).toContain("王阿姨");
-    expect(document.body.textContent).not.toContain("secret123");
-    const firstConfirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) => button.textContent?.trim() === "确认执行"
-    );
-    await act(async () => firstConfirm?.click());
     expect(loginMock).not.toHaveBeenCalled();
-
-    const finalConfirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "最终确认登录"
-    );
-    await act(async () => finalConfirm?.click());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(loginMock).toHaveBeenCalledWith(
-      "wangqian123",
-      "secret123"
-    );
     await act(async () => root.unmount());
   });
 
@@ -362,6 +413,132 @@ describe("AuthGate voice assistant", () => {
     expect(
       document.querySelector(".login-assistant-credential-form")
     ).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("supports a real password reset flow from the forgot-password entry", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    const forgotButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "忘记密码"
+    );
+    await act(async () => forgotButton?.click());
+    const nameInput =
+      document.querySelector<HTMLInputElement>(
+        ".login-assistant-name-entry input"
+      )!;
+    await act(async () =>
+      setInputValue(nameInput, "王阿姨")
+    );
+    const confirmNameButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认姓名信息"
+    );
+    await act(async () => confirmNameButton?.click());
+    const confirmName = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认姓名"
+    );
+    await act(async () => confirmName?.click());
+
+    expect(document.body.textContent).toContain(
+      "密码重置信息"
+    );
+    const resetForm = document.querySelector(
+      ".login-assistant-credential-form"
+    )!;
+    const resetUsername =
+      resetForm.querySelector<HTMLInputElement>(
+        'input[autocomplete="username"]'
+      )!;
+    const resetPasswords = Array.from(
+      resetForm.querySelectorAll<HTMLInputElement>(
+        'input[autocomplete="new-password"]'
+      )
+    );
+    expect(resetPasswords).toHaveLength(2);
+    expect(
+      resetPasswords.every((input) => input.type === "password")
+    ).toBe(true);
+    await act(async () => {
+      setInputValue(resetUsername, "a_dmin");
+      setInputValue(resetPasswords[0], "newpass123");
+      setInputValue(resetPasswords[1], "newpass123");
+    });
+    const verifyReset = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "核对密码重置"
+    );
+    await act(async () => verifyReset?.click());
+    expect(document.body.textContent).toContain(
+      "重置账号 a_**** 的密码"
+    );
+    const firstConfirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认执行"
+    );
+    await act(async () => firstConfirm?.click());
+    const finalConfirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "最终确认重置"
+    );
+    await act(async () => finalConfirm?.click());
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(resetPasswordMock).toHaveBeenCalledWith({
+      username: "a_dmin",
+      displayName: "王阿姨",
+      newPassword: "newpass123"
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("reads every assistant answer aloud and can turn listening off", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    expect(speakText).toHaveBeenCalled();
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[0]
+    ).toContain("先确认姓名或称呼");
+
+    const stopListening = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "关闭监听"
+    );
+    await act(async () => stopListening?.click());
+    expect(document.body.textContent).toContain(
+      "语音监听已关闭"
+    );
+    const readAnswer = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "朗读回答"
+    );
+    await act(async () => readAnswer?.click());
+    expect(vi.mocked(speakText)).toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 });

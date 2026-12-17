@@ -32,6 +32,12 @@ describe("login voice assistant commands", () => {
       type: "account-status",
       hasAccount: false
     });
+    expect(parseLoginAssistantCommand("我忘记密码了")).toEqual({
+      type: "reset-password"
+    });
+    expect(parseLoginAssistantCommand("重置密码")).toEqual({
+      type: "reset-password"
+    });
   });
 
   it("recognizes form-field instructions without parsing password content", () => {

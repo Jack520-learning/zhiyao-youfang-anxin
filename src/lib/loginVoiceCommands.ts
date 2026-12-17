@@ -18,6 +18,9 @@ export type LoginAssistantAction =
       type: "clear-fields";
     }
   | {
+      type: "reset-password";
+    }
+  | {
       type: "submit-login";
     }
   | {
@@ -52,6 +55,13 @@ export function parseLoginAssistantCommand(
   }
   if (/清空|重新填写|重置表单|clear|reset|지우|초기화/.test(text)) {
     return { type: "clear-fields" };
+  }
+  if (
+    /忘记密码|忘了密码|找回密码|重置密码|重新设密码|改密码|forgotpassword|resetpassword|비밀번호.{0,4}(찾|재설정|변경)/.test(
+      text
+    )
+  ) {
+    return { type: "reset-password" };
   }
   if (
     /^(我|本人)?(没有账号|没账号|无账号|没有账户|还没有账号|没有注册)/.test(
@@ -193,6 +203,7 @@ export function isAccountSubmitAction(
 ): boolean {
   return (
     action.type === "submit-login" ||
-    action.type === "submit-register"
+    action.type === "submit-register" ||
+    action.type === "reset-password"
   );
 }

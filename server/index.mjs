@@ -52,6 +52,8 @@ let writeQueue = Promise.resolve();
 let dynamicKnowledgeWriteQueue = Promise.resolve();
 const familyEventClients = new Map();
 const adminEventClients = new Set();
+const assistantLoginTickets = new Map();
+const ASSISTANT_LOGIN_TICKET_TTL_MS = 2 * 60 * 1000;
 const runtimeMetrics = {
   serverStartedAt: new Date().toISOString(),
   reminderRuns: 0,
@@ -64,6 +66,31 @@ const runtimeMetrics = {
 const scrypt = promisify(scryptCallback);
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fa5]{3,24}$/u;
+
+function pruneAssistantLoginTickets() {
+  const now = Date.now();
+  for (const [ticket, record] of assistantLoginTickets) {
+    if (!record || record.expiresAt <= now) {
+      assistantLoginTickets.delete(ticket);
+    }
+  }
+}
+
+function compactIdentityText(value) {
+  return String(value || "")
+    .trim()
+    .toLocaleLowerCase("zh-CN")
+    .replace(/\s+/g, "");
+}
+
+function maskedUsername(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (text.length <= 2) return `${text[0] || ""}*`;
+  return `${text.slice(0, 2)}${"*".repeat(
+    Math.min(4, text.length - 2)
+  )}`;
+}
 
 function broadcastFamily(familyCode, payload) {
   const clients = familyEventClients.get(familyCode);
@@ -3793,6 +3820,160 @@ const server = createServer(async (request, response) => {
         accounts: connectedAccounts(account),
         snapshot: accountSnapshot(account),
         revision: accountRevision(account)
+      });
+    }
+
+    if (
+      url.pathname === "/api/auth/assistant-lookup" &&
+      request.method === "POST"
+    ) {
+      const body = await readJson(request, 64 * 1024);
+      const confirmedIdentity = compactIdentityText(body.displayName);
+      const requestedRole =
+        body.role === "admin" ||
+        body.role === "family" ||
+        body.role === "elder"
+          ? body.role
+          : "";
+      const requestedFamilyCode = sanitizeFamilyCode(body.familyCode);
+      if (confirmedIdentity.length < 2) {
+        return json(response, 400, {
+          error: "请先确认完整的姓名或称呼，再匹配账号。"
+        });
+      }
+      let matches = Object.values(database.accounts).filter(
+        (account) =>
+          !account.disabled &&
+          compactIdentityText(account.displayName) ===
+            confirmedIdentity
+      );
+      if (requestedRole) {
+        matches = matches.filter(
+          (account) => account.role === requestedRole
+        );
+      }
+      if (requestedFamilyCode) {
+        matches = matches.filter((account) =>
+          accountCodes(account).includes(requestedFamilyCode)
+        );
+      }
+      if (!matches.length) {
+        return json(response, 404, {
+          error:
+            "后台没有找到与这个姓名或称呼对应的可用账号，请核对特殊信息后重试。"
+        });
+      }
+      if (matches.length > 1) {
+        return json(response, 409, {
+          code: "AMBIGUOUS_ACCOUNT",
+          error:
+            "后台实时匹配到多个同名账号，请补充身份或家庭连接码，再完成自动登录。",
+          candidates: matches.slice(0, 5).map((account) => ({
+            id: account.id,
+            username: maskedUsername(account.username),
+            displayName: account.displayName,
+            role: account.role
+          }))
+        });
+      }
+      pruneAssistantLoginTickets();
+      const account = matches[0];
+      const ticket = randomBytes(24).toString("hex");
+      assistantLoginTickets.set(ticket, {
+        accountId: account.id,
+        expiresAt: Date.now() + ASSISTANT_LOGIN_TICKET_TTL_MS
+      });
+      return json(response, 200, {
+        ticket,
+        account: publicAccount(account),
+        passwordMasked: "••••••••",
+        resolvedAt: new Date().toISOString()
+      });
+    }
+
+    if (
+      url.pathname === "/api/auth/assistant-login" &&
+      request.method === "POST"
+    ) {
+      const body = await readJson(request, 64 * 1024);
+      const ticket = String(body.ticket || "").trim();
+      pruneAssistantLoginTickets();
+      const pending = assistantLoginTickets.get(ticket);
+      if (!pending) {
+        return json(response, 401, {
+          error: "自动登录凭证已失效，请重新确认特殊信息。"
+        });
+      }
+      assistantLoginTickets.delete(ticket);
+      const account = Object.values(database.accounts).find(
+        (item) => item.id === pending.accountId
+      );
+      if (!account || account.disabled) {
+        return json(response, 403, {
+          error: "对应账号当前不可用，请联系后台管理员。"
+        });
+      }
+      const token = issueSession(account.id);
+      await saveDatabase();
+      return json(response, 200, {
+        token,
+        account: publicAccount(account),
+        accounts: connectedAccounts(account),
+        snapshot: accountSnapshot(account),
+        revision: accountRevision(account),
+        autoFilled: {
+          username: account.username,
+          passwordMasked: "••••••••"
+        },
+        matchedAt: new Date().toISOString()
+      });
+    }
+
+    if (
+      url.pathname === "/api/auth/reset-password" &&
+      request.method === "POST"
+    ) {
+      const body = await readJson(request, 64 * 1024);
+      const username = normalizeUsername(body.username);
+      const confirmedIdentity = compactIdentityText(body.displayName);
+      const newPassword = String(body.newPassword || "");
+      const account = database.accounts[username];
+      if (
+        !account ||
+        account.disabled ||
+        !confirmedIdentity ||
+        compactIdentityText(account.displayName) !==
+          confirmedIdentity
+      ) {
+        return json(response, 404, {
+          error:
+            "账号与已确认的姓名或称呼不匹配，密码尚未修改。"
+        });
+      }
+      if (newPassword.length < 6) {
+        return json(response, 400, {
+          error: "新密码至少需要 6 位。"
+        });
+      }
+      const passwordRecord = await hashAccountPassword(newPassword);
+      account.passwordSalt = passwordRecord.passwordSalt;
+      account.passwordHash = passwordRecord.passwordHash;
+      for (const [token, session] of Object.entries(database.sessions)) {
+        if (session.accountId === account.id) {
+          delete database.sessions[token];
+        }
+      }
+      for (const [ticket, record] of assistantLoginTickets) {
+        if (record.accountId === account.id) {
+          assistantLoginTickets.delete(ticket);
+        }
+      }
+      await saveDatabase();
+      return json(response, 200, {
+        ok: true,
+        username: account.username,
+        displayName: account.displayName,
+        resetAt: new Date().toISOString()
       });
     }
 
