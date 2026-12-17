@@ -4472,7 +4472,11 @@ export function ChatPage() {
               ) : null}
               {ungroupedConversations.length ? (
                 <div
-                  className="ai-standalone-conversations"
+                  className={`ai-standalone-conversations ${
+                    groupedConversationSections.length
+                      ? "has-group-separator"
+                      : ""
+                  }`}
                   data-chat-ungrouped-id={UNGROUPED}
                 >
                   {ungroupedConversations.map((conversation) =>

@@ -732,7 +732,7 @@ function HomeSearch() {
   function askAi() {
     const keyword = query.trim();
     if (!keyword) return;
-    navigate(chatPathForGroup("assistant", { query: keyword }));
+    navigate(chatPathForGroup("home", { query: keyword }));
   }
 
   return (

@@ -454,7 +454,7 @@ describe("ChatPage new conversation", () => {
         ...initial,
         hydrated: true,
         conversationGroups: initial.conversationGroups.filter(
-          (group) => group.id !== "assistant"
+          (group) => group.id !== "home"
         ),
         conversations: [],
         activeConversationId: "",
@@ -466,7 +466,7 @@ describe("ChatPage new conversation", () => {
       await act(async () => {
         root.render(
           <MemoryRouter
-            initialEntries={["/chat?group=assistant"]}
+            initialEntries={["/chat?group=home"]}
           >
             <ChatPage />
           </MemoryRouter>
@@ -476,7 +476,7 @@ describe("ChatPage new conversation", () => {
         useAppStore
           .getState()
           .conversationGroups.some(
-            (group) => group.id === "assistant"
+            (group) => group.id === "home"
           )
       ).toBe(true);
       expect(useAppStore.getState().conversations).toHaveLength(0);
@@ -491,7 +491,7 @@ describe("ChatPage new conversation", () => {
       });
       expect(useAppStore.getState().conversations).toHaveLength(1);
       expect(useAppStore.getState().conversations[0].groupId).toBe(
-        "assistant"
+        "home"
       );
 
       const createdAt = "2026-12-17T07:24:00.000Z";
@@ -502,7 +502,7 @@ describe("ChatPage new conversation", () => {
           {
             id: "same-entry-conversation",
             title: "上次问药",
-            groupId: "assistant",
+            groupId: "home",
             createdAt,
             updatedAt: createdAt,
             messages: [
@@ -532,7 +532,7 @@ describe("ChatPage new conversation", () => {
           <MemoryRouter
             key="same-entry-reuse"
             initialEntries={[
-              "/chat?group=assistant&q=接着问一个问题"
+              "/chat?group=home&q=接着问一个问题"
             ]}
           >
             <ChatPage />
@@ -545,7 +545,7 @@ describe("ChatPage new conversation", () => {
           .getState()
           .conversations.filter(
             (conversation) =>
-              conversation.groupId === "assistant"
+              conversation.groupId === "home"
           );
       expect(assistantConversations).toHaveLength(1);
       expect(
@@ -1305,6 +1305,11 @@ describe("ChatPage new conversation", () => {
           '[data-chat-ungrouped-id] [data-chat-conversation-id="ungroup-me"]'
         )
       ).not.toBeNull();
+      expect(
+        document
+          .querySelector(".ai-standalone-conversations")
+          ?.classList.contains("has-group-separator")
+      ).toBe(true);
       expect(document.body.textContent).not.toContain("未分组");
       expect(document.querySelector(".modal")).toBeNull();
     } finally {

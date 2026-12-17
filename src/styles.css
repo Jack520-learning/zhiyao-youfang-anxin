@@ -6411,6 +6411,13 @@ body.chat-conversation-dragging * {
   margin-bottom: 7px;
 }
 
+.ai-standalone-conversations.has-group-separator {
+  margin-top: 7px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--line) 52%, transparent);
+  padding-top: 8px;
+}
+
 .ai-conversations-empty {
   display: grid;
   justify-items: center;
