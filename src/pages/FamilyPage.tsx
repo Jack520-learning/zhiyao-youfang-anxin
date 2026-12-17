@@ -424,16 +424,24 @@ export function FamilyPage() {
         <section className="card card-pad" style={{ marginTop: 16 }}>
           <div className="section-heading">
             <div>
-              <h2>家人收到的即时信息</h2>
-              <p>老人主动报告不舒服或紧急求助时会出现在这里。</p>
+              <h2>{tr("家人收到的即时信息")}</h2>
+              <p>
+                {tr(
+                  "老人主动求助、请家人开药或记录身体不适时，这里会显示最新信息。"
+                )}
+              </p>
             </div>
             <BellRing size={22} color="var(--red)" aria-hidden="true" />
           </div>
           <div style={{ display: "grid", gap: 9 }}>
             {openAlerts.slice(0, 5).map((alert) => {
               const copy = localizeFamilyAlertForScenario(alert);
+              const isRefill = alert.type === "refill";
               return (
-              <div className="risk-card high" key={alert.id}>
+              <div
+                className={`risk-card ${isRefill ? "medium" : "high"}`}
+                key={alert.id}
+              >
                 <div className="message-risk-top">
                   <h3>{copy.title}</h3>
                   <span className="record-time">
@@ -450,7 +458,7 @@ export function FamilyPage() {
                   onClick={() => void markHandled(alert.id)}
                 >
                   <CheckCircle2 size={18} aria-hidden="true" />
-                  标记已处理
+                  {isRefill ? tr("已联系开药或处理") : tr("标记已处理")}
                 </button>
               </div>
               );
@@ -458,7 +466,7 @@ export function FamilyPage() {
             {!openAlerts.length ? (
               <div className="notice">
                 <CheckCircle2 size={20} aria-hidden="true" />
-                当前没有待处理的不舒服或紧急求助记录。
+                {tr("当前没有待处理的不适、求助或开药提醒。")}
               </div>
             ) : null}
           </div>

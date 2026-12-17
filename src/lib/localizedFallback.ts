@@ -16,6 +16,7 @@ import {
 } from "./i18n";
 import { localizeQueryForRuleAnalysis } from "./queryLanguage";
 import { localizeDrugNameFromDictionary } from "./nameDictionaries";
+import { formatRefillAlertCopy } from "./refill";
 import {
   DIALECT_DOSE_CONFIRMATIONS,
   dialectProfileForId
@@ -841,6 +842,9 @@ export function localizeRiskCheckForScenario(
 export function localizeFamilyAlertForScenario(
   alert: FamilyAlert
 ): { title: string; message: string } {
+  if (alert.type === "refill") {
+    return formatRefillAlertCopy(alert);
+  }
   const locale = getAppLocale();
   const dialect = getChineseDialect();
   if (locale === "zh-CN" && dialect === "mandarin") {

@@ -1005,7 +1005,22 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   background: var(--red-soft);
 }
 
-.supply-alert-row > span:first-child {
+.supply-alert-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.supply-alert-open > span:first-child {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -1025,10 +1040,24 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   flex: 0 0 auto;
 }
 
+.supply-refill-button {
+  min-width: 148px;
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
 @media (max-width: 680px) {
   .supply-alert-row {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
+  }
+
+  .supply-alert-open {
+    width: 100%;
+  }
+
+  .supply-refill-button {
+    width: 100%;
   }
 }
 

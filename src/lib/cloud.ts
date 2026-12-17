@@ -1,4 +1,8 @@
-import type { CloudSnapshot, EmergencyContact } from "../types";
+import type {
+  CloudSnapshot,
+  EmergencyContact,
+  FamilyAlert
+} from "../types";
 import {
   getAppLocale,
   getChineseDialect,
@@ -33,6 +37,37 @@ export async function sendConcernAlert(input: {
     body: JSON.stringify(input)
   });
   if (!response.ok) throw new Error("家属提醒发送失败");
+}
+
+export async function sendFamilyAlert(input: {
+  familyCode: string;
+  elderName: string;
+  alert: Pick<
+    FamilyAlert,
+    | "id"
+    | "type"
+    | "title"
+    | "message"
+    | "referenceId"
+    | "medicationName"
+    | "remainingDoses"
+    | "daysRemaining"
+    | "urgent"
+  >;
+}): Promise<FamilyAlert> {
+  const response = await fetch("/api/family-alert", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      familyCode: input.familyCode,
+      elderName: input.elderName,
+      ...input.alert
+    })
+  });
+  if (!response.ok) throw new Error("家属提醒发送失败");
+  const payload = (await response.json()) as { alert?: FamilyAlert };
+  if (!payload.alert) throw new Error("家属提醒没有返回记录");
+  return payload.alert;
 }
 
 export async function syncCloudSnapshot(

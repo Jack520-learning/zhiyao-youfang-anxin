@@ -449,6 +449,36 @@ const translations: Record<string, TranslationEntry> = {
   "尚未确认": { en: "Unconfirmed", ko: "미확인" },
   "漏服记录": { en: "Missed Dose Records", ko: "누락 복약 기록" },
   "药快吃完了": { en: "Medicine Running Low", ko: "약이 곧 떨어집니다" },
+  "当前药物": { en: "current medicine", ko: "현재 약" },
+  "请帮老人给{name}开药，药快吃完了。": {
+    en: "Please help refill {name}; the medicine is running low.",
+    ko: "약이 떨어져 가니 {name} 처방을 도와주세요."
+  },
+  "请给{name}开药：只剩 {count} 次，按当前计划今天或明天可能吃完。": {
+    en: "Please refill {name}: only {count} doses remain, which may run out today or tomorrow.",
+    ko: "{name} 처방이 필요합니다. {count}회만 남아 오늘이나 내일 떨어질 수 있습니다."
+  },
+  "请给{name}开药：只剩 {count} 次，按当前计划约够 {days} 天。": {
+    en: "Please refill {name}: only {count} doses remain, about {days} days on the current schedule.",
+    ko: "{name} 처방이 필요합니다. {count}회 남아 현재 일정으로 약 {days}일분입니다."
+  },
+  "请帮老人给{name}开药，只剩 {count} 次。": {
+    en: "Please help refill {name}; only {count} doses remain.",
+    ko: "{name} 처방을 도와주세요. {count}회 남았습니다."
+  },
+  "请家人开药": { en: "Ask Family to Refill", ko: "가족에게 처방 요청" },
+  "正在通知家人…": {
+    en: "Notifying family…",
+    ko: "가족에게 알리는 중…"
+  },
+  "已提醒家人": {
+    en: "Family Notified",
+    ko: "가족에게 알림 완료"
+  },
+  "已保存，等待同步": {
+    en: "Saved; Waiting to Sync",
+    ko: "저장됨, 동기화 대기"
+  },
   "准备开药": { en: "Prepare Refill", ko: "처방 준비" },
   "尽快开药": { en: "Refill Soon", ko: "빠른 처방 필요" },
   "本周用药小结": { en: "Weekly Medication Summary", ko: "이번 주 복약 요약" },
@@ -456,6 +486,18 @@ const translations: Record<string, TranslationEntry> = {
   "今日已确认服药": { en: "Confirmed Today", ko: "오늘 복용 확인" },
   "需要家人处理": { en: "Needs Family Attention", ko: "가족 확인 필요" },
   "今日服药动态": { en: "Today's Dose Updates", ko: "오늘의 복약 현황" },
+  "老人主动求助、请家人开药或记录身体不适时，这里会显示最新信息。": {
+    en: "The latest information appears here when the older adult requests help, asks for a refill, or records discomfort.",
+    ko: "어르신이 도움·처방을 요청하거나 몸이 불편하다고 기록하면 최신 정보가 여기에 표시됩니다."
+  },
+  "已联系开药或处理": {
+    en: "Refill Contacted or Handled",
+    ko: "처방 연락 또는 처리 완료"
+  },
+  "当前没有待处理的不适、求助或开药提醒。": {
+    en: "There are no pending discomfort, help, or refill requests.",
+    ko: "처리 대기 중인 불편, 도움, 처방 요청이 없습니다."
+  },
   "最先需要处理": { en: "Priority Items", ko: "우선 확인 항목" },
   "复诊摘要": { en: "Visit Summary", ko: "진료 요약" },
   "紧急联系": { en: "Emergency Contacts", ko: "긴급 연락처" },

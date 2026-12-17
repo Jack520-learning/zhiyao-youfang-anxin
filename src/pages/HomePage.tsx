@@ -26,10 +26,17 @@ import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
+import {
+  createRefillAlert,
+  findPendingRefillAlert
+} from "../lib/refill";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
-import { sendConcernAlert } from "../lib/cloud";
+import {
+  sendConcernAlert,
+  sendFamilyAlert
+} from "../lib/cloud";
 import { createId } from "../lib/ids";
 import { matchMedicines } from "../catalog/retrieval";
 import { searchHerbs } from "../catalog/herbs";
@@ -67,6 +74,7 @@ export function HomePage() {
   const cancelDoseRecord = useAppStore((state) => state.cancelDoseRecord);
   const riskChecks = useAppStore((state) => state.riskChecks);
   const familyCode = useAppStore((state) => state.familyCode);
+  const familyAlerts = useAppStore((state) => state.familyAlerts);
   const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
   const preferences = useAppStore((state) => state.preferences);
@@ -94,6 +102,10 @@ export function HomePage() {
     timeZone: profile.timeZone
   });
   const supplyAlerts = getMedicationSupplyAlerts(medications);
+  const pendingRefillIds = familyAlerts
+    .filter((alert) => alert.type === "refill" && !alert.handledAt)
+    .map((alert) => alert.referenceId)
+    .filter((id): id is string => Boolean(id));
   const activeMedicationNames = Array.from(
     new Set([
       ...(nextDose ? [nextDose.medication.name] : []),
@@ -226,6 +238,32 @@ export function HomePage() {
     }
   }
 
+  async function requestRefill(
+    supply: (typeof supplyAlerts)[number]
+  ): Promise<"sent" | "queued"> {
+    if (
+      findPendingRefillAlert(familyAlerts, supply.medicationId)
+    ) {
+      return "sent";
+    }
+    const alert = createRefillAlert({
+      id: createId("refill"),
+      supply
+    });
+    addFamilyAlert(alert);
+    try {
+      const syncedAlert = await sendFamilyAlert({
+        familyCode,
+        elderName: displayProfileName,
+        alert
+      });
+      addFamilyAlert(syncedAlert);
+      return "sent";
+    } catch {
+      return "queued";
+    }
+  }
+
   if (!nextDose) {
     return (
       <div className="page">
@@ -342,6 +380,8 @@ export function HomePage() {
           onOpenMedication={(medicationId) =>
             navigate(`/medications/${medicationId}`)
           }
+          onRequestRefill={requestRefill}
+          requestedMedicationIds={pendingRefillIds}
         />
         <ProactiveRiskPanel />
       </div>
@@ -646,6 +686,8 @@ export function HomePage() {
         onOpenMedication={(medicationId) =>
           navigate(`/medications/${medicationId}`)
         }
+        onRequestRefill={requestRefill}
+        requestedMedicationIds={pendingRefillIds}
       />
       <ProactiveRiskPanel />
     </div>

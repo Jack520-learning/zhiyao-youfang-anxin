@@ -260,12 +260,17 @@ export interface LearnedDialect {
 
 export interface FamilyAlert {
   id: string;
-  type: "concern" | "sos";
+  type: "concern" | "sos" | "refill";
   title: string;
   message: string;
   createdAt: string;
   handledAt?: string;
   handledBy?: string;
+  referenceId?: string;
+  medicationName?: string;
+  remainingDoses?: number;
+  daysRemaining?: number | null;
+  urgent?: boolean;
 }
 
 export interface AccountWorkspace {

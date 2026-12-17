@@ -783,6 +783,50 @@ function localizedConcernPush(record, snapshot, elderName) {
   };
 }
 
+function localizedRefillRequestPush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const medicationName = String(body.medicationName || "").slice(0, 80);
+  const remaining = Number.isFinite(Number(body.remainingDoses))
+    ? Math.max(0, Math.floor(Number(body.remainingDoses)))
+    : null;
+  const days = Number.isFinite(Number(body.daysRemaining))
+    ? Math.max(0, Math.ceil(Number(body.daysRemaining)))
+    : null;
+  const urgent = body.urgent === true || (days !== null && days <= 1);
+  const elderName =
+    String(body.elderName || snapshot.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "The older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  if (scenario.locale === "en-US") {
+    return {
+      title: "Medicine Refill Requested",
+      body: `${elderName} asks for help refilling ${medicationName}${
+        remaining !== null ? `, with ${remaining} doses left` : ""
+      }. ${urgent ? "Contact the doctor or pharmacist as soon as possible." : "Please arrange a refill in advance."}`
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: "약 처방 도움 요청",
+      body: `${elderName}님이 ${medicationName} 처방을 도와달라고 요청했습니다${
+        remaining !== null ? ` (${remaining}회 남음)` : ""
+      }. ${urgent ? "가능한 한 빨리 의사나 약사에게 문의하세요." : "미리 처방을 준비해 주세요."}`
+    };
+  }
+  return {
+    title: "药快吃完了",
+    body:
+      remaining !== null
+        ? `${elderName}请您帮忙给${medicationName}开药，只剩 ${remaining} 次${
+            days !== null ? `，按当前计划约够 ${days} 天` : ""
+          }。`
+        : "老人请您帮忙安排开药，请打开家属摘要查看详情。"
+  };
+}
+
 function localizedSosPush(record, snapshot, body) {
   const scenario = notificationScenario(record, snapshot);
   const elderName =
@@ -4271,6 +4315,86 @@ const server = createServer(async (request, response) => {
       }
       await saveDatabase();
       return json(response, 200, { ok: true });
+    }
+
+    if (url.pathname === "/api/family-alert" && request.method === "POST") {
+      const body = await readJson(request, 256 * 1024);
+      const familyCode = sanitizeFamilyCode(body.familyCode);
+      if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
+      const family = database.families[familyCode];
+      if (!family?.snapshot) {
+        return json(response, 404, { error: "尚未找到老人同步摘要" });
+      }
+      const type = String(body.type || "");
+      if (type !== "refill") {
+        return json(response, 400, { error: "不支持的提醒类型" });
+      }
+      if (family.snapshot.consent?.shareMedicationSummary === false) {
+        return json(response, 403, { error: "老人尚未授权共享用药提醒" });
+      }
+      const existing = (family.snapshot.familyAlerts || []).find(
+        (item) => item.id === body.id
+      );
+      if (existing) {
+        return json(response, 200, { ok: true, alert: existing });
+      }
+      const requestedId = String(body.id || "");
+      const alertId = /^[a-zA-Z0-9_-]{8,80}$/.test(requestedId)
+        ? requestedId
+        : `family-${Date.now()}-${randomBytes(3).toString("hex")}`;
+      const remaining = Number(body.remainingDoses);
+      const days = Number(body.daysRemaining);
+      const alert = {
+        id: alertId,
+        type: "refill",
+        title: String(body.title || "药快吃完了").slice(0, 80),
+        message: String(
+          body.message ||
+            "老人请您帮忙安排开药，请打开家属摘要查看详情。"
+        ).slice(0, 500),
+        createdAt: new Date().toISOString(),
+        referenceId: String(body.referenceId || "").slice(0, 80),
+        medicationName: String(body.medicationName || "").slice(0, 80),
+        remainingDoses: Number.isFinite(remaining)
+          ? Math.max(0, Math.floor(remaining))
+          : undefined,
+        daysRemaining: Number.isFinite(days) ? Math.max(0, days) : null,
+        urgent: body.urgent === true
+      };
+      family.snapshot.familyAlerts = pruneHandledAlerts([
+        alert,
+        ...(family.snapshot.familyAlerts || []).filter(
+          (item) => item.id !== alert.id
+        )
+      ]).slice(0, 100);
+      family.snapshot.updatedAt = alert.createdAt;
+      family.revision = (family.revision || 0) + 1;
+      const subscriptions = family.subscriptions || [];
+      for (const record of subscriptions.filter(
+        (item) => item.role === "family"
+      )) {
+        const copy = localizedRefillRequestPush(
+          record,
+          family.snapshot,
+          { ...body, elderName: body.elderName || family.snapshot.elderName }
+        );
+        const valid = await sendPush(record.subscription, {
+          title: copy.title,
+          body: copy.body,
+          url: "/family",
+          tag: alert.id,
+          locale: notificationScenario(record, family.snapshot).locale
+        });
+        if (!valid) record.invalid = true;
+      }
+      family.subscriptions = subscriptions.filter((record) => !record.invalid);
+      await saveDatabase();
+      broadcastFamily(familyCode, {
+        type: "update",
+        revision: family.revision || 0,
+        familyCode
+      });
+      return json(response, 200, { ok: true, alert });
     }
 
     if (url.pathname === "/api/concern" && request.method === "POST") {
