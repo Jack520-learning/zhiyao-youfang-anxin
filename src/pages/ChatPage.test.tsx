@@ -434,6 +434,60 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("creates a composer new conversation under Ask & Identify by default", async () => {
+    const createdAt = "2026-12-17T07:22:00.000Z";
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "GRP123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversationGroups: initial.conversationGroups.filter(
+        (group) => group.id !== "assistant"
+      ),
+      conversations: [
+        {
+          id: "current-home-conversation",
+          title: "当前今日问药对话",
+          groupId: "home",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "current-home-conversation"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=home"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const composerAdd = document.querySelector<HTMLButtonElement>(
+      '.ai-composer-leading button[aria-label="开始新对话"]'
+    );
+    expect(composerAdd).not.toBeNull();
+    await act(async () => composerAdd!.click());
+    const state = useAppStore.getState();
+    expect(
+      state.conversationGroups.some(
+        (group) => group.id === "assistant"
+      )
+    ).toBe(true);
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === state.activeConversationId
+      )?.groupId
+    ).toBe("assistant");
+
+    await act(async () => root.unmount());
+  });
+
   it("establishes the requested default group and continues its latest conversation", async () => {
     const originalFetch = globalThis.fetch;
     vi.stubGlobal(

@@ -2500,10 +2500,7 @@ export function ChatPage() {
     speech.stop();
     const explicitGroupId =
       groupId && groupId !== UNGROUPED
-        ? resolveConversationGroupId(
-            groupId,
-            conversationGroups
-          )
+        ? ensureConversationGroup(groupId)
         : "";
     const targetGroupId = explicitGroupId || UNGROUPED;
     const createdId = createConversation(targetGroupId);
@@ -4658,7 +4655,7 @@ export function ChatPage() {
                   type="button"
                   aria-label={tr("开始新对话")}
                   title={tr("新建对话")}
-                  onClick={() => startNewConversation()}
+                  onClick={() => startNewConversation("assistant")}
                 >
                   <Plus size={21} aria-hidden="true" />
                 </button>
