@@ -5154,6 +5154,50 @@ export function ChatPage() {
           <div className="ai-composer">
             <div className="ai-search-field">
               <span className="sr-only">{tr("输入您想问的用药问题")}</span>
+              <div
+                className="ai-composer-mode-dock"
+                role="group"
+                aria-label={tr("连续语音与聊天模式")}
+              >
+                <button
+                  type="button"
+                  className={`ai-mode-dock-button continuous ${
+                    continuousVoiceEnabled ? "active" : ""
+                  }`}
+                  aria-pressed={continuousVoiceEnabled}
+                  onClick={toggleContinuousVoice}
+                >
+                  {continuousVoiceEnabled ? (
+                    <Square size={16} aria-hidden="true" />
+                  ) : (
+                    <MessageCircleHeart
+                      size={17}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {continuousVoiceEnabled
+                    ? tr("结束连续对话")
+                    : tr("连续语音对话")}
+                </button>
+                <button
+                  type="button"
+                  className={`ai-mode-dock-button chat ${
+                    chatModeEnabled ? "active" : ""
+                  }`}
+                  aria-pressed={chatModeEnabled}
+                  onClick={() =>
+                    setCompanionChatMode(!chatModeEnabled)
+                  }
+                >
+                  <MessageCircleHeart
+                    size={17}
+                    aria-hidden="true"
+                  />
+                  {chatModeEnabled
+                    ? tr("退出聊天")
+                    : tr("聊天模式")}
+                </button>
+              </div>
               <textarea
                 ref={composerInputRef}
                 rows={1}
@@ -5238,93 +5282,43 @@ export function ChatPage() {
                     <Mic size={21} aria-hidden="true" />
                   )}
                 </button>
-                <div
-                  className="ai-composer-mode-group"
-                  role="group"
-                  aria-label={tr("语音与聊天模式")}
-                >
-                <div
-                  className="ai-voice-mode-switch ai-composer-voice-mode"
-                  role="group"
-                  aria-label={tr("语音输入方式")}
-                >
-                  <button
-                    type="button"
-                    className={
-                      voiceInputMode === "transcribe" ? "active" : ""
-                    }
-                    aria-pressed={voiceInputMode === "transcribe"}
-                    title={tr("识别后把文字填入输入框")}
-                    onClick={() => {
-                      continuousVoiceRef.current = false;
-                      setContinuousVoiceEnabled(false);
-                      if (speech.listening || speech.processing) {
-                        ignoreNextSpeechRef.current = true;
-                        speech.stop();
-                      }
-                      setVoiceInputMode("transcribe");
-                      speech.clearError();
-                    }}
-                  >
-                    {tr("转文字")}
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      voiceInputMode === "voiceOnly" ? "active" : ""
-                    }
-                    aria-pressed={voiceInputMode === "voiceOnly"}
-                    title={tr("不转文字，按输入方言回答和朗读")}
-                    onClick={() => {
-                      if (speech.listening || speech.processing) {
-                        speech.stop();
-                      }
-                      setVoiceInputMode("voiceOnly");
-                      speech.clearError();
-                    }}
-                  >
-                    {tr("不转文字")}
-                  </button>
-                </div>
                 <button
                   type="button"
-                  className={`ai-continuous-voice-button ${
-                    continuousVoiceEnabled ? "active" : ""
+                  className={`ai-voice-transcript-toggle ${
+                    voiceInputMode === "voiceOnly"
+                      ? "voice-only"
+                      : ""
                   }`}
-                  aria-pressed={continuousVoiceEnabled}
-                  onClick={toggleContinuousVoice}
-                >
-                  {continuousVoiceEnabled ? (
-                    <Square size={17} aria-hidden="true" />
-                  ) : (
-                    <MessageCircleHeart
-                      size={18}
-                      aria-hidden="true"
-                    />
+                  aria-pressed={voiceInputMode === "voiceOnly"}
+                  title={tr(
+                    voiceInputMode === "voiceOnly"
+                      ? "当前不转文字，点击切换为转文字"
+                      : "当前转文字，点击切换为不转文字"
                   )}
-                  {continuousVoiceEnabled
-                    ? tr("结束连续对话")
-                    : tr("连续语音对话")}
-                </button>
-                <button
-                  type="button"
-                  className={`ai-chat-mode-button ${
-                    chatModeEnabled ? "active" : ""
-                  }`}
-                  aria-pressed={chatModeEnabled}
-                  onClick={() =>
-                    setCompanionChatMode(!chatModeEnabled)
-                  }
+                  onClick={() => {
+                    const next =
+                      voiceInputMode === "transcribe"
+                        ? "voiceOnly"
+                        : "transcribe";
+                    continuousVoiceRef.current = false;
+                    setContinuousVoiceEnabled(false);
+                    if (speech.listening || speech.processing) {
+                      ignoreNextSpeechRef.current = true;
+                      speech.stop();
+                    }
+                    setVoiceInputMode(next);
+                    speech.clearError();
+                  }}
                 >
-                  <MessageCircleHeart
-                    size={18}
-                    aria-hidden="true"
-                  />
-                  {chatModeEnabled
-                    ? tr("退出聊天")
-                    : tr("聊天模式")}
+                  {voiceInputMode === "voiceOnly" ? (
+                    <Volume2 size={17} aria-hidden="true" />
+                  ) : (
+                    <FileText size={17} aria-hidden="true" />
+                  )}
+                  {voiceInputMode === "voiceOnly"
+                    ? tr("不转文字")
+                    : tr("转文字")}
                 </button>
-                </div>
                 <span className="sr-only ai-voice-mode-hint">
                   {tr(
                     voiceInputMode === "voiceOnly"

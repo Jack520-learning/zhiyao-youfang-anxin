@@ -8139,6 +8139,51 @@ body.chat-conversation-dragging * {
   box-shadow: 0 0 0 3px rgba(15, 107, 85, 0.12);
 }
 
+.ai-composer-mode-dock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 4px 2px;
+}
+
+.ai-mode-dock-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 11px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.ai-mode-dock-button:hover {
+  border-color: #becdc5;
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.ai-mode-dock-button.continuous.active {
+  border-color: color-mix(in srgb, var(--amber) 42%, var(--line));
+  background: color-mix(in srgb, var(--amber) 15%, var(--surface));
+  color: #805619;
+}
+
+.ai-mode-dock-button.chat.active {
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--line));
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.ai-composer-mode-dock + textarea {
+  padding-top: 5px;
+}
+
 .ai-composer-actions,
 .ai-tool-group,
 .ai-send-group {
@@ -8281,6 +8326,32 @@ body.chat-conversation-dragging * {
 
 .ai-round-tool:hover {
   background: var(--surface-soft);
+}
+
+.ai-voice-transcript-toggle {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.ai-voice-transcript-toggle:hover {
+  border-color: #becdc5;
+  color: var(--ink);
+}
+
+.ai-voice-transcript-toggle.voice-only {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .ai-skill-picker {
@@ -8538,6 +8609,18 @@ body.chat-conversation-dragging * {
 
   .ai-composer-mode-group {
     order: 10;
+  }
+}
+
+@media (max-width: 680px) {
+  .ai-composer-mode-dock {
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 5px;
+  }
+
+  .ai-mode-dock-button {
+    flex: 0 0 auto;
   }
 }
 

@@ -233,24 +233,19 @@ describe("ChatPage new conversation", () => {
       );
     });
 
-    const transcribe = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".ai-voice-mode-switch button"
-      )
-    ).find((button) => button.textContent?.trim() === "转文字");
-    const voiceOnly = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".ai-voice-mode-switch button"
-      )
-    ).find((button) => button.textContent?.trim() === "不转文字");
-    expect(transcribe).toBeTruthy();
-    expect(voiceOnly).toBeTruthy();
-    expect(voiceOnly?.closest(".ai-composer-leading")).not.toBeNull();
+    const voiceModeToggle =
+      document.querySelector<HTMLButtonElement>(
+        ".ai-voice-transcript-toggle"
+      );
+    expect(voiceModeToggle).toBeTruthy();
+    expect(voiceModeToggle?.textContent?.trim()).toBe("转文字");
+    expect(voiceModeToggle?.closest(".ai-composer-leading")).not.toBeNull();
     expect(document.querySelector(".ai-voice-mode-row")).toBeNull();
-    expect(transcribe?.getAttribute("aria-pressed")).toBe("true");
+    expect(voiceModeToggle?.getAttribute("aria-pressed")).toBe("false");
 
-    await act(async () => voiceOnly!.click());
-    expect(voiceOnly?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => voiceModeToggle!.click());
+    expect(voiceModeToggle?.textContent?.trim()).toBe("不转文字");
+    expect(voiceModeToggle?.getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem("chat-voice-input-mode")).toBe(
       "voiceOnly"
     );
@@ -1719,6 +1714,12 @@ describe("ChatPage guided page commands", () => {
       button.textContent?.includes("聊天模式")
     );
     expect(chatModeButton).toBeTruthy();
+    expect(
+      document.querySelectorAll(
+        ".ai-composer-mode-dock .ai-mode-dock-button"
+      )
+    ).toHaveLength(2);
+    expect(document.querySelector(".ai-composer-mode-group")).toBeNull();
     await act(async () => chatModeButton!.click());
     expect(localStorage.getItem("zhiyao-chat-mode")).toBe("1");
 
