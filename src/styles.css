@@ -6422,28 +6422,36 @@ body.chat-conversation-dragging * {
   font-size: calc(10px * var(--chat-font-scale));
 }
 
-.ai-conversation-group-ungrouped {
-  margin-top: 4px;
-  border-top: 2px dashed var(--line);
-  padding-top: 8px;
+.ai-standalone-conversations {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 7px;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 7px;
 }
 
-.ai-conversation-group-ungrouped.is-active-drop-zone {
+.ai-conversation-detach-zone {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
   border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--line));
   border-radius: 12px;
-  padding: 7px;
-  background: color-mix(in srgb, var(--primary) 5%, transparent);
+  padding: 8px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  color: var(--primary);
+  font-size: calc(10px * var(--chat-font-scale));
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
 }
 
-.ai-conversation-group-ungrouped .ai-conversation-group-heading {
-  cursor: default;
-}
-
-.ai-ungrouped-drop-icon {
-  flex: 0 0 auto;
-  margin-left: 4px;
-  color: var(--muted);
-  opacity: 0.62;
+.ai-conversation-detach-zone.drop-before {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
 .ai-conversations-empty {

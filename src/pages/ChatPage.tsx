@@ -1031,9 +1031,8 @@ export function ChatPage() {
       (conversation) =>
         conversation.id === state.activeConversationId
     );
-    const liveGroupId = resolveConversationGroupId(
-      liveConversation?.groupId || selectedGroupId,
-      conversationGroups
+    const liveGroupId = currentCreationGroupId(
+      liveConversation?.groupId
     );
     const targetConversationId =
       !liveConversation ||
@@ -1144,9 +1143,8 @@ export function ChatPage() {
         (conversation) =>
           conversation.id === useAppStore.getState().activeConversationId
       );
-    const liveGroupId = resolveConversationGroupId(
-      liveConversation?.groupId || selectedGroupId,
-      conversationGroups
+    const liveGroupId = currentCreationGroupId(
+      liveConversation?.groupId
     );
     if (
       !isRegeneration &&
@@ -1891,12 +1889,7 @@ export function ChatPage() {
     );
     const targetConversationId =
       livePhotoConversation?.id ||
-      createConversation(
-        resolveConversationGroupId(
-          selectedGroupId,
-          conversationGroups
-        )
-      );
+      createConversation(currentCreationGroupId());
     addChatMessage({
       id: createId("chat"),
       role: "user",
@@ -2313,6 +2306,17 @@ export function ChatPage() {
     );
   }
 
+  function currentCreationGroupId(liveGroupId?: string) {
+    const candidate = liveGroupId || selectedGroupId;
+    if (!candidate || candidate === UNGROUPED) return UNGROUPED;
+    return (
+      resolveConversationGroupId(
+        candidate,
+        conversationGroups
+      ) || UNGROUPED
+    );
+  }
+
   function beginGroupLongPress(
     event: ReactPointerEvent<HTMLElement>,
     groupId: string
@@ -2503,34 +2507,28 @@ export function ChatPage() {
 
   function startNewConversation(groupId?: string) {
     speech.stop();
-    const candidateGroupId =
-      groupId &&
-      groupId !== UNGROUPED
-        ? groupId
-        : activeConversation?.groupId &&
-            activeConversation.groupId !== UNGROUPED
-          ? activeConversation.groupId
-          : selectedGroupId &&
-              selectedGroupId !== UNGROUPED
-            ? selectedGroupId
-            : conversationGroups[0]?.id;
-    const targetGroupId = candidateGroupId
-      ? resolveConversationGroupId(
-          candidateGroupId,
-          conversationGroups
-        )
-      : undefined;
+    const explicitGroupId =
+      groupId && groupId !== UNGROUPED
+        ? resolveConversationGroupId(
+            groupId,
+            conversationGroups
+          )
+        : "";
+    const targetGroupId = explicitGroupId || UNGROUPED;
     const createdId = createConversation(targetGroupId);
     const stateAfterCreate = useAppStore.getState();
     const createdConversation = stateAfterCreate.conversations.find(
       (conversation) => conversation.id === createdId
     );
-    const createdGroupId = resolveConversationGroupId(
-      createdConversation?.groupId,
-      stateAfterCreate.conversationGroups
-    );
+    const createdGroupId =
+      createdConversation?.groupId === UNGROUPED
+        ? UNGROUPED
+        : resolveConversationGroupId(
+            createdConversation?.groupId,
+            stateAfterCreate.conversationGroups
+          );
     setSelectedGroupId(createdGroupId);
-    if (createdGroupId) {
+    if (createdGroupId && createdGroupId !== UNGROUPED) {
       expandConversationGroup(createdGroupId);
     }
     sessionStorage.removeItem("chat-open-conversation");
@@ -3990,7 +3988,7 @@ export function ChatPage() {
                   type="button"
                   aria-label={tr("新建对话")}
                   title={tr("新建对话")}
-                  onClick={() => startNewConversation(activeGroupId)}
+                  onClick={() => startNewConversation()}
                 >
                   <Plus size={20} />
                 </button>
@@ -4462,54 +4460,35 @@ export function ChatPage() {
                     </button>
                   </div>
                 </div>
-              ) : (
-                <section
-                  className={`ai-conversation-group ai-conversation-group-ungrouped ${
+              ) : null}
+              {draggingConversationId ? (
+                <div
+                  className={`ai-conversation-detach-zone ${
                     conversationDragTarget?.groupId ===
                       UNGROUPED &&
                     !conversationDragTarget.conversationId
                       ? "drop-before"
                       : ""
-                  } ${
-                    draggingConversationId
-                      ? "is-active-drop-zone"
-                      : ""
                   }`}
                   data-chat-ungrouped-id={UNGROUPED}
                 >
-                  <div className="ai-conversation-group-heading">
-                    <ArrowDown
-                      className="ai-ungrouped-drop-icon"
-                      size={15}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <strong>{tr("未分组")}</strong>
-                      <small>
-                        {tr("{count} 个对话", {
-                          count: ungroupedConversations.length
-                        })}
-                      </small>
-                    </span>
-                  </div>
-                  {ungroupedConversations.length ? (
-                    ungroupedConversations.map((conversation) =>
-                      renderConversationItem(
-                        conversation,
-                        UNGROUPED
-                      )
+                  <ArrowDown size={15} aria-hidden="true" />
+                  {tr("拖到这里松手，移出分组")}
+                </div>
+              ) : null}
+              {ungroupedConversations.length ? (
+                <div
+                  className="ai-standalone-conversations"
+                  data-chat-ungrouped-id={UNGROUPED}
+                >
+                  {ungroupedConversations.map((conversation) =>
+                    renderConversationItem(
+                      conversation,
+                      UNGROUPED
                     )
-                  ) : (
-                    <p className="ai-group-empty">
-                      {draggingConversationId
-                        ? tr("松手移出分组")
-                        : tr(
-                            "把对话拖到这里可移出分组"
-                          )}
-                    </p>
                   )}
-                </section>
-              )}
+                </div>
+              ) : null}
             </div>
           </aside>
 
@@ -4681,7 +4660,7 @@ export function ChatPage() {
                   type="button"
                   aria-label={tr("开始新对话")}
                   title={tr("新建对话")}
-                  onClick={() => startNewConversation(activeGroupId)}
+                  onClick={() => startNewConversation()}
                 >
                   <Plus size={21} aria-hidden="true" />
                 </button>

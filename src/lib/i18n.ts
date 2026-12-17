@@ -2428,6 +2428,10 @@ Object.assign(translations, {
     en: "Release to remove from the group",
     ko: "손을 떼면 그룹에서 제외됩니다"
   },
+  "拖到这里松手，移出分组": {
+    en: "Drag here and release to remove from its group",
+    ko: "여기로 끌어 놓으면 그룹에서 제외됩니다"
+  },
   "确定删除分组“{group}”吗？请选择其中对话的处理方式。": {
     en: "Delete the group “{group}”? Choose what to do with its conversations.",
     ko: "“{group}” 그룹을 삭제할까요? 그룹 안 대화의 처리 방법을 선택하세요."

@@ -372,6 +372,59 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("creates a conversation in the chosen default group and creates global chats without a group", async () => {
+    const createdAt = "2026-12-17T07:20:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      conversationGroups: createDefaultConversationGroups(createdAt),
+      conversations: [
+        {
+          id: "current-assistant-conversation",
+          title: "当前问药对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: []
+        }
+      ],
+      activeConversationId: "current-assistant-conversation"
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    const homeGroupAdd = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="在“今日问药”中新建对话"]'
+    )!;
+    await act(async () => homeGroupAdd.click());
+    let state = useAppStore.getState();
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === state.activeConversationId
+      )?.groupId
+    ).toBe("home");
+
+    const globalAdd = document.querySelector<HTMLButtonElement>(
+      '.ai-sidebar-heading-actions button[aria-label="新建对话"]'
+    )!;
+    await act(async () => globalAdd.click());
+    state = useAppStore.getState();
+    expect(
+      state.conversations.find(
+        (conversation) =>
+          conversation.id === state.activeConversationId
+      )?.groupId
+    ).toBe("__ungrouped__");
+
+    await act(async () => root.unmount());
+  });
+
   it("deletes the last conversation and creates the next one in the same group", async () => {
     const createdAt = "2026-12-17T07:23:00.000Z";
     const customGroup = {
@@ -422,14 +475,27 @@ describe("ChatPage new conversation", () => {
     expect(useAppStore.getState().activeConversationId).toBe("");
     expect(document.body.textContent).toContain("这个分组还没有对话");
 
-    const globalAdd = document.querySelector<HTMLButtonElement>(
-      '.ai-sidebar-heading-actions button[aria-label="新建对话"]'
+    const groupAdd = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="在“哈哈哈”中新建对话"]'
     );
-    expect(globalAdd).not.toBeNull();
-    await act(async () => globalAdd!.click());
+    expect(groupAdd).not.toBeNull();
+    await act(async () => groupAdd!.click());
     const created = useAppStore.getState().conversations;
     expect(created).toHaveLength(1);
     expect(created[0].groupId).toBe(customGroup.id);
+
+    const globalAdd = document.querySelector<HTMLButtonElement>(
+      '.ai-sidebar-heading-actions button[aria-label="新建对话"]'
+    );
+    await act(async () => globalAdd!.click());
+    const stateAfterGlobalAdd = useAppStore.getState();
+    expect(
+      stateAfterGlobalAdd.conversations.find(
+        (conversation) =>
+          conversation.id ===
+          stateAfterGlobalAdd.activeConversationId
+      )?.groupId
+    ).toBe("__ungrouped__");
 
     await act(async () => root.unmount());
   });
@@ -1057,11 +1123,16 @@ describe("ChatPage new conversation", () => {
       const row = document.querySelector<HTMLElement>(
         '[data-chat-conversation-id="ungroup-me"]'
       )!;
+      expect(
+        document.querySelector(".ai-conversation-group-ungrouped")
+      ).toBeNull();
       await act(async () => {
         row
           .querySelector<HTMLElement>(".ai-conversation-open")!
           .dispatchEvent(pointerEvent("pointerdown", 80, 40));
         await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      await act(async () => {
         window.dispatchEvent(
           pointerEvent("pointermove", 80, 160)
         );
@@ -1081,6 +1152,7 @@ describe("ChatPage new conversation", () => {
           '[data-chat-ungrouped-id] [data-chat-conversation-id="ungroup-me"]'
         )
       ).not.toBeNull();
+      expect(document.body.textContent).not.toContain("未分组");
       expect(document.querySelector(".modal")).toBeNull();
     } finally {
       HTMLElement.prototype.getBoundingClientRect = originalRect;
@@ -1151,8 +1223,11 @@ describe("ChatPage new conversation", () => {
     await act(async () => startButton.click());
     expect(
       useAppStore.getState().conversationGroups.length
-    ).toBeGreaterThan(0);
+    ).toBe(0);
     expect(useAppStore.getState().conversations).toHaveLength(1);
+    expect(useAppStore.getState().conversations[0].groupId).toBe(
+      "__ungrouped__"
+    );
 
     await act(async () => root.unmount());
   });
