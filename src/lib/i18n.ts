@@ -903,6 +903,21 @@ Object.assign(translations, {
     en: "Failed to send the notification. Please call directly.",
     ko: "알림 전송에 실패했습니다. 직접 전화하세요."
   },
+  "急救中心": { en: "Emergency Medical Services", ko: "구급 센터" },
+  "报警服务台": { en: "Police Emergency Service", ko: "경찰 신고 센터" },
+  "老人已点击一键拨打 {number}，请立即联系并确认老人当前状态。": { en: "The older adult pressed one-click call {number}. Contact them immediately and confirm their condition.", ko: "어르신이 {number} 원클릭 전화를 눌렀습니다. 즉시 연락해 현재 상태를 확인하세요." },
+  "老人发起紧急求助，请立即联系并确认当前状态。": { en: "The older adult requested emergency help. Contact them immediately and confirm their condition.", ko: "어르신이 긴급 도움을 요청했습니다. 즉시 연락해 현재 상태를 확인하세요." },
+  "老人请求拨打 {number}": { en: "Older Adult Requested a Call to {number}", ko: "어르신이 {number} 전화를 요청함" },
+  "一键拨打 {number}": { en: "One-Tap Call {number}", ko: "{number} 바로 걸기" },
+  "一键拨打 {number} 并通知授权家属": { en: "One-tap call {number} and notify authorized family", ko: "{number} 바로 걸기 및 승인된 가족에게 알리기" },
+  "网络暂不可用，求助已保存在本机，恢复网络后会自动同步；请同时直接拨打电话。": { en: "The network is unavailable. The request is saved on this device and will sync when online; please also call directly.", ko: "네트워크를 사용할 수 없습니다. 요청을 이 기기에 저장했으며 연결되면 동기화됩니다. 직접 전화도 시도하세요." },
+  "拨打{name}的电话": { en: "Call {name}", ko: "{name}에게 전화" },
+  "已向设备发送 {number} 拨号请求。若电话没有自动打开，请立即手动拨打 {number}。": { en: "A call request for {number} was sent to this device. If the dialer does not open, call {number} manually now.", ko: "기기에 {number} 전화 요청을 보냈습니다. 전화 앱이 열리지 않으면 지금 직접 {number}로 전화하세요." },
+  "已向设备发送拨打 {number} 的请求。若电话没有自动打开，请手动拨打。": { en: "A call request for {number} was sent to this device. If the dialer does not open, call manually.", ko: "기기에 {number} 전화 요청을 보냈습니다. 전화 앱이 열리지 않으면 직접 전화하세요." },
+  "当前设备无法直接调起电话，请立即手动拨打 {number}。": { en: "This device cannot open the dialer directly. Call {number} manually now.", ko: "이 기기에서 전화 앱을 직접 열 수 없습니다. 지금 {number}로 직접 전화하세요." },
+  "正在发送求助摘要…": { en: "Sending help summary…", ko: "도움 요약을 보내는 중…" },
+  "求助已发送至家庭端，并推送到 {count} 台家属设备。": { en: "The help request was sent to the family view and pushed to {count} family devices.", ko: "도움 요청을 가족 화면에 보내고 가족 기기 {count}대에 푸시했습니다." },
+  "求助已写入家庭端并开始实时推送，请同时尝试电话联系。": { en: "The help request was written to the family view and real-time notifications started. Also try calling.", ko: "도움 요청을 가족 화면에 기록하고 실시간 알림을 시작했습니다. 전화 연락도 시도하세요." },
   "您已经关闭紧急求助联系家人。120/110 一键拨号仍可使用，也可以在“我的”里重新开启。": {
     en: "Family notification for emergency help is turned off. One-tap calling to 120/110 still works, and you can turn it back on in Profile.",
     ko: "긴급 도움 시 가족 알림이 꺼져 있습니다. 120/110 바로 걸기는 계속 사용할 수 있으며 내 정보에서 다시 켤 수 있습니다."
@@ -966,6 +981,9 @@ Object.assign(translations, {
   "直达回答底部": { en: "Go to the bottom of the answer", ko: "답변 끝으로 이동" },
   "直达底部": { en: "Go to Bottom", ko: "맨 아래로" },
   "重新生成回答": { en: "Regenerate Answer", ko: "답변 다시 생성" },
+  "上一次回答没有完成，请点击“重新生成”重试。": { en: "The previous answer did not finish. Tap “Regenerate” to try again.", ko: "이전 답변이 완료되지 않았습니다. “다시 생성”을 눌러 다시 시도하세요." },
+  "（回答已中断，可点击“重新生成”继续）": { en: "(The answer was interrupted. Tap “Regenerate” to continue.)", ko: "(답변이 중단되었습니다. “다시 생성”을 눌러 계속하세요.)" },
+  "回答没有完成，请稍后重试或点击“重新生成”。": { en: "The answer did not finish. Try again later or tap “Regenerate”.", ko: "답변이 완료되지 않았습니다. 나중에 다시 시도하거나 “다시 생성”을 누르세요." },
   "按住用语音搜索": { en: "Hold to search by voice", ko: "눌러서 음성 검색" },
   "没有直接找到，可以让智能助手继续帮您核对。": { en: "Not found directly. The assistant can keep checking for you.", ko: "직접 찾지 못했습니다. 스마트 도우미가 계속 확인할 수 있습니다." },
   "手写输入药名或问题": { en: "Write a medicine name or question", ko: "약 이름이나 질문 손글씨 입력" },
@@ -1975,6 +1993,130 @@ Object.assign(translations, {
   "还没有关联家属账号。": { en: "No linked family accounts yet.", ko: "아직 연결된 가족 계정이 없습니다." },
   "没有找到这份药品资料": { en: "Medicine Reference Not Found", ko: "약 자료를 찾을 수 없습니다" },
   "剩余可服次数（选填）": { en: "Remaining Doses (optional)", ko: "남은 복용 횟수(선택)" },
+  "填写当前还能按计划服用多少次。若药名和规格与已有药物一致，保存时会直接更新原药物余量并立即刷新缺药提醒。": {
+    en: "Enter how many more scheduled doses remain. If the name and strength match an existing medicine, saving updates that medicine's supply immediately and refreshes refill alerts.",
+    ko: "계획대로 몇 번 더 복용할 수 있는지 입력하세요. 이름과 규격이 기존 약과 같으면 저장 시 기존 약의 남은 수량을 즉시 갱신하고 부족 알림을 새로고침합니다."
+  },
+  "留空时默认提前 7 天提醒；余量只够一到两天时会立即标为紧急缺药。": {
+    en: "If left blank, refill reminders default to 7 days early. Supply for only one or two days is marked as urgent immediately.",
+    ko: "비워 두면 기본적으로 7일 전에 알림을 받습니다. 1~2일 분량만 남으면 즉시 긴급 부족으로 표시됩니다."
+  },
+  "余量提醒（可选，不知道怎么填就点一项）": {
+    en: "Supply Reminder (optional — tap the closest choice)",
+    ko: "남은 수량 알림(선택 — 가장 가까운 항목을 누르세요)"
+  },
+  "这是新药的话会保存余量；如果是同一种药补货，会直接更新原药物，不会重复添加。": {
+    en: "For a new medicine, this saves its remaining supply. If it is a refill of the same medicine, the original record updates without creating a duplicate.",
+    ko: "새 약이면 남은 수량을 저장합니다. 같은 약을 보충하는 경우 기존 기록의 수량을 바로 갱신하며 중복 추가하지 않습니다."
+  },
+  "选择当前大约还剩多少药": {
+    en: "Choose approximately how much medicine remains",
+    ko: "약이 대략 얼마나 남았는지 선택"
+  },
+  "已经没有了": { en: "None left", ko: "이미 없음" },
+  "当前余量为 0 次": {
+    en: "Current supply is 0 doses",
+    ko: "현재 남은 횟수 0회"
+  },
+  "快吃完了": { en: "Almost gone", ko: "곧 떨어짐" },
+  "大约还剩 3 次": { en: "About 3 doses left", ko: "약 3회 남음" },
+  "大约够 3 天": { en: "About 3 days left", ko: "약 3일 분량" },
+  "还有约一周": { en: "About one week left", ko: "약 일주일 분량" },
+  "大约还剩 7 次": { en: "About 7 doses left", ko: "약 7회 남음" },
+  "大约够 7 天": { en: "About 7 days left", ko: "약 7일 분량" },
+  "先不设置": { en: "Not now", ko: "지금은 설정 안 함" },
+  "以后仍可补充": {
+    en: "Can be added later",
+    ko: "나중에 입력할 수 있음"
+  },
+  "暂不设置余量提醒": {
+    en: "Supply reminder is not set",
+    ko: "남은 수량 알림을 설정하지 않음"
+  },
+  "按您的选择，预计还剩 {count} 次可服": {
+    en: "Based on your choice, about {count} doses remain",
+    ko: "선택에 따라 약 {count}회 복용분이 남습니다"
+  },
+  "当前已精确设置为 {count} 次": {
+    en: "Currently set precisely to {count} doses",
+    ko: "현재 정확히 {count}회로 설정됨"
+  },
+  "我知道具体次数，手动填写": {
+    en: "I know the exact count — enter manually",
+    ko: "정확한 횟수를 알아요 — 직접 입력"
+  },
+  "按顺序核对就能完成": {
+    en: "Complete by checking the fields in order",
+    ko: "순서대로 확인하면 완료됩니다"
+  },
+  "先核对药名和每次剂量，再确认频次和时间，最后点一下还剩多少药。其他附加信息不知道可以不填。": {
+    en: "First check the medicine name and dose per take, then the frequency and times, and finally tap how much remains. Optional details can be left blank.",
+    ko: "먼저 약 이름과 1회 복용량을 확인하고, 다음으로 복용 횟수와 시간을 확인한 뒤 마지막으로 남은 수량을 누르세요. 모르는 추가 정보는 비워 두어도 됩니다."
+  },
+  "显示更多信息": {
+    en: "Show more details",
+    ko: "추가 정보 보기"
+  },
+  "收起更多信息": {
+    en: "Hide more details",
+    ko: "추가 정보 숨기기"
+  },
+  "更新余量": { en: "Update Supply", ko: "남은 수량 업데이트" },
+  "点一个最接近的情况就能立即更新，不需要修改整个药物。": {
+    en: "Tap the closest option to update immediately. You do not need to edit the whole medicine.",
+    ko: "가장 가까운 항목을 누르면 전체 약 정보를 수정하지 않고도 즉시 업데이트됩니다."
+  },
+  "快速更新剩余药量": {
+    en: "Quickly update remaining supply",
+    ko: "남은 약 수량 빠르게 업데이트"
+  },
+  "余量改为 0 次": { en: "Set supply to 0 doses", ko: "수량을 0회로 변경" },
+  "只剩 3 次": { en: "Only 3 doses left", ko: "3회만 남음" },
+  "按次数估算": { en: "Estimated by dose count", ko: "복용 횟수 기준 추정" },
+  "按当前计划约 {count} 次": {
+    en: "About {count} doses at the current schedule",
+    ko: "현재 계획 기준 약 {count}회"
+  },
+  "还剩 7 次": { en: "7 doses left", ko: "7회 남음" },
+  "大约够 1 周": { en: "About 1 week left", ko: "약 1주일 분량" },
+  "还剩 14 次": { en: "14 doses left", ko: "14회 남음" },
+  "大约够 2 周": { en: "About 2 weeks left", ko: "약 2주일 분량" },
+  "余量已更新为 {count} 次，现在已经生效。": {
+    en: "Supply has been updated to {count} doses and is active now.",
+    ko: "남은 수량이 {count}회로 업데이트되어 바로 적용되었습니다."
+  },
+  "当前余量：{count} 次": {
+    en: "Current supply: {count} doses",
+    ko: "현재 남은 수량: {count}회"
+  },
+  "尚未设置余量": {
+    en: "Supply is not set",
+    ko: "남은 수량이 설정되지 않음"
+  },
+  "填写余量": {
+    en: "Set supply",
+    ko: "남은 수량 입력"
+  },
+  "手动填写次数": {
+    en: "Enter the exact count",
+    ko: "정확한 횟수 직접 입력"
+  },
+  "按当前用药计划估算，请提前开药；买到药后，点药名进入详情，再点“更新余量”即可。": {
+    en: "Estimated from your current schedule. Please arrange a refill early. After buying the medicine, tap its name to open details and then tap “Update Supply”.",
+    ko: "현재 복약 계획을 기준으로 추정한 값입니다. 미리 처방을 준비하세요. 약을 구입한 뒤 약 이름을 눌러 상세 화면을 열고 “남은 수량 업데이트”를 누르면 됩니다."
+  },
+  "只填您知道的就可以，不知道的可以留空，不需要一次全部填完。": {
+    en: "Fill in only what you know. Unknown items can be left blank, and you do not need to finish everything at once.",
+    ko: "아는 내용만 입력하면 됩니다. 모르는 항목은 비워 두어도 되며 한 번에 모두 채울 필요가 없습니다."
+  },
+  "填写更多身体情况（可不填）": {
+    en: "Add more health details (optional)",
+    ko: "추가 건강 정보 입력(선택)"
+  },
+  "收起更多身体情况": {
+    en: "Hide more health details",
+    ko: "추가 건강 정보 숨기기"
+  },
   "过敏史（用顿号分隔）": { en: "Allergies (separate with commas)", ko: "알레르기(쉼표로 구분)" },
   "回答和提醒尽量读出来": { en: "Read answers and reminders aloud when possible", ko: "답변과 알림을 최대한 읽어주기" },
   "输入该账号密码确认": { en: "Enter this account's password to confirm", ko: "확인을 위해 이 계정 비밀번호 입력" },
@@ -2894,6 +3036,8 @@ Object.assign(translations, {
   "保存复核结果": { en: "Save Review Result", ko: "검토 결과 저장" },
   "语音唤醒“小智小智”": { en: "Wake with “小智小智”", ko: "“小智小智” 음성 깨우기" },
   "字体已经是最大了。": { en: "The text is already at its largest size.", ko: "글씨가 이미 가장 큽니다." },
+  "字体已经是最小了。": { en: "The text is already at its smallest size.", ko: "글씨가 이미 가장 작습니다." },
+  "好的，已把字体调到最小。": { en: "Okay, I have set the text to its smallest size.", ko: "좋아요, 글씨를 가장 작게 설정했습니다." },
   "好的，已把字体调到特大字。": { en: "Done. I set the text to extra large.", ko: "완료했습니다. 글씨를 가장 크게 설정했습니다." },
   "好的，已把字体调到大字。": { en: "Done. I set the text to large.", ko: "완료했습니다. 글씨를 크게 설정했습니다." },
   "好的，字体已经恢复为标准大小。": { en: "Done. The text is back to standard size.", ko: "완료했습니다. 글씨를 기본 크기로 되돌렸습니다." },
@@ -2929,6 +3073,8 @@ Object.assign(translations, {
   "将{name}的剩余药量更新为{count}次": { en: "update the remaining supply of {name} to {count} doses", ko: "{name}의 남은 수량을 {count}회로 업데이트" },
   "已将{name}的剩余药量更新为{count}次。": { en: "Updated the remaining supply of {name} to {count} doses.", ko: "{name}의 남은 수량을 {count}회로 업데이트했습니다." },
   "好的，可以加药。您是想拍照加药，还是输入药名手动加药？": { en: "Sure. Would you like to add a medicine by photo or enter its name manually?", ko: "좋아요. 사진으로 약을 추가할까요, 아니면 약 이름을 직접 입력할까요?" },
+  "您想换成哪一种音色？可以说温和女声、明亮女声、清晰男声、沉稳男声，或者我的专属音色。": { en: "Which voice would you like? You can choose Warm Female, Bright Female, Clear Male, Calm Male, or My Custom Voice.", ko: "어떤 음성으로 바꿀까요? 부드러운 여성 음성, 밝은 여성 음성, 선명한 남성 음성, 차분한 남성 음성 또는 내 전용 음성 중에서 선택하세요." },
+  "请先选择要更换的音色。": { en: "Please choose which voice you want to switch to first.", ko: "먼저 변경할 음성을 선택해 주세요." },
   "您选择的是拍照加药。确认后我会打开拍照页面，可以吗？": { en: "You selected photo entry. Once you confirm, I will open the photo page. Okay?", ko: "사진 추가를 선택했습니다. 확인하면 사진 페이지를 열겠습니다. 괜찮으세요?" },
   "您选择的是输入药名手动加药。确认后我会打开手动填写页面，可以吗？": { en: "You selected manual medicine entry. Once you confirm, I will open the form. Okay?", ko: "직접 약 이름 입력을 선택했습니다. 확인하면 입력 페이지를 열겠습니다. 괜찮으세요?" },
   "您要打开并修改健康资料。确认后我会进入健康资料编辑页面，可以吗？": { en: "You want to edit your health profile. Once you confirm, I will open the edit page. Okay?", ko: "건강 정보를 수정하려는군요. 확인하면 수정 페이지를 열겠습니다. 괜찮으세요?" },
@@ -2938,6 +3084,7 @@ Object.assign(translations, {
   "将朗读音色切换为{voice}": { en: "switch the read-aloud voice to {voice}", ko: "읽기 음성을 {voice}(으)로 변경" },
   "好的，正在打开拍照加药。": { en: "Okay, opening photo medicine entry.", ko: "좋아요, 사진 약 추가를 엽니다." },
   "好的，正在打开输入药名加药。": { en: "Okay, opening manual medicine entry.", ko: "좋아요, 약 이름 직접 입력을 엽니다." },
+  "好的，正在打开拍照识药。您可以拍摄药盒，也可以从相册选择清晰照片。": { en: "Okay, opening Scan Medicine. Take a photo of the medicine box or choose a clear photo from your library.", ko: "좋아요, 약 촬영을 엽니다. 약 상자를 촬영하거나 앨범에서 선명한 사진을 선택하세요." },
   "好的，正在打开健康资料编辑。": { en: "Okay, opening the health profile editor.", ko: "좋아요, 건강 정보 편집을 엽니다." },
   "好的，已经打开吃药提醒。": { en: "Okay, medication reminders are on.", ko: "좋아요, 복약 알림을 켰습니다." },
   "好的，已经关闭吃药提醒。": { en: "Okay, medication reminders are off.", ko: "좋아요, 복약 알림을 껐습니다." },
@@ -3155,6 +3302,30 @@ Object.assign(translations, {
   "愿意再说说是什么事吗？": { en: "Would you like to say a little more about what happened?", ko: "무슨 일인지 조금 더 이야기해 주실래요?" },
   "想让我陪您安静聊一会儿吗？": { en: "Would you like me to stay and talk quietly with you for a while?", ko: "잠시 조용히 이야기하며 곁에 있어 드릴까요?" },
   "要不要聊聊今天发生的小事？": { en: "Would you like to talk about something small that happened today?", ko: "오늘 있었던 작은 일을 이야기해 볼까요?" },
+  "我最近总睡不着怎么办？": { en: "What should I do if I keep having trouble sleeping?", ko: "요즘 계속 잠이 안 오면 어떻게 해야 하나요?" },
+  "白天没精神要检查什么？": { en: "What should I check if I feel tired during the day?", ko: "낮에 기운이 없으면 무엇을 확인해야 하나요?" },
+  "睡不好会影响血压吗？": { en: "Can poor sleep affect my blood pressure?", ko: "잠을 잘 못 자면 혈압에 영향이 있나요?" },
+  "我该怎么和家人说自己的担心？": { en: "How should I tell my family about my worries?", ko: "가족에게 걱정을 어떻게 말하면 좋을까요?" },
+  "和家人沟通时怎么表达更好？": { en: "What is a better way to express myself when talking with family?", ko: "가족과 이야기할 때 어떻게 표현하면 좋을까요?" },
+  "我想聊聊以前家里的事": { en: "I want to talk about things that happened in my family before", ko: "예전 집안일을 이야기하고 싶어요" },
+  "我心里烦闷时能怎么缓解？": { en: "How can I ease emotional distress?", ko: "마음이 답답할 때 어떻게 풀 수 있나요?" },
+  "我感到孤独时能找谁帮忙？": { en: "Who can I turn to when I feel lonely?", ko: "외로울 때 누구에게 도움을 요청할 수 있나요?" },
+  "心情不好会影响吃药吗？": { en: "Can a low mood affect taking my medicines?", ko: "기분이 좋지 않으면 복약에 영향이 있나요?" },
+  "今天这种天气适合出门散步吗？": { en: "Is today's weather suitable for a walk outside?", ko: "오늘 날씨에 밖에 산책해도 괜찮을까요?" },
+  "天冷时我该怎么注意保暖？": { en: "How should I stay warm when it gets cold?", ko: "날이 추울 때 어떻게 보온해야 하나요?" },
+  "外面天气不好时我在家能做什么？": { en: "What can I do at home when the weather is bad?", ko: "날씨가 좋지 않을 때 집에서 무엇을 할 수 있나요?" },
+  "开心的事怎么和家人分享？": { en: "How can I share happy news with my family?", ko: "기쁜 일을 가족과 어떻게 나누면 좋을까요?" },
+  "公园散步要注意什么？": { en: "What should I pay attention to when walking in the park?", ko: "공원 산책할 때 무엇을 주의해야 하나요?" },
+  "今天适合安排什么活动？": { en: "What activities are suitable for today?", ko: "오늘은 어떤 활동을 하면 좋을까요?" },
+  "我想说说年轻时的经历": { en: "I want to talk about my younger years", ko: "젊었을 때의 경험을 이야기하고 싶어요" },
+  "我该怎么把这些事讲给家人听？": { en: "How can I tell my family about these experiences?", ko: "이런 이야기를 가족에게 어떻게 들려주면 좋을까요?" },
+  "总爱回忆过去怎么办？": { en: "What should I do if I keep dwelling on the past?", ko: "자꾸 과거를 떠올리면 어떻게 해야 하나요?" },
+  "我最近睡眠不太好怎么办？": { en: "What should I do if my sleep has not been good lately?", ko: "요즘 잠이 잘 안 오면 어떻게 해야 하나요?" },
+  "我总担心自己的健康怎么办？": { en: "What should I do if I keep worrying about my health?", ko: "건강 걱정이 계속되면 어떻게 해야 하나요?" },
+  "我心里烦闷时能怎么调节？": { en: "How can I manage emotional distress?", ko: "마음이 답답할 때 어떻게 조절할 수 있나요?" },
+  "怎么开启聊天模式？": { en: "How do I turn on Chat Mode?", ko: "대화 모드는 어떻게 켜나요?" },
+  "你能帮我做什么？": { en: "What can you help me with?", ko: "무엇을 도와줄 수 있나요?" },
+  "怎么录入正在吃的药？": { en: "How do I add the medicines I am taking?", ko: "지금 먹는 약은 어떻게 입력하나요?" },
   "今天打算怎么安排？": { en: "What are your plans for today?", ko: "오늘은 어떻게 보내실 계획인가요?" },
   "外面现在冷不冷？": { en: "Is it cold outside right now?", ko: "밖이 지금 추운가요?" },
   "今天有没有出门走走？": { en: "Did you go out for a walk today?", ko: "오늘 밖에 산책하셨나요?" },

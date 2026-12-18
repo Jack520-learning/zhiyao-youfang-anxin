@@ -30,7 +30,9 @@ import { createId } from "../lib/ids";
 import { nowIso } from "../lib/time";
 import {
   isLocalSpeechSettingNewer,
-  sanitizeVoicePreferences
+  mergeSharedSpeechPreferencesFromCloud,
+  sanitizeVoicePreferences,
+  updateTouchesSharedSpeech
 } from "../lib/voiceDefaults";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import {
@@ -56,6 +58,7 @@ import {
 import {
   createDefaultConversationGroups,
   DEFAULT_CONVERSATION_GROUP_ID,
+  effectiveConversationGroupId,
   latestConversationForGroup,
   limitRecentConversations,
   MAX_RECENT_CONVERSATIONS,
@@ -174,6 +177,16 @@ function roleName(role: UserRole): string {
     : role === "family"
       ? "家属端"
       : "后台管理端";
+}
+
+function nextPreferenceTimestamp(previous?: string): string {
+  const now = Date.now();
+  const previousTime = previous ? Date.parse(previous) : Number.NaN;
+  return new Date(
+    Number.isFinite(previousTime)
+      ? Math.max(now, previousTime + 1)
+      : now
+  ).toISOString();
 }
 
 function removeAccountWorkspaces(
@@ -516,7 +529,7 @@ export const useAppStore = create<AppStore>()(
               serverSession.snapshot,
               serverSession.revision,
               latest.preferences,
-              latest.profile
+              role === "elder" ? latest.profile : undefined
             )
           : createBlankWorkspace(
               cleanFamilyCode,
@@ -710,13 +723,22 @@ export const useAppStore = create<AppStore>()(
         const localAccount = state.accounts.find(
           (item) => item.username === normalizedUsername
         );
-        const localPasswordValid = localAccount
-          ? await verifyPassword(
+        let localPasswordValid = false;
+        if (
+          localAccount?.passwordHash &&
+          localAccount.passwordSalt
+        ) {
+          try {
+            localPasswordValid = await verifyPassword(
               password,
               localAccount.passwordHash,
               localAccount.passwordSalt
-            )
-          : false;
+            );
+          } catch {
+            // 浏览器环境受限时以真实后台登录结果为准。
+            localPasswordValid = false;
+          }
+        }
         let serverSession: AccountSessionResponse | undefined;
         let serverError = "";
 
@@ -764,20 +786,30 @@ export const useAppStore = create<AppStore>()(
             (item) => item.serverAccountId === serverSession!.account.id
           );
           if (accountIdx < 0) return { ok: false, error: "账号数据不完整" };
-          // 登录成功后写本地密码 hash，确保以后可在本地验证密码（删除账号等场景）
-          const currentPasswordRecord = await createPasswordRecord(password);
-          const encryptedPassword = await encryptPassword(
-            password,
-            accounts[accountIdx].username
-          );
-          const account = {
-            ...accounts[accountIdx],
-            ...currentPasswordRecord,
-            encryptedPassword
-          };
-          accounts[accountIdx] = account;
+          // 本地密码缓存只是离线辅助；即使浏览器限制本地加密能力，
+          // 也不能影响已经成功的后台登录。
+          const account = accounts[accountIdx];
+          try {
+            const currentPasswordRecord =
+              await createPasswordRecord(password);
+            const encryptedPassword = await encryptPassword(
+              password,
+              account.username
+            );
+            accounts[accountIdx] = {
+              ...account,
+              ...currentPasswordRecord,
+              encryptedPassword
+            };
+          } catch {
+            accounts[accountIdx] = account;
+          }
+          const activeAccount = accounts[accountIdx];
           const workspaces = saveActiveWorkspace(state);
-          const targetKey = workspaceKey(account.id, account.familyCode);
+          const targetKey = workspaceKey(
+            activeAccount.id,
+            activeAccount.familyCode
+          );
           const existingWorkspace = workspaces[targetKey];
           const targetWorkspace =
             serverSession.snapshot
@@ -785,11 +817,16 @@ export const useAppStore = create<AppStore>()(
                   serverSession.snapshot,
                   serverSession.revision,
                   existingWorkspace?.preferences ?? state.preferences,
-                  existingWorkspace?.profile ?? state.profile
+                  activeAccount.role === "elder"
+                    ? existingWorkspace?.profile ??
+                      (state.role === "elder"
+                        ? state.profile
+                        : undefined)
+                    : undefined
                 )
               : existingWorkspace ||
                 createBlankWorkspace(
-                  account.familyCode,
+                  activeAccount.familyCode,
                   state.preferences
                 );
           setState({
@@ -799,12 +836,12 @@ export const useAppStore = create<AppStore>()(
               ...workspaces,
               [targetKey]: targetWorkspace
             },
-            sessionAccountId: account.id,
-            role: account.role,
+            sessionAccountId: activeAccount.id,
+            role: activeAccount.role,
             auditEvents: [
               auditEvent(
                 "settings-updated",
-                `登录${roleName(account.role)}账号`
+                `登录${roleName(activeAccount.role)}账号`
               ),
               ...targetWorkspace.auditEvents
             ].slice(0, 100)
@@ -910,7 +947,9 @@ export const useAppStore = create<AppStore>()(
               serverSession.snapshot,
               serverSession.revision,
               existingWorkspace?.preferences ?? state.preferences,
-              existingWorkspace?.profile ?? state.profile
+              account.role === "elder"
+                ? existingWorkspace?.profile
+                : undefined
             )
           : existingWorkspace ||
             createBlankWorkspace(
@@ -1052,7 +1091,12 @@ export const useAppStore = create<AppStore>()(
                 serverSession.snapshot,
                 serverSession.revision,
                 existingWorkspace?.preferences ?? state.preferences,
-                existingWorkspace?.profile ?? state.profile
+                account.role === "elder"
+                  ? existingWorkspace?.profile ??
+                    (state.role === "elder"
+                      ? state.profile
+                      : undefined)
+                  : undefined
               )
             : existingWorkspace ||
               createBlankWorkspace(
@@ -1370,7 +1414,9 @@ export const useAppStore = create<AppStore>()(
         }),
       setAutomaticSpeechEnabled: (enabled) =>
         setState((state) => {
-          const updatedAt = nowIso();
+          const updatedAt = nextPreferenceTimestamp(
+            state.preferences.speechUpdatedAt
+          );
           return {
             profile: {
               ...state.profile,
@@ -1409,21 +1455,22 @@ export const useAppStore = create<AppStore>()(
         })),
       updatePreferences: (preferences) =>
         setState((state) => {
-          const updatesSpeech = [
-            "soundEnabled",
-            "voiceMode",
-            "customVoiceId",
-            "customVoiceName",
-            "customVoices"
-          ].some((key) => key in preferences);
+          const updatesSpeech =
+            updateTouchesSharedSpeech(preferences);
+          const updatedAt = updatesSpeech
+            ? nextPreferenceTimestamp(
+                state.preferences.speechUpdatedAt
+              )
+            : state.preferences.speechUpdatedAt;
           return {
             preferences: sanitizeVoicePreferences({
               ...state.preferences,
               ...preferences,
-              speechUpdatedAt: updatesSpeech
-                ? nowIso()
-                : state.preferences.speechUpdatedAt
-            })
+              speechUpdatedAt: updatedAt
+            }),
+            ...(updatesSpeech && updatedAt
+              ? { lastLocalSaveAt: updatedAt }
+              : {})
           };
         }),
       updateEmergencyContacts: (emergencyContacts) =>
@@ -1777,7 +1824,7 @@ export const useAppStore = create<AppStore>()(
             existing.groupId ===
             UNGROUPED_CONVERSATION_GROUP_ID
               ? UNGROUPED_CONVERSATION_GROUP_ID
-              : resolveConversationGroupId(
+              : effectiveConversationGroupId(
                   existing.groupId,
                   conversationGroups
                 );
@@ -1974,7 +2021,7 @@ export const useAppStore = create<AppStore>()(
                 (item) =>
                   item.groupId !==
                     UNGROUPED_CONVERSATION_GROUP_ID &&
-                  resolveConversationGroupId(
+                  effectiveConversationGroupId(
                     item.groupId,
                     conversationGroups
                   ) === groupId &&
@@ -2189,19 +2236,12 @@ export const useAppStore = create<AppStore>()(
               : conversationGroupsNext.find(
                   (item) =>
                     item.id === requestedDestinationGroupId
-                )?.id ||
-                resolveConversationGroupId(
-                  undefined,
-                  conversationGroupsNext
-                ) ||
-                UNGROUPED_CONVERSATION_GROUP_ID;
+                )?.id || UNGROUPED_CONVERSATION_GROUP_ID;
           const affectedIds = new Set(
             state.conversations
               .filter(
                 (conversation) =>
-                  conversation.groupId !==
-                    UNGROUPED_CONVERSATION_GROUP_ID &&
-                  resolveConversationGroupId(
+                  effectiveConversationGroupId(
                     conversation.groupId,
                     conversationGroups
                   ) === group.id
@@ -2269,7 +2309,7 @@ export const useAppStore = create<AppStore>()(
                 conversation.id !== conversationId &&
                 conversation.groupId !==
                   UNGROUPED_CONVERSATION_GROUP_ID &&
-                resolveConversationGroupId(
+                effectiveConversationGroupId(
                   conversation.groupId,
                   conversationGroups
                 ) === groupId &&
@@ -2324,7 +2364,7 @@ export const useAppStore = create<AppStore>()(
                 (conversation) =>
                   conversation.groupId !==
                     UNGROUPED_CONVERSATION_GROUP_ID &&
-                  resolveConversationGroupId(
+                  effectiveConversationGroupId(
                     conversation.groupId,
                     conversationGroups
                   ) === groupId
@@ -2386,20 +2426,19 @@ export const useAppStore = create<AppStore>()(
           );
           if (!source) return {};
           const sourceGroupId =
-            source.groupId === UNGROUPED_CONVERSATION_GROUP_ID
-              ? UNGROUPED_CONVERSATION_GROUP_ID
-              : resolveConversationGroupId(
-                  source.groupId,
-                  conversationGroups
-                );
+            effectiveConversationGroupId(
+              source.groupId,
+              conversationGroups
+            );
           const targetGroupId =
             requestedTargetGroupId ===
-            UNGROUPED_CONVERSATION_GROUP_ID
+              UNGROUPED_CONVERSATION_GROUP_ID ||
+            !conversationGroups.some(
+              (group) =>
+                group.id === requestedTargetGroupId
+            )
               ? UNGROUPED_CONVERSATION_GROUP_ID
-              : resolveConversationGroupId(
-                  requestedTargetGroupId,
-                  conversationGroups
-                );
+              : requestedTargetGroupId;
           const conversationsForGroup = (
             groupId: string,
             excludeId?: string
@@ -2415,7 +2454,7 @@ export const useAppStore = create<AppStore>()(
                         UNGROUPED_CONVERSATION_GROUP_ID
                       : conversation.groupId !==
                           UNGROUPED_CONVERSATION_GROUP_ID &&
-                        resolveConversationGroupId(
+                        effectiveConversationGroupId(
                           conversation.groupId,
                           conversationGroups
                         ) === groupId)
@@ -2739,7 +2778,7 @@ export const useAppStore = create<AppStore>()(
               conversation.groupId ===
               UNGROUPED_CONVERSATION_GROUP_ID
                 ? UNGROUPED_CONVERSATION_GROUP_ID
-                : resolveConversationGroupId(
+                : effectiveConversationGroupId(
                     conversation.groupId,
                     state.conversationGroups
                   ),
@@ -2876,35 +2915,10 @@ export const useAppStore = create<AppStore>()(
           conversationGroups,
           conversations,
           activeConversationId,
-          preferences: snapshot.preferences
-            ? sanitizeVoicePreferences({
-                ...state.preferences,
-                ...snapshot.preferences,
-                soundEnabled: keepLocalSpeechSetting
-                  ? state.preferences.soundEnabled
-                  : snapshot.preferences.soundEnabled ??
-                    state.preferences.soundEnabled,
-                speechUpdatedAt: keepLocalSpeechSetting
-                  ? state.preferences.speechUpdatedAt
-                  : snapshot.preferences.speechUpdatedAt,
-                customVoices:
-                  snapshot.preferences.customVoices ??
-                  state.preferences.customVoices,
-                notificationsEnabled:
-                  state.preferences.notificationsEnabled,
-                remindersEnabled: state.preferences.remindersEnabled,
-                fontScale: state.preferences.fontScale,
-                highContrast: state.preferences.highContrast,
-                locale: state.preferences.locale,
-                chineseDialect: state.preferences.chineseDialect,
-                customDialectName: state.preferences.customDialectName,
-                learnedDialects: [
-                  ...(state.preferences.learnedDialects ?? [])
-                ],
-                activeLearnedDialectId:
-                  state.preferences.activeLearnedDialectId
-              })
-            : state.preferences,
+          preferences: mergeSharedSpeechPreferencesFromCloud(
+            state.preferences,
+            snapshot.preferences
+          ),
           intakeDraft: preserveLocalDraftImage(
             snapshot.intakeDraft,
             state.intakeDraft

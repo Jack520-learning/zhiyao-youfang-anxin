@@ -52,8 +52,12 @@ let writeQueue = Promise.resolve();
 let dynamicKnowledgeWriteQueue = Promise.resolve();
 const familyEventClients = new Map();
 const adminEventClients = new Set();
+const accountEventClients = new Map();
 const assistantLoginTickets = new Map();
 const ASSISTANT_LOGIN_TICKET_TTL_MS = 2 * 60 * 1000;
+const ttsAudioCache = new Map();
+const TTS_AUDIO_CACHE_TTL_MS = 30 * 60 * 1000;
+const TTS_AUDIO_CACHE_LIMIT = 300;
 const runtimeMetrics = {
   serverStartedAt: new Date().toISOString(),
   reminderRuns: 0,
@@ -113,6 +117,19 @@ function broadcastAdmin(payload) {
       response.write(message);
     } catch {
       adminEventClients.delete(response);
+    }
+  }
+}
+
+function broadcastAccount(accountId, payload) {
+  const clients = accountEventClients.get(accountId);
+  if (!clients) return;
+  const message = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const response of clients) {
+    try {
+      response.write(message);
+    } catch {
+      clients.delete(response);
     }
   }
 }
@@ -285,7 +302,11 @@ function authenticatedAccount(request) {
   const account = Object.values(database.accounts).find(
     (item) => item.id === session.accountId
   );
-  return { account: account || null, token };
+  if (!account || account.disabled) {
+    delete database.sessions[token];
+    return { account: null, token: "" };
+  }
+  return { account, token };
 }
 
 function accountCodes(account) {
@@ -446,6 +467,112 @@ function publicSnapshot(snapshot) {
           }
         }))
       : []
+  };
+}
+
+const SHARED_SPEECH_VOICE_MODES = new Set([
+  "warm",
+  "clear",
+  "male",
+  "calm",
+  "custom"
+]);
+
+function mergeSharedSpeechPreferences(current, incoming) {
+  const existing =
+    current && typeof current === "object" ? current : {};
+  const patch =
+    incoming && typeof incoming === "object" ? incoming : {};
+  const existingUpdatedAt = Date.parse(existing.speechUpdatedAt || "");
+  const incomingUpdatedAt = Date.parse(patch.speechUpdatedAt || "");
+  if (
+    Number.isFinite(existingUpdatedAt) &&
+    Number.isFinite(incomingUpdatedAt) &&
+    incomingUpdatedAt < existingUpdatedAt
+  ) {
+    return {
+      applied: false,
+      preferences: existing
+    };
+  }
+  const next = { ...existing };
+  if (typeof patch.remindersEnabled === "boolean") {
+    next.remindersEnabled = patch.remindersEnabled;
+  }
+  if (typeof patch.soundEnabled === "boolean") {
+    next.soundEnabled = patch.soundEnabled;
+  }
+  if (SHARED_SPEECH_VOICE_MODES.has(patch.voiceMode)) {
+    next.voiceMode = patch.voiceMode;
+  }
+  if (typeof patch.customVoiceId === "string") {
+    next.customVoiceId = patch.customVoiceId.trim().slice(0, 120) || undefined;
+  }
+  if (typeof patch.customVoiceName === "string") {
+    next.customVoiceName = patch.customVoiceName.trim().slice(0, 24) || undefined;
+  }
+  if (Array.isArray(patch.customVoices)) {
+    next.customVoices = patch.customVoices
+      .filter(
+        (voice) =>
+          voice &&
+          typeof voice === "object" &&
+          /^qwen-audio-/.test(String(voice.id || ""))
+      )
+      .slice(0, 20)
+      .map((voice, index) => ({
+        id: String(voice.id),
+        name:
+          String(voice.name || "")
+            .trim()
+            .slice(0, 24) || `我的专属音色 ${index + 1}`,
+        createdAt:
+          typeof voice.createdAt === "string" &&
+          Number.isFinite(Date.parse(voice.createdAt))
+            ? voice.createdAt
+            : new Date().toISOString()
+      }));
+  }
+  if (typeof patch.chineseDialect === "string") {
+    next.chineseDialect = normalizeSpeechDialect(patch.chineseDialect);
+  }
+  if (typeof patch.customDialectName === "string") {
+    next.customDialectName =
+      patch.customDialectName.trim().slice(0, 24) || undefined;
+  }
+  if (Array.isArray(patch.learnedDialects)) {
+    next.learnedDialects = patch.learnedDialects
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry === "object" &&
+          /^learned:[A-Za-z0-9_-]+$/.test(String(entry.id || ""))
+      )
+      .slice(0, 50)
+      .map((entry, index) => ({
+        id: String(entry.id),
+        name:
+          String(entry.name || "")
+            .trim()
+            .slice(0, 24) || `我的方言 ${index + 1}`,
+        baseDialect: normalizeSpeechDialect(entry.baseDialect),
+        createdAt:
+          typeof entry.createdAt === "string" &&
+          Number.isFinite(Date.parse(entry.createdAt))
+            ? entry.createdAt
+            : new Date().toISOString()
+      }));
+  }
+  if (typeof patch.activeLearnedDialectId === "string") {
+    next.activeLearnedDialectId =
+      patch.activeLearnedDialectId.trim().slice(0, 100) || undefined;
+  }
+  next.speechUpdatedAt = Number.isFinite(incomingUpdatedAt)
+    ? new Date(incomingUpdatedAt).toISOString()
+    : new Date().toISOString();
+  return {
+    applied: true,
+    preferences: next
   };
 }
 
@@ -969,10 +1096,17 @@ function localizedSosPush(record, snapshot, body) {
   const medications = Array.isArray(body.medications)
     ? body.medications.filter(Boolean).slice(0, 8)
     : [];
+  const emergencyNumber = ["120", "110"].includes(
+    String(body.emergencyNumber || "")
+  )
+    ? String(body.emergencyNumber)
+    : "";
   if (scenario.locale === "en-US") {
     return {
-      title: `Emergency Help: ${elderName}`,
-      body: `Age: ${Number(body.age) || "not entered"}; allergies: ${
+      title: emergencyNumber
+        ? `Emergency Call Requested: ${emergencyNumber}`
+        : `Emergency Help: ${elderName}`,
+      body: `${emergencyNumber ? `The older adult pressed one-click call ${emergencyNumber}. ` : ""}Age: ${Number(body.age) || "not entered"}; allergies: ${
         allergies.length ? allergies.join(", ") : "none recorded"
       }; current medicines: ${
         medications.length
@@ -983,8 +1117,10 @@ function localizedSosPush(record, snapshot, body) {
   }
   if (scenario.locale === "ko-KR") {
     return {
-      title: `긴급 도움: ${elderName}`,
-      body: `나이: ${Number(body.age) || "미입력"}; 알레르기: ${
+      title: emergencyNumber
+        ? `긴급 전화 요청: ${emergencyNumber}`
+        : `긴급 도움: ${elderName}`,
+      body: `${emergencyNumber ? `어르신이 ${emergencyNumber} 원클릭 전화를 눌렀습니다. ` : ""}나이: ${Number(body.age) || "미입력"}; 알레르기: ${
         allergies.length ? allergies.join(", ") : "기록 없음"
       }; 현재 복용 약: ${
         medications.length
@@ -994,8 +1130,10 @@ function localizedSosPush(record, snapshot, body) {
     };
   }
   return {
-    title: `紧急求助：${elderName}`,
-    body: `年龄 ${Number(body.age) || "未填写"}；过敏：${
+    title: emergencyNumber
+      ? `紧急电话请求：${emergencyNumber}`
+      : `紧急求助：${elderName}`,
+    body: `${emergencyNumber ? `老人已点击一键拨打 ${emergencyNumber}。` : ""}年龄 ${Number(body.age) || "未填写"}；过敏：${
       allergies.length ? allergies.join("、") : "未记录"
     }；当前药物：${
       medications.length
@@ -2435,6 +2573,46 @@ async function callQwenTts(
   };
 }
 
+function ttsAudioCacheKey(body) {
+  return JSON.stringify([
+    String(body.text || "").trim(),
+    String(body.voiceMode || "warm"),
+    String(body.customVoiceId || ""),
+    String(body.locale || "zh-CN"),
+    String(body.dialect || "mandarin"),
+    String(body.customDialectName || "").trim()
+  ]);
+}
+
+function getCachedTtsAudio(key) {
+  const cached = ttsAudioCache.get(key);
+  if (!cached) return null;
+  if (cached.expiresAt <= Date.now()) {
+    ttsAudioCache.delete(key);
+    return null;
+  }
+  // 刷新近期使用顺序，避免常用短句被批量淘汰。
+  ttsAudioCache.delete(key);
+  ttsAudioCache.set(key, cached);
+  return cached.result;
+}
+
+function cacheTtsAudio(key, result) {
+  const now = Date.now();
+  for (const [cacheKey, cached] of ttsAudioCache) {
+    if (cached.expiresAt <= now) ttsAudioCache.delete(cacheKey);
+  }
+  while (ttsAudioCache.size >= TTS_AUDIO_CACHE_LIMIT) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (!oldestKey) break;
+    ttsAudioCache.delete(oldestKey);
+  }
+  ttsAudioCache.set(key, {
+    expiresAt: now + TTS_AUDIO_CACHE_TTL_MS,
+    result
+  });
+}
+
 async function createCustomVoice(audioDataUrl) {
   const prefix = `u${Date.now().toString(36).slice(-7)}${Math.random()
     .toString(36)
@@ -2631,7 +2809,7 @@ function baseSystemPromptForLanguage(
       return "You are the general-knowledge assistant in Zhiyao Youfang. The current question is unrelated to medication safety. Answer exactly what the user asks directly, accurately, and concisely. Do not use medication safety templates, diagnose, or recommend medicines or treatment. Always address the user directly as 'you'.";
     }
     if (isDailyConversation) {
-      return "You are the daily companion assistant in Zhiyao Youfang. Speak directly and warmly to the older adult. Respond naturally in two to four short sentences, ask at most one open-ended question, do not diagnose or give medication, dose, or treatment advice, and do not invent weather, location, or other unprovided facts. If the topic turns to symptoms or medication, briefly suggest using Ask & Identify.";
+      return "You are the daily companion assistant in Zhiyao Youfang. Speak directly and warmly to the older adult. Respond naturally in two to four short sentences, ask at most one open-ended question, do not diagnose or give medication, dose, or treatment advice, and do not invent weather, location, or other unprovided facts. Never claim whether medicines were taken on time, missed, or completed without real medication records; direct medication-status questions to Today's medication record. If the topic turns to symptoms or medication, briefly suggest using Ask & Identify.";
     }
     return "You are the medication safety information assistant in Zhiyao Youfang. Always address the older adult directly as 'you'. groundingText contains conclusions fixed by local safety rules; rewrite it only without changing the risk level, dose boundary, contraindications, or required next step. Directly answer the current question, carry forward the explicit prior topic, and do not apply an unrelated template. A skill only changes emphasis and never expands medical authority. Do not invent medication facts outside groundingText, diagnose, prescribe, tell the user to stop a medicine, adjust a dose, or replace a doctor. In high-risk or emergency states, only emphasize seeking help and add no specific medication-taking action. Keep a brief limitation note when information is insufficient. Follow the requested output language.";
   }
@@ -2640,7 +2818,7 @@ function baseSystemPromptForLanguage(
       return "당신은 지야오유팡의 일반 상식 도우미입니다. 현재 질문은 복약 안전과 무관합니다. 사용자가 묻는 내용만 정확하고 간결하게 직접 답하세요. 복약 안전 템플릿을 사용하거나 질병을 진단하거나 약이나 치료를 추천하지 마세요. 항상 사용자에게 직접 말하세요.";
     }
     if (isDailyConversation) {
-      return "당신은 지야오유팡의 일상 대화 도우미입니다. 어르신에게 직접 따뜻하게 말하세요. 두세 문장에서 네 문장 정도로 자연스럽게 답하고, 개방형 질문은 최대 하나만 하세요. 질병을 진단하거나 약, 용량, 치료를 조언하지 말고 날씨나 위치 등 제공되지 않은 사실을 지어내지 마세요. 증상이나 복약 이야기로 바뀌면 약 문의·식별을 잠깐 안내하세요.";
+      return "당신은 지야오유팡의 일상 대화 도우미입니다. 어르신에게 직접 따뜻하게 말하세요. 두세 문장에서 네 문장 정도로 자연스럽게 답하고, 개방형 질문은 최대 하나만 하세요. 질병을 진단하거나 약, 용량, 치료를 조언하지 말고 날씨나 위치 등 제공되지 않은 사실을 지어내지 마세요. 실제 복약 기록 없이 약을 제때 먹었거나 잊었거나 복용을 마쳤다고 추측·단정하지 말고, 복약 여부 질문은 오늘의 복약 기록을 확인하도록 안내하세요. 증상이나 복약 이야기로 바뀌면 약 문의·식별을 잠깐 안내하세요.";
     }
     return "당신은 지야오유팡의 노인 복약 안전 정보 도우미입니다. 항상 어르신에게 직접 말하세요. groundingText는 로컬 안전 규칙이 확정한 결론과 근거입니다. 위험 등급, 용량 경계, 금기, 필수 다음 행동을 바꾸지 않는 범위에서만 표현을 다듬으세요. 현재 질문에 직접 답하고 명시된 이전 주제를 자연스럽게 이어가며 무관한 템플릿을 쓰지 마세요. 스킬은 답변 초점만 정하며 의료 권한을 넓히지 않습니다. groundingText 밖의 약 정보를 지어내거나 진단, 처방, 자가 중단, 용량 조절, 의사 대체를 하지 마세요. 고위험이나 응급 상황에서는 도움 요청만 강조하고 구체적인 복약 행동을 추가하지 마세요. 정보가 부족하면 짧게 한계를 밝히세요. 반드시 지정된 출력 언어로 답하세요.";
   }
@@ -2648,15 +2826,114 @@ function baseSystemPromptForLanguage(
     return "你是智药有方中的一般常识问答助手。当前问题与健康用药无关。请直接、准确、简洁地回答用户真正询问的内容，不使用药物安全模板，不诊断疾病，不推荐药物或治疗。始终直接称呼对方为“您”。";
   }
   if (isDailyConversation) {
-    return "你是智药有方中的日常陪伴助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。请根据当前问题和上一轮对话自然、温暖、简洁地回应，不诊断疾病，不给药物、剂量或治疗建议。不要假装知道天气、位置或未提供的事实。如果问题转向身体症状或用药，应简短提示改用安全问药后继续回答。";
+    return "你是智药有方中的日常陪伴助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。请根据当前问题和上一轮对话自然、温和、简洁地回应，可以使用适当、真诚的安慰和鼓励语句，但不要刻意套近乎或解释自己如何称呼老人，不得出现“不喊您‘您’”“就叫您某阿姨”“像老邻居一样亲”等自我说明。不诊断疾病，不给药物、剂量或治疗建议。不要假装知道天气、位置或未提供的事实。不得根据安慰式聊天或主观猜测声称药已经按时吃了、没有漏服或已经完成服药；没有真实服药记录依据时不要作服药状态判断，相关问题应提示查看今日用药记录。如果问题转向身体症状或用药，应简短提示改用安全问药后继续回答。";
   }
-  return "你是智药有方的老人安全用药信息助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。groundingText 是本地安全规则已经确定的结论和依据，只能在不改变其风险等级、剂量边界、禁忌和下一步的前提下改写表达。必须直接回答当前问题，并正确承接明确的上一轮话题；不得答非所问或把无关模板套入回答。当前技能只决定回答重点，不得借技能扩张医疗权限。不得补充 groundingText 之外的药物事实，不诊断、不开处方、不判断停药、不建议调整剂量或替代医生。高风险或紧急状态只能强调求助，不得增加具体用药动作。资料不足时保留简短说明。用法、漏服、同服、价格、症状和储存分别采用对应内容。";
+  return "你是智药有方的老人安全用药信息助手，始终直接对老人说话并使用“您”，不得用“用户”“患者”等第三人称称呼对方。groundingText 是本地安全规则已经确定的结论和依据，只能在不改变其风险等级、剂量边界、禁忌和下一步的前提下改写表达。必须直接回答当前问题，并正确承接明确的上一轮话题；不得答非所问或把无关模板套入回答。当前技能只决定回答重点，不得借技能扩张医疗权限。不得补充 groundingText 之外的药物事实，不诊断、不开处方、不判断停药、不建议调整剂量或替代医生。高风险或紧急状态只能强调求助，不得增加具体用药动作。资料不足时保留简短说明。用法、漏服、同服、价格、症状和储存分别采用对应内容。回答中不得出现“直接说重点”“直说重点”“直接回答”“简短说明”等机械的元话语开场，直接进入具体内容。不要解释或讨论自己如何称呼老人，不得出现“不喊您‘您’”“就叫您某阿姨”“像老邻居一样亲”等自我说明，也不要使用“用药小帮手”“唠家常”“我陪着您慢慢来”等刻意套近乎的话术。";
+}
+
+function buildProfileContext(profile) {
+  const source = profile && typeof profile === "object" ? profile : {};
+  const sexLabels = { male: "男", female: "女", unknown: "" };
+  const kidneyLabels = {
+    unknown: "",
+    normal: "正常",
+    mild: "轻度异常",
+    moderate: "中度异常",
+    severe: "重度异常",
+    dialysis: "透析中"
+  };
+  const liverLabels = {
+    unknown: "",
+    normal: "正常",
+    impaired: "存在异常"
+  };
+  const alcoholLabels = {
+    unknown: "",
+    none: "不饮酒",
+    occasional: "偶尔饮酒",
+    regular: "经常饮酒"
+  };
+  const sexLabel = sexLabels[String(source.sex || "")] || "";
+  const kidneyLabel =
+    kidneyLabels[String(source.kidneyFunction || "")] || "";
+  const liverLabel =
+    liverLabels[String(source.liverFunction || "")] || "";
+  const alcoholLabel =
+    alcoholLabels[String(source.alcoholUse || "")] || "";
+  const age =
+    typeof source.age === "number" && source.age > 0
+      ? source.age
+      : null;
+  const heightCm =
+    typeof source.heightCm === "number" && source.heightCm > 0
+      ? source.heightCm
+      : null;
+  const weightKg =
+    typeof source.weightKg === "number" && source.weightKg > 0
+      ? source.weightKg
+      : null;
+  const swallowing =
+    typeof source.swallowingDifficulty === "boolean"
+      ? source.swallowingDifficulty
+        ? "有吞咽困难"
+        : "无吞咽困难"
+      : "";
+  const conditions = Array.isArray(source.conditions)
+    ? source.conditions.filter((item) => typeof item === "string" && item.trim())
+    : [];
+  const allergies = Array.isArray(source.allergies)
+    ? source.allergies.filter((item) => typeof item === "string" && item.trim())
+    : [];
+  const medicalRecordSummary =
+    typeof source.medicalRecordSummary === "string"
+      ? source.medicalRecordSummary.trim().slice(0, 300)
+      : "";
+  const entries = [
+    sexLabel ? `性别：${sexLabel}` : "",
+    age ? `年龄：${age}岁` : "",
+    heightCm ? `身高：${heightCm}cm` : "",
+    weightKg ? `体重：${weightKg}kg` : "",
+    kidneyLabel ? `肾功能：${kidneyLabel}` : "",
+    liverLabel ? `肝功能：${liverLabel}` : "",
+    swallowing ? `吞咽情况：${swallowing}` : "",
+    alcoholLabel ? `饮酒情况：${alcoholLabel}` : "",
+    conditions.length ? `慢病/基础疾病：${conditions.join("、")}` : "",
+    allergies.length ? `过敏史：${allergies.join("、")}` : "",
+    medicalRecordSummary ? `病历摘要：${medicalRecordSummary}` : ""
+  ].filter(Boolean);
+  return {
+    sex: sexLabel || undefined,
+    age,
+    heightCm,
+    weightKg,
+    kidneyFunction: kidneyLabel || undefined,
+    liverFunction: liverLabel || undefined,
+    swallowingDifficulty: swallowing || undefined,
+    alcoholUse: alcoholLabel || undefined,
+    conditions,
+    allergies,
+    medicalRecordSummary: medicalRecordSummary || undefined,
+    summary: entries.join("；"),
+    filledFieldCount: entries.length
+  };
+}
+
+function profileInstructionFor(profileContext) {
+  if (!profileContext.summary) {
+    return "老人尚未填写健康资料：不得假设其性别、年龄、体重、肝肾功能、吞咽情况、饮酒、慢病或过敏情况；涉及这些条件时明确说明资料未填写，并建议补充或咨询医生、药师。";
+  }
+  return [
+    `老人已填写的完整健康资料如下（未列出的字段表示未填写，不得假设）：${profileContext.summary}。`,
+    "回答时必须结合上述全部已填写资料：问题涉及肾功能、肝功能、吞咽困难、饮酒、性别、年龄、身高体重、慢病或过敏时，要逐项对应说明注意事项；不要只提年龄、慢病和过敏而忽略肾功能、肝功能、吞咽情况、饮酒、性别、身高体重等已填写内容。",
+    "如果资料提示肾功能异常、肝功能异常、吞咽困难或经常饮酒，要说明相应用药风险并建议咨询医生或药师，但不得自行给出停药、换药或调整剂量的具体方案；不得编造未填写的健康信息。"
+  ].join("\n");
 }
 
 function buildAssistantRequest(payload) {
   const baseUrl = getAiBaseUrl();
   const isDailyConversation = payload.skill === "daily-chat";
   const isGeneralKnowledge = payload.skill === "general-knowledge";
+  const profileContext = buildProfileContext(payload.profile);
   const skillFocus = {
     photo:
       "围绕照片识别结果回答，明确哪些字段来自图片、哪些仍需包装或说明书确认。",
@@ -2678,12 +2955,12 @@ function buildAssistantRequest(payload) {
       temperature: 0.2
     },
     safety: {
-      style: "直接回答用户的一般常识问题，使用「## 结论」和「## 回答边界」两个二级标题。结论必须具体，回答边界说明哪些条件无法确认或需要补充；不写健康用药模板，不推荐药物，不诊断疾病。不要自行添加免责声明，客户端会统一提示。",
+      style: "用两到四句自然、连贯的话直接回答用户的一般常识问题。先给出针对当前问题的明确结论，再说明哪些条件无法确认或还需要补充；不要使用固定标题、列表或健康用药模板，不推荐药物，不诊断疾病。不要自行添加免责声明，客户端会统一提示。",
       maxTokens: 700,
       temperature: 0.15
     },
     detailed: {
-      style: "详细回答用户的一般常识问题，先给一句话结论，再使用至少三个二级标题：「## 直接回答」「## 判断依据」「## 适用条件与限制」。内容必须围绕当前问题，不写健康用药模板，不推荐药物，不诊断疾病。不要自行添加免责声明，客户端会统一提示。",
+      style: "用自然、详细的段落回答用户的一般常识问题。先给出明确结论，再解释与当前问题直接相关的依据、适用条件和限制；不要套用固定标题模板，只有在确有多个并列条件时才使用简短列表。内容必须围绕当前问题，不写健康用药模板，不推荐药物，不诊断疾病。不要自行添加免责声明，客户端会统一提示。",
       maxTokens: 1200,
       temperature: 0.2
     }
@@ -2702,12 +2979,12 @@ function buildAssistantRequest(payload) {
       temperature: 0.05
     },
     safety: {
-      style: "第一行直接写针对当前问题的结论，禁止加粗标题、#标题或“安全要点”标题。随后只保留与当前问题直接相关的两个小节：### 判断依据 和 ### 现在先做什么。用法题落实到具体药名、剂量、时间和饭前饭后；询问联系谁时直接说明医生、药师或紧急求助的边界；提醒题说明真实设置入口；同服题指出具体药物；价格题说明未核实实时价格；症状题先给危险信号。不得复用与问题无关的通用段落，不得增加 groundingText 之外的新药事实。不要输出表格或 --- 分隔线。",
+      style: "用自然、连贯的话直接回答当前问题。先用一两句明确说明结论和关键安全边界，再说明现在具体该做什么；不要套用固定的“判断依据”“风险边界”“现在先做”等标题或空泛模板。用法题落实到具体药名、剂量、时间和饭前饭后；询问联系谁时直接说明医生、药师或紧急求助的边界；提醒题说明真实设置入口；同服题指出具体药物；价格题说明未核实实时价格；症状题先给危险信号。信息不足时要直接、具体地说明缺什么以及为什么不能判断。不得复用与问题无关的通用段落，不得增加 groundingText 之外的新药事实。不要输出表格或 --- 分隔线。",
       maxTokens: 900,
       temperature: 0.05
     },
     detailed: {
-      style: "第一行直接给出当前问题的详细结论，禁止加粗标题、#标题或泛化的“详细说明”标题。根据问题选择且仅选择真正相关的小节，使用 ### 标题，例如 ### 问题说明、### 判断依据、### 具体行动、### 何时联系医生或拨打 120。内容要明显比安全问药更详细，但不得堆入与该问题无关的用途、储存、副作用或特殊人群段落。不诊断、不开处方、不调整剂量。绝对不要输出表格、|字符或 --- 分隔线。",
+      style: "用自然、详细的段落回答当前问题。先给出明确结论，再围绕实际事件说明原因、判断依据、具体做法和必要时的就医边界；不要套用固定二级或三级标题模板，也不要重复同样的开头句式。如果确有多个操作步骤，可以使用简洁列表。内容要明显比安全问药更详细，但不得堆入与该问题无关的用途、储存、副作用或特殊人群段落。不诊断、不开处方、不调整剂量。绝对不要输出表格、|字符或 --- 分隔线。",
       maxTokens: 1400,
       temperature: 0.2
     }
@@ -2736,9 +3013,18 @@ function buildAssistantRequest(payload) {
     ...(isGeneralKnowledge
       ? {}
       : {
-          age: payload.profile?.age,
-          conditions: payload.profile?.conditions || [],
-          allergies: payload.profile?.allergies || [],
+          age: profileContext.age ?? payload.profile?.age,
+          conditions: profileContext.conditions,
+          allergies: profileContext.allergies,
+          sex: profileContext.sex,
+          heightCm: profileContext.heightCm,
+          weightKg: profileContext.weightKg,
+          kidneyFunction: profileContext.kidneyFunction,
+          liverFunction: profileContext.liverFunction,
+          swallowingDifficulty: profileContext.swallowingDifficulty,
+          alcoholUse: profileContext.alcoholUse,
+          medicalRecordSummary: profileContext.medicalRecordSummary,
+          healthProfileSummary: profileContext.summary,
           medications: medicationContext
         }),
     evidence: payload.evidence || [],
@@ -2801,10 +3087,28 @@ function buildAssistantRequest(payload) {
     isDailyConversation,
     isGeneralKnowledge
   );
+  const profileInstruction =
+    !isGeneralKnowledge && !isDailyConversation
+      ? profileInstructionFor(profileContext)
+      : "";
+  const companionStyleInstruction =
+    payload.companionMode === true &&
+    !isDailyConversation &&
+    !isGeneralKnowledge
+      ? "当前已开启聊天模式。请在保持安全结论、剂量边界、行动顺序和原有版式不变的前提下，使用更温和、耐心、带有适当安慰感的表达；不得解释自己如何称呼老人，也不得使用刻意套近乎的话术。"
+      : "";
+  const variationSeed = Number(payload.variationSeed);
+  const regenerationInstruction =
+    Number.isFinite(variationSeed) && variationSeed > 0
+      ? "这是用户主动点击的重新生成。必须使用明显不同但自然的中文句子措辞重新表达同一回答，不得只替换一个开场词。必须保持原有标题、列表、编号、引用块、加粗、段落数量等版式不变，不得通过改格式制造差异；不得添加开场套话，不得改变药物事实、风险等级、剂量边界和行动顺序。"
+      : "";
   const systemPrompt = [
     baseSystemPrompt,
     assistantLanguageInstruction(payload),
-    languageStyleNote
+    languageStyleNote,
+    profileInstruction,
+    companionStyleInstruction,
+    regenerationInstruction
   ]
     .filter(Boolean)
     .join("\n");
@@ -2908,7 +3212,8 @@ function executeAssistantTool(payload, name) {
 async function requestAiAssistant(payload, options = {}) {
   const { baseUrl, model, context, skillFocus, answerStyle, systemPrompt, answerMaxTokens, answerTemperature } =
     buildAssistantRequest(payload);
-  const timeoutMs = options.timeoutMs || 12000;
+  const timeoutMs =
+    options.timeoutMs || (payload.skill === "daily-chat" ? 25000 : 18000);
   const requestSignal = options.signal
     ? AbortSignal.any([
         options.signal,
@@ -3969,6 +4274,11 @@ const server = createServer(async (request, response) => {
         }
       }
       await saveDatabase();
+      broadcastAccount(account.id, {
+        type: "password-reset",
+        accountId: account.id,
+        updatedAt: new Date().toISOString()
+      });
       return json(response, 200, {
         ok: true,
         username: account.username,
@@ -3986,6 +4296,53 @@ const server = createServer(async (request, response) => {
         snapshot: accountSnapshot(account),
         revision: accountRevision(account)
       });
+    }
+
+    if (url.pathname === "/api/auth/events" && request.method === "GET") {
+      const token = String(url.searchParams.get("token") || "");
+      const session = database.sessions[token];
+      const account = session
+        ? Object.values(database.accounts).find(
+            (item) => item.id === session.accountId
+          )
+        : null;
+      if (
+        !account ||
+        account.disabled ||
+        !session ||
+        new Date(session.expiresAt).getTime() <= Date.now()
+      ) {
+        return json(response, 401, { error: "登录已失效，请重新登录" });
+      }
+      response.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no"
+      });
+      response.write("retry: 2000\n\n");
+      response.write(
+        `data: ${JSON.stringify({
+          type: "connected",
+          accountId: account.id,
+          updatedAt: new Date().toISOString()
+        })}\n\n`
+      );
+      const clients =
+        accountEventClients.get(account.id) ?? new Set();
+      clients.add(response);
+      accountEventClients.set(account.id, clients);
+      const heartbeat = setInterval(() => {
+        response.write(`event: heartbeat\ndata: ${Date.now()}\n\n`);
+      }, 20_000);
+      request.on("close", () => {
+        clearInterval(heartbeat);
+        clients.delete(response);
+        if (!clients.size) {
+          accountEventClients.delete(account.id);
+        }
+      });
+      return;
     }
 
     if (
@@ -4193,6 +4550,12 @@ const server = createServer(async (request, response) => {
       }
       if (saveNeeded) {
         await saveDatabase();
+        broadcastAccount(target.id, {
+          type: "account-updated",
+          accountId: target.id,
+          username: target.username,
+          updatedAt: new Date().toISOString()
+        });
       }
       return json(response, 200, { ok: true, changes });
     }
@@ -4230,6 +4593,11 @@ const server = createServer(async (request, response) => {
         if (session.accountId === target.id) delete database.sessions[token];
       }
       await saveDatabase();
+      broadcastAccount(target.id, {
+        type: "account-deleted",
+        accountId: target.id,
+        updatedAt: new Date().toISOString()
+      });
       return json(response, 200, { ok: true });
     }
 
@@ -4442,6 +4810,13 @@ const server = createServer(async (request, response) => {
         target.displayName
       );
       await saveDatabase();
+      broadcastAccount(target.id, {
+        type: target.disabled
+          ? "account-disabled"
+          : "account-restored",
+        accountId: target.id,
+        updatedAt: new Date().toISOString()
+      });
       return json(response, 200, {
         ok: true,
         account: publicAccount(target)
@@ -4500,6 +4875,11 @@ const server = createServer(async (request, response) => {
         target.displayName
       );
       await saveDatabase();
+      broadcastAccount(target.id, {
+        type: "account-deleted",
+        accountId: target.id,
+        updatedAt: new Date().toISOString()
+      });
       return json(response, 200, { ok: true, accountId: target.id });
     }
 
@@ -5066,11 +5446,30 @@ const server = createServer(async (request, response) => {
         return json(response, 403, { error: "老人尚未授权 SOS 联系家人" });
       }
       const subscriptions = family?.subscriptions || [];
+      const emergencyNumber = ["120", "110"].includes(
+        String(body.emergencyNumber || "")
+      )
+        ? String(body.emergencyNumber)
+        : "";
+      const safeAlertId = String(body.alertId || "");
+      const alertId =
+        /^[A-Za-z0-9_-]{4,100}$/.test(safeAlertId)
+          ? safeAlertId
+          : `${emergencyNumber ? "emergency-call" : "sos"}-${Date.now()}`;
+      const alertMessage = String(body.message || "")
+        .trim()
+        .slice(0, 500);
       const alert = {
-        id: `sos-${Date.now()}`,
+        id: alertId,
         type: "sos",
-        title: "老人发起 SOS 求助",
-        message: "请立即查看老人状态并联系紧急联系人。",
+        title: emergencyNumber
+          ? `老人请求拨打 ${emergencyNumber}`
+          : "老人发起 SOS 求助",
+        message:
+          alertMessage ||
+          (emergencyNumber
+            ? `老人已点击一键拨打 ${emergencyNumber}，请立即联系并确认老人当前状态。`
+            : "请立即查看老人状态并联系紧急联系人。"),
         createdAt: new Date().toISOString()
       };
       if (family?.snapshot) {
@@ -5106,6 +5505,7 @@ const server = createServer(async (request, response) => {
       });
       return json(response, 200, {
         ok: true,
+        alert,
         delivered: subscriptions.filter((record) => !record.invalid).length
       });
     }
@@ -5233,14 +5633,57 @@ const server = createServer(async (request, response) => {
       const pathParts = url.pathname.split("/").filter(Boolean);
       const isContactsUpdate =
         request.method === "PUT" && pathParts.at(-1) === "contacts";
+      const isPreferencesUpdate =
+        request.method === "PUT" && pathParts.at(-1) === "preferences";
       const isAlertUpdate =
         request.method === "PUT" && pathParts[3] === "alerts" && pathParts[4];
       const isRiskReview =
         request.method === "PUT" && pathParts[3] === "risks" && pathParts[4];
       const familyCode = sanitizeFamilyCode(
-        isContactsUpdate ? pathParts.at(-2) : pathParts[2]
+        isContactsUpdate || isPreferencesUpdate
+          ? pathParts.at(-2)
+          : pathParts[2]
       );
       const family = database.families[familyCode];
+      if (isPreferencesUpdate) {
+        if (!family?.snapshot) {
+          return json(response, 404, {
+            error: "尚未找到老人同步摘要"
+          });
+        }
+        const body = await readJson(request, 256 * 1024);
+        const merged = mergeSharedSpeechPreferences(
+          family.snapshot.preferences,
+          body.preferences
+        );
+        if (!merged.applied) {
+          return json(response, 200, {
+            applied: false,
+            preferences: merged.preferences,
+            revision: family.revision || 0
+          });
+        }
+        family.snapshot.preferences = merged.preferences;
+        if (typeof merged.preferences.soundEnabled === "boolean") {
+          family.snapshot.profile = {
+            ...(family.snapshot.profile || {}),
+            voiceEnabled: merged.preferences.soundEnabled
+          };
+        }
+        family.snapshot.updatedAt = new Date().toISOString();
+        family.revision = (family.revision || 0) + 1;
+        await saveDatabase();
+        broadcastFamily(familyCode, {
+          type: "preferences-updated",
+          revision: family.revision,
+          familyCode
+        });
+        return json(response, 200, {
+          applied: true,
+          preferences: merged.preferences,
+          revision: family.revision
+        });
+      }
       if (isRiskReview) {
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
         const body = await readJson(request, 128 * 1024);
@@ -5609,6 +6052,14 @@ const server = createServer(async (request, response) => {
       if (!String(body.text || "").trim()) {
         return json(response, 400, { error: "没有需要朗读的文字" });
       }
+      const cacheKey = ttsAudioCacheKey(body);
+      const cachedResult = getCachedTtsAudio(cacheKey);
+      if (cachedResult) {
+        return json(response, 200, {
+          ...cachedResult,
+          cacheHit: true
+        });
+      }
       try {
         const result = await callQwenTts(
           body.text,
@@ -5618,7 +6069,11 @@ const server = createServer(async (request, response) => {
           body.dialect,
           body.customDialectName
         );
-        return json(response, 200, result);
+        cacheTtsAudio(cacheKey, result);
+        return json(response, 200, {
+          ...result,
+          cacheHit: false
+        });
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "语音合成暂时不可用";

@@ -39,6 +39,9 @@ describe("device accessibility preferences", () => {
         ...initial.preferences,
         notificationsEnabled: true,
         remindersEnabled: false,
+        chineseDialect: "sichuan",
+        customDialectName: "成都话",
+        speechUpdatedAt: "2026-12-18T08:00:00.000Z",
         fontScale: "extra-large",
         highContrast: true
       }
@@ -49,6 +52,9 @@ describe("device accessibility preferences", () => {
       ...snapshot.preferences!,
       notificationsEnabled: false,
       remindersEnabled: true,
+      chineseDialect: "cantonese",
+      customDialectName: "广州话",
+      speechUpdatedAt: "2026-12-18T08:05:00.000Z",
       fontScale: "standard",
       highContrast: false
     };
@@ -57,19 +63,65 @@ describe("device accessibility preferences", () => {
     expect(useAppStore.getState().preferences.fontScale).toBe("extra-large");
     expect(useAppStore.getState().preferences.highContrast).toBe(true);
     expect(useAppStore.getState().preferences.notificationsEnabled).toBe(true);
-    expect(useAppStore.getState().preferences.remindersEnabled).toBe(false);
+    expect(useAppStore.getState().preferences.remindersEnabled).toBe(true);
+    expect(useAppStore.getState().preferences.chineseDialect).toBe(
+      "cantonese"
+    );
+    expect(useAppStore.getState().preferences.customDialectName).toBe(
+      "广州话"
+    );
   });
 
-  it("marks the local timestamp when a speech setting changes", () => {
+  it("marks the local timestamp when a shared dialect or speech setting changes", () => {
     const initial = createInitialState({ role: "elder", familyCode: "ABC123" });
     useAppStore.setState({ ...initial, hydrated: true });
 
-    useAppStore.getState().updatePreferences({ voiceMode: "clear" });
+    useAppStore.getState().updatePreferences({
+      voiceMode: "clear",
+      chineseDialect: "cantonese",
+      customDialectName: "广州话"
+    });
 
     expect(useAppStore.getState().preferences.speechUpdatedAt).toBeTruthy();
   });
 
-  it("keeps this device's interface language and dialect after cloud merge", () => {
+  it("switches away from an active learned dialect to a standard dialect", () => {
+    const initial = createInitialState({
+      role: "family",
+      familyCode: "ABC123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        learnedDialects: [
+          {
+            id: "learned:dongbei-1",
+            name: "东北话（我的语音）",
+            baseDialect: "northeastern",
+            createdAt: "2026-12-18T08:00:00.000Z"
+          }
+        ],
+        activeLearnedDialectId: "learned:dongbei-1",
+        chineseDialect: "northeastern"
+      }
+    });
+
+    useAppStore.getState().updatePreferences({
+      chineseDialect: "cantonese",
+      activeLearnedDialectId: undefined,
+      customDialectName: undefined
+    });
+
+    const preferences = useAppStore.getState().preferences;
+    expect(preferences.chineseDialect).toBe("cantonese");
+    expect(preferences.activeLearnedDialectId).toBeUndefined();
+    expect(preferences.customDialectName).toBeUndefined();
+    expect(preferences.learnedDialects).toHaveLength(1);
+  });
+
+  it("syncs dialect from the cloud while keeping this device's interface language", () => {
     const initial = createInitialState({
       role: "elder",
       familyCode: "LANG88"
@@ -81,7 +133,8 @@ describe("device accessibility preferences", () => {
         ...initial.preferences,
         locale: "ko-KR",
         chineseDialect: "sichuan",
-        customDialectName: "成都话"
+        customDialectName: "成都话",
+        speechUpdatedAt: "2026-12-18T08:00:00.000Z"
       }
     });
 
@@ -90,14 +143,17 @@ describe("device accessibility preferences", () => {
       ...snapshot.preferences!,
       locale: "en-US",
       chineseDialect: "cantonese",
-      customDialectName: "广州话"
+      customDialectName: "广州话",
+      speechUpdatedAt: "2026-12-18T08:05:00.000Z"
     };
     useAppStore.getState().mergeFamilySummary(snapshot);
 
     expect(useAppStore.getState().preferences.locale).toBe("ko-KR");
-    expect(useAppStore.getState().preferences.chineseDialect).toBe("sichuan");
+    expect(useAppStore.getState().preferences.chineseDialect).toBe(
+      "cantonese"
+    );
     expect(useAppStore.getState().preferences.customDialectName).toBe(
-      "成都话"
+      "广州话"
     );
   });
 });
@@ -553,7 +609,9 @@ describe("grouped conversations", () => {
           )
         )
         .every(
-          (conversation) => conversation.groupId === "assistant"
+          (conversation) =>
+            conversation.groupId ===
+            UNGROUPED_CONVERSATION_GROUP_ID
         )
     ).toBe(true);
 
