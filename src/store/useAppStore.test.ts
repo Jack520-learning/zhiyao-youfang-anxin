@@ -27,7 +27,7 @@ describe("device accessibility preferences", () => {
     expect(workspace.preferences.customDialectName).toBe("成都话");
   });
 
-  it("keeps local font size and contrast when a cloud summary is merged", () => {
+  it("applies newer shared font size and contrast when a cloud summary is merged", () => {
     const initial = createInitialState({
       role: "elder",
       familyCode: "ABC123"
@@ -60,8 +60,8 @@ describe("device accessibility preferences", () => {
     };
     useAppStore.getState().mergeFamilySummary(snapshot);
 
-    expect(useAppStore.getState().preferences.fontScale).toBe("extra-large");
-    expect(useAppStore.getState().preferences.highContrast).toBe(true);
+    expect(useAppStore.getState().preferences.fontScale).toBe("standard");
+    expect(useAppStore.getState().preferences.highContrast).toBe(false);
     expect(useAppStore.getState().preferences.notificationsEnabled).toBe(true);
     expect(useAppStore.getState().preferences.remindersEnabled).toBe(true);
     expect(useAppStore.getState().preferences.chineseDialect).toBe(

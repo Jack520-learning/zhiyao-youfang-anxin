@@ -93,7 +93,7 @@ describe("account workspace helpers", () => {
     expect(switched.preferences.voiceMode).toBe("clear");
   });
 
-  it("keeps device accessibility preferences when restoring cloud data", () => {
+  it("applies newer shared accessibility preferences while keeping device-only settings", () => {
     const state = createInitialState({
       role: "elder",
       familyCode: "ABC123"
@@ -147,8 +147,8 @@ describe("account workspace helpers", () => {
       workspace.preferences,
       workspace.profile
     );
-    expect(restored.preferences.fontScale).toBe("extra-large");
-    expect(restored.preferences.highContrast).toBe(true);
+    expect(restored.preferences.fontScale).toBe("standard");
+    expect(restored.preferences.highContrast).toBe(false);
     expect(restored.preferences.notificationsEnabled).toBe(true);
     expect(restored.preferences.remindersEnabled).toBe(true);
     expect(restored.preferences.chineseDialect).toBe("cantonese");

@@ -328,6 +328,8 @@ describe("cloud revision sync", () => {
           revision: 9,
           preferences: {
             remindersEnabled: false,
+            highContrast: true,
+            fontScale: "extra-large",
             chineseDialect: "cantonese",
             customDialectName: "广州话",
             speechUpdatedAt: "2026-12-18T09:00:00.000Z"
@@ -345,6 +347,8 @@ describe("cloud revision sync", () => {
       "123456",
       {
         remindersEnabled: false,
+        highContrast: true,
+        fontScale: "extra-large",
         chineseDialect: "cantonese",
         customDialectName: "广州话",
         speechUpdatedAt: "2026-12-18T09:00:00.000Z"
@@ -360,6 +364,8 @@ describe("cloud revision sync", () => {
         body: JSON.stringify({
           preferences: {
             remindersEnabled: false,
+            highContrast: true,
+            fontScale: "extra-large",
             chineseDialect: "cantonese",
             customDialectName: "广州话",
             speechUpdatedAt: "2026-12-18T09:00:00.000Z"

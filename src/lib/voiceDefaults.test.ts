@@ -178,9 +178,14 @@ describe("voice preference behavior", () => {
     ).toBe(true);
     expect(
       updateTouchesSharedSpeech({
-        fontScale: "extra-large",
-        locale: "en-US"
+        highContrast: true
       })
+    ).toBe(true);
+    expect(
+      updateTouchesSharedSpeech({ fontScale: "extra-large" })
+    ).toBe(true);
+    expect(
+      updateTouchesSharedSpeech({ locale: "en-US" })
     ).toBe(false);
 
     const preferences = createInitialState().preferences;
@@ -189,18 +194,22 @@ describe("voice preference behavior", () => {
         ...preferences,
         chineseDialect: "sichuan",
         remindersEnabled: false,
+      fontScale: "extra-large",
+      highContrast: true,
         activeLearnedDialectId: undefined,
         customDialectName: undefined
       })
     ).toMatchObject({
       chineseDialect: "sichuan",
       remindersEnabled: false,
+      fontScale: "extra-large",
+      highContrast: true,
       activeLearnedDialectId: "",
       customDialectName: ""
     });
   });
 
-  it("applies newer cloud dialect and voice settings while keeping device-only settings local", () => {
+  it("applies newer cloud visual and voice settings while keeping locale and notifications local", () => {
     const local = {
       ...createInitialState().preferences,
       locale: "ko-KR" as const,
@@ -233,8 +242,8 @@ describe("voice preference behavior", () => {
     expect(merged.voiceMode).toBe("male");
     expect(merged.remindersEnabled).toBe(true);
     expect(merged.locale).toBe("ko-KR");
-    expect(merged.fontScale).toBe("extra-large");
-    expect(merged.highContrast).toBe(true);
+    expect(merged.fontScale).toBe("standard");
+    expect(merged.highContrast).toBe(false);
     expect(merged.notificationsEnabled).toBe(true);
   });
 });

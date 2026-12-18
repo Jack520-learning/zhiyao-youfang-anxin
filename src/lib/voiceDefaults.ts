@@ -14,7 +14,9 @@ export const SHARED_SPEECH_PREFERENCE_KEYS = [
   "chineseDialect",
   "customDialectName",
   "learnedDialects",
-  "activeLearnedDialectId"
+  "activeLearnedDialectId",
+  "fontScale",
+  "highContrast"
 ] as const;
 
 export function normalizeCustomVoiceName(
@@ -196,7 +198,9 @@ export function sharedSpeechPreferences(
       (entry) => ({ ...entry })
     ),
     activeLearnedDialectId:
-      preferences.activeLearnedDialectId || ""
+      preferences.activeLearnedDialectId || "",
+    fontScale: preferences.fontScale,
+    highContrast: preferences.highContrast
   };
 }
 
@@ -214,12 +218,14 @@ export function sharedSpeechFingerprint(
     chineseDialect: shared.chineseDialect,
     customDialectName: shared.customDialectName,
     learnedDialects: shared.learnedDialects,
-    activeLearnedDialectId: shared.activeLearnedDialectId
+    activeLearnedDialectId: shared.activeLearnedDialectId,
+    fontScale: shared.fontScale,
+    highContrast: shared.highContrast
   });
 }
 
 /**
- * 同步共享的方言和语音设置，同时保留本机专属的语言、字号、对比度和通知权限。
+ * 同步共享的方言、语音和适老化显示设置，同时保留本机专属的语言和通知权限。
  * speechUpdatedAt 用于解决老人端与家属端同时修改时的冲突。
  */
 export function mergeSharedSpeechPreferencesFromCloud(
@@ -251,8 +257,8 @@ export function mergeSharedSpeechPreferencesFromCloud(
       source.learnedDialects ?? local.learnedDialects,
     activeLearnedDialectId: source.activeLearnedDialectId,
     notificationsEnabled: local.notificationsEnabled,
-    fontScale: local.fontScale,
-    highContrast: local.highContrast,
+    fontScale: source.fontScale ?? local.fontScale,
+    highContrast: source.highContrast ?? local.highContrast,
     locale: local.locale
   });
 }

@@ -477,6 +477,11 @@ const SHARED_SPEECH_VOICE_MODES = new Set([
   "calm",
   "custom"
 ]);
+const SHARED_FONT_SCALES = new Set([
+  "standard",
+  "large",
+  "extra-large"
+]);
 
 function mergeSharedSpeechPreferences(current, incoming) {
   const existing =
@@ -501,6 +506,12 @@ function mergeSharedSpeechPreferences(current, incoming) {
   }
   if (typeof patch.soundEnabled === "boolean") {
     next.soundEnabled = patch.soundEnabled;
+  }
+  if (typeof patch.highContrast === "boolean") {
+    next.highContrast = patch.highContrast;
+  }
+  if (SHARED_FONT_SCALES.has(patch.fontScale)) {
+    next.fontScale = patch.fontScale;
   }
   if (SHARED_SPEECH_VOICE_MODES.has(patch.voiceMode)) {
     next.voiceMode = patch.voiceMode;
