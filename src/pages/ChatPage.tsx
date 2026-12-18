@@ -121,12 +121,21 @@ import {
   isContextualDailyReply,
   resolveAdaptiveAnswerMode
 } from "../lib/dailyConversation";
+import { buildAssistantHelpReply } from "../lib/assistantCapabilities";
+import {
+  captureLongTermMemories,
+  getLongTermMemoryPromptLines,
+  handleLongTermMemoryRequest
+} from "../lib/longTermMemory";
 import {
   applyHealthProfileContext,
   buildHealthProfileAnswer,
   isHealthProfileQuery
 } from "../lib/healthProfileContext";
-import { stripWakePhrase } from "../lib/useWakeWord";
+import {
+  stripWakePhrase,
+  useWakeWord
+} from "../lib/useWakeWord";
 import { buildRecentConversationQuestion } from "../lib/conversationMemory";
 import { buildHerbChatResponse } from "../lib/herbAnswers";
 import {
@@ -414,6 +423,7 @@ export function ChatPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const hydrated = useAppStore((state) => state.hydrated);
+  const role = useAppStore((state) => state.role);
   const conversations = useAppStore((state) => state.conversations);
   const conversationGroups = useAppStore(
     (state) => state.conversationGroups
@@ -735,6 +745,25 @@ export function ChatPage() {
       maxDurationMs: continuousVoiceEnabled ? 60000 : undefined
     }
   );
+  const wake = useWakeWord({
+    enabled:
+      hydrated &&
+      role === "elder" &&
+      !continuousVoiceEnabled &&
+      !speech.listening &&
+      !speech.processing &&
+      !sending &&
+      !speakingMessageId,
+    onWake: () => {
+      window.clearTimeout(continuousRestartTimerRef.current);
+      setVoiceInputMode("voiceOnly");
+      continuousVoiceRef.current = true;
+      setContinuousVoiceEnabled(true);
+      setSpeechNotice(
+        "已经唤醒小智，正在开启连续语音对话，请直接说话。"
+      );
+    }
+  });
   const activeLocale = getAppLocale();
   const activeDialect = getChineseDialect();
   const drugLookupNames = Array.from(
@@ -1319,6 +1348,15 @@ export function ChatPage() {
           "好的，正在打开拍照识药。您可以拍摄药盒，也可以从相册选择清晰照片。"
       };
     }
+    if (command.type === "open-sos") {
+      window.dispatchEvent(
+        new CustomEvent("zhiyao-open-sos")
+      );
+      return {
+        responseKey:
+          "好的，已经打开求助页面。您可以直接联系家人，紧急时拨打 120。"
+      };
+    }
     if (command.path.startsWith("/chat")) {
       return { responseKey: "您当前就在问药识药页面。" };
     }
@@ -1898,6 +1936,50 @@ export function ChatPage() {
       return regenerateMessageId;
     };
 
+    if (responseLanguage === "zh-CN") {
+      const memoryReply = handleLongTermMemoryRequest(
+        familyCode,
+        clean,
+        profile.name
+      );
+      if (memoryReply) {
+        pendingHighRiskRef.current = null;
+        pendingGuidedOperationRef.current = null;
+        const memoryId = commitAssistantMessage(
+          {
+            id: isRegeneration
+              ? regenerateMessageId!
+              : createId("chat"),
+            role: "assistant",
+            content: memoryReply.message,
+            createdAt: nowIso(),
+            language: responseLanguage,
+            dialect: responseDialect,
+            dialectName:
+              responseCustomDialectName || undefined,
+            answerMode: "quick",
+            followUpContext: "page-command"
+          },
+          targetConversationId
+        );
+        setStages([]);
+        setSending(false);
+        autoScrollRef.current = autoScroll;
+        autoSpeakAnswer(
+          memoryId,
+          memoryReply.message,
+          responseLanguage,
+          responseDialect,
+          responseCustomDialectName,
+          voiceOnly
+        );
+        return;
+      }
+      if (!isRegeneration) {
+        captureLongTermMemories(familyCode, clean);
+      }
+    }
+
     let highRiskReply:
       | {
           responseKey: string;
@@ -2233,6 +2315,44 @@ export function ChatPage() {
         );
       }
       return;
+    }
+
+    if (responseLanguage === "zh-CN") {
+      const capabilityReply = buildAssistantHelpReply(
+        clean,
+        profile.name
+      );
+      if (capabilityReply) {
+        const capabilityId = commitAssistantMessage(
+          {
+            id: isRegeneration
+              ? regenerateMessageId!
+              : createId("chat"),
+            role: "assistant",
+            content: capabilityReply,
+            createdAt: nowIso(),
+            language: responseLanguage,
+            dialect: responseDialect,
+            dialectName:
+              responseCustomDialectName || undefined,
+            answerMode: "quick",
+            followUpContext: "page-command"
+          },
+          targetConversationId
+        );
+        setStages([]);
+        setSending(false);
+        autoScrollRef.current = autoScroll;
+        autoSpeakAnswer(
+          capabilityId,
+          capabilityReply,
+          responseLanguage,
+          responseDialect,
+          responseCustomDialectName,
+          voiceOnly
+        );
+        return;
+      }
     }
 
     if (responseLanguage === "zh-CN" && isHealthProfileQuery(clean)) {
@@ -2779,7 +2899,11 @@ export function ChatPage() {
                 content: (
                   message.voiceTranscript || message.content
                 ).slice(0, 1000)
-              }))
+              })),
+            longTermMemory:
+              responseLanguage === "zh-CN"
+                ? getLongTermMemoryPromptLines(familyCode)
+                : []
           },
           {
             onDelta: (_delta, nextFullText) => {
@@ -6269,7 +6393,7 @@ export function ChatPage() {
               </div>
             </div>
             </div>
-            <div className={`ai-voice-status ${speech.error || speechNotice ? "error" : ""}`} aria-live="polite">
+            <div className={`ai-voice-status ${speech.error || wake.error || speechNotice ? "error" : ""}`} aria-live="polite">
               {continuousVoiceEnabled
                 ? speech.error
                   ? speech.error
@@ -6278,6 +6402,8 @@ export function ChatPage() {
                   : speech.listening
                     ? "正在聆听，说完停顿约 3 秒会自动发送。"
                     : "连续语音对话已开启，回答朗读结束后会自动继续聆听。"
+                : wake.error
+                  ? wake.error
                 : speechNotice
                 ? speechNotice
                 : speech.error

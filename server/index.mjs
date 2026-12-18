@@ -3078,6 +3078,14 @@ function buildAssistantRequest(payload) {
           }))
       : [],
     groundingText: String(payload.groundingText || "").slice(0, 5000),
+    longTermMemory: Array.isArray(payload.longTermMemory)
+      ? payload.longTermMemory
+          .filter(
+            (item) => typeof item === "string" && item.trim()
+          )
+          .slice(0, 12)
+          .map((item) => item.trim().slice(0, 160))
+      : [],
     conversationHistory: Array.isArray(payload.history)
       ? payload.history
           .filter(
@@ -3108,6 +3116,11 @@ function buildAssistantRequest(payload) {
     !isGeneralKnowledge
       ? "当前已开启聊天模式。请在保持安全结论、剂量边界、行动顺序和原有版式不变的前提下，使用更温和、耐心、带有适当安慰感的表达；不得解释自己如何称呼老人，也不得使用刻意套近乎的话术。"
       : "";
+  const longTermMemoryInstruction =
+    Array.isArray(payload.longTermMemory) &&
+    payload.longTermMemory.length
+      ? "安全上下文中的 longTermMemory 是老人明确允许长期记住的称呼、喜好、日常习惯或家人称呼。只在和当前问题相关时自然参考，不要逐条复述，不要把它当成疾病、过敏或用药事实，更不要因为记忆中的内容擅自改变医疗安全判断。"
+      : "";
   const variationSeed = Number(payload.variationSeed);
   const regenerationInstruction =
     Number.isFinite(variationSeed) && variationSeed > 0
@@ -3119,6 +3132,7 @@ function buildAssistantRequest(payload) {
     languageStyleNote,
     profileInstruction,
     companionStyleInstruction,
+    longTermMemoryInstruction,
     regenerationInstruction
   ]
     .filter(Boolean)

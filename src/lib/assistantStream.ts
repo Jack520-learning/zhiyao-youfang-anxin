@@ -39,6 +39,7 @@ export interface AssistantStreamPayload {
     durationMs: number;
   }>;
   history: Array<{ role: "user" | "assistant"; content: string }>;
+  longTermMemory?: string[];
 }
 
 export interface AssistantStreamHandlers {

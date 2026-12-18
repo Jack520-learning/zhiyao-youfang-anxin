@@ -71,6 +71,20 @@ describe("elder page commands", () => {
       path: "/profile#health-profile",
       pageLabel: "健康资料"
     });
+    expect(
+      parseElderPageCommand(
+        "我现在身体不舒服，帮我打开求助页面。"
+      )
+    ).toEqual({
+      type: "open-sos"
+    });
+    expect(parseElderPageCommand("我要打开求助页面。")).toEqual({
+      type: "open-sos"
+    });
+  });
+
+  it("does not turn a question about chat mode into a page command", () => {
+    expect(parseElderPageCommand("聊天模式是什么？")).toBeUndefined();
   });
 
   it("opens the real medicine-photo scanner for photo identification requests", () => {

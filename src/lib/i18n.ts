@@ -884,6 +884,14 @@ Object.assign(translations, {
     ko: "이 알림은 복약을 중단하거나 용량을 조절하도록 결정하지 않습니다."
   },
   "关闭求助页面": { en: "Close Emergency Help", ko: "긴급 도움 닫기" },
+  "好的，已经打开求助页面。您可以直接联系家人，紧急时拨打 120。": {
+    en: "Emergency help is open. You can contact your family now, and call 120 if it is urgent.",
+    ko: "긴급 도움 화면을 열었습니다. 지금 가족에게 연락할 수 있으며, 긴급하면 120에 전화하세요."
+  },
+  "拍照加药时保存的药品原图": {
+    en: "Original medicine photo saved when adding it by camera",
+    ko: "사진으로 약을 추가할 때 저장한 원본 사진"
+  },
   "如果正在胸痛、呼吸困难、意识不清或严重过敏，请立即拨打 120。": {
     en: "If you have chest pain, difficulty breathing, reduced consciousness, or a severe allergic reaction, call 120 immediately.",
     ko: "흉통, 호흡 곤란, 의식 저하 또는 심한 알레르기 반응이 있으면 즉시 120에 전화하세요."

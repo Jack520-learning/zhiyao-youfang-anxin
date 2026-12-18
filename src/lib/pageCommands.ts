@@ -40,6 +40,9 @@ export type ElderPageCommand =
   | {
       type: "photo-scan";
       target: "medicine";
+    }
+  | {
+      type: "open-sos";
     };
 
 const MEDICATION_WORDS =
@@ -232,6 +235,20 @@ export function parseElderPageCommand(
     return undefined;
   }
 
+  if (
+    /(求助页面|紧急求助|急救求助|sos|emergencyhelp)/.test(text) &&
+    /(打开|进入|跳到|切换到|启动|显示|open|goto|show|열어|열기)/.test(
+      text
+    )
+  ) {
+    return { type: "open-sos" };
+  }
+  if (
+    /^(我要求助|求助|紧急求助|救命|sos|helpsos)$/.test(text)
+  ) {
+    return { type: "open-sos" };
+  }
+
   if (isStopConversationCommand(text)) {
     return { type: "stop-continuous" };
   }
@@ -241,6 +258,9 @@ export function parseElderPageCommand(
       text
     )
   ) {
+    if (/(是什么|什么意思|有什么区别|有什么作用|怎么用)/.test(text)) {
+      return undefined;
+    }
     return {
       type: "chat-mode",
       enabled: !/(关闭|退出|不要|停止|停下|不用|停|不聊|close|exit|stop|종료|꺼)/.test(

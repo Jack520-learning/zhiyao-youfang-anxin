@@ -153,6 +153,19 @@ export function AppShell() {
   }, [location.pathname]);
 
   useEffect(() => {
+    const openEmergencyHelp = () => setSosOpen(true);
+    window.addEventListener(
+      "zhiyao-open-sos",
+      openEmergencyHelp
+    );
+    return () =>
+      window.removeEventListener(
+        "zhiyao-open-sos",
+        openEmergencyHelp
+      );
+  }, []);
+
+  useEffect(() => {
     if (!sessionAccountId) return;
     if (role === "family" && location.pathname === "/chat") {
       navigate("/family", { replace: true });

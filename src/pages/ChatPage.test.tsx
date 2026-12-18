@@ -2911,4 +2911,168 @@ describe("ChatPage guided page commands", () => {
     expect(speakSpy).not.toHaveBeenCalled();
     await act(async () => root.unmount());
   });
+
+  it("answers capability and page questions specifically, opens emergency help, and remembers across conversations", async () => {
+    localStorage.clear();
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEM88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const send = async (text: string) => {
+      await act(async () => {
+        setTextarea?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    };
+    const lastAssistant = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "assistant")
+        .slice(-1)[0]?.content || "";
+
+    await send("现在你能干什么？所有的功能都给我说出来。");
+    expect(lastAssistant()).toContain("拍照识药、拍照加药");
+    expect(lastAssistant()).toContain("记住");
+
+    await send("这个页面有什么功能？");
+    expect(lastAssistant()).toContain("“问药识药”页面");
+    expect(lastAssistant()).toContain("转文字/不转文字");
+
+    const openedSos = vi.fn();
+    window.addEventListener("zhiyao-open-sos", openedSos);
+    await send("我现在身体不舒服，帮我打开求助页面。");
+    expect(openedSos).toHaveBeenCalledTimes(1);
+    expect(lastAssistant()).toContain("已经打开求助页面");
+    expect(lastAssistant().length).toBeLessThan(80);
+    window.removeEventListener(
+      "zhiyao-open-sos",
+      openedSos
+    );
+
+    await send("请记住，我喜欢早上散步");
+    expect(lastAssistant()).toContain("我记住了");
+    const newConversationButton =
+      document.querySelector<HTMLButtonElement>(
+        'button[aria-label="开始新对话"]'
+      )!;
+    await act(async () => {
+      newConversationButton.click();
+      await Promise.resolve();
+    });
+    await send("你还记得我喜欢什么吗");
+    expect(lastAssistant()).toContain("早上散步");
+    await act(async () => root.unmount());
+    localStorage.clear();
+  });
+
+  it("wakes Xiaozhi while already on the medicine question page", async () => {
+    localStorage.removeItem("zhiyao-wake-enabled");
+    class FakeWakeRecognition {
+      static instances: FakeWakeRecognition[] = [];
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      onstart: (() => void) | null = null;
+      onresult:
+        | ((event: {
+            results: {
+              length: number;
+              [index: number]: {
+                isFinal: boolean;
+                length: number;
+                [index: number]: { transcript: string };
+              };
+            };
+          }) => void)
+        | null = null;
+      onerror: ((event: { error: string }) => void) | null =
+        null;
+      onend: (() => void) | null = null;
+      constructor() {
+        FakeWakeRecognition.instances.push(this);
+      }
+      start() {
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    Object.assign(window, {
+      SpeechRecognition: FakeWakeRecognition
+    });
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "WAKE88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const recognition =
+      FakeWakeRecognition.instances.at(-1)!;
+    await act(async () => {
+      recognition.onresult?.({
+        results: {
+          length: 1,
+          0: {
+            isFinal: true,
+            length: 1,
+            0: { transcript: "小智小智" }
+          }
+        }
+      });
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(
+        ".ai-mode-dock-button.continuous.active"
+      )
+    ).not.toBeNull();
+    await act(async () => root.unmount());
+    Reflect.deleteProperty(window, "SpeechRecognition");
+  });
 });
