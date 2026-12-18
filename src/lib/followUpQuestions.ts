@@ -2,6 +2,17 @@ import type { ChatMessage } from "../types";
 import { findHerbsInText } from "../catalog/herbs";
 import { translateStaticText, type AppLocale } from "./i18n";
 import { localizeQueryForRuleAnalysis } from "./queryLanguage";
+import type { VoiceMode } from "./speech";
+
+const VOICE_OPTIONS: Array<{
+  mode: VoiceMode;
+  label: string;
+}> = [
+  { mode: "warm", label: "温和女声" },
+  { mode: "clear", label: "明亮女声" },
+  { mode: "male", label: "清晰男声" },
+  { mode: "calm", label: "沉稳男声" }
+];
 
 function normalize(value: string): string {
   return value.toLowerCase().replace(/[\s，。！？、,.!?；;：:（）()]/g, "");
@@ -46,6 +57,16 @@ function uniqueQuestions(questions: string[], history: ChatMessage[]): string[] 
     .slice(0, 3);
 }
 
+function finalizeQuestions(
+  questions: string[],
+  history: ChatMessage[],
+  fallback: string[]
+): string[] {
+  const unique = uniqueQuestions(questions, history);
+  if (unique.length) return unique;
+  return uniqueQuestions(fallback, []).slice(0, 3);
+}
+
 export function buildFollowUpQuestions(input: {
   query: string;
   answer: string;
@@ -53,6 +74,7 @@ export function buildFollowUpQuestions(input: {
   medicineName?: string;
   currentMedicationNames?: string[];
   hasCurrentMedications?: boolean;
+  currentVoiceMode?: VoiceMode;
   followUpContext?: ChatMessage["followUpContext"];
   locale?: AppLocale;
 }): string[] {
@@ -75,8 +97,67 @@ export function buildFollowUpQuestions(input: {
   const questions: string[] = [];
   const normalizedCombined = normalize(combined);
 
-  if (input.followUpContext === "guided-operation") {
+  if (input.followUpContext === "none") {
+    return [];
+  }
+  if (
+    /^(?:正在打开|已打开|已停止生成|回答没有完成|上一次回答没有完成)/.test(
+      answer
+    )
+  ) {
+    return [];
+  }
+
+  // 普通助手回答提供老人可主动提出的用药或功能问题。
+  if (input.followUpContext === "standard") {
     if (
+      /你是谁|你叫什么|你能做什么|你能干什么|你会做什么|你有什么功能|你会哪些功能/.test(
+        query
+      )
+    ) {
+      questions.push(
+        t("帮我识别药盒照片"),
+        t("怎么核对我现在吃的药？"),
+        t("怎么判断药物之间有没有冲突？")
+      );
+    } else if (
+      /聊天模式|陪我聊|聊聊天|说说话|想聊|心情|情绪|心里|担心|焦虑|害怕|不安|天气|孤独|孤单|寂寞|无聊|睡觉|睡不好/.test(
+        query
+      )
+    ) {
+      questions.push(
+        t("怎么开启聊天模式？"),
+        t("你能帮我做什么？"),
+        t("今天这些药怎么安排？")
+      );
+    } else {
+      questions.push(
+        t("你能帮我做什么？"),
+        t("今天这些药怎么安排？"),
+        t("怎么录入正在吃的药？")
+      );
+    }
+    return finalizeQuestions(
+      questions,
+      input.history || [],
+      [
+        t("你能帮我做什么？"),
+        t("今天这些药怎么安排？"),
+        t("怎么录入正在吃的药？")
+      ]
+    );
+  }
+
+  if (input.followUpContext === "guided-operation") {
+    if (/哪一种音色|which voice|어떤 목소리|어떤 음성/i.test(answer)) {
+      questions.push(
+        ...VOICE_OPTIONS.filter(
+          (option) => option.mode !== input.currentVoiceMode
+        )
+          .slice(0, 3)
+          .map((option) => t(option.label))
+      );
+    } else if (
       /拍照加药/.test(answer) &&
       /手动加药|输入药名/.test(answer)
     ) {
@@ -88,7 +169,14 @@ export function buildFollowUpQuestions(input: {
     } else if (/确认后/.test(answer)) {
       questions.push(t("确认"), t("取消"));
     }
-    return uniqueQuestions(questions, input.history || []);
+    if (!questions.length && /正在打开|已打开|已完成/.test(answer)) {
+      return [];
+    }
+    return finalizeQuestions(
+      questions,
+      input.history || [],
+      [t("拍照加药"), t("打开用药清单"), t("取消")]
+    );
   }
 
   if (input.followUpContext === "confirmation") {
@@ -102,7 +190,12 @@ export function buildFollowUpQuestions(input: {
         t("打开复诊摘要")
       );
     }
-    return uniqueQuestions(questions, input.history || []);
+    if (/已停止生成|没有完成/.test(answer)) return [];
+    return finalizeQuestions(
+      questions,
+      input.history || [],
+      [t("打开今日"), t("打开用药清单"), t("取消")]
+    );
   }
 
   if (
@@ -111,48 +204,56 @@ export function buildFollowUpQuestions(input: {
   ) {
     if (/睡不着|失眠|睡得不好|半夜醒/.test(normalizedCombined)) {
       questions.push(
-        t("昨晚大概几点醒的？"),
-        t("白天有没有觉得没精神？"),
-        t("想聊聊最近担心的事吗？")
+        t("我最近总睡不着怎么办？"),
+        t("白天没精神要检查什么？"),
+        t("睡不好会影响血压吗？")
       );
     } else if (/孩子|孙子|孙女|老伴|家人|女儿|儿子/.test(normalizedCombined)) {
       questions.push(
-        t("最近和他们相处得怎么样？"),
-        t("您最想聊聊哪位家人？"),
-        t("想说说以前家里的事吗？")
+        t("我该怎么和家人说自己的担心？"),
+        t("和家人沟通时怎么表达更好？"),
+        t("我想聊聊以前家里的事")
       );
     } else if (/难过|不高兴|心情|烦|委屈|孤单|孤独|无聊|心里/.test(normalizedCombined)) {
       questions.push(
-        t("愿意再说说是什么事吗？"),
-        t("想让我陪您安静聊一会儿吗？"),
-        t("要不要聊聊今天发生的小事？")
+        t("我心里烦闷时能怎么缓解？"),
+        t("我感到孤独时能找谁帮忙？"),
+        t("心情不好会影响吃药吗？")
       );
     } else if (/天气|下雨|太阳|冷不冷|热不热/.test(normalizedCombined)) {
       questions.push(
-        t("今天打算怎么安排？"),
-        t("外面现在冷不冷？"),
-        t("今天有没有出门走走？")
+        t("今天这种天气适合出门散步吗？"),
+        t("天冷时我该怎么注意保暖？"),
+        t("外面天气不好时我在家能做什么？")
       );
     } else if (/开心|高兴|不错|很好|花都开了|公园/.test(normalizedCombined)) {
       questions.push(
-        t("这件事里最让您开心的是什么？"),
-        t("还想再讲讲今天看到的景象吗？"),
-        t("今天还发生了什么有趣的事？")
+        t("开心的事怎么和家人分享？"),
+        t("公园散步要注意什么？"),
+        t("今天适合安排什么活动？")
       );
     } else if (/以前|年轻|当年|过去|小时候/.test(normalizedCombined)) {
       questions.push(
-        t("那时候最难忘的是哪件事？"),
-        t("后来发生了什么？"),
-        t("那时候的生活和现在有什么不同？")
+        t("我想说说年轻时的经历"),
+        t("我该怎么把这些事讲给家人听？"),
+        t("总爱回忆过去怎么办？")
       );
     } else {
       questions.push(
-        t("我想说说今天发生的事"),
-        t("我想聊聊家里的人"),
-        t("我想说说以前的事情")
+        t("我最近睡眠不太好怎么办？"),
+        t("我总担心自己的健康怎么办？"),
+        t("我心里烦闷时能怎么调节？")
       );
     }
-    return uniqueQuestions(questions, input.history || []);
+    return finalizeQuestions(
+      questions,
+      input.history || [],
+      [
+        t("我最近睡眠不太好怎么办？"),
+        t("我总担心自己的健康怎么办？"),
+        t("我心里烦闷时能怎么调节？")
+      ]
+    );
   }
 
   if (input.followUpContext === "page-command") {
@@ -184,7 +285,12 @@ export function buildFollowUpQuestions(input: {
         t("打开用药清单")
       );
     }
-    return uniqueQuestions(questions, input.history || []);
+    if (/正在打开|已打开/.test(answer)) return [];
+    return finalizeQuestions(
+      questions,
+      input.history || [],
+      [t("打开今日"), t("打开用药清单"), t("你能帮我做什么？")]
+    );
   }
 
   if (/你是谁|你叫什么|你能做什么|你能干什么|你会做什么|你有什么功能|你会哪些功能/.test(query)) {
@@ -303,5 +409,13 @@ export function buildFollowUpQuestions(input: {
     );
   }
 
-  return uniqueQuestions(questions, input.history || []);
+  return finalizeQuestions(
+    questions,
+    input.history || [],
+    [
+      t("你能帮我做什么？"),
+      t("今天这些药怎么安排？"),
+      t("怎么核对我现在吃的药？")
+    ]
+  );
 }

@@ -17,6 +17,10 @@ export type GuidedOperation =
     }
   | {
       type: "select-voice";
+      stage: "choose";
+    }
+  | {
+      type: "select-voice";
       voiceMode: VoiceMode;
       stage: "confirm";
     };
@@ -25,6 +29,10 @@ export type GuidedOperationReply =
   | {
       kind: "choose";
       mode: "photo" | "manual";
+    }
+  | {
+      kind: "choose-voice";
+      voiceMode: VoiceMode;
     }
   | {
       kind: "confirm";
@@ -43,13 +51,91 @@ function normalize(value: string): string {
 function addMedicationMode(
   text: string
 ): "photo" | "manual" | undefined {
-  if (/拍照|拍张照|拍个照|拍药盒|拍包装|相机|扫描|camera|photo|사진/.test(text)) {
+  if (
+    /拍照|拍张|拍个|拍一下|拍一张|拍药盒|拍包装|相机|相册|扫描|camera|photo|picture|scan|사진|카메라|스캔/.test(
+      text
+    )
+  ) {
     return "photo";
   }
-  if (/手动|输入药名|打字|填写|manual|type|직접|입력/.test(text)) {
+  if (
+    /手动|输入药名|打字|填写|直接输入|manual|type|typing|keyboard|enter|input|직접|입력|수동/.test(
+      text
+    )
+  ) {
     return "manual";
   }
   return undefined;
+}
+
+function isAddMedicationIntent(text: string): boolean {
+  if (
+    /(过敏史|不良反应|副作用|病历|健康资料|检查报告|用药记录)/.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  const chinese =
+    /(加药|加(?:一|个|一种|一个)?(?:药|药品|药物)|添加(?:一种|一个)?(?:药|药品|药物)|新增(?:一种|一个)?(?:药|药品|药物)|(?:录入|登记|补录).{0,18}(?:药|药品|药物)|(?:拍照|拍.{0,12}药盒).{0,18}(?:加|添|录|登记).{0,6}药)/;
+  const english =
+    /(?:(?:add|enter|record|register|input).{0,30}(?:medicine|medication|drug)|(?:photo|picture|camera|scan).{0,50}(?:add|enter|record|register).{0,20}(?:medicine|medication|drug))/;
+  const korean =
+    /(?:약.{0,20}(?:추가|등록|입력)|(?:사진|카메라|스캔).{0,30}약.{0,20}(?:추가|등록|입력))/;
+  return chinese.test(text) || english.test(text) || korean.test(text);
+}
+
+function selectedVoiceMode(text: string): VoiceMode | undefined {
+  const voiceModes: Array<{
+    pattern: RegExp;
+    voiceMode: VoiceMode;
+  }> = [
+    {
+      pattern:
+        /专属音色|专属声音|我的音色|我的声音|customvoice|myvoice|전용음성|나의음성/,
+      voiceMode: "custom"
+    },
+    {
+      pattern: /温和女声|温柔女声|warmfemale|warmvoice|warm|부드러운.*여성/,
+      voiceMode: "warm"
+    },
+    {
+      pattern: /沉稳男声|calmmale|차분한.*남성/,
+      voiceMode: "calm"
+    },
+    {
+      pattern:
+        /清晰男声|男声|male|manvoice|선명한.*남성|남성.*음성/,
+      voiceMode: "male"
+    },
+    {
+      pattern:
+        /明亮女声|清晰女声|brightfemale|clearfemale|밝은.*여성/,
+      voiceMode: "clear"
+    }
+  ];
+  return voiceModes.find((item) => item.pattern.test(text))
+    ?.voiceMode;
+}
+
+function hasVoiceChangeVerb(text: string): boolean {
+  return /(换|切换|更换|改|使用|选|用|change|switch|pick|use|바꿔|변경|선택|사용)/.test(
+    text
+  );
+}
+
+function isVoiceSwitchRequest(text: string): boolean {
+  return (
+    /(换|切换|更换|改|选|用).{0,10}(音色|声音|朗读|播报)|(音色|声音|朗读|播报).{0,10}(换|切换|更换|改|选|用)/.test(
+      text
+    ) ||
+    /(change|switch|another|different).{0,16}(voice|sound)|(voice|sound).{0,16}(change|switch|another|different)/.test(
+      text
+    ) ||
+    /(목소리|음색).{0,16}(바꿔|변경|골라|선택)|(다른|바꿔).{0,10}(목소리|음색)/.test(
+      text
+    )
+  );
 }
 
 export function parseGuidedOperation(
@@ -65,11 +151,7 @@ export function parseGuidedOperation(
     return undefined;
   }
 
-  if (
-    /(我要|我想|帮我|给我|请|现在|怎么|如何|这句话讲的是)?(加药|加一个?药|加个?药|添加(一种|一个)?药(?:品|物)?|新增(一种|一个)?药(?:品|物)?|录入(一种|一个)?药(?:品|物)?|拍照.*(?:加|添|录).*药|拍药盒.*(?:加|添|录)?.*药|addmedicine|새약추가|약추가)/.test(
-      text
-    )
-  ) {
+  if (isAddMedicationIntent(text)) {
     const mode = addMedicationMode(text);
     return mode
       ? {
@@ -113,27 +195,18 @@ export function parseGuidedOperation(
     }
   }
 
-  const voiceModes: Array<{
-    pattern: RegExp;
-    voiceMode: VoiceMode;
-  }> = [
-    { pattern: /温和女声|温柔女声|warm/, voiceMode: "warm" },
-    { pattern: /明亮女声|清晰女声|clear/, voiceMode: "clear" },
-    { pattern: /清晰男声|male/, voiceMode: "male" },
-    { pattern: /沉稳男声|calm/, voiceMode: "calm" },
-    { pattern: /专属音色|我的音色|custom/, voiceMode: "custom" }
-  ];
-  const selectedVoice = voiceModes.find((item) =>
-    item.pattern.test(text)
-  );
-  if (
-    selectedVoice &&
-    /(换|切换|使用|改成|选|用)/.test(text)
-  ) {
+  const selectedVoice = selectedVoiceMode(text);
+  if (selectedVoice && hasVoiceChangeVerb(text)) {
     return {
       type: "select-voice",
-      voiceMode: selectedVoice.voiceMode,
+      voiceMode: selectedVoice,
       stage: "confirm"
+    };
+  }
+  if (isVoiceSwitchRequest(text)) {
+    return {
+      type: "select-voice",
+      stage: "choose"
     };
   }
 
@@ -159,6 +232,15 @@ export function parseGuidedOperationReply(
   ) {
     const mode = addMedicationMode(text);
     if (mode) return { kind: "choose", mode };
+    return undefined;
+  }
+
+  if (
+    operation.type === "select-voice" &&
+    operation.stage === "choose"
+  ) {
+    const voiceMode = selectedVoiceMode(text);
+    if (voiceMode) return { kind: "choose-voice", voiceMode };
     return undefined;
   }
 

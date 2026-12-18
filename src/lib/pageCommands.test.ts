@@ -15,6 +15,10 @@ describe("elder page commands", () => {
       type: "font-size",
       action: "down"
     });
+    expect(parseElderPageCommand("字体调到最小。")).toEqual({
+      type: "font-size",
+      action: "minimum"
+    });
     expect(parseElderPageCommand("字体恢复默认")).toEqual({
       type: "font-size",
       action: "reset"
@@ -67,6 +71,76 @@ describe("elder page commands", () => {
       path: "/profile#health-profile",
       pageLabel: "健康资料"
     });
+  });
+
+  it("opens the real medicine-photo scanner for photo identification requests", () => {
+    expect(parseElderPageCommand("帮我识别药盒照片")).toEqual({
+      type: "photo-scan",
+      target: "medicine"
+    });
+    expect(parseElderPageCommand("拍照识药")).toEqual({
+      type: "photo-scan",
+      target: "medicine"
+    });
+    expect(
+      parseElderPageCommand(
+        "Help me identify a medicine box photo"
+      )
+    ).toEqual({
+      type: "photo-scan",
+      target: "medicine"
+    });
+    expect(
+      parseElderPageCommand("약 상자 사진 식별 도와주세요")
+    ).toEqual({
+      type: "photo-scan",
+      target: "medicine"
+    });
+    expect(
+      parseElderPageCommand("怎样补拍说明书或药盒来补充缺失信息？")
+    ).toEqual({
+      type: "photo-scan",
+      target: "medicine"
+    });
+    expect(parseElderPageCommand("支持识别药盒照片吗")).toBeUndefined();
+  });
+
+  it("recognizes immediate reminder toggles and stop phrases with wake prefix", () => {
+    expect(parseElderPageCommand("关闭用药提醒")).toEqual({
+      type: "reminders",
+      enabled: false
+    });
+    expect(parseElderPageCommand("小智小智，关闭用药提醒")).toEqual({
+      type: "reminders",
+      enabled: false
+    });
+    expect(parseElderPageCommand("小智小智，把吃药提醒关了")).toEqual({
+      type: "reminders",
+      enabled: false
+    });
+    expect(parseElderPageCommand("打开服药提醒")).toEqual({
+      type: "reminders",
+      enabled: true
+    });
+    expect(parseElderPageCommand("不需要了")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("小智小智，停止")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("别说了")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("别说话了。")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("不要说话")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("停止连续对话")).toEqual({
+      type: "stop-continuous"
+    });
+    expect(parseElderPageCommand("我要停止服用阿司匹林")).toBeUndefined();
   });
 
   it("does not treat ordinary medication questions as page commands", () => {

@@ -73,10 +73,56 @@ describe("contextual follow-up questions", () => {
       hasCurrentMedications: true,
       currentMedicationNames: ["苯磺酸氨氯地平片"]
     });
-    expect(questions).toContain("我想说说今天发生的事");
+    expect(questions).toContain("我最近睡眠不太好怎么办？");
     expect(questions).not.toContain(
       "核对我现在吃的药有没有重复成分或相互作用"
     );
+  });
+
+  it("adds one to three elder-askable prompts for standard assistant replies", () => {
+    const questions = buildFollowUpQuestions({
+      query: "你是谁",
+      answer:
+        "我是智药有方·安心药伴，您的家庭用药助手。",
+      hasCurrentMedications: true,
+      currentMedicationNames: ["氨氯地平片"],
+      followUpContext: "standard"
+    });
+    expect(questions.length).toBeGreaterThanOrEqual(1);
+    expect(questions.length).toBeLessThanOrEqual(3);
+    expect(questions).toContain("怎么核对我现在吃的药？");
+  });
+
+  it("keeps prompts for useful answers even when an earlier suggestion was asked", () => {
+    const questions = buildFollowUpQuestions({
+      query: "今天心情不错",
+      answer: "当前未开启聊天模式。",
+      history: [
+        userMessage("asked-1", "怎么开启聊天模式？"),
+        userMessage("asked-2", "你能帮我做什么？"),
+        userMessage("asked-3", "今天这些药怎么安排？")
+      ],
+      followUpContext: "standard"
+    });
+    expect(questions.length).toBeGreaterThanOrEqual(1);
+    expect(questions.length).toBeLessThanOrEqual(3);
+  });
+
+  it("omits prompts only for explicitly unnecessary contexts", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "阿司匹林怎么吃",
+        answer: "回答已停止生成。",
+        followUpContext: "none"
+      })
+    ).toEqual([]);
+    expect(
+      buildFollowUpQuestions({
+        query: "打开今日",
+        answer: "正在打开今日页面。",
+        followUpContext: "page-command"
+      })
+    ).toEqual([]);
   });
 
   it("updates chat follow-ups from what the older adult just shared", () => {
@@ -85,7 +131,7 @@ describe("contextual follow-up questions", () => {
       answer: "哪一件让您最高兴，或者最想让别人听听？",
       followUpContext: "daily"
     });
-    expect(questions[0]).toContain("最让您开心");
+    expect(questions[0]).toBe("开心的事怎么和家人分享？");
   });
 
   it("uses the actual medicine and page action in normal-mode context", () => {
@@ -134,5 +180,17 @@ describe("contextual follow-up questions", () => {
         followUpContext: "guided-operation"
       })
     ).toEqual(["确认", "取消"]);
+  });
+
+  it("offers the other real voice choices after a generic voice-change request", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "换个音色",
+        answer:
+          "您想换成哪一种音色？可以说温和女声、明亮女声、清晰男声、沉稳男声，或者我的专属音色。",
+        followUpContext: "guided-operation",
+        currentVoiceMode: "warm"
+      })
+    ).toEqual(["明亮女声", "清晰男声", "沉稳男声"]);
   });
 });

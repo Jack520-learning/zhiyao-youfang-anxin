@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSkillResponse, isSkillAnswerCompliant } from "./skillResponses";
+import {
+  buildSkillResponse,
+  isSkillAnswerCompliant,
+  shouldUseMultiDrugReviewAutomatically
+} from "./skillResponses";
 import { isAnswerModeCompliant } from "./assistantAnswer";
 import type { ElderProfile, Medication } from "../types";
 
@@ -144,6 +148,34 @@ describe("skill-specific responses", () => {
     expect(isSkillAnswerCompliant("multi-drug", response?.message || "", response?.message || "")).toBe(
       true
     );
+  });
+
+  it("routes capability and conflict questions to the real multi-drug review", () => {
+    for (const question of [
+      "怎么核对我现在吃的药？",
+      "怎么判断药物之间有没有冲突？",
+      "查看这几种药的相互作用",
+      "核对我现在吃的药有没有重复成分或相互作用",
+      "How do I review the medicines I take now?",
+      "How can I check whether medicines conflict?",
+      "View interactions among these medicines",
+      "지금 먹는 약은 어떻게 확인하나요?",
+      "약 사이에 충돌이 있는지 어떻게 확인하나요?"
+    ]) {
+      expect(
+        shouldUseMultiDrugReviewAutomatically(question)
+      ).toBe(true);
+    }
+    expect(
+      shouldUseMultiDrugReviewAutomatically(
+        "布洛芬的副作用有哪些"
+      )
+    ).toBe(false);
+    expect(
+      shouldUseMultiDrugReviewAutomatically(
+        "今天这些药怎么安排？"
+      )
+    ).toBe(false);
   });
 
   it("rejects an answer that ignores the selected multi-drug skill", () => {

@@ -613,7 +613,7 @@ function dialectBody(
     case "general":
       return `${profile.opening}线上的智能回答这会儿没连上，这个一般常识问题我不好乱答。用药上的安全事儿还能继续问我。`;
     case "daily":
-      return `${profile.opening}我在这儿陪着您。智能聊天这会儿没连上，用药安全的事儿还能用语音或文字问我。`;
+      return `${profile.opening}我在这儿听着呢，您慢慢说，今天过得咋样、心里有啥事儿，都能跟我念叨念叨。`;
     default:
       return `${profile.opening}${profile.fallback}${listLine ? `\n${listLine}` : ""}${profile.close}`;
   }

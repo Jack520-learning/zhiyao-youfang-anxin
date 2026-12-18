@@ -130,6 +130,17 @@ describe("riskEngine", () => {
     expect(result.message).not.toContain("## ⚠️风险核对");
   });
 
+  it("answers today's schedule questions from the real medication list", () => {
+    const result = answerWithRules(
+      "今天这些药具体怎么安排？",
+      [amlodipine, aspirin],
+      profile
+    );
+    expect(result.message).toContain("苯磺酸氨氯地平片");
+    expect(result.message).toContain("阿司匹林肠溶片");
+    expect(result.message).not.toContain("无法准确回答");
+  });
+
   it("changes the response focus for usage and missed-dose questions", () => {
     const usage = answerWithRules(
       "阿司匹林怎么吃",
@@ -209,8 +220,11 @@ describe("riskEngine", () => {
       state.profile
     );
     expect(result.riskCheck.level).toBe("unknown");
-    expect(result.message).toContain("无法准确回答");
-    expect(result.message.length).toBeLessThan(100);
+    expect(result.message).toContain("缺少能唯一定位药物");
+    expect(result.message).toContain("具体药名");
+    expect(result.message).not.toContain(
+      "这个问题目前无法准确回答"
+    );
   });
 
   it("does not provide a one-size-fits-all dose for a symptom question", () => {
@@ -276,6 +290,18 @@ describe("riskEngine", () => {
     expect(result.message).toContain("用药");
     expect(result.message).toContain("提醒开关");
     expect(result.message).toContain("今日");
+  });
+
+  it("explains the real in-app path for recording dizziness and recent doses", () => {
+    const result = answerWithRules(
+      "怎样记录头晕和最近一次服药？",
+      [aspirin],
+      profile
+    );
+    expect(result.message).toContain("记录服药后不舒服");
+    expect(result.message).toContain("取消这次记录");
+    expect(result.message).toContain("复诊摘要");
+    expect(result.message).not.toContain("无法准确回答");
   });
 
   it("checks high-risk missed-dose status against the current list", () => {

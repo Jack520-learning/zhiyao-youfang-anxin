@@ -15,7 +15,10 @@ import {
   findConditionGuidance,
   formatConditionGuidance
 } from "../catalog/conditionGuidance";
-import { buildUnavailableAnswer } from "./unavailableAnswer";
+import {
+  analyzeUnavailableQuestion,
+  buildUnavailableAnswerFromAnalysis
+} from "./unavailableAnswer";
 import { buildAssistantIdentityReply } from "./dailyConversation";
 import {
   buildDetailedModeAnswer,
@@ -444,6 +447,45 @@ export function answerWithRules(
     };
   }
 
+  const asksHowToRecordSymptoms =
+    /(记录|记下|记一下)/.test(normalizedQuery) &&
+    /(怎么|怎样|如何)/.test(normalizedQuery) &&
+    /(头晕|不舒服|不适|症状|服药|吃药|用药|心脏)/.test(
+      normalizedQuery
+    );
+  if (asksHowToRecordSymptoms) {
+    const check = makeCheck(
+      {
+        level: "low",
+        title: "记录症状和最近一次服药的方法",
+        summary:
+          "打开“今日”页面，在“记录服药后不舒服”中勾选头晕等感觉，可以补充文字或用语音填写，保存后会记入复诊摘要。最近一次服药可在“今日”的用药安排中查看；如果误点了确认，可在对应记录旁点“取消这次记录”。",
+        nextStep:
+          "如果现在出现胸痛、喘不上气、意识异常或明显出血，不要等待记录完成，请立即拨打 120。",
+        reasons: [
+          "识别为记录功能使用问题",
+          "回答对应“今日”页面的真实记录入口",
+          "记录内容会进入复诊摘要"
+        ],
+        sourceIds: ["src-chat", "src-user-profile"],
+        involvedMedicationIds: currentMedications.map(
+          (medication) => medication.id
+        )
+      },
+      currentMedications
+    );
+    return {
+      message: buildRulesMessage(check, mode, query),
+      riskCheck: check,
+      stages: [
+        { id: "intent", label: "识别记录功能问题", status: "done" },
+        { id: "guide", label: "定位今日页面的真实记录入口", status: "done" },
+        { id: "risk", label: "保留紧急情况优先提醒", status: "done" }
+      ],
+      mode: "rules"
+    };
+  }
+
   const mentionsCephalosporin = /头孢/.test(normalizedQuery);
   const asksAboutAlcohol = /酒|酒精|饮酒/.test(normalizedQuery);
   if (mentionsCephalosporin && asksAboutAlcohol) {
@@ -702,7 +744,7 @@ export function answerWithRules(
     };
   }
   const usageIntent =
-    /(怎么吃|怎么用|什么时候吃|几点吃|饭前|饭后|吃几次|每日几次|剂量|注意什么|能不能吃|可以吃)/.test(
+    /(怎么吃|怎么用|怎么安排|如何安排|具体安排|什么时候吃|几点吃|饭前|饭后|吃几次|每日几次|剂量|注意什么|能不能吃|可以吃)/.test(
       normalizedQuery
     );
 
@@ -744,7 +786,10 @@ export function answerWithRules(
     };
   }
 
-  if (usageIntent && /这些药|当前药|今天吃/.test(normalizedQuery)) {
+  if (
+    usageIntent &&
+    /这些药|当前药|今天吃|我的药/.test(normalizedQuery)
+  ) {
     const lines = currentMedications.map(
       (medication) => `${medication.name}：${humanizeMedicationUsage(medication)}`
     );
@@ -1159,22 +1204,40 @@ export function answerWithRules(
     };
   }
 
+  const gapContext = {
+    currentMedicationNames: currentMedications.map(
+      (medication) => medication.name
+    ),
+    age: profile.age,
+    conditions: profile.conditions,
+    allergies: profile.allergies
+  };
+  const analysis = analyzeUnavailableQuestion(query, gapContext);
   const check = makeCheck(
     {
       level: "unknown",
-      title: "暂未收录这个具体主题",
-      summary:
-        `资料不足：当前知识库没有找到足以可靠回答“${query.slice(0, 40)}”的资料，因此不会猜测诊断或生成具体剂量、停药、补服建议。`,
-      nextStep:
-        "请补充医生确认的疾病名称、持续时间、主要症状、药盒或说明书；涉及胸痛、呼吸困难、意识异常或明显出血时，不要等待在线回答。",
-      reasons: ["未检索到匹配知识条目", "当前知识库覆盖范围有限"],
-      sourceIds: ["src-no-evidence"],
-      involvedMedicationIds: currentMedications.map((medication) => medication.id)
+      title: analysis.heading,
+      summary: analysis.conclusion,
+      nextStep: analysis.nextStep,
+      reasons: [
+        ...(analysis.domain === "medical"
+          ? ["本地知识库未覆盖当前具体问题"]
+          : []),
+        analysis.boundary,
+        ...analysis.missing.slice(0, 3).map((item) => `尚缺：${item}`)
+      ],
+      sourceIds:
+        analysis.domain === "medical"
+          ? ["src-no-evidence"]
+          : ["src-no-evidence", "src-chat"],
+      involvedMedicationIds: currentMedications.map(
+        (medication) => medication.id
+      )
     },
     currentMedications
   );
   return {
-    message: buildUnavailableAnswer(query),
+    message: buildUnavailableAnswerFromAnalysis(analysis, mode),
     riskCheck: check,
     stages: [
       { id: "intent", label: "理解问题", status: "done" },

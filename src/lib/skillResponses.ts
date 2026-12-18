@@ -36,6 +36,36 @@ function normalize(value: string): string {
   return value.toLowerCase().replace(/[\s，。,.、:：;；()（）/?？!！-]/g, "");
 }
 
+/**
+ * 能力提示、接问提示中的“核对当前用药/判断冲突”应当直接调用真实的多药对账，
+ * 而不是落进普通问答后返回“无法准确回答”。
+ */
+export function shouldUseMultiDrugReviewAutomatically(
+  query: string
+): boolean {
+  const normalized = normalize(query);
+  if (!normalized) return false;
+  const medication =
+    /(药|medicine|medication|drug|약)/.test(normalized);
+  const review =
+    /(核对|检查|判断|查看|对账|review|check|view|확인|보기)/.test(
+      normalized
+    );
+  const interaction =
+    /(重复成分|同类药|联合用药|相互作用|冲突|duplicate|interaction|conflict|중복|상호작용|충돌)/.test(
+      normalized
+    );
+  const currentMedication =
+    /(我现在.{0,4}药|当前用药|当前.{0,4}药|正在.{0,4}药|这些药|这几种药|我的药|mycurrentmedicines|medicinesitakenow|currentmedications?|지금먹는약|현재복용약|이약들)/.test(
+      normalized
+    );
+  return (
+    medication &&
+    ((review && interaction) ||
+      (currentMedication && (review || interaction)))
+  );
+}
+
 function unique(values: string[]): string[] {
   return values
     .map((value) => value.trim())

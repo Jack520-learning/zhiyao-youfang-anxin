@@ -4,6 +4,10 @@ import {
 } from "../catalog/chatBridge";
 import { findBestMedicine } from "../catalog/retrieval";
 import { answerWithRules, type AnswerMode } from "./riskEngine";
+import {
+  healthProfileEntries,
+  healthProfileSummaryText
+} from "./healthProfileContext";
 import type {
   AssistantResponse,
   ElderProfile,
@@ -57,7 +61,9 @@ export function planAgentTools(
     );
   const needsSchedule =
     hasMedicationContext ||
-    /(几点|什么时候|今天|今日|漏服|吃了吗|服药时间)/.test(query);
+    /(几点|什么时候|今天|今日|漏服|吃了吗|吃没吃|吃了没|服药时间|服药状态)/.test(
+      query
+    );
   return [
     "get_elder_profile_context",
     ...(needsMedicationKnowledge
@@ -120,22 +126,32 @@ export function executeAgentTool(
   }
 
   if (name === "get_elder_profile_context") {
-    const factors = [
-      context.profile.age > 0 ? `${context.profile.age}岁` : "",
-      ...context.profile.conditions,
-      ...context.profile.allergies.map((item) => `过敏：${item}`)
-    ].filter(Boolean);
+    const entries = healthProfileEntries(context.profile);
+    const factors = entries.map((entry) =>
+      entry.label === "过敏史"
+        ? `过敏：${entry.value}`
+        : `${entry.label}：${entry.value}`
+    );
     return {
       name,
       label: toolLabels[name],
       summary: factors.length
-        ? `已读取${factors.length}项个人风险因素`
+        ? `已读取${factors.length}项健康资料（${healthProfileSummaryText(context.profile)}）`
         : "个人档案尚不完整，回答保持保守",
       durationMs: elapsed(startedAt),
       result: {
         age: context.profile.age,
         conditions: context.profile.conditions,
-        allergies: context.profile.allergies
+        allergies: context.profile.allergies,
+        sex: context.profile.sex,
+        heightCm: context.profile.heightCm,
+        weightKg: context.profile.weightKg,
+        kidneyFunction: context.profile.kidneyFunction,
+        liverFunction: context.profile.liverFunction,
+        swallowingDifficulty: context.profile.swallowingDifficulty,
+        alcoholUse: context.profile.alcoholUse,
+        medicalRecordSummary: context.profile.medicalRecordSummary,
+        summary: healthProfileSummaryText(context.profile)
       }
     };
   }

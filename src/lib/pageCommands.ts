@@ -1,7 +1,13 @@
 export type ElderPageCommand =
   | {
       type: "font-size";
-      action: "up" | "down" | "large" | "extra-large" | "reset";
+      action:
+        | "up"
+        | "down"
+        | "large"
+        | "extra-large"
+        | "minimum"
+        | "reset";
     }
   | {
       type: "high-contrast";
@@ -21,17 +27,82 @@ export type ElderPageCommand =
       pageLabel: string;
     }
   | {
+      type: "reminders";
+      enabled: boolean;
+    }
+  | {
       type: "stop-continuous";
     }
   | {
       type: "chat-mode";
       enabled: boolean;
+    }
+  | {
+      type: "photo-scan";
+      target: "medicine";
     };
+
+const MEDICATION_WORDS =
+  /(药|片|粒|胶囊|颗粒|剂量|用量|服用|吃药|服药|停药|换药|副作用|不良反应|血压|血糖)/;
 
 function normalize(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "");
+    .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "")
+    .replace(/^(请|麻烦|帮我|给我|你帮我|能不能|可以)+/g, "");
+}
+
+function isStopConversationCommand(text: string): boolean {
+  if (MEDICATION_WORDS.test(text)) return false;
+  // “退出/关闭聊天模式”由聊天模式开关单独处理，不走停止连续对话。
+  if (/聊天模式/.test(text)) return false;
+  if (
+    /(结束|退出|停止|关闭|关掉|停掉|取消).{0,4}(连续)?(语音|对话|聊天|聆听|监听|录音|陪伴)/.test(
+      text
+    ) ||
+    /(连续语音|连续对话|连续聊天|聆听).{0,4}(结束|退出|停止|关闭|关掉|停掉)/.test(
+      text
+    ) ||
+    /^(停止|停下|停一停|停|打住|够了|好了|行了|可以了|不用了|不需要了|不要了|别说了|不说了|不聊了|别聊了|不听了|别听了|不用陪了|不用陪我了|你走吧|先这样|就这样|先这样吧|就这样吧)$/.test(
+      text
+    ) ||
+    /(不需要你|不用你|不要你|不用陪我|别陪我|先别听了|别再说了|停一下|停停止)/.test(
+      text
+    ) ||
+    /^(别说话了?|不要说话了?|不要再说话了?|别讲了?|不要讲了?|别念了?|不要念了?|别播了?|不要播了?|安静一点|安静点|安静)$/.test(
+      text
+    ) ||
+    /^(停止|暂停).{0,2}(朗读|播报|说话|语音)$/.test(text)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function reminderToggleCommand(text: string): boolean | undefined {
+  const target =
+    /(吃药提醒|服药提醒|用药提醒|吃药闹钟|服药闹钟|吃药提醒开关|提醒开关|用药提醒开关)/;
+  if (!target.test(text)) {
+    // “把提醒关了”“别提醒我了”这类省略说法
+    if (
+      /^(把)?(提醒|闹钟).{0,6}(关了|关掉|关闭|停掉|取消|打开|开启|恢复|开着)/.test(
+        text
+      ) ||
+      /^(别|不要|不用|停止)提醒(我|了|啦){0,2}$/.test(text) ||
+      /^(打开|开启|恢复)提醒(吧|一下)?$/.test(text)
+    ) {
+      return /(关|停|取消|别|不要|不用)/.test(text) ? false : true;
+    }
+    return undefined;
+  }
+  if (/(关闭|关掉|关了|关一下|停掉|停用|取消|别|不要|不用|暂时不用|不再)/.test(text)) {
+    return false;
+  }
+  if (/(打开|开启|开一下|开起来|恢复|启用|保持)/.test(text)) {
+    return true;
+  }
+  // “把吃药提醒关掉”等把字句已由上面的负面词覆盖
+  return undefined;
 }
 
 function isToggleOn(text: string): boolean {
@@ -43,6 +114,34 @@ function isToggleOn(text: string): boolean {
 function isToggleOff(text: string): boolean {
   return /(关闭|关掉|关了|停用|不要|off|disable|꺼|꺼줘|비활성화)/.test(
     text
+  );
+}
+
+function isMedicinePhotoScanCommand(text: string): boolean {
+  if (
+    /(加药|添加.{0,12}药|新增.{0,12}药|录入.{0,12}药|登记.{0,12}药|add.{0,24}(?:medicine|medication)|약.{0,16}(?:추가|등록|입력))/.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  if (
+    /(支持.{0,6}(?:识别|扫描)|(?:识别|扫描).{0,6}支持|能识别.{0,8}吗|能不能识别.{0,8}吗|can.{0,12}identify|지원.{0,10}(?:인식|식별))/.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  const medicationTarget =
+    /(药(?:盒|品|物|片|瓶|袋|材)?|包装|说明书|中药|西药|medicine|medication|drug|pill|package|label|약|약상자|약품|포장|설명서)/;
+  const photoCue =
+    /(拍照|拍一张|拍张|拍个|拍一下|补拍|重拍|重新拍|照片|图片|相机|相册|扫描|药盒|包装|photo|picture|image|camera|scan|사진|그림|카메라|스캔|약상자|포장)/;
+  const scanAction =
+    /(识别|辨认|认一下|看看是什么|看一下是什么|扫描|识药|补拍|重拍|重新拍|拍一张|拍张|拍个|拍一下|identify|recognize|scan|사진.{0,12}(?:식별|인식|확인)|약.{0,12}(?:식별|인식)|찍어)/;
+  return (
+    medicationTarget.test(text) &&
+    photoCue.test(text) &&
+    scanAction.test(text)
   );
 }
 
@@ -118,10 +217,12 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
     : undefined;
 }
 
+import { stripWakePhrase } from "./useWakeWord";
+
 export function parseElderPageCommand(
   input: string
 ): ElderPageCommand | undefined {
-  const text = normalize(input);
+  const text = normalize(stripWakePhrase(input));
   if (!text) return undefined;
   if (
     /(为什么|怎么会|是什么意思|怎么回事|如何看待|why|whatdoes|왜)/.test(
@@ -131,11 +232,7 @@ export function parseElderPageCommand(
     return undefined;
   }
 
-  if (
-    /(结束连续对话|退出连续对话|停止连续对话|关闭连续语音|stopcontinuous|endcontinuous|연속대화종료)/.test(
-      text
-    )
-  ) {
+  if (isStopConversationCommand(text)) {
     return { type: "stop-continuous" };
   }
 
@@ -146,10 +243,15 @@ export function parseElderPageCommand(
   ) {
     return {
       type: "chat-mode",
-      enabled: !/(关闭|退出|不要|停止|close|exit|stop|종료|꺼)/.test(
+      enabled: !/(关闭|退出|不要|停止|停下|不用|停|不聊|close|exit|stop|종료|꺼)/.test(
         text
       )
     };
+  }
+
+  const reminders = reminderToggleCommand(text);
+  if (reminders !== undefined) {
+    return { type: "reminders", enabled: reminders };
   }
 
   if (/(点读)/.test(text)) {
@@ -194,6 +296,9 @@ export function parseElderPageCommand(
     if (/(恢复默认|恢复正常|默认字号|resetfont|defaultfont|기본으로|초기화)/.test(text)) {
       return { type: "font-size", action: "reset" };
     }
+    if (/(最小|调到最小|minimum|smallest|가장작게|최소)/.test(text)) {
+      return { type: "font-size", action: "minimum" };
+    }
     if (/(特大|最大|extra.?large|가장크게)/.test(text)) {
       return { type: "font-size", action: "extra-large" };
     }
@@ -206,6 +311,10 @@ export function parseElderPageCommand(
     if (isToggleOn(text)) {
       return { type: "font-size", action: "up" };
     }
+  }
+
+  if (isMedicinePhotoScanCommand(text)) {
+    return { type: "photo-scan", target: "medicine" };
   }
 
   return navigationCommand(text);

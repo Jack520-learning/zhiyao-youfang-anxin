@@ -1,6 +1,9 @@
 import type { AssistantResponse, RiskCheck } from "../types";
 import { nowIso } from "./time";
-import { buildUnavailableAnswer } from "./unavailableAnswer";
+import {
+  analyzeUnavailableQuestion,
+  buildUnavailableAnswerFromAnalysis
+} from "./unavailableAnswer";
 import {
   buildDetailedModeAnswer,
   buildQuickModeAnswer,
@@ -33,7 +36,10 @@ export function isKnowledgeGap(response: AssistantResponse): boolean {
   return (
     !response.conversationOnly &&
     response.riskCheck.level === "unknown" &&
-    (response.riskCheck.title.includes("暂未收录") ||
+    (response.riskCheck.reasons?.some((reason) =>
+      reason.includes("本地知识库未覆盖当前具体问题")
+    ) ||
+      response.riskCheck.title.includes("暂未收录") ||
       response.riskCheck.summary.includes("资料不足"))
   );
 }
@@ -70,8 +76,19 @@ export function buildPublicKnowledgeResponse(
     .filter((source) => /^https:\/\//i.test(source.url))
     .slice(0, 4);
   if (!result.found) {
-    const message = buildUnavailableAnswer(
+    const gapContext = {
+      currentMedicationNames: context?.medicationNames,
+      age: context?.age,
+      conditions: context?.conditions,
+      allergies: context?.allergies,
+      sourceChecked: "public" as const
+    };
+    const analysis = analyzeUnavailableQuestion(
       result.query,
+      gapContext
+    );
+    const message = buildUnavailableAnswerFromAnalysis(
+      analysis,
       context?.answerMode || "quick"
     );
     return {
@@ -79,10 +96,14 @@ export function buildPublicKnowledgeResponse(
       riskCheck: {
         id: `web-knowledge-${Date.now()}-${Math.random().toString(16).slice(2)}`,
         level: "unknown",
-        title: "这个问题目前无法准确回答",
-        summary: message,
-        nextStep: "",
-        reasons: ["没有获得可追溯的可靠公开来源"],
+        title: analysis.heading,
+        summary: analysis.conclusion,
+        nextStep: analysis.nextStep,
+        reasons: [
+          analysis.boundary,
+          "公开资料检索没有返回足够可靠的来源",
+          ...analysis.missing.slice(0, 2).map((item) => `尚缺：${item}`)
+        ],
         sourceIds: ["src-no-evidence"],
         involvedMedicationIds: [],
         medicationSnapshot: [],

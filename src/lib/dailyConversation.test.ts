@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDailyConversationResponse,
+  buildStandardAssistantResponse,
   canUseCompanionChat,
+  hasCompanionChatIntent,
   isEmotionalDiscomfortQuery,
   isAssistantIdentityQuery,
   isContextualDailyReply,
+  isDailyChatAnswerAcceptable,
   isDailyConversationQuery,
   resolveAdaptiveAnswerMode
 } from "./dailyConversation";
@@ -37,21 +40,80 @@ describe("daily conversation", () => {
   it("selects quick replies for daily chat", () => {
     expect(isDailyConversationQuery("陪我聊聊天吧")).toBe(true);
     expect(isDailyConversationQuery("你是谁")).toBe(true);
+    expect(isDailyConversationQuery("嗯。")).toBe(true);
     expect(isAssistantIdentityQuery("你能做什么")).toBe(true);
     expect(resolveAdaptiveAnswerMode("陪我聊聊天吧", "safety")).toBe("quick");
     expect(resolveAdaptiveAnswerMode("你是谁", "detailed")).toBe("quick");
+  });
+
+  it("answers short acknowledgements naturally instead of using a fallback template", () => {
+    const standard = buildStandardAssistantResponse(
+      "嗯。",
+      profile
+    );
+    expect(standard.message).toContain("嗯，我在");
+    expect(standard.message).not.toContain("本地也没有保存");
+    const chat = buildDailyConversationResponse(
+      "嗯。",
+      profile
+    );
+    expect(chat.message).toContain("我在听");
+    expect(chat.message).not.toContain("资料不足");
   });
 
   it("answers identity questions as natural daily chat without a warning", () => {
     const response = buildDailyConversationResponse("你是谁", profile);
     expect(response.conversationOnly).toBe(true);
     expect(response.message).toBe(
-      "王阿姨，我是智药有方·安心药伴，您的家庭用药管家和用药助手。"
+      "王阿姨，我是智药有方·安心药伴，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。"
     );
     expect(response.message).not.toContain("普通问药");
     expect(response.message).not.toContain("回答方式");
     expect(response.message).not.toContain("温馨提示");
     expect(response.message).not.toContain("回答边界");
+  });
+
+  it("uses a warmer sentence style in chat mode than the normal assistant", () => {
+    const chat = buildDailyConversationResponse(
+      "你是谁",
+      profile
+    );
+    const standard = buildStandardAssistantResponse(
+      "你是谁",
+      profile
+    );
+    expect(chat.message).toContain("陪着您");
+    expect(chat.message).toContain("慢慢说");
+    expect(standard.message).not.toContain("陪着您");
+    expect(standard.message).not.toBe(chat.message);
+  });
+
+  it("rejects chat-mode assertions about whether medicines were actually taken", () => {
+    expect(
+      isDailyChatAnswerAcceptable(
+        "李阿姨，我在这儿呢。药按时吃了，心也就踏实了。"
+      )
+    ).toBe(false);
+    expect(
+      isDailyChatAnswerAcceptable(
+        "李阿姨，我在这儿呢。今天心里烦闷的话，可以慢慢说。"
+      )
+    ).toBe(true);
+  });
+
+  it("recognizes a clear wish to talk while chat mode is off and explains where to enable it", () => {
+    expect(
+      hasCompanionChatIntent("我总担心自己的健康怎么办？")
+    ).toBe(true);
+    const response = buildStandardAssistantResponse(
+      "我总担心自己的健康怎么办？",
+      profile
+    );
+    expect(response.message).toContain("当前未开启聊天模式");
+    expect(response.message).toContain("输入框右上方");
+    expect(response.message).toContain("聊天模式");
+    expect(response.message).toContain("连续语音对话");
+    expect(response.message).not.toContain("健康用药无关");
   });
 
   it("answers capability questions directly without the unrelated-knowledge warning", () => {
@@ -129,5 +191,23 @@ describe("daily conversation", () => {
     );
     expect(response.conversationOnly).toBe(true);
     expect(response.message).toContain("睡不好");
+  });
+
+  it("uses normal assistant answers instead of companion chat when chat mode is off", () => {
+    const identity = buildStandardAssistantResponse(
+      "你是谁",
+      profile
+    );
+    expect(identity.message).toContain("家庭用药管家");
+    expect(identity.message).not.toContain("唠家常");
+    expect(identity.conversationOnly).toBe(true);
+    expect(identity.groundingOnly).toBe(true);
+
+    const casual = buildStandardAssistantResponse(
+      "今天去公园看到花都开了",
+      profile
+    );
+    expect(casual.message).toContain("当前未开启聊天模式");
+    expect(casual.message).not.toContain("今天经历了不少事");
   });
 });

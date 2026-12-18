@@ -29,7 +29,7 @@ function ensureSentence(value: string): string {
 export function buildQuickModeAnswer(
   conclusion: string,
   nextStep: string,
-  prefix = "直接回答："
+  prefix = ""
 ): string {
   const first = ensureSentence(firstSentence(conclusion));
   const action = ensureSentence(firstSentence(nextStep));
@@ -132,7 +132,7 @@ export function isAnswerModeCompliant(
     .map((sentence) => sentence.trim())
     .filter(Boolean).length;
   const hasAction =
-    /(现在先做|现在应该做|请先|请补充|请按|请让|请查看|先核|先查看|先看|先瞅|先睇|不要自行|拿不准|拿唔准|无清楚|不清楚|唔好|甭|嫑|莫|覅|毋通|伓通|无通|赶紧|紧问|立即|马上|拨打|联系|求助|now|first|call|contact|provide|check|confirm|do not|지금|먼저|전화|연락|확인|알려|추가|하지\s*마)/i.test(
+    /(现在先做|现在应该做|请先|请补充|请说明|请选择|请直接说|请提供|请核对|请按|请让|请查看|请改|先核|先查看|先看|先确认|先瞅|先睇|不要自行|拿不准|拿唔准|无清楚|不清楚|唔好|甭|嫑|莫|覅|毋通|伓通|无通|赶紧|紧问|立即|马上|拨打|联系|求助|now|first|call|contact|provide|check|confirm|do not|지금|먼저|전화|연락|확인|알려|추가|하지\s*마)/i.test(
       text
     );
   const hasReason =
@@ -155,24 +155,32 @@ export function isAnswerModeCompliant(
     );
   }
   if (mode === "safety") {
+    const naturalParagraph =
+      headingCount === 0 && paragraphCount >= 1 && paragraphCount <= 4;
     return (
       text.length >= 50 &&
       text.length <= 2600 &&
-      headingCount >= 2 &&
-      headingCount <= 6 &&
+      (naturalParagraph || (headingCount >= 2 && headingCount <= 6)) &&
       hasAction &&
-      (hasHelpBoundary || /补充|核对|查看|确认/.test(text)) &&
+      (hasHelpBoundary ||
+        /补充|核对|查看|确认|风险|注意|不要|边界|条件|不会|不能|明确/.test(
+          text
+        )) &&
       !/详细说明|完整解释/.test(text)
     );
   }
+  const naturalDetailed =
+    headingCount === 0 && paragraphCount >= 2 && paragraphCount <= 6;
   return (
     text.length >= 100 &&
     text.length <= 7000 &&
-    headingCount >= 3 &&
+    (naturalDetailed || headingCount >= 3) &&
     hasReason &&
     hasAction &&
     (hasHelpBoundary ||
-      /(下一步|适用条件|限制|补充|next step|limitation|다음|제한)/i.test(text))
+      /(下一步|适用条件|限制|补充|条件|不会|不能|明确|next step|limitation|다음|제한)/i.test(
+        text
+      ))
   );
 }
 

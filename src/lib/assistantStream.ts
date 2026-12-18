@@ -1,9 +1,18 @@
 export interface AssistantStreamPayload {
   query: string;
   profile: {
+    name?: string;
     age: number;
     conditions: string[];
     allergies: string[];
+    sex?: string;
+    heightCm?: number;
+    weightKg?: number;
+    kidneyFunction?: string;
+    liverFunction?: string;
+    swallowingDifficulty?: boolean;
+    alcoholUse?: string;
+    medicalRecordSummary?: string;
   };
   medications: Array<{
     name: string;
@@ -18,6 +27,8 @@ export interface AssistantStreamPayload {
   skill?: string;
   skillLabel?: string;
   answerMode: string;
+  variationSeed?: number;
+  companionMode?: boolean;
   locale?: string;
   dialect?: string;
   customDialectName?: string;

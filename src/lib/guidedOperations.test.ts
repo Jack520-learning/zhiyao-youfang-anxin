@@ -51,6 +51,47 @@ describe("guided conversational operations", () => {
       mode: "photo",
       stage: "confirm"
     });
+    expect(
+      parseGuidedOperation(
+        "拍一张药盒照片，帮我录入正在吃的药"
+      )
+    ).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
+    expect(
+      parseGuidedOperation(
+        "Take a photo of a medicine box to add my current medicines"
+      )
+    ).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
+    expect(
+      parseGuidedOperation(
+        "약 상자 사진을 찍어 현재 복용약을 등록해 주세요"
+      )
+    ).toEqual({
+      type: "add-medication",
+      mode: "photo",
+      stage: "confirm"
+    });
+    expect(
+      parseGuidedOperation("怎么录入我现在正在吃的药？")
+    ).toEqual({
+      type: "add-medication",
+      stage: "choose"
+    });
+    expect(
+      parseGuidedOperation("Add my current medicines manually")
+    ).toEqual({
+      type: "add-medication",
+      mode: "manual",
+      stage: "confirm"
+    });
+    expect(parseGuidedOperation("帮我识别药盒照片")).toBeUndefined();
   });
 
   it("supports health profile, reminder and voice setting operations", () => {
@@ -64,6 +105,28 @@ describe("guided conversational operations", () => {
       stage: "confirm"
     });
     expect(parseGuidedOperation("切换到清晰男声")).toEqual({
+      type: "select-voice",
+      voiceMode: "male",
+      stage: "confirm"
+    });
+    const chooseVoice = parseGuidedOperation("换个音色");
+    expect(chooseVoice).toEqual({
+      type: "select-voice",
+      stage: "choose"
+    });
+    expect(
+      parseGuidedOperationReply("温和女声", chooseVoice!)
+    ).toEqual({ kind: "choose-voice", voiceMode: "warm" });
+    expect(
+      parseGuidedOperationReply("清晰男声", chooseVoice!)
+    ).toEqual({ kind: "choose-voice", voiceMode: "male" });
+    expect(
+      parseGuidedOperationReply("沉稳男声", chooseVoice!)
+    ).toEqual({ kind: "choose-voice", voiceMode: "calm" });
+    expect(
+      parseGuidedOperationReply("明亮女声", chooseVoice!)
+    ).toEqual({ kind: "choose-voice", voiceMode: "clear" });
+    expect(parseGuidedOperation("Switch to Clear Male")).toEqual({
       type: "select-voice",
       voiceMode: "male",
       stage: "confirm"

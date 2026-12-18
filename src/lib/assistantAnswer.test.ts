@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildQuickModeAnswer,
   isAnswerModeCompliant,
   isQuestionFocusedAnswer,
   isResponseRelevantToQuestion
 } from "./assistantAnswer";
 
 describe("assistant answer validation", () => {
+  it("does not add mechanical lead-in phrases to quick answers", () => {
+    const quick = buildQuickModeAnswer(
+      "不要自行加倍。",
+      "请查看说明书并联系医生或药师。"
+    );
+    expect(quick).toBe(
+      "不要自行加倍。请查看说明书并联系医生或药师。"
+    );
+    expect(quick).not.toMatch(
+      /直接说重点|直说重点|直接回答|简短说明/
+    );
+  });
+
   it("rejects the legacy all-purpose risk template", () => {
     expect(
       isQuestionFocusedAnswer(
@@ -44,6 +58,15 @@ describe("assistant answer validation", () => {
     expect(isAnswerModeCompliant(detailed, "detailed")).toBe(true);
     expect(isAnswerModeCompliant(detailed, "quick")).toBe(false);
     expect(isAnswerModeCompliant(quick, "detailed")).toBe(false);
+  });
+
+  it("accepts natural prose without forcing fixed template headings", () => {
+    const safety =
+      "目前不能直接判断这次不适是否与药物有关，因为还缺少发生时间、持续多久和最近一次服药情况。请先补充这些信息；如果出现胸痛、呼吸困难或明显出血，请立即拨打 120。";
+    const detailed =
+      "这项目前不能直接下结论，原因是问题里还没有说明具体药名、规格和当前服用情况。\n\n现有资料只能确认需要先核对包装和医嘱，不能据此推算剂量或判断相互作用。\n\n下一步请补充完整药名、单次剂量和正在同服的其他药物；症状持续或加重时请联系医生或药师。";
+    expect(isAnswerModeCompliant(safety, "safety")).toBe(true);
+    expect(isAnswerModeCompliant(detailed, "detailed")).toBe(true);
   });
 
   it("rejects answers that only look different but miss the selected mode purpose", () => {

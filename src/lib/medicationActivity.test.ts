@@ -46,6 +46,8 @@ describe("medication activity answers", () => {
   it("recognizes today's medication-record questions", () => {
     expect(isMedicationActivityQuery("今天吃了哪些药了")).toBe(true);
     expect(isMedicationActivityQuery("今天的用药提醒正常吗")).toBe(true);
+    expect(isMedicationActivityQuery("药吃没吃")).toBe(true);
+    expect(isMedicationActivityQuery("吃药了没")).toBe(true);
   });
 
   it("combines planned doses, confirmed records and medication names", () => {

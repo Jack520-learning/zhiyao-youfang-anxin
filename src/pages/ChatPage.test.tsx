@@ -10,8 +10,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPage } from "./ChatPage";
 import { useAppStore } from "../store/useAppStore";
-import { createDefaultConversationGroups } from "../lib/conversationGroups";
+import {
+  createDefaultConversationGroups,
+  UNGROUPED_CONVERSATION_GROUP_ID
+} from "../lib/conversationGroups";
 import { createInitialState } from "../data/seed";
+import type { Medication } from "../types";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -24,6 +28,37 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 class ResizeObserverStub {
   observe() {}
   disconnect() {}
+}
+
+function medicationFixture(
+  id: string,
+  name: string,
+  genericName: string
+): Medication {
+  const createdAt = "2026-12-18T08:00:00.000Z";
+  return {
+    id,
+    name,
+    genericName,
+    ingredients: [genericName],
+    dosage: "1 片",
+    frequency: "每日 1 次",
+    times: ["08:00"],
+    relation: "早饭后",
+    instructions: "按处方服用",
+    startDate: "2026-01-01",
+    status: "active",
+    reminderEnabled: true,
+    source: {
+      type: "prescription",
+      title: "已确认处方",
+      capturedAt: createdAt,
+      confirmed: true
+    },
+    confidence: 1,
+    createdAt,
+    updatedAt: createdAt
+  };
 }
 
 describe("ChatPage new conversation", () => {
@@ -58,6 +93,7 @@ describe("ChatPage new conversation", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     document.body.innerHTML = "";
   });
 
@@ -987,7 +1023,7 @@ describe("ChatPage new conversation", () => {
           (conversation) =>
             conversation.id === "dragged-conversation"
         )?.groupId
-      ).toBe("assistant");
+      ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
     } finally {
       HTMLElement.prototype.getBoundingClientRect = originalRect;
       await act(async () => root.unmount());
@@ -1433,7 +1469,7 @@ describe("ChatPage new conversation", () => {
       ".modal select"
     );
     expect(destination?.value).toBe(
-      "__delete_group_conversations__"
+      UNGROUPED_CONVERSATION_GROUP_ID
     );
     await act(async () =>
       document
@@ -1442,6 +1478,29 @@ describe("ChatPage new conversation", () => {
     );
 
     expect(useAppStore.getState().conversationGroups).toEqual([]);
+    expect(useAppStore.getState().conversations).toHaveLength(1);
+    expect(useAppStore.getState().conversations[0].groupId).toBe(
+      UNGROUPED_CONVERSATION_GROUP_ID
+    );
+    expect(
+      document.querySelector(
+        '[data-chat-group-id="assistant"]'
+      )
+    ).toBeNull();
+    expect(document.body.textContent).toContain("最后一条对话");
+
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="删除对话：最后一条对话"]'
+        )!
+        .click()
+    );
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(".modal .btn-danger")!
+        .click()
+    );
     expect(useAppStore.getState().conversations).toEqual([]);
     expect(document.body.textContent).toContain("还没有对话");
     expect(document.body.textContent).toContain("开始问药");
@@ -1620,6 +1679,140 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("executes reminder toggles and stop requests spoken with the wake word", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/chat?group=assistant&wake=1"]}
+        >
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const send = async (text: string) => {
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value"
+      )?.set;
+      await act(async () => {
+        valueSetter?.call(textarea, text);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    };
+    const lastAssistant = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap((conversation) => conversation.messages)
+        .filter((message) => message.role === "assistant")
+        .sort(
+          (left, right) =>
+            Date.parse(left.createdAt) -
+            Date.parse(right.createdAt)
+        )
+        .slice(-1)[0]?.content || "";
+
+    await send("小智小智，关闭用药提醒");
+    expect(useAppStore.getState().preferences.remindersEnabled).toBe(false);
+    expect(lastAssistant()).toContain("已经关闭吃药提醒");
+
+    await send("把吃药提醒打开");
+    expect(useAppStore.getState().preferences.remindersEnabled).toBe(true);
+    expect(lastAssistant()).toContain("已经打开吃药提醒");
+
+    expect(
+      document.querySelector(
+        ".ai-mode-dock-button.continuous.active"
+      )
+    ).not.toBeNull();
+    await send("不需要了");
+    expect(
+      document.querySelector(
+        ".ai-mode-dock-button.continuous.active"
+      )
+    ).toBeNull();
+    expect(lastAssistant()).toContain("已停止连续对话");
+    await act(async () => root.unmount());
+  });
+
+  it("answers health-profile questions with every filled field", async () => {
+    const current = useAppStore.getState();
+    useAppStore.setState({
+      profile: {
+        ...current.profile,
+        age: 76,
+        sex: "female",
+        heightCm: 166,
+        weightKg: 63,
+        kidneyFunction: "severe",
+        liverFunction: "impaired",
+        swallowingDifficulty: true,
+        alcoholUse: "occasional",
+        conditions: ["高血压", "心脏病"],
+        allergies: ["猫毛", "牛奶"]
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(textarea, "我的健康资料有哪些");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+      await Promise.resolve();
+    });
+    const last = useAppStore
+      .getState()
+      .conversations.flatMap((conversation) => conversation.messages)
+      .filter((message) => message.role === "assistant")
+      .sort(
+        (left, right) =>
+          Date.parse(left.createdAt) -
+          Date.parse(right.createdAt)
+      )
+      .slice(-1)[0]?.content;
+    expect(last).toContain("性别女");
+    expect(last).toContain("身高166cm");
+    expect(last).toContain("体重63kg");
+    expect(last).toContain("肾功能重度异常");
+    expect(last).toContain("肝功能存在异常");
+    expect(last).toContain("吞咽情况有吞咽困难");
+    expect(last).toContain("饮酒情况偶尔饮酒");
+    expect(last).toContain("高血压");
+    expect(last).toContain("猫毛");
+    await act(async () => root.unmount());
+  });
+
   it("requires two explicit confirmations before stopping a medicine", async () => {
     const initial = createInitialState({
       role: "elder",
@@ -1725,6 +1918,207 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("uses standard assistant answers and no companion follow-ups when chat mode is off", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const send = async (text: string) => {
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value"
+      )?.set;
+      await act(async () => {
+        valueSetter?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 1000)
+        );
+      });
+    };
+    const lastAssistantMessage = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "assistant")
+        .sort(
+          (left, right) =>
+            Date.parse(left.createdAt) -
+            Date.parse(right.createdAt)
+        )
+        .slice(-1)[0];
+
+    await send("你是谁");
+    const identityReply = lastAssistantMessage();
+    expect(identityReply?.content).toContain(
+      "我是智药有方·安心药伴"
+    );
+    expect(identityReply?.content).not.toContain("唠家常");
+    expect(identityReply?.followUpContext).toBe("standard");
+    const identityArticles = document.querySelectorAll(
+      ".message.assistant"
+    );
+    const identityFollowUps = Array.from(
+      identityArticles[
+        identityArticles.length - 1
+      ]?.querySelectorAll(".answer-followups button") || []
+    ).map((button) => button.textContent || "");
+    expect(identityFollowUps.length).toBeGreaterThanOrEqual(1);
+    expect(identityFollowUps.length).toBeLessThanOrEqual(3);
+    expect(
+      identityFollowUps.some((text) =>
+        text.includes("核对我现在吃的药")
+      )
+    ).toBe(true);
+
+    await act(async () => root.unmount());
+  });
+
+  it("recovers a stale pending answer instead of leaving it stuck forever", async () => {
+    const createdAt = "2026-12-18T06:40:00.000Z";
+    useAppStore.setState({
+      hydrated: true,
+      activeConversationId: "pending-conversation",
+      conversations: [
+        {
+          id: "pending-conversation",
+          title: "未完成回答",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "pending-question",
+              role: "user",
+              content: "阿司匹林怎么吃",
+              createdAt
+            },
+            {
+              id: "pending-answer",
+              role: "assistant",
+              content: "",
+              pending: true,
+              createdAt
+            }
+          ]
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+    const recovered = useAppStore
+      .getState()
+      .conversations[0].messages.find(
+        (message) => message.id === "pending-answer"
+      );
+    expect(recovered?.pending).toBe(false);
+    expect(recovered?.content).toContain(
+      "上一次回答没有完成"
+    );
+    expect(
+      document.querySelector(".streaming-placeholder")
+    ).toBeNull();
+    expect(document.body.textContent).toContain("重新生成");
+    await act(async () => root.unmount());
+  });
+
+  it("does not enter open-ended companion chat while chat mode is off", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(textarea, "我总担心自己的健康怎么办？");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 1000)
+      );
+    });
+    const reply = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      )
+      .filter((message) => message.role === "assistant")
+      .sort(
+        (left, right) =>
+          Date.parse(left.createdAt) -
+          Date.parse(right.createdAt)
+      )
+      .slice(-1)[0];
+    expect(reply?.content).toContain("当前未开启聊天模式");
+    expect(reply?.content).toContain("输入框右上方");
+    expect(reply?.content).not.toContain("与健康用药无关");
+    expect(reply?.followUpContext).toBe("standard");
+    const articles = document.querySelectorAll(
+      ".message.assistant"
+    );
+    const followUps = Array.from(
+      articles[
+        articles.length - 1
+      ]?.querySelectorAll(".answer-followups button") || []
+    ).map((button) => button.textContent || "");
+    expect(followUps.length).toBeGreaterThanOrEqual(1);
+    expect(followUps.length).toBeLessThanOrEqual(3);
+    expect(
+      followUps.some((text) =>
+        text.includes("怎么开启聊天模式")
+      )
+    ).toBe(true);
+    await act(async () => root.unmount());
+  });
+
   it("provides an explicit chat mode for open-ended conversation", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
@@ -1791,7 +2185,7 @@ describe("ChatPage guided page commands", () => {
     ).map((button) => button.textContent || "");
     expect(
       chatFollowUps.some((text) =>
-        text.includes("最让您开心")
+        text.includes("开心的事怎么和家人分享")
       )
     ).toBe(true);
     await act(async () => root.unmount());
@@ -1975,6 +2369,474 @@ describe("ChatPage guided page commands", () => {
         )
       )
     ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("opens the real camera scanner when asked to identify a medicine box photo", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(textarea, "帮我识别药盒照片");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 750)
+      );
+    });
+
+    const messages = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      );
+    expect(
+      messages.some((message) =>
+        message.content.includes("正在打开拍照识药")
+      )
+    ).toBe(true);
+    expect(document.querySelector(".camera-modal")).not.toBeNull();
+    expect(
+      messages.some((message) =>
+        message.content.includes("这个问题目前无法准确回答")
+      )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("turns the photo-entry welcome prompt into a real add-medication action", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <Routes>
+            <Route path="/chat" element={<ChatPage />} />
+            <Route
+              path="/add-medication"
+              element={<div>拍照加药页面已打开</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(
+        textarea,
+        "拍一张药盒照片，帮我录入正在吃的药"
+      );
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain(
+      "您选择的是拍照加药"
+    );
+    expect(document.body.textContent).not.toContain(
+      "这个问题目前无法准确回答"
+    );
+    const confirmButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      )
+    ).find((button) => button.textContent?.trim() === "确认");
+    expect(confirmButton).toBeTruthy();
+    await act(async () => {
+      confirmButton?.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 750)
+      );
+    });
+    expect(document.body.textContent).toContain(
+      "拍照加药页面已打开"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("runs the real multi-drug review for the capability follow-up", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline in test");
+      })
+    );
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CHAT88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [
+        medicationFixture(
+          "med-aspirin",
+          "阿司匹林肠溶片",
+          "阿司匹林"
+        ),
+        medicationFixture(
+          "med-warfarin",
+          "华法林钠片",
+          "华法林"
+        )
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(
+        textarea,
+        "核对我现在吃的药有没有重复成分或相互作用"
+      );
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 1400)
+      );
+    });
+
+    const messages = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      );
+    const lastAssistant = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant");
+    expect(lastAssistant?.content).toContain("已逐项核对 2 项");
+    expect(lastAssistant?.content).toContain("阿司匹林肠溶片");
+    expect(lastAssistant?.content).toContain("华法林钠片");
+    expect(lastAssistant?.content).not.toContain(
+      "这个问题目前无法准确回答"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("turns a generic voice-change request into a real voice selection and confirmation", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "VOICE8"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        voiceMode: "warm"
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(textarea, "换个音色");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain(
+      "您想换成哪一种音色"
+    );
+    const maleVoiceButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      )
+    ).find((button) => button.textContent?.trim() === "清晰男声");
+    expect(maleVoiceButton).toBeTruthy();
+    await act(async () => {
+      maleVoiceButton?.click();
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain(
+      "将朗读音色切换为清晰男声"
+    );
+    const confirmButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      )
+    )
+      .reverse()
+      .find((button) => button.textContent?.trim() === "确认");
+    expect(confirmButton).toBeTruthy();
+    await act(async () => {
+      confirmButton?.click();
+      await Promise.resolve();
+    });
+    expect(useAppStore.getState().preferences.voiceMode).toBe(
+      "male"
+    );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .some((message) =>
+          message.content.includes("这个问题目前无法准确回答")
+        )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("regenerates an earlier quick reply in its original position without appending another message", async () => {
+    const createdAt = "2026-12-18T08:06:00.000Z";
+    const originalAnswerAt = "2026-12-18T08:06:02.000Z";
+    const conversation = {
+      id: "conversation-regenerate-in-place",
+      title: "换个音色",
+      groupId: "assistant",
+      createdAt,
+      updatedAt: createdAt,
+      messages: [
+        {
+          id: "old-user",
+          role: "user" as const,
+          content: "换个音色",
+          createdAt
+        },
+        {
+          id: "old-assistant",
+          role: "assistant" as const,
+          content: "这个问题目前无法准确回答。",
+          createdAt: originalAnswerAt,
+          answerMode: "safety" as const,
+          followUpContext: "medicine" as const
+        },
+        {
+          id: "new-user",
+          role: "user" as const,
+          content: "打开今日",
+          createdAt: "2026-12-18T08:09:00.000Z"
+        },
+        {
+          id: "new-assistant",
+          role: "assistant" as const,
+          content: "好的，正在打开今日。",
+          createdAt: "2026-12-18T08:09:01.000Z",
+          answerMode: "quick" as const,
+          followUpContext: "page-command" as const
+        }
+      ]
+    };
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "REGEN8"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [conversation],
+      activeConversationId: conversation.id,
+      preferences: {
+        ...initial.preferences,
+        voiceMode: "warm"
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const assistantArticles = Array.from(
+      document.querySelectorAll<HTMLElement>(".message.assistant")
+    );
+    const oldAnswerArticle = assistantArticles.find((article) =>
+      article.textContent?.includes("这个问题目前无法准确回答")
+    );
+    const regenerateButton = Array.from(
+      oldAnswerArticle?.querySelectorAll<HTMLButtonElement>(
+        ".message-actions button"
+      ) || []
+    ).find((button) =>
+      button.textContent?.includes("重新生成")
+    );
+    expect(regenerateButton).toBeTruthy();
+    await act(async () => {
+      regenerateButton?.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+
+    const messages = useAppStore
+      .getState()
+      .conversations.find(
+        (item) => item.id === conversation.id
+      )!.messages;
+    expect(messages).toHaveLength(4);
+    expect(messages[1].id).toBe("old-assistant");
+    expect(messages[1].createdAt).toBe(originalAnswerAt);
+    expect(messages[1].content).toContain(
+      "您想换成哪一种音色"
+    );
+    expect(messages[2].content).toBe("打开今日");
+    expect(messages[3].content).toContain(
+      "好的，正在打开今日"
+    );
+    expect(
+      messages.filter((message) => message.role === "assistant")
+    ).toHaveLength(2);
+    await act(async () => root.unmount());
+  });
+
+  it("handles acknowledgements, stop-speaking and minimum font as real natural actions", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "NAT888"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        fontScale: "large"
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const send = async (text: string) => {
+      await act(async () => {
+        setTextarea?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 700)
+        );
+      });
+    };
+    const lastAssistant = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "assistant")
+        .slice(-1)[0];
+
+    await send("嗯。");
+    expect(lastAssistant()?.content).toContain("嗯，我在");
+    expect(lastAssistant()?.content).not.toContain(
+      "本地也没有保存"
+    );
+
+    await send("别说话了。");
+    expect(lastAssistant()?.content).toContain(
+      "已停止连续对话"
+    );
+    expect(lastAssistant()?.content).not.toContain(
+      "本地也没有保存"
+    );
+
+    await send("字体调到最小。");
+    expect(useAppStore.getState().preferences.fontScale).toBe(
+      "standard"
+    );
+    expect(lastAssistant()?.content).toContain(
+      "已把字体调到最小"
+    );
+    expect(lastAssistant()?.content).not.toContain(
+      "本地也没有保存"
+    );
     await act(async () => root.unmount());
   });
 });

@@ -83,6 +83,7 @@ import {
   getSpeechStatus,
   consumeSpeechFallbackNotice,
   consumeSpeechFallbackVoiceReset,
+  preloadSpeech,
   speakText,
   stopSpeaking
 } from "../lib/speech";
@@ -111,12 +112,21 @@ import {
 } from "../lib/time";
 import {
   buildDailyConversationResponse,
+  buildStandardAssistantResponse,
   canUseCompanionChat,
+  hasCompanionChatIntent,
   hasMedicationTopicIntent,
+  isDailyChatAnswerAcceptable,
   isDailyConversationQuery,
   isContextualDailyReply,
   resolveAdaptiveAnswerMode
 } from "../lib/dailyConversation";
+import {
+  applyHealthProfileContext,
+  buildHealthProfileAnswer,
+  isHealthProfileQuery
+} from "../lib/healthProfileContext";
+import { stripWakePhrase } from "../lib/useWakeWord";
 import { buildRecentConversationQuestion } from "../lib/conversationMemory";
 import { buildHerbChatResponse } from "../lib/herbAnswers";
 import {
@@ -128,10 +138,14 @@ import {
   buildMedicationActivityResponse,
   isMedicationActivityQuery
 } from "../lib/medicationActivity";
-import { buildUnavailableAnswer } from "../lib/unavailableAnswer";
+import {
+  analyzeUnavailableQuestion,
+  buildUnavailableAnswerFromAnalysis
+} from "../lib/unavailableAnswer";
 import {
   buildSkillResponse,
   isSkillAnswerCompliant,
+  shouldUseMultiDrugReviewAutomatically,
   type ChatSkill
 } from "../lib/skillResponses";
 import {
@@ -157,6 +171,7 @@ import { dateKey } from "../lib/time";
 import { resolveInitialChatView } from "../lib/chatView";
 import {
   conversationGroupForPath,
+  effectiveConversationGroupId,
   latestConversationForGroup,
   limitRecentConversations,
   MAX_RECENT_CONVERSATIONS,
@@ -389,6 +404,7 @@ export function ChatPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const hydrated = useAppStore((state) => state.hydrated);
   const conversations = useAppStore((state) => state.conversations);
   const conversationGroups = useAppStore(
     (state) => state.conversationGroups
@@ -494,13 +510,20 @@ export function ChatPage() {
     }
   });
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-  const activeGroupId = resolveConversationGroupId(
-    (selectedGroupId === UNGROUPED ? "" : selectedGroupId) ||
-      (activeConversation?.groupId === UNGROUPED
-        ? ""
-        : activeConversation?.groupId),
-    conversationGroups
-  );
+  const requestedActiveGroup =
+    selectedGroupId === UNGROUPED
+      ? UNGROUPED
+      : selectedGroupId ||
+        (activeConversation?.groupId === UNGROUPED
+          ? UNGROUPED
+          : activeConversation?.groupId);
+  const activeGroupId =
+    requestedActiveGroup === UNGROUPED
+      ? UNGROUPED
+      : resolveConversationGroupId(
+          requestedActiveGroup,
+          conversationGroups
+        );
   const [streamingMessageId, setStreamingMessageId] = useState("");
   const streamingMessageIdRef = useRef("");
   const [thinkingLabel, setThinkingLabel] = useState("正在思考并组织回答…");
@@ -613,6 +636,10 @@ export function ChatPage() {
 
   useEffect(() => {
     return () => {
+      generationRunRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      stopSpeaking();
       dragCleanupRef.current?.();
       conversationDragCleanupRef.current?.();
       document.body.classList.remove("chat-group-dragging");
@@ -621,6 +648,42 @@ export function ChatPage() {
       );
     };
   }, []);
+
+  // 上次请求被刷新、关闭页面或浏览器中断时，持久化的 pending 消息不会
+  // 再有人负责结束。进入页面后统一恢复，避免一直显示“正在思考”。
+  useEffect(() => {
+    if (!hydrated) return;
+    const state = useAppStore.getState();
+    const locale = getAppLocale();
+    const retryMessage = translateStaticText(
+      "上一次回答没有完成，请点击“重新生成”重试。",
+      locale
+    );
+    const interruptedSuffix = translateStaticText(
+      "（回答已中断，可点击“重新生成”继续）",
+      locale
+    );
+    for (const conversation of state.conversations) {
+      for (const message of conversation.messages) {
+        if (message.role !== "assistant" || !message.pending) {
+          continue;
+        }
+        const partial = message.content.trim();
+        state.replaceChatMessage(
+          message.id,
+          {
+            ...message,
+            pending: false,
+            followUpContext: "none",
+            content: partial
+              ? `${partial}\n\n_${interruptedSuffix}_`
+              : retryMessage
+          },
+          conversation.id
+        );
+      }
+    }
+  }, [hydrated]);
 
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
@@ -930,14 +993,12 @@ export function ChatPage() {
       );
     const selectionGroupId =
       resolvedGroupId ||
-      (target?.groupId === UNGROUPED
-        ? UNGROUPED
-        : target?.groupId
-          ? resolveConversationGroupId(
-              target.groupId,
-              useAppStore.getState().conversationGroups
-            )
-          : "");
+      (target
+        ? effectiveConversationGroupId(
+            target.groupId,
+            useAppStore.getState().conversationGroups
+          )
+        : "");
     setSelectedGroupId(selectionGroupId);
     if (selectionGroupId && selectionGroupId !== UNGROUPED) {
       setCollapsedGroupIds((current) =>
@@ -1127,6 +1188,7 @@ export function ChatPage() {
       if (command.action === "extra-large") {
         next = "extra-large";
       }
+      if (command.action === "minimum") next = "standard";
       if (command.action === "reset") next = "standard";
       if (command.action === "up") {
         next =
@@ -1145,6 +1207,14 @@ export function ChatPage() {
       }
       if (next === current && command.action === "up" && current === "extra-large") {
         return { responseKey: "字体已经是最大了。" };
+      }
+      if (command.action === "minimum") {
+        return {
+          responseKey:
+            next === current && current === "standard"
+              ? "字体已经是最小了。"
+              : "好的，已把字体调到最小。"
+        };
       }
       return {
         responseKey:
@@ -1193,11 +1263,37 @@ export function ChatPage() {
           : "好的，已关闭点读。"
       };
     }
+    if (command.type === "reminders") {
+      state.updatePreferences({
+        remindersEnabled: command.enabled
+      });
+      if (!command.enabled) {
+        // 关闭提醒时顺手停掉正在播放的提醒播报，避免老人以为没关掉。
+        setReminderNotice("");
+      }
+      return {
+        responseKey: command.enabled
+          ? "好的，已经打开吃药提醒。"
+          : "好的，已经关闭吃药提醒。"
+      };
+    }
     if (command.type === "stop-continuous") {
       if (continuousVoiceRef.current) {
         toggleContinuousVoice();
+      } else {
+        if (speech.listening || speech.processing) {
+          ignoreNextSpeechRef.current = true;
+        }
+        speech.stop();
+        stopSpeaking();
       }
-      return { responseKey: "已结束连续语音对话。" };
+      if (chatModeEnabled) {
+        setCompanionChatMode(false);
+        return {
+          responseKey: "好的，已停止连续对话，也退出了聊天模式。需要我时再叫我。"
+        };
+      }
+      return { responseKey: "好的，已停止连续对话。需要我时再叫我。" };
     }
     if (command.type === "chat-mode") {
       setCompanionChatMode(command.enabled);
@@ -1205,6 +1301,13 @@ export function ChatPage() {
         responseKey: command.enabled
           ? "好的，我们慢慢聊。我在听，您想说什么都可以。"
           : "好的，已退出聊天模式。"
+      };
+    }
+    if (command.type === "photo-scan") {
+      window.setTimeout(() => startCameraScan(), 650);
+      return {
+        responseKey:
+          "好的，正在打开拍照识药。您可以拍摄药盒，也可以从相册选择清晰照片。"
       };
     }
     if (command.path.startsWith("/chat")) {
@@ -1351,6 +1454,12 @@ export function ChatPage() {
           : "您要关闭吃药提醒。确认后才会修改，可以吗？"
       };
     }
+    if (operation.stage === "choose") {
+      return {
+        responseKey:
+          "您想换成哪一种音色？可以说温和女声、明亮女声、清晰男声、沉稳男声，或者我的专属音色。"
+      };
+    }
     const voiceLabel =
       operation.voiceMode === "warm"
         ? "温和女声"
@@ -1413,6 +1522,11 @@ export function ChatPage() {
         responseKey: operation.enabled
           ? "好的，已经打开吃药提醒。"
           : "好的，已经关闭吃药提醒。"
+      };
+    }
+    if (operation.stage !== "confirm") {
+      return {
+        responseKey: "请先选择要更换的音色。"
       };
     }
     if (
@@ -1546,7 +1660,7 @@ export function ChatPage() {
         language: responseLanguage,
         dialect: responseDialect,
         answerMode: "quick",
-        followUpContext: "medicine"
+        followUpContext: "none"
       },
       targetConversationId
     );
@@ -1565,8 +1679,57 @@ export function ChatPage() {
     beginChatGeneration();
     try {
       await generateQuestionAnswer(question, autoScroll, options);
+    } catch {
+      const state = useAppStore.getState();
+      const conversation = state.conversations.find(
+        (item) => item.id === state.activeConversationId
+      );
+      const replaceId =
+        streamingMessageIdRef.current ||
+        options?.regenerateMessageId ||
+        "";
+      const pending = conversation?.messages.find(
+        (message) => message.id === replaceId
+      );
+      const fallback = translateStaticText(
+        "回答没有完成，请稍后重试或点击“重新生成”。",
+        getAppLocale()
+      );
+      if (conversation && pending) {
+        const partial = pending.content.trim();
+        state.replaceChatMessage(
+          pending.id,
+          {
+            ...pending,
+            pending: false,
+            followUpContext: "none",
+            content: partial
+              ? `${partial}\n\n_${fallback}_`
+              : fallback
+          },
+          conversation.id
+        );
+      } else if (conversation) {
+        state.addChatMessage(
+          {
+            id: createId("chat"),
+            role: "assistant",
+            content: fallback,
+            createdAt: nowIso(),
+            answerMode: "quick",
+            followUpContext: "none"
+          },
+          conversation.id
+        );
+      }
     } finally {
       endChatGeneration();
+      abortControllerRef.current = null;
+      streamingMessageIdRef.current = "";
+      setStreamingMessageId("");
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = false;
     }
   }
 
@@ -1575,7 +1738,8 @@ export function ChatPage() {
     autoScroll = true,
     options?: SubmitQuestionOptions
   ) {
-    const clean = question.trim();
+    const spokenQuestion = question.trim();
+    const clean = stripWakePhrase(spokenQuestion) || spokenQuestion;
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
       responseLanguage === "zh-CN"
@@ -1596,6 +1760,11 @@ export function ChatPage() {
       clean,
       responseLanguage
     );
+    const automaticMultiDrugSkill =
+      !composerSkill &&
+      shouldUseMultiDrugReviewAutomatically(ruleQuestion);
+    const activeSkill: ComposerSkill | undefined =
+      composerSkill ?? (automaticMultiDrugSkill ? "multi-drug" : undefined);
     if (!clean || sending) return;
     const regenerateMessageId = options?.regenerateMessageId;
     const isRegeneration = Boolean(regenerateMessageId);
@@ -1607,7 +1776,7 @@ export function ChatPage() {
     const generationController = new AbortController();
     abortControllerRef.current = generationController;
     const hasExplicitMedicationIntent =
-      Boolean(composerSkill) ||
+      Boolean(activeSkill) ||
       hasMedicationTopicIntent(ruleQuestion) ||
       /药名|药物|药盒|处方|剂量|用量|服用|吃药|停药|副作用|不良反应|治疗/.test(
         `${clean} ${ruleQuestion}`
@@ -1669,6 +1838,34 @@ export function ChatPage() {
     if (!isRegeneration) {
       addChatMessage(userMessage, targetConversationId);
     }
+    const regenerationTargetMessage = isRegeneration
+      ? liveConversation?.messages.find(
+          (message) => message.id === regenerateMessageId
+        )
+      : undefined;
+    const commitAssistantMessage = (
+      message: ChatMessage,
+      conversationId: string
+    ): string => {
+      if (!isRegeneration || !regenerateMessageId) {
+        addChatMessage(message, conversationId);
+        return message.id;
+      }
+      const replacement: ChatMessage = {
+        ...message,
+        id: regenerateMessageId,
+        createdAt:
+          regenerationTargetMessage?.createdAt ||
+          message.createdAt,
+        pending: false
+      };
+      replaceChatMessage(
+        regenerateMessageId,
+        replacement,
+        conversationId
+      );
+      return regenerateMessageId;
+    };
 
     let highRiskReply:
       | {
@@ -1757,10 +1954,11 @@ export function ChatPage() {
         responseLanguage,
         highRiskReply.values
       );
-      const replyId = createId("chat");
-      addChatMessage(
+      const replyId = commitAssistantMessage(
         {
-          id: replyId,
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
           role: "assistant",
           content: replyText,
           createdAt: nowIso(),
@@ -1797,6 +1995,54 @@ export function ChatPage() {
       return;
     }
 
+    // 吃药提醒开关与“停止/不需要了”属于即时设置，不等二次确认，
+    // 也不应先被引导流程拦住；说话里带了“小智小智”前缀也能识别。
+    const immediatePageCommand = parseElderPageCommand(clean);
+    if (
+      immediatePageCommand &&
+      (immediatePageCommand.type === "reminders" ||
+        immediatePageCommand.type === "stop-continuous")
+    ) {
+      pendingGuidedOperationRef.current = null;
+      pendingHighRiskRef.current = null;
+      const immediateResult = executePageCommand(immediatePageCommand);
+      const immediateReply = translateStaticText(
+        immediateResult.responseKey,
+        responseLanguage,
+        immediateResult.values
+      );
+      const immediateId = commitAssistantMessage(
+        {
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
+          role: "assistant",
+          content: immediateReply,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName: responseCustomDialectName || undefined,
+          answerMode: "quick",
+          followUpContext: "page-command"
+        },
+        targetConversationId
+      );
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      if (immediatePageCommand.type !== "stop-continuous") {
+        autoSpeakAnswer(
+          immediateId,
+          immediateReply,
+          responseLanguage,
+          responseDialect,
+          responseCustomDialectName,
+          voiceOnly
+        );
+      }
+      return;
+    }
+
     let guidedReply:
       | {
           responseKey: string;
@@ -1827,6 +2073,17 @@ export function ChatPage() {
         };
         pendingGuidedOperationRef.current = confirmedOperation;
         guidedReply = guidedOperationPrompt(confirmedOperation);
+      } else if (
+        guidedResponse?.kind === "choose-voice" &&
+        pendingGuided.type === "select-voice"
+      ) {
+        const confirmedOperation: GuidedOperation = {
+          type: "select-voice",
+          voiceMode: guidedResponse.voiceMode,
+          stage: "confirm"
+        };
+        pendingGuidedOperationRef.current = confirmedOperation;
+        guidedReply = guidedOperationPrompt(confirmedOperation);
       } else if (guidedResponse?.kind === "confirm") {
         pendingGuidedOperationRef.current = null;
         guidedReply =
@@ -1850,10 +2107,11 @@ export function ChatPage() {
         responseLanguage,
         guidedReply.values
       );
-      const replyId = createId("chat");
-      addChatMessage(
+      const replyId = commitAssistantMessage(
         {
-          id: replyId,
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
           role: "assistant",
           content: replyText,
           createdAt: nowIso(),
@@ -1903,10 +2161,11 @@ export function ChatPage() {
         responseLanguage,
         commandValues
       );
-      const commandMessageId = createId("chat");
-      addChatMessage(
+      const commandMessageId = commitAssistantMessage(
         {
-          id: commandMessageId,
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
           role: "assistant",
           content: commandReply,
           createdAt: nowIso(),
@@ -1926,9 +2185,49 @@ export function ChatPage() {
       setStages([]);
       setSending(false);
       autoScrollRef.current = autoScroll;
+      if (pageCommand.type !== "stop-continuous") {
+        autoSpeakAnswer(
+          commandMessageId,
+          commandReply,
+          responseLanguage,
+          responseDialect,
+          responseCustomDialectName,
+          voiceOnly
+        );
+      }
+      return;
+    }
+
+    if (responseLanguage === "zh-CN" && isHealthProfileQuery(clean)) {
+      const profileAnswer = buildHealthProfileAnswer(profile);
+      const profileReplyId = commitAssistantMessage(
+        {
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
+          role: "assistant",
+          content: profileAnswer.message,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName: responseCustomDialectName || undefined,
+          answerMode: "quick",
+          riskCheck: profileAnswer.riskCheck,
+          followUpContext: "medicine"
+        },
+        targetConversationId
+      );
+      setStages(
+        profileAnswer.stages.map((stage) => ({
+          ...stage,
+          status: "done" as const
+        }))
+      );
+      setSending(false);
+      autoScrollRef.current = autoScroll;
       autoSpeakAnswer(
-        commandMessageId,
-        commandReply,
+        profileReplyId,
+        profileAnswer.message,
         responseLanguage,
         responseDialect,
         responseCustomDialectName,
@@ -1963,16 +2262,28 @@ export function ChatPage() {
     const previousAssistantMessage = [...previousMessages]
       .reverse()
       .find((message) => message.role === "assistant");
-    const dailyConversation =
+    const ordinaryConversationCandidate =
       !hasExplicitMedicationIntent &&
       (isDailyConversationQuery(clean) ||
         isLocalizedDailyConversationQuery(clean, responseLanguage) ||
-        isContextualDailyReply(clean, previousAssistantMessage?.content) ||
-        (chatModeEnabled && canUseCompanionChat(clean)));
+        hasCompanionChatIntent(clean) ||
+        isContextualDailyReply(
+          clean,
+          previousAssistantMessage?.content
+        ));
+    const dailyConversation =
+      chatModeEnabled &&
+      (ordinaryConversationCandidate ||
+        (!hasExplicitMedicationIntent &&
+          canUseCompanionChat(clean)));
+    const standardConversation =
+      !chatModeEnabled && ordinaryConversationCandidate;
+    const conversationOnlyTurn =
+      dailyConversation || standardConversation;
     const currentConversationDraft =
       currentConversation?.medicineContext ?? stateAfterMessage.intakeDraft;
     const contextualQuestion =
-      dailyConversation
+      conversationOnlyTurn
         ? clean
         : buildRecentConversationQuestion({
             query: clean,
@@ -1987,21 +2298,21 @@ export function ChatPage() {
       contextualQuestion,
       responseLanguage
     );
-    const responseHerb = dailyConversation
+    const responseHerb = conversationOnlyTurn
       ? undefined
       : findHerbsInText(ruleContextualQuestion)[0];
     const medicationActivityQuery =
-      !dailyConversation &&
+      !conversationOnlyTurn &&
       isMedicationActivityQuery(ruleContextualQuestion);
     const generalKnowledgeQuery =
-      !dailyConversation &&
+      !conversationOnlyTurn &&
       !medicationActivityQuery &&
       isGeneralKnowledgeQuestion(
         ruleContextualQuestion,
-        Boolean(composerSkill)
+        Boolean(activeSkill)
       );
     const effectiveAnswerMode =
-      dailyConversation
+      conversationOnlyTurn
         ? "quick"
         : resolveAdaptiveAnswerMode(
             ruleContextualQuestion,
@@ -2010,14 +2321,17 @@ export function ChatPage() {
     setThinkingLabel(
       dailyConversation
         ? "正在接着刚才的话题回答…"
-        : needsMedicationReview(ruleContextualQuestion, composerSkill)
+        : standardConversation
+          ? "正在组织正常回答…"
+        : needsMedicationReview(ruleContextualQuestion, activeSkill)
           ? "正在结合上一轮问题核对用药安全…"
           : effectiveAnswerMode === "detailed"
             ? "正在整理详细解释…"
             : "正在思考并组织回答…"
     );
     const plannedTools =
-      dailyConversation ||
+      activeSkill === "multi-drug" ||
+      conversationOnlyTurn ||
       medicationActivityQuery ||
       generalKnowledgeQuery ||
       Boolean(responseHerb)
@@ -2061,6 +2375,12 @@ export function ChatPage() {
           profile,
           previousAssistantMessage?.content
         )
+      : standardConversation
+        ? buildStandardAssistantResponse(
+            ruleContextualQuestion,
+            profile,
+            responseLanguage
+          )
       : generalKnowledgeQuery
         ? buildGeneralKnowledgeResponse(
             ruleContextualQuestion,
@@ -2071,7 +2391,7 @@ export function ChatPage() {
           answerMode: effectiveAnswerMode
         });
     const explicitSkillResponse = buildSkillResponse(
-      composerSkill,
+      activeSkill,
       ruleContextualQuestion,
       {
         profile,
@@ -2084,7 +2404,7 @@ export function ChatPage() {
     );
     if (explicitSkillResponse) localResponse = explicitSkillResponse;
     const catalogResponse =
-      dailyConversation ||
+      conversationOnlyTurn ||
         medicationActivityQuery ||
         generalKnowledgeQuery ||
         Boolean(responseHerb)
@@ -2110,7 +2430,7 @@ export function ChatPage() {
       analysisText
       );
     if (
-      !composerSkill &&
+      !activeSkill &&
       catalogResponse &&
       (!mentionsCurrentMedication ||
         catalogQuestionIntent ||
@@ -2142,8 +2462,21 @@ export function ChatPage() {
           answerMode: effectiveAnswerMode
         });
       } catch {
-        const unavailable = buildUnavailableAnswer(
+        const gapContext = {
+          currentMedicationNames: activeMedications.map(
+            (medication) => medication.name
+          ),
+          age: profile.age,
+          conditions: profile.conditions,
+          allergies: profile.allergies,
+          sourceChecked: "public" as const
+        };
+        const analysis = analyzeUnavailableQuestion(
           contextualQuestion,
+          gapContext
+        );
+        const unavailable = buildUnavailableAnswerFromAnalysis(
+          analysis,
           effectiveAnswerMode
         );
         localResponse = {
@@ -2151,21 +2484,33 @@ export function ChatPage() {
           message: unavailable,
           riskCheck: {
             ...localResponse.riskCheck,
-            title: "这个问题目前无法准确回答",
-            summary: unavailable,
-            nextStep: ""
+            title: analysis.heading,
+            summary: analysis.conclusion,
+            nextStep: analysis.nextStep,
+            reasons: [
+              "公开资料检索暂不可用",
+              analysis.boundary,
+              ...analysis.missing
+                .slice(0, 3)
+                .map((item) => `尚缺：${item}`)
+            ]
           },
           groundingOnly: true
         };
       }
     }
+    localResponse = applyHealthProfileContext(localResponse, profile, {
+      query: contextualQuestion,
+      dailyConversation: conversationOnlyTurn,
+      generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
+    });
     localResponse = localizeResponseFor(
       localResponse,
       responseLanguage,
       responseDialect
     );
     const groundingMessageForModel = localResponse.message;
-    if (needsLocalizedTurn) {
+    if (needsLocalizedTurn && !standardConversation) {
       localResponse = localizeFallbackResponse(
         localResponse,
         {
@@ -2191,14 +2536,15 @@ export function ChatPage() {
           localResponse.message,
           effectiveAnswerMode,
           clean,
-          regenerationSeed
+          regenerationSeed,
+          { companionTone: dailyConversation }
         )
       };
     }
     const discomfortRegex =
       /(不舒服|头晕|难受|胸闷|恶心|心慌|side\s*effect|dizzy|nausea|uncomfortable|어지럽|메스꺼|불편|부작용)/i;
     if (
-      !dailyConversation &&
+      !conversationOnlyTurn &&
       discomfortRegex.test(analysisText) &&
       searchParams.get("concern") !== "1"
     ) {
@@ -2267,9 +2613,13 @@ export function ChatPage() {
 
     let response: AssistantResponse = localResponse;
     let streamedAssistantMessageId = "";
+    const speechPreferences = useAppStore.getState().preferences;
+    const shouldPreloadSpeech =
+      voiceOnly ||
+      (useAppStore.getState().profile.voiceEnabled &&
+        speechPreferences.soundEnabled);
     if (
-      (needsLocalizedTurn ||
-        (!localResponse.groundingOnly && !dailyConversation)) &&
+      (needsLocalizedTurn || !localResponse.groundingOnly) &&
       localResponse.riskCheck.level !== "emergency"
     ) {
       streamedAssistantMessageId =
@@ -2291,7 +2641,9 @@ export function ChatPage() {
         pending: true,
         followUpContext: dailyConversation
           ? "daily"
-          : "medicine"
+          : standardConversation
+            ? "standard"
+            : "medicine"
       };
       if (isRegeneration) {
         replaceChatMessage(
@@ -2305,13 +2657,46 @@ export function ChatPage() {
       setStreamingMessageId(streamedAssistantMessageId);
       streamingMessageIdRef.current = streamedAssistantMessageId;
       let fullText = "";
+      let speechPreloadStarted = false;
       let timedOut = false;
-      const timeout = window.setTimeout(() => {
-        timedOut = true;
-        generationController.abort();
-      }, effectiveAnswerMode === "detailed" ? 14000 : 10000);
+      const streamTimeoutMs = dailyConversation
+        ? 28000
+        : effectiveAnswerMode === "detailed"
+          ? 18000
+          : 16000;
+      let timeout = 0;
+      let removeAbortListener: () => void = () => {};
+      const interrupted = new Promise<never>((_, reject) => {
+        const onAbort = () =>
+          reject(
+            new DOMException(
+              "回答生成已中断",
+              "AbortError"
+            )
+          );
+        if (generationController.signal.aborted) {
+          onAbort();
+          return;
+        }
+        generationController.signal.addEventListener(
+          "abort",
+          onAbort,
+          { once: true }
+        );
+        removeAbortListener = () =>
+          generationController.signal.removeEventListener(
+            "abort",
+            onAbort
+          );
+        timeout = window.setTimeout(() => {
+          timedOut = true;
+          generationController.abort();
+          onAbort();
+        }, streamTimeoutMs);
+      });
       try {
-        const streamed = localizeAnswerFor(await streamAssistantAnswer(
+        const streamed = localizeAnswerFor(await Promise.race([
+          streamAssistantAnswer(
           {
             query: clean,
             profile,
@@ -2330,14 +2715,18 @@ export function ChatPage() {
               ? "general-knowledge"
               : dailyConversation
                 ? "daily-chat"
-                : composerSkill,
+                : activeSkill,
             skillLabel: generalKnowledgeQuery
               ? "一般常识"
               : dailyConversation
               ? "日常陪伴"
-              : composerSkills.find((item) => item.id === composerSkill)
+              : composerSkills.find((item) => item.id === activeSkill)
                   ?.label,
             answerMode: effectiveAnswerMode,
+            variationSeed: isRegeneration
+              ? regenerationSeed
+              : undefined,
+            companionMode: chatModeEnabled,
             locale: responseLanguage,
             dialect: responseDialect,
             customDialectName: responseCustomDialectName,
@@ -2358,6 +2747,43 @@ export function ChatPage() {
           {
             onDelta: (_delta, nextFullText) => {
               fullText = nextFullText;
+              if (
+                !speechPreloadStarted &&
+                shouldPreloadSpeech
+              ) {
+                const preview = localizeAnswerFor(
+                  cleanAnswerForChat(nextFullText, {
+                    allowCompanionTone: dailyConversation
+                  }),
+                  responseLanguage,
+                  responseDialect
+                );
+                if (
+                  preview.length >= 12 &&
+                  (preview.length >= 28 ||
+                    /[，。！？；,.!?;]/.test(preview))
+                ) {
+                  speechPreloadStarted = true;
+                  const latestPreferences =
+                    useAppStore.getState().preferences;
+                  void preloadSpeech(
+                    preview,
+                    latestPreferences.voiceMode,
+                    latestPreferences.customVoiceId,
+                    {
+                      locale: responseLanguage,
+                      dialect:
+                        responseLanguage === "zh-CN"
+                          ? responseDialect
+                          : "mandarin",
+                      customDialectName:
+                        responseLanguage === "zh-CN"
+                          ? responseCustomDialectName
+                          : ""
+                    }
+                  ).catch(() => undefined);
+                }
+              }
             },
             onStage: (stage) => {
               const traceStage: AssistantStage = {
@@ -2381,43 +2807,56 @@ export function ChatPage() {
             },
             signal: generationController.signal
           }
-        ), responseLanguage, responseDialect);
+          ),
+          interrupted
+        ]), responseLanguage, responseDialect);
         if (generationRunRef.current !== runId) return;
         if (!streamed.trim()) throw new Error("模型没有返回内容");
-        if (
-          !needsLocalizedTurn &&
-          !isQuestionFocusedAnswer(streamed, localResponse.message)
-        ) {
-          throw new Error("模型回答偏离具体问题，已切换本地规则回答");
-        }
-        if (
-          !needsLocalizedTurn &&
-          !isResponseRelevantToQuestion(clean, streamed)
-        ) {
-          throw new Error("模型回答与当前问题类型不一致，已切换本地回答");
-        }
-        if (
-          !needsLocalizedTurn &&
-          !isSkillAnswerCompliant(
-            composerSkill,
-            streamed,
-            [
-              localResponse.message,
-              ...(localResponse.riskCheck.reasons || [])
-            ].join("\n")
-          )
-        ) {
-          throw new Error("模型回答没有遵循所选技能，已切换技能对应回答");
-        }
-        if (!isAnswerModeCompliant(streamed, effectiveAnswerMode)) {
-          throw new Error("模型回答未满足所选回答方式，已切换本地结构化回答");
+        if (dailyConversation) {
+          // 聊天模式只校验“像正常聊天、不跑题成模板/表格”，不套用安全问答的固定格式，
+          // 否则自然的口语回答会被合规检查误判并回退成同一句兜底文案。
+          if (!isDailyChatAnswerAcceptable(streamed)) {
+            throw new Error("聊天模式的回答格式不合适，已切换本地聊天回应");
+          }
+        } else {
+          if (
+            !needsLocalizedTurn &&
+            !isQuestionFocusedAnswer(streamed, localResponse.message)
+          ) {
+            throw new Error("模型回答偏离具体问题，已切换本地规则回答");
+          }
+          if (
+            !needsLocalizedTurn &&
+            !isResponseRelevantToQuestion(clean, streamed)
+          ) {
+            throw new Error("模型回答与当前问题类型不一致，已切换本地回答");
+          }
+          if (
+            !needsLocalizedTurn &&
+            !isSkillAnswerCompliant(
+              activeSkill,
+              streamed,
+              [
+                localResponse.message,
+                ...(localResponse.riskCheck.reasons || [])
+              ].join("\n")
+            )
+          ) {
+            throw new Error("模型回答没有遵循所选技能，已切换技能对应回答");
+          }
+          if (!isAnswerModeCompliant(streamed, effectiveAnswerMode)) {
+            throw new Error(
+              "模型回答未满足所选回答方式，已切换本地结构化回答"
+            );
+          }
         }
         const variedStream = isRegeneration && !needsLocalizedTurn
           ? varyRegeneratedAnswer(
               streamed,
               effectiveAnswerMode,
               clean,
-              regenerationSeed
+              regenerationSeed,
+              { companionTone: dailyConversation }
             )
           : streamed;
         response = localizeResponseFor({
@@ -2433,7 +2872,9 @@ export function ChatPage() {
           streamedAssistantMessageId,
           {
             ...streamedMessage,
-            content: cleanAnswerForChat(response.message),
+            content: cleanAnswerForChat(response.message, {
+              allowCompanionTone: dailyConversation
+            }),
             pending: false,
             language: responseLanguage,
             riskCheck: response.riskCheck
@@ -2465,7 +2906,9 @@ export function ChatPage() {
             streamedAssistantMessageId,
             {
               ...streamedMessage,
-              content: cleanAnswerForChat(finalContent),
+              content: cleanAnswerForChat(finalContent, {
+                allowCompanionTone: dailyConversation
+              }),
               pending: false,
               language: responseLanguage
             },
@@ -2495,7 +2938,8 @@ export function ChatPage() {
                     response.message,
                     responseLanguage,
                     responseDialect
-                  )
+                ),
+              { allowCompanionTone: dailyConversation }
             ),
             pending: false,
             language: responseLanguage,
@@ -2505,6 +2949,7 @@ export function ChatPage() {
         );
       } finally {
         window.clearTimeout(timeout);
+        removeAbortListener();
         setStreamingMessageId("");
         streamingMessageIdRef.current = "";
         abortControllerRef.current = null;
@@ -2528,6 +2973,15 @@ export function ChatPage() {
       }
     }
 
+    if (responseLanguage === "zh-CN") {
+      // 模型已经读过完整健康资料；这里再兜底补一次，确保每条用药回答都能看到
+      // 本次结合了性别、身高体重、肝肾功能、吞咽、饮酒、慢病和过敏等全部已填内容。
+      response = applyHealthProfileContext(response, profile, {
+        query: contextualQuestion,
+        dailyConversation: conversationOnlyTurn,
+        generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
+      });
+    }
     setMode(response.mode);
     const finalMessageContent = cleanAnswerForChat(
       generalKnowledgeQuery
@@ -2538,7 +2992,8 @@ export function ChatPage() {
             response.message,
             responseLanguage,
             responseDialect
-          )
+          ),
+      { allowCompanionTone: dailyConversation }
     );
     const assistantMessageId =
       streamedAssistantMessageId || createId("chat");
@@ -2560,7 +3015,9 @@ export function ChatPage() {
         riskCheck: response.riskCheck,
         followUpContext: dailyConversation
           ? "daily"
-          : "medicine"
+          : standardConversation
+            ? "standard"
+            : "medicine"
       };
       if (isRegeneration) {
         replaceChatMessage(
@@ -3649,8 +4106,10 @@ export function ChatPage() {
           dropTarget.conversationId,
           dropTarget.placement
         );
-        setSelectedGroupId(dropTarget.groupId);
-        expandConversationGroup(dropTarget.groupId);
+        if (dropTarget.groupId !== UNGROUPED) {
+          setSelectedGroupId(dropTarget.groupId);
+          expandConversationGroup(dropTarget.groupId);
+        }
       }
       conversationDragTargetRef.current = undefined;
       setDraggingConversationId("");
@@ -3727,23 +4186,7 @@ export function ChatPage() {
   }
 
   function openGroupDelete(group: ConversationGroup) {
-    const remainingGroups = conversationGroups.filter(
-      (item) => item.id !== group.id
-    );
-    const hasConversations = conversations.some(
-      (conversation) =>
-        conversation.groupId !== UNGROUPED &&
-        resolveConversationGroupId(
-          conversation.groupId,
-          conversationGroups
-        ) === group.id
-    );
-    const destination =
-      remainingGroups[0]?.id ||
-      (hasConversations
-        ? DELETE_GROUP_CONVERSATIONS
-        : UNGROUPED);
-    setGroupDeleteDestinationId(destination);
+    setGroupDeleteDestinationId(UNGROUPED);
     setGroupToDelete(group);
   }
 
@@ -3758,7 +4201,7 @@ export function ChatPage() {
         .filter(
           (conversation) =>
             conversation.groupId !== UNGROUPED &&
-            resolveConversationGroupId(
+            effectiveConversationGroupId(
               conversation.groupId,
               conversationGroups
             ) === deletedGroupId
@@ -3768,8 +4211,7 @@ export function ChatPage() {
     const activeWasAffected = affectedIds.has(activeConversationId);
     const destinationGroupId =
       groupDeleteDestinationId ||
-      remainingGroups[0]?.id ||
-      DELETE_GROUP_CONVERSATIONS;
+      UNGROUPED;
     const deleteConversations =
       destinationGroupId === DELETE_GROUP_CONVERSATIONS;
     deleteConversationGroup(
@@ -3793,12 +4235,10 @@ export function ChatPage() {
         );
         if (nextActive) {
           const nextGroupId =
-            nextActive.groupId === UNGROUPED
-              ? UNGROUPED
-              : resolveConversationGroupId(
-                  nextActive.groupId,
-                  stateAfterDelete.conversationGroups
-                );
+            effectiveConversationGroupId(
+              nextActive.groupId,
+              stateAfterDelete.conversationGroups
+            );
           setSelectedGroupId(nextGroupId);
           setActiveConversation(nextActive.id);
           setView(
@@ -3828,12 +4268,10 @@ export function ChatPage() {
     const conversation = conversations.find((item) => item.id === id);
     if (conversation) {
       const targetGroupId =
-        conversation.groupId === UNGROUPED
-          ? UNGROUPED
-          : resolveConversationGroupId(
-              conversation.groupId,
-              conversationGroups
-            );
+        effectiveConversationGroupId(
+          conversation.groupId,
+          conversationGroups
+        );
       setSelectedGroupId(targetGroupId);
       if (targetGroupId !== UNGROUPED) {
         expandConversationGroup(targetGroupId);
@@ -4009,7 +4447,7 @@ export function ChatPage() {
         orderedConversations.filter(
           (conversation) =>
             conversation.groupId !== UNGROUPED &&
-            resolveConversationGroupId(
+            effectiveConversationGroupId(
               conversation.groupId,
               conversationGroups
             ) === group.id
@@ -4201,7 +4639,8 @@ export function ChatPage() {
               "（已停止生成）",
               pendingMessage.language ?? activeLocale
             )}_`,
-            pending: false
+            pending: false,
+            followUpContext: "none"
           },
           state.activeConversationId
         );
@@ -4214,7 +4653,8 @@ export function ChatPage() {
           role: "assistant",
           content: translateStaticText("已停止生成。", activeLocale),
           createdAt: nowIso(),
-          answerMode: "quick"
+          answerMode: "quick",
+          followUpContext: "none"
         },
         state.activeConversationId
       );
@@ -4233,7 +4673,7 @@ export function ChatPage() {
   function regenerateMessage(messageId: string) {
     const context = resolveChatRegeneration(messages, messageId);
     if (context) {
-      void submitQuestion(context.question, true, {
+      void submitQuestion(context.question, false, {
         regenerateMessageId: messageId,
         voiceOnly: context.voiceOnly,
         dialectOverride: context.dialect,
@@ -4279,12 +4719,19 @@ export function ChatPage() {
             ? getCustomDialectName()
             : "")
         : "";
-    const displayMessageContent =
+    const rawDisplayMessageContent =
       message.id === "welcome-message"
         ? tr(message.content)
         : needsContentTranslation
           ? localizedMessageContentMap.get(message.content) || ""
           : message.content;
+    const displayMessageContent =
+      message.role === "assistant"
+        ? cleanAnswerForChat(rawDisplayMessageContent, {
+            allowCompanionTone:
+              message.followUpContext === "daily"
+          })
+        : rawDisplayMessageContent;
     const responseMode = message.answerMode ?? "safety";
     const showRiskDetails =
       message.role === "assistant" &&
@@ -4363,6 +4810,7 @@ export function ChatPage() {
             hasCurrentMedications: medications.some(
               (medication) => medication.status === "active"
             ),
+            currentVoiceMode: preferences.voiceMode,
             followUpContext: message.followUpContext,
             locale: messageLanguage
           })
@@ -4640,7 +5088,7 @@ export function ChatPage() {
     ? conversations.filter(
         (conversation) =>
           conversation.groupId !== UNGROUPED &&
-          resolveConversationGroupId(
+          effectiveConversationGroupId(
             conversation.groupId,
             conversationGroups
           ) === groupToDelete.id
@@ -4658,7 +5106,7 @@ export function ChatPage() {
     ? conversations.filter(
         (conversation) =>
           conversation.groupId !== UNGROUPED &&
-          resolveConversationGroupId(
+          effectiveConversationGroupId(
             conversation.groupId,
             conversationGroups
           ) === draggingGroupId
@@ -4671,18 +5119,18 @@ export function ChatPage() {
       )
     : undefined;
   const draggingConversationGroupName = draggingConversation
-    ? draggingConversation.groupId === UNGROUPED
-      ? ""
-      : tr(
+    ? (() => {
+        const groupId = effectiveConversationGroupId(
+          draggingConversation.groupId,
+          conversationGroups
+        );
+        if (groupId === UNGROUPED) return "";
+        return tr(
           conversationGroups.find(
-            (group) =>
-              group.id ===
-              resolveConversationGroupId(
-                draggingConversation.groupId,
-                conversationGroups
-              )
+            (group) => group.id === groupId
           )?.name || ""
-        )
+        );
+      })()
     : "";
 
   return (

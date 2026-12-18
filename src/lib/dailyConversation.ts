@@ -36,11 +36,27 @@ export function isDailyConversationQuery(query: string): boolean {
   const normalized = normalize(query);
   if (hasMedicationTopicIntent(query)) return false;
   return (
+    /^(嗯|嗯嗯|哦|哦哦|好|好的|好吧|行|可以|知道了|明白了|收到)[。,.!！?？]*$/.test(
+      normalized
+    ) ||
     isEmotionalDiscomfortQuery(query) ||
     isAssistantIdentityQuery(query) ||
     /你好|您好|嗨|在吗|你是谁|你叫什么|你是什么|你是做什么|你能做什么|早上好|上午好|中午好|下午好|晚上好|谢谢|感谢|再见|晚安|心情|开心|难过|不高兴|烦|累|无聊|陪我|聊聊天|说说话|笑话|故事|唱歌|天气|下雨|今天.*太阳|太阳.*(大|晒|出来)|新闻|吃饭了吗|吃了吗|散步|电视|音乐|孩子|孙子|孙女|老伴|家人|睡得好|昨晚|今天过得|今天怎么样|你喜欢|你喜欢什么/.test(
       normalized
     )
+  );
+}
+
+export function hasCompanionChatIntent(query: string): boolean {
+  const normalized = normalize(query);
+  if (hasMedicationTopicIntent(query)) return false;
+  const physicalEmergency =
+    /胸痛|胸口痛|喘不上气|呼吸困难|胸闷出汗|冷汗|晕倒|快晕倒|意识不清/.test(
+      normalized
+    );
+  if (physicalEmergency) return false;
+  return /(想聊|陪我|聊聊天|说说话|听我说|唠嗑|聊天|无聊|孤单|孤独|寂寞|想哭|难过|委屈|心情|情绪|心里|烦|担心|焦虑|害怕|不安|压力|睡不着|失眠|昨晚|以前|年轻|当年|孩子|孙子|孙女|老伴|家人|退休|闷得慌)/.test(
+    normalized
   );
 }
 
@@ -106,6 +122,138 @@ export function buildAssistantIdentityReply(
   return buildAssistantIntroduction(profileName);
 }
 
+function normalAssistantReplyFor(
+  query: string,
+  profileName: string,
+  locale: "zh-CN" | "en-US" | "ko-KR"
+): string {
+  const normalized = normalize(query);
+  const identityQuery =
+    isAssistantIdentityQuery(query) ||
+    /whoareyou|whatcanyoudo|introduceyourself/.test(normalized);
+  if (identityQuery) {
+    if (locale === "en-US") {
+      return "I am Zhiyao Youfang · Anxin Yaopan, your family medication assistant. I can help identify medicines from photos, add medicines, check medication interactions, answer medication safety questions, and manage reminders.";
+    }
+    if (locale === "ko-KR") {
+      return "저는 지야오유팡 안심약반입니다. 가족을 위한 복약 도우미로 사진으로 약을 확인하고, 약 추가와 병용 확인, 안전한 복약 질문 응답, 복약 알림 관리를 도울 수 있습니다.";
+    }
+    return buildAssistantIdentityReply(query, profileName);
+  }
+  if (
+    /^(嗯|嗯嗯|哦|哦哦|好|好的|好吧|行|可以|知道了|明白了|收到)[。,.!！?？]*$/.test(
+      normalized
+    )
+  ) {
+    if (locale === "en-US") {
+      return "Mm-hmm, I am here. Tell me what you would like to ask or what you need help with.";
+    }
+    if (locale === "ko-KR") {
+      return "네, 듣고 있어요. 계속 묻고 싶은 약 문제나 도움이 필요한 일을 말씀해 주세요.";
+    }
+    return "嗯，我在。您想继续问药，还是需要我帮您做什么，直接说就行。";
+  }
+  if (isEmotionalDiscomfortQuery(query)) {
+    if (locale === "en-US") {
+      return "It sounds like you are feeling very uncomfortable. If the distress becomes unbearable or you have thoughts of harming yourself, contact family immediately or call local emergency services. If you would like to talk slowly, turn on Chat Mode using the button at the upper-right of the text box, next to Continuous Voice Chat.";
+    }
+    if (locale === "ko-KR") {
+      return "지금 마음이 많이 힘드신 것 같습니다. 견디기 어렵거나 자신을 해치고 싶은 생각이 든다면 바로 가족에게 연락하거나 긴급 서비스에 도움을 요청하세요. 천천히 이야기하고 싶다면 입력란 오른쪽 위, ‘연속 음성 대화’ 옆의 ‘대화 모드’ 버튼을 눌러 주세요.";
+    }
+    return `${profileName.trim() ? `${profileName.trim()}，` : ""}听起来您现在心里很不好受。如果这种痛苦已经难以承受，或出现伤害自己的念头，请马上联系家人或拨打 120。当前未开启聊天模式；如果想慢慢聊聊，请点击输入框右上方的“聊天模式”按钮，它就在“连续语音对话”旁边。`;
+  }
+  if (hasCompanionChatIntent(query)) {
+    if (locale === "en-US") {
+      return "It sounds like you would like to talk or are feeling worried. Chat Mode is currently off, so I am answering as the standard medication assistant. To talk gently, turn on Chat Mode using the button at the upper-right of the text box, next to Continuous Voice Chat.";
+    }
+    if (locale === "ko-KR") {
+      return "이야기를 나누고 싶거나 걱정이 있으신 것 같습니다. 현재 대화 모드가 꺼져 있어 일반 복약 도우미로 답변하고 있습니다. 편하게 이야기하려면 입력란 오른쪽 위, ‘연속 음성 대화’ 옆의 ‘대화 모드’ 버튼을 눌러 주세요.";
+    }
+    return `${profileName.trim() ? `${profileName.trim()}，` : ""}听起来您是想找人聊聊，或者心里有些担心。当前未开启聊天模式，我先按普通用药助手的方式回答。想慢慢聊时，请点击输入框右上方的“聊天模式”按钮，它就在“连续语音对话”旁边。`;
+  }
+  if (/你好|您好|嗨|早上好|上午好|中午好|下午好|晚上好|^(hi|hello)|^(안녕)/.test(normalized)) {
+    if (locale === "en-US") {
+      return "Hello. I am Zhiyao Youfang · Anxin Yaopan, your family medication assistant. You can ask me about medicines, medicine identification, or medication reminders.";
+    }
+    if (locale === "ko-KR") {
+      return "안녕하세요. 지야오유팡 안심약반입니다. 약, 약 확인, 복약 알림에 대해 편하게 물어보세요.";
+    }
+    return `${profileName.trim() ? `${profileName.trim()}，` : ""}您好，我是智药有方·安心药伴。您可以直接问用药、识药、服药提醒等问题。`;
+  }
+  if (/谢谢|感谢|thank|고마워|감사/.test(normalized)) {
+    if (locale === "en-US") {
+      return "You are welcome. Feel free to ask if you have any medication questions.";
+    }
+    if (locale === "ko-KR") {
+      return "천만에요. 복약이나 약에 관해 궁금한 점이 있으면 계속 물어보세요.";
+    }
+    return "不客气。有用药或服药提醒方面的问题，可以继续问我。";
+  }
+  if (/再见|晚安|goodbye|goodnight|bye|잘\s*자|안녕히/.test(normalized)) {
+    if (locale === "en-US") {
+      return "Goodbye. Come back whenever you need help.";
+    }
+    if (locale === "ko-KR") {
+      return "안녕히 계세요. 필요할 때 다시 찾아 주세요.";
+    }
+    return "再见，有需要随时回来。";
+  }
+  if (locale === "en-US") {
+    return "Chat Mode is currently off, so I am answering as the standard medication assistant. You can ask about medicines, medicine identification, or medication reminders. Turn on Chat Mode if you want to chat.";
+  }
+  if (locale === "ko-KR") {
+    return "현재 대화 모드가 꺼져 있어 일반 복약 도우미로 답변하고 있습니다. 약, 약 확인, 복약 알림에 관해 질문할 수 있으며, 편하게 이야기하려면 대화 모드를 켜 주세요.";
+  }
+    return "当前未开启聊天模式，我会按普通用药助手模式回答。您可以直接问用药、识药和服药提醒问题；如需日常聊天，请点击输入框右上方的“聊天模式”按钮，它就在“连续语音对话”旁边。";
+}
+
+/**
+ * 未开启聊天模式时的普通助手回答。不会套用陪伴聊天话术，也不会生成
+ * 日常聊天的延续追问。
+ */
+export function buildStandardAssistantResponse(
+  query: string,
+  profile: ElderProfile,
+  locale: "zh-CN" | "en-US" | "ko-KR" = "zh-CN"
+): AssistantResponse {
+  const message = normalAssistantReplyFor(
+    query,
+    profile.name,
+    locale
+  );
+  const identity = isAssistantIdentityQuery(query);
+  return {
+    message,
+    riskCheck: {
+      id: `standard-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      level: "low",
+      title:
+        locale === "en-US"
+          ? "Standard Assistant Answer"
+          : locale === "ko-KR"
+            ? "일반 도우미 응답"
+            : identity
+              ? "小智身份介绍"
+              : "普通助手回答",
+      summary: message,
+      nextStep: "",
+      reasons: ["未开启聊天模式，按普通用药助手方式回答"],
+      sourceIds: ["src-chat"],
+      involvedMedicationIds: [],
+      medicationSnapshot: [],
+      createdAt: nowIso(),
+      trackInRiskSummary: false
+    },
+    stages: [
+      { id: "standard-intent", label: "识别为普通助手问题", status: "done" },
+      { id: "standard-reply", label: "组织正常回答", status: "done" }
+    ],
+    mode: "rules",
+    groundingOnly: true,
+    conversationOnly: true
+  };
+}
+
 function dailyReply(
   query: string,
   profile: ElderProfile,
@@ -120,7 +268,21 @@ function dailyReply(
     return "听起来您现在心里有些难受，我愿意陪您慢慢说。是某件事让您烦心，还是一种说不清的压抑？如果这种痛苦已经难以承受，或出现伤害自己的念头，请马上联系家人并拨打 120。";
   }
   if (isAssistantIdentityQuery(query)) {
-    return buildAssistantIdentityReply(query, name);
+    if (
+      /能做什么|能干什么|会做什么|能帮我做什么|能帮我干什么|有什么功能|会哪些功能/.test(
+        normalized
+      )
+    ) {
+      return `${greeting}我在呢。拍照识药、核对联合用药和服药提醒都可以交给我，平时想聊聊、说说心里话也可以。您想先从哪件事说起？`;
+    }
+    return `${greeting}我是智药有方·安心药伴，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。`;
+  }
+  if (
+    /^(嗯|嗯嗯|哦|哦哦|好|好的|好吧|行|可以|知道了|明白了|收到)[。,.!！?？]*$/.test(
+      normalized
+    )
+  ) {
+    return `${greeting}嗯，我在听。您想到什么慢慢说就行。`;
   }
   if (/你好|您好|嗨|早上好|上午好|中午好|下午好|晚上好/.test(normalized)) {
     return `${greeting}您好，我在呢。今天想随便聊聊，还是想让我帮您看看用药问题？`;
@@ -182,13 +344,52 @@ function dailyReply(
   if (/陪我|聊聊天|说说话/.test(normalized)) {
     return "当然可以。我们可以聊今天过得怎么样、家里的事、以前开心的事，或者您最近在担心什么。您想从哪件事说起？";
   }
-  if (/孩子|孙子|孙女|老伴|家人/.test(normalized)) {
+  if (/电影|戏曲|听戏|戏曲|电视剧|综艺/.test(normalized)) {
+    return "听戏、看电影这些事最解闷了。您最近有在听哪一出，或者有哪部戏一直想看还没看？";
+  }
+  if (/孩子|孙子|孙女|老伴|家人|儿女|儿子|女儿/.test(normalized)) {
     return "家里人确实很容易牵动心情。您愿意说说最近和他们相处得怎么样吗？";
   }
   if (/散步|电视|音乐|喜欢/.test(normalized)) {
     return "听起来这是您平时比较喜欢的事。您最近还会经常散步、看看电视或听听音乐吗？";
   }
-  return "我在认真听。您可以再多说一点，比如今天发生了什么、您现在心里是什么感觉，或者最想让我帮您想哪件事。";
+  if (/吃不下|没胃口|胃口|挑食/.test(normalized)) {
+    return "胃口不好的时候别勉强。您是想吃点清淡顺口的，还是担心和手头的药有关系？如果连着几天都吃不下，记得让家人陪您问问医生。";
+  }
+  if (/身体|精神|睡|累|乏力|没劲/.test(normalized)) {
+    return "您说的这些我都记着呢。是最近才觉得这样，还是已经有一阵子了？要是越来越没精神，最好让家里人陪您去医院看看。";
+  }
+  const fallbacks = [
+    "我在认真听。您可以再多说一点，比如今天发生了什么、您现在心里是什么感觉，或者最想让我帮您想哪件事。",
+    "嗯，您接着讲，我不着急。是这件事让您心里一直惦记着，还是想找个人念叨念叨？",
+    "我听着呢。您想先说说事情的经过，还是先说说您现在最在意哪一点？",
+    "原来是这样。您能把心里话说出来，我挺高兴的。还有什么想让我陪您一起想的吗？"
+  ];
+  const hash = Array.from(normalized).reduce(
+    (total, char) => (total * 31 + char.charCodeAt(0)) % 9973,
+    7
+  );
+  return fallbacks[hash % fallbacks.length];
+}
+
+/** 日常聊天的模型回答只需要自然、简短、不越界，不套用安全问答的模板格式。 */
+export function isDailyChatAnswerAcceptable(candidate: string): boolean {
+  const text = candidate.trim();
+  if (text.length < 2 || text.length > 600) return false;
+  const headingCount = (text.match(/^#{1,4}\s+/gm) || []).length;
+  const tableCount = (text.match(/\|.*\|/g) || []).length;
+  if (headingCount > 0 || tableCount > 0) return false;
+  if (/^(好的|收到|作为(一个)?(AI|人工智能|语言模型)|我是(一个)?(AI|人工智能|语言模型))/i.test(text)) {
+    return false;
+  }
+  if (
+    /(?:您|你|老人|阿姨|叔叔|今天|药)?[^。！？\n]{0,10}(?:按时吃了|已经吃了药|已经服药|吃过药了|没有漏服|没漏吃|忘了吃药|漏服了|还没吃药|今天没吃药)/.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function buildDailyConversationResponse(

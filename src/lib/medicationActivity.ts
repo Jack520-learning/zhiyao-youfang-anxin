@@ -18,7 +18,7 @@ import {
 
 export function isMedicationActivityQuery(query: string): boolean {
   const normalized = query.replace(/\s+/g, "");
-  return /(今天|今日).*(吃(了|过)?(哪些|什么|哪几种|几种)?药|服药|用药)|(吃(了|过)?哪些药)|(吃过什么药)|用药记录|服药记录|提醒.*(情况|状态)|今天吃药了吗/i.test(
+  return /(今天|今日).*(吃(了|过)?(哪些|什么|哪几种|几种)?药|服药|用药|吃没吃|吃了没)|(吃(了|过)?哪些药)|(吃过什么药)|用药记录|服药记录|提醒.*(情况|状态)|今天吃药了吗|药吃没吃|吃药了没|吃没吃药|吃了没.*药/i.test(
     normalized
   );
 }
