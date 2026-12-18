@@ -16,6 +16,7 @@ import {
 } from "../lib/conversationGroups";
 import { createInitialState } from "../data/seed";
 import type { Medication } from "../types";
+import * as speechModule from "../lib/speech";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -93,6 +94,7 @@ describe("ChatPage new conversation", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
   });
@@ -1628,6 +1630,7 @@ describe("ChatPage guided page commands", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -2837,6 +2840,75 @@ describe("ChatPage guided page commands", () => {
     expect(lastAssistant()?.content).not.toContain(
       "本地也没有保存"
     );
+    await act(async () => root.unmount());
+  });
+
+  it("auto-reads ordinary confirmations but stays silent when explicitly told to stop speaking", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "READ88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      profile: {
+        ...initial.profile,
+        voiceEnabled: true
+      },
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: true
+      }
+    });
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const send = async (text: string) => {
+      await act(async () => {
+        setTextarea?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 20)
+        );
+      });
+    };
+
+    await send("结束连续对话");
+    expect(
+      speakSpy.mock.calls.some(([text]) =>
+        String(text).includes("已停止连续对话")
+      )
+    ).toBe(true);
+
+    speakSpy.mockClear();
+    await send("别说话了");
+    expect(speakSpy).not.toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 });

@@ -301,6 +301,15 @@ function wait(milliseconds: number) {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
 
+function isSilentSpeechStopCommand(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
+    .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "");
+  return /(别说话|不要说话|停止说话|别说了|不要说了|闭嘴|别讲了|别念了|不要念了|别播了|不要播了|停止朗读|暂停朗读|停止播报|暂停播报)/.test(
+    normalized
+  );
+}
+
 function renderInlineMarkdown(text: string): ReactNode[] {
   return text
     .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
@@ -1651,9 +1660,10 @@ export function ChatPage() {
       },
       targetConversationId
     );
+    const emptyAudioReplyId = createId("chat");
     addChatMessage(
       {
-        id: createId("chat"),
+        id: emptyAudioReplyId,
         role: "assistant",
         content: reply,
         createdAt: nowIso(),
@@ -1669,6 +1679,12 @@ export function ChatPage() {
     setSpeechNotice(reply);
     autoScrollRef.current = true;
     setShowScrollToBottom(false);
+    autoSpeakAnswer(
+      emptyAudioReplyId,
+      reply,
+      responseLanguage,
+      responseDialect
+    );
   }
 
   async function submitQuestion(
@@ -1695,24 +1711,30 @@ export function ChatPage() {
         "回答没有完成，请稍后重试或点击“重新生成”。",
         getAppLocale()
       );
+      let spokenId = "";
+      let spokenText = "";
       if (conversation && pending) {
         const partial = pending.content.trim();
+        const content = partial
+          ? `${partial}\n\n_${fallback}_`
+          : fallback;
         state.replaceChatMessage(
           pending.id,
           {
             ...pending,
             pending: false,
             followUpContext: "none",
-            content: partial
-              ? `${partial}\n\n_${fallback}_`
-              : fallback
+            content
           },
           conversation.id
         );
+        spokenId = pending.id;
+        spokenText = cleanAnswerForChat(content);
       } else if (conversation) {
+        const fallbackId = createId("chat");
         state.addChatMessage(
           {
-            id: createId("chat"),
+            id: fallbackId,
             role: "assistant",
             content: fallback,
             createdAt: nowIso(),
@@ -1720,6 +1742,15 @@ export function ChatPage() {
             followUpContext: "none"
           },
           conversation.id
+        );
+        spokenId = fallbackId;
+        spokenText = fallback;
+      }
+      if (spokenId) {
+        autoSpeakAnswer(
+          spokenId,
+          spokenText,
+          getAppLocale()
         );
       }
     } finally {
@@ -2030,7 +2061,10 @@ export function ChatPage() {
       setStages([]);
       setSending(false);
       autoScrollRef.current = autoScroll;
-      if (immediatePageCommand.type !== "stop-continuous") {
+      if (
+        immediatePageCommand.type !== "stop-continuous" ||
+        !isSilentSpeechStopCommand(clean)
+      ) {
         autoSpeakAnswer(
           immediateId,
           immediateReply,
@@ -2185,7 +2219,10 @@ export function ChatPage() {
       setStages([]);
       setSending(false);
       autoScrollRef.current = autoScroll;
-      if (pageCommand.type !== "stop-continuous") {
+      if (
+        pageCommand.type !== "stop-continuous" ||
+        !isSilentSpeechStopCommand(clean)
+      ) {
         autoSpeakAnswer(
           commandMessageId,
           commandReply,
@@ -2902,19 +2939,33 @@ export function ChatPage() {
                 "（已停止生成，保留本地规则回答）",
                 responseLanguage
               )}_`;
+          const cleanedFinalContent = cleanAnswerForChat(
+            finalContent,
+            {
+              allowCompanionTone: dailyConversation
+            }
+          );
           replaceChatMessage(
             streamedAssistantMessageId,
             {
               ...streamedMessage,
-              content: cleanAnswerForChat(finalContent, {
-                allowCompanionTone: dailyConversation
-              }),
+              content: cleanedFinalContent,
               pending: false,
               language: responseLanguage
             },
             targetConversationId
           );
           stopSpeaking();
+          if (timedOut) {
+            autoSpeakAnswer(
+              streamedAssistantMessageId,
+              cleanedFinalContent,
+              responseLanguage,
+              responseDialect,
+              responseCustomDialectName,
+              voiceOnly
+            );
+          }
           setStreamingMessageId("");
           streamingMessageIdRef.current = "";
           abortControllerRef.current = null;
@@ -3474,15 +3525,25 @@ export function ChatPage() {
             );
       setPhotoNotice(rawPhotoNotice);
     } catch {
+      const photoFailureMessage = tr(
+        "这张照片暂时没有识别成功。请重新拍清楚药名、规格和用法，或改用“拍照加药”手动核对。"
+      );
+      const photoFailureId = createId("chat");
       addChatMessage({
-        id: createId("chat"),
+        id: photoFailureId,
         role: "assistant",
-        content: tr(
-          "这张照片暂时没有识别成功。请重新拍清楚药名、规格和用法，或改用“拍照加药”手动核对。"
-        ),
+        content: photoFailureMessage,
         createdAt: nowIso()
       }, targetConversationId);
       setPhotoNotice(tr("照片识别未完成，请重新拍摄。"));
+      autoSpeakAnswer(
+        photoFailureId,
+        photoFailureMessage,
+        activeLocale,
+        activeLocale === "zh-CN"
+          ? activeDialect
+          : "mandarin"
+      );
     } finally {
       setPhotoBusy(false);
       setPhotoProgress("");
