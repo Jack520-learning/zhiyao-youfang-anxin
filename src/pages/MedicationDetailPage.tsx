@@ -374,9 +374,20 @@ export function MedicationDetailPage() {
 
       <div className="intake-layout">
         <aside className="card card-pad progress-panel">
-          <span className="medication-icon" style={{ width: 80, height: 80 }}>
-            <Pill size={36} aria-hidden="true" />
-          </span>
+          {medication.source.imageDataUrl ? (
+            <img
+              className="medication-source-photo"
+              src={medication.source.imageDataUrl}
+              alt={tr("拍照加药时保存的药品原图")}
+            />
+          ) : (
+            <span
+              className="medication-icon"
+              style={{ width: 80, height: 80 }}
+            >
+              <Pill size={36} aria-hidden="true" />
+            </span>
+          )}
           <h2 style={{ marginTop: 18, fontSize: 24 }}>
             {humanizeRelation(medication.relation, medication.instructions)}
           </h2>

@@ -299,6 +299,57 @@ describe("add medication supply updates", () => {
     await act(async () => root.unmount());
   });
 
+  it("shows the original photo captured while adding a medicine", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const originalPhoto =
+      "data:image/png;base64,c29hcHJob3Rv";
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDPHOTO"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [
+        existingMedication({
+          source: {
+            type: "medicine-label",
+            title: "用户拍摄并确认的药品或中药材",
+            capturedAt: "2026-12-18T08:00:00.000Z",
+            imageDataUrl: originalPhoto,
+            confirmed: true
+          }
+        })
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            "/medications/med-amlodipine"
+          ]}
+        >
+          <Routes>
+            <Route
+              path="/medications/:id"
+              element={<MedicationDetailPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const originalImage =
+      document.querySelector<HTMLImageElement>(
+        ".medication-source-photo"
+      );
+    expect(originalImage?.src).toBe(originalPhoto);
+    expect(
+      document.querySelector(".progress-panel .medication-icon")
+    ).toBeNull();
+    await act(async () => root.unmount());
+  });
+
   it("lets the older adult update an existing medicine supply with one tap", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({
