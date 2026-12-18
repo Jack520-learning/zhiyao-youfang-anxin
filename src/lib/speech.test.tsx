@@ -544,8 +544,9 @@ describe("speech playback start", () => {
     expect(getSpeechStatus()).toBe("idle");
   });
 
-  it("keeps playback active while moving between long-answer chunks", async () => {
+  it("plays every chunk of a long answer through one audio element", async () => {
     const audios: FakeAudio[] = [];
+    const requestedTexts: string[] = [];
     class FakeAudio {
       paused = false;
       currentTime = 0;
@@ -564,15 +565,19 @@ describe("speech playback start", () => {
     vi.stubGlobal("Audio", FakeAudio);
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          text?: string;
+        };
+        requestedTexts.push(body.text || "");
+        return new Response(
           JSON.stringify({
-            audioUrl: "https://audio.example/chunk.wav",
+            audioUrl: `https://audio.example/chunk-${requestedTexts.length}.wav`,
             voice: "longanhuan_v3.1"
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      )
+        );
+      })
     );
     const states: string[] = [];
     const onChange = () => states.push(getSpeechStatus());
@@ -586,15 +591,27 @@ describe("speech playback start", () => {
     await expect(speakText(text, true, "warm")).resolves.toBe(true);
     expect(audios).toHaveLength(1);
     expect(getSpeechStatus()).toBe("speaking");
+    expect(requestedTexts.length).toBeGreaterThan(1);
+    const firstUrl = audios[0].src;
 
     states.length = 0;
     audios[0].onended?.();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(audios.length).toBeGreaterThan(1);
+    expect(audios).toHaveLength(1);
+    expect(audios[0].src).not.toBe(firstUrl);
     expect(states).not.toContain("idle");
     expect(getSpeechStatus()).toBe("speaking");
-    stopSpeaking();
+    let guard = 0;
+    while (getSpeechStatus() !== "idle" && guard < 50) {
+      audios[0].onended?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      guard += 1;
+    }
     expect(getSpeechStatus()).toBe("idle");
+    expect(requestedTexts.join("")).toContain(
+      "这是最后一段内容"
+    );
+    stopSpeaking();
     window.removeEventListener("speech-state-change", onChange);
   });
 

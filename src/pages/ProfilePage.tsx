@@ -35,12 +35,13 @@ import {
 } from "../lib/cloud";
 import {
   getSpeechPlaybackState,
+  getSpeechStatus,
   deleteCustomVoiceRemote,
   pauseSpeaking,
   resumeSpeaking,
   stopSpeaking,
   testVoiceMode,
-  type SpeechPlaybackState,
+  type SpeechStatus,
   type VoiceMode
 } from "../lib/speech";
 import { VoiceCloneRecorder } from "../components/VoiceCloneRecorder";
@@ -152,7 +153,7 @@ export function ProfilePage() {
   const [cancelError, setCancelError] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [speechPlayback, setSpeechPlayback] =
-    useState<SpeechPlaybackState>("idle");
+    useState<SpeechStatus>("idle");
   const [speechLoading, setSpeechLoading] = useState(false);
   const voicePreviewVersionRef = useRef(0);
   const voicePreviewTimerRef = useRef<number | undefined>(undefined);
@@ -485,7 +486,7 @@ export function ProfilePage() {
       return;
     }
     const syncPlayback = () =>
-      setSpeechPlayback(getSpeechPlaybackState());
+      setSpeechPlayback(getSpeechStatus());
     syncPlayback();
     window.addEventListener("speech-state-change", syncPlayback);
     return () =>
@@ -651,7 +652,7 @@ export function ProfilePage() {
       setToast("请先打开语音朗读");
       return;
     }
-    if (speechLoading) {
+    if (speechLoading || speechPlayback === "loading") {
       voicePreviewVersionRef.current += 1;
       if (voicePreviewTimerRef.current) {
         window.clearTimeout(voicePreviewTimerRef.current);
@@ -678,6 +679,26 @@ export function ProfilePage() {
       return;
     }
     await previewVoice(preferences.voiceMode, preferences.customVoiceId);
+  }
+
+  function setVoiceReadingEnabled(enabled: boolean) {
+    if (!enabled) {
+      voicePreviewVersionRef.current += 1;
+      if (voicePreviewTimerRef.current) {
+        window.clearTimeout(voicePreviewTimerRef.current);
+        voicePreviewTimerRef.current = undefined;
+      }
+      setSpeechLoading(false);
+      stopSpeaking();
+      setSpeechPlayback("idle");
+    }
+    setAutomaticSpeechEnabled(enabled);
+    if (enabled) {
+      void previewVoice(
+        preferences.voiceMode,
+        preferences.customVoiceId
+      );
+    }
   }
 
   async function previewVoice(
@@ -1333,38 +1354,30 @@ export function ProfilePage() {
               </span>
               <span className="settings-copy">
                 <strong>语音朗读</strong>
-                <span>让回答和提醒读给您听</span>
+                <span role="status" aria-live="polite">
+                  {preferences.soundEnabled
+                    ? tr("已开启，回答和提醒会读给您听")
+                    : tr("已关闭，点击开关即可开启")}
+                </span>
               </span>
               <label className="switch">
                 <span className="sr-only">语音朗读</span>
                 <input
                   type="checkbox"
                   checked={preferences.soundEnabled}
-                  onChange={(event) => {
-                    if (!event.target.checked) {
-                      voicePreviewVersionRef.current += 1;
-                      if (voicePreviewTimerRef.current) {
-                        window.clearTimeout(voicePreviewTimerRef.current);
-                        voicePreviewTimerRef.current = undefined;
-                      }
-                      setSpeechLoading(false);
-                      stopSpeaking();
-                    }
-                    setAutomaticSpeechEnabled(event.target.checked);
-                    if (event.target.checked) {
-                      void previewVoice(
-                        preferences.voiceMode,
-                        preferences.customVoiceId
-                      );
-                    }
-                  }}
+                  onChange={(event) =>
+                    setVoiceReadingEnabled(event.target.checked)
+                  }
                 />
                 <span aria-hidden="true" />
               </label>
               <button
                 className="btn voice-stop-button"
                 type="button"
-                disabled={!preferences.soundEnabled || speechPlayback === "idle"}
+                disabled={
+                  !preferences.soundEnabled ||
+                  (!speechLoading && speechPlayback === "idle")
+                }
                 onClick={() => {
                   voicePreviewVersionRef.current += 1;
                   setSpeechLoading(false);
@@ -1404,14 +1417,14 @@ export function ProfilePage() {
                   type="button"
                   onClick={() => void toggleSpeechPlayback()}
                 >
-                  {speechLoading ? (
+                  {speechLoading || speechPlayback === "loading" ? (
                     <LoaderCircle size={18} className="spin" aria-hidden="true" />
                   ) : speechPlayback === "speaking" ? (
                     <Pause size={18} aria-hidden="true" />
                   ) : (
                     <Play size={18} aria-hidden="true" />
                   )}
-                  {speechLoading
+                  {speechLoading || speechPlayback === "loading"
                     ? tr("正在准备试听")
                     : speechPlayback === "speaking"
                     ? tr("暂停朗读")
@@ -2082,38 +2095,30 @@ export function ProfilePage() {
           <div className="settings-row">
             <div className="settings-copy">
               <strong>语音朗读</strong>
-              <span>回答和提醒尽量读出来</span>
+              <span role="status" aria-live="polite">
+                {preferences.soundEnabled
+                  ? tr("已开启，回答和提醒会读给您听")
+                  : tr("已关闭，点击开关即可开启")}
+              </span>
             </div>
             <label className="switch">
               <span className="sr-only">语音朗读</span>
               <input
                 type="checkbox"
                 checked={preferences.soundEnabled}
-                onChange={(event) => {
-                  if (!event.target.checked) {
-                    voicePreviewVersionRef.current += 1;
-                    if (voicePreviewTimerRef.current) {
-                      window.clearTimeout(voicePreviewTimerRef.current);
-                      voicePreviewTimerRef.current = undefined;
-                    }
-                    setSpeechLoading(false);
-                    stopSpeaking();
-                  }
-                  setAutomaticSpeechEnabled(event.target.checked);
-                  if (event.target.checked) {
-                    void previewVoice(
-                      preferences.voiceMode,
-                      preferences.customVoiceId
-                    );
-                  }
-                }}
+                onChange={(event) =>
+                  setVoiceReadingEnabled(event.target.checked)
+                }
               />
               <span aria-hidden="true" />
             </label>
             <button
               className="btn voice-stop-button"
               type="button"
-              disabled={!preferences.soundEnabled || speechPlayback === "idle"}
+              disabled={
+                !preferences.soundEnabled ||
+                (!speechLoading && speechPlayback === "idle")
+              }
               onClick={() => {
                 voicePreviewVersionRef.current += 1;
                 setSpeechLoading(false);
@@ -2153,14 +2158,14 @@ export function ProfilePage() {
                 type="button"
                 onClick={() => void toggleSpeechPlayback()}
               >
-                {speechLoading ? (
+                {speechLoading || speechPlayback === "loading" ? (
                   <LoaderCircle size={18} className="spin" aria-hidden="true" />
                 ) : speechPlayback === "speaking" ? (
                   <Pause size={18} aria-hidden="true" />
                 ) : (
                   <Play size={18} aria-hidden="true" />
                 )}
-                {speechLoading
+                {speechLoading || speechPlayback === "loading"
                   ? tr("正在准备试听")
                   : speechPlayback === "speaking"
                   ? tr("暂停朗读")

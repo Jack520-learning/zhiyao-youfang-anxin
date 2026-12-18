@@ -676,6 +676,23 @@ async function playServerAudio(
     scenario,
     firstSpeechChunkLimit(scenario)
   );
+  const audio = new Audio();
+  let released = false;
+  function releaseAudio() {
+    if (released) return;
+    released = true;
+    if (currentAudio === audio) currentAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // Ignore cleanup errors from an interrupted audio element.
+    }
+    emitSpeechState();
+  }
+
   async function playChunk(
     index: number,
     preparedUrl?: Promise<{ audioUrl: string; voice: string }>
@@ -690,7 +707,17 @@ async function playServerAudio(
         scenario
       )
     );
-    if (requestVersion !== speechRequestVersion) return false;
+    if (
+      requestVersion !== speechRequestVersion ||
+      released ||
+      (currentAudio && currentAudio !== audio)
+    ) {
+      return false;
+    }
+    // Keep exposing a loading state while the first chunk is still being
+    // synthesized. Only attach the shared audio element once real bytes are
+    // ready to play.
+    currentAudio = audio;
     const nextPrepared =
       index + 1 < chunks.length
         ? getSpeechAudioUrl(
@@ -701,22 +728,55 @@ async function playServerAudio(
             scenario
           )
         : undefined;
-    return playAudioUrl(payload.audioUrl, requestVersion, () => {
+    audio.onended = () => {
       if (
+        released ||
         requestVersion !== speechRequestVersion ||
-        index + 1 >= chunks.length
+        currentAudio !== audio
       ) {
-        if (requestVersion === speechRequestVersion) {
-          finishSpeechSequence();
-        }
+        return;
+      }
+      if (index + 1 >= chunks.length) {
+        releaseAudio();
+        finishSpeechSequence();
         return;
       }
       void playChunk(index + 1, nextPrepared).catch(() => {
-        finishSpeechSequence();
+        releaseAudio();
+        if (requestVersion === speechRequestVersion) {
+          finishSpeechSequence();
+        }
       });
-    });
+    };
+    audio.onerror = () => {
+      releaseAudio();
+      if (requestVersion === speechRequestVersion) {
+        finishSpeechSequence();
+      }
+    };
+    audio.src = payload.audioUrl;
+    try {
+      await audio.play();
+    } catch (error) {
+      releaseAudio();
+      throw error;
+    }
+    if (
+      requestVersion !== speechRequestVersion ||
+      currentAudio !== audio
+    ) {
+      releaseAudio();
+      return false;
+    }
+    emitSpeechState();
+    return true;
   }
-  return playChunk(0);
+  try {
+    return await playChunk(0);
+  } catch (error) {
+    releaseAudio();
+    throw error;
+  }
 }
 
 async function getSpeechAudioUrl(
