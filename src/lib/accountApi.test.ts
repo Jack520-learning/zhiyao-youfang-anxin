@@ -11,6 +11,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("account service client", () => {
@@ -102,6 +103,28 @@ describe("account service client", () => {
         message: "账号或密码不正确"
       })
     );
+  });
+
+  it("stops waiting and explains the network check when a login request hangs", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("Aborted", "AbortError"));
+            });
+          })
+      )
+    );
+
+    const login = loginServerAccount("a_dmin", "secret123");
+    const expectation = expect(login).rejects.toThrow(
+      "请检查手机与电脑是否连接同一个 Wi‑Fi／热点"
+    );
+    await vi.advanceTimersByTimeAsync(12000);
+    await expectation;
   });
 
   it("sends the administrator password when switching to a management account", async () => {

@@ -39,6 +39,7 @@ import {
 } from "../lib/loginVoiceCommands";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useWakeWord } from "../lib/useWakeWord";
+import { toChineseErrorMessage } from "../lib/userMessage";
 import type { UserRole } from "../types";
 
 export function AuthGate() {
@@ -219,40 +220,58 @@ export function AuthGate() {
       setError(message);
       return { ok: false, error: message };
     }
-    const notificationPermission =
-      source === "form" &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "default"
-        ? Notification.requestPermission()
-        : Promise.resolve(
-            typeof Notification === "undefined"
-              ? "denied"
-              : Notification.permission
-          );
     setBusy(true);
-    const result =
-      mode === "login"
-        ? await loginAccount(username, password)
-        : await registerAccount({
-            username,
-            password,
-            displayName,
-            role,
-            familyCode: familyCodeInput
-          });
-    setBusy(false);
-    if (!result.ok) {
-      const message = tr(result.error || "操作没有完成，请重试");
+    try {
+      const result =
+        mode === "login"
+          ? await loginAccount(username, password)
+          : await registerAccount({
+              username,
+              password,
+              displayName,
+              role,
+              familyCode: familyCodeInput
+            });
+      if (!result.ok) {
+        const message = tr(result.error || "操作没有完成，请重试");
+        setError(message);
+        return { ok: false, error: message };
+      }
+      if (
+        source === "form" &&
+        role !== "admin" &&
+        typeof Notification !== "undefined" &&
+        Notification.permission === "default"
+      ) {
+        try {
+          const permission = await Notification.requestPermission();
+          if (permission === "granted") {
+            const state = useAppStore.getState();
+            const enabled = await subscribeToPush(
+              state.familyCode,
+              role
+            );
+            state.updatePreferences({
+              notificationsEnabled: enabled
+            });
+          }
+        } catch {
+          // 通知授权或安全上下文受限时不影响已经完成的登录。
+        }
+      }
+      return { ok: true };
+    } catch (submitError) {
+      const message = toChineseErrorMessage(
+        submitError,
+        mode === "login"
+          ? "登录没有完成，请检查网络后重试。"
+          : "注册没有完成，请检查网络后重试。"
+      );
       setError(message);
       return { ok: false, error: message };
+    } finally {
+      setBusy(false);
     }
-    const permission = await notificationPermission;
-    if (permission === "granted" && role !== "admin") {
-      const state = useAppStore.getState();
-      const enabled = await subscribeToPush(state.familyCode, role);
-      state.updatePreferences({ notificationsEnabled: enabled });
-    }
-    return { ok: true };
   }
 
   async function submit(event: FormEvent) {

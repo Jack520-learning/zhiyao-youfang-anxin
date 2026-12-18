@@ -541,4 +541,39 @@ describe("AuthGate voice assistant", () => {
     expect(vi.mocked(speakText)).toHaveBeenCalled();
     await act(async () => root.unmount());
   });
+
+  it("clears the processing state when a mobile login attempt throws", async () => {
+    loginMock.mockRejectedValueOnce(
+      new Error("crypto.subtle is unavailable")
+    );
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    const usernameInput =
+      document.querySelector<HTMLInputElement>(
+        'input[autocomplete="username"]'
+      )!;
+    const passwordInput =
+      document.querySelector<HTMLInputElement>(
+        'input[type="password"]'
+      )!;
+    await act(async () => {
+      setInputValue(usernameInput, "a_dmin");
+      setInputValue(passwordInput, "secret123");
+    });
+    const submitButton =
+      document.querySelector<HTMLButtonElement>(".auth-submit")!;
+    await act(async () => {
+      submitButton.click();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    expect(document.body.textContent).toContain(
+      "登录没有完成，请检查网络后重试。"
+    );
+    expect(submitButton.textContent).not.toContain("正在处理");
+    expect(submitButton.disabled).toBe(false);
+    await act(async () => root.unmount());
+  });
 });

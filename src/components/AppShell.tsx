@@ -488,16 +488,17 @@ export function AppShell() {
           <NavLink
             to={role === "elder" ? "/" : role === "family" ? "/family" : "/admin"}
             className="brand"
+            aria-label={tr("智药有方")}
           >
             <span className="brand-mark">
               <Pill size={23} aria-hidden="true" />
             </span>
-            <span>
+            <span className="brand-copy">
               <span className="brand-title">{tr("智药有方")}</span>
               <span className="brand-subtitle">{roleName}</span>
             </span>
           </NavLink>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="mobile-topbar-actions">
             <span
               className={`mobile-sync-status ${syncStatus}`}
               aria-label={syncLabel(syncStatus)}
@@ -583,6 +584,16 @@ export function AppShell() {
         </header>
 
         <main className="app-main">
+          {role === "elder" &&
+          location.pathname !== "/chat" &&
+          wake.error ? (
+            <div
+              className="wake-word-error notice warm"
+              role="alert"
+            >
+              {wake.error}
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>
@@ -594,14 +605,6 @@ export function AppShell() {
         <HealthProfilePrompt key={sessionAccountId || "signed-out"} />
       ) : null}
       {role !== "admin" ? <SpeechPlaybackDock /> : null}
-      {role === "elder" &&
-      location.pathname !== "/chat" &&
-      wake.error ? (
-        <div className="wake-word-error notice warm" role="alert">
-          {wake.error}
-        </div>
-      ) : null}
-
       <nav
         className="mobile-nav"
         aria-label={tr("{role}底部导航", { role: roleName })}

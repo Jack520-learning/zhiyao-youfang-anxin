@@ -50,15 +50,36 @@ export function normalizeWakeText(value: string): string {
     .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "");
 }
 
+export const WAKE_PHRASES = [
+  "小智小智",
+  "小志小志",
+  "小智小志",
+  "小志小智",
+  "xiaozhixiaozhi"
+];
+
 export function containsWakePhrase(value: string): boolean {
   const normalized = normalizeWakeText(value);
-  return [
-    "小智小智",
-    "小志小志",
-    "小智小志",
-    "小志小智",
-    "xiaozhixiaozhi"
-  ].some((phrase) => normalized.includes(phrase));
+  return WAKE_PHRASES.some((phrase) => normalized.includes(phrase));
+}
+
+/**
+ * 唤醒之后的这句话里经常还会带着“小智小智”，识别命令前先把它剥掉，
+ * 避免“小智小智关闭用药提醒”因为多了前缀而匹配不上。
+ */
+export function stripWakePhrase(value: string): string {
+  let text = value.trim();
+  for (let round = 0; round < 3; round += 1) {
+    const next = text
+      .replace(
+        /^(?:小智小智|小志小志|小智小志|小志小智|小智|小志|xiaozhixiaozhi)[\s，,。.!！?？、:：]*/i,
+        ""
+      )
+      .trim();
+    if (next === text) break;
+    text = next;
+  }
+  return text;
 }
 
 export function isWakeWordEnabledByDefault(
@@ -83,6 +104,7 @@ export function useWakeWord(options: {
   useEffect(() => {
     if (!options.enabled || !supported) {
       setListening(false);
+      if (!options.enabled) setError("");
       return;
     }
     const Constructor = getWakeRecognitionConstructor();

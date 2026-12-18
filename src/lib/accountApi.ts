@@ -71,6 +71,8 @@ interface AccountRequest {
   familyCode?: string;
 }
 
+const ACCOUNT_REQUEST_TIMEOUT_MS = 12000;
+
 async function accountRequest<T>(
   path: string,
   options: {
@@ -79,29 +81,44 @@ async function accountRequest<T>(
     body?: unknown;
   } = {}
 ): Promise<T> {
-  const response = await fetch(path, {
-    method: options.method || "GET",
-    headers: {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.token
-        ? { Authorization: `Bearer ${options.token}` }
-        : {})
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined
-  });
-  const payload = (await response.json().catch(() => ({}))) as {
-    error?: string;
-    code?: string;
-    candidates?: AssistantLoginCandidate[];
-  };
-  if (!response.ok) {
-    throw new AccountRequestError(
-      payload.error || `账号服务请求失败：${response.status}`,
-      response.status,
-      payload
-    );
+  const controller = new AbortController();
+  const timeout = globalThis.setTimeout(
+    () => controller.abort(),
+    ACCOUNT_REQUEST_TIMEOUT_MS
+  );
+  try {
+    const response = await fetch(path, {
+      method: options.method || "GET",
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.token
+          ? { Authorization: `Bearer ${options.token}` }
+          : {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal
+    });
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      code?: string;
+      candidates?: AssistantLoginCandidate[];
+    };
+    if (!response.ok) {
+      throw new AccountRequestError(
+        payload.error || `账号服务请求失败：${response.status}`,
+        response.status,
+        payload
+      );
+    }
+    return payload as T;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("请求超时，请检查手机与电脑是否连接同一个 Wi‑Fi／热点后重试。");
+    }
+    throw error;
+  } finally {
+    globalThis.clearTimeout(timeout);
   }
-  return payload as T;
 }
 
 export function registerServerAccount(
