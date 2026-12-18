@@ -309,6 +309,32 @@ export function MedicationsPage() {
                       : tr("提醒开启")}
                   </span>
                 )}
+                {!readOnly &&
+                (supplyStatus.level === "urgent" ||
+                  supplyStatus.level === "soon" ||
+                  supplyStatus.remainingDoses === undefined) ? (
+                  <button
+                    type="button"
+                    className={`btn ${
+                      supplyStatus.level === "urgent"
+                        ? "btn-primary"
+                        : ""
+                    }`}
+                    onClick={() =>
+                      navigate(
+                        `/medications/${medication.id}#update-supply`
+                      )
+                    }
+                  >
+                    <PackageOpen
+                      size={18}
+                      aria-hidden="true"
+                    />
+                    {supplyStatus.remainingDoses === undefined
+                      ? tr("填写余量")
+                      : tr("更新余量")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn"

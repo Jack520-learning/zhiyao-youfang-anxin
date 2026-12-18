@@ -27,6 +27,10 @@ import { requestDoseSuggestion } from "../lib/doseAutofill";
 import { mergeMedicationEvidence } from "../lib/evidence";
 import { checkNewMedication } from "../lib/riskEngine";
 import {
+  DEFAULT_REFILL_REMINDER_DAYS,
+  findMatchingActiveMedication
+} from "../lib/medicationSupply";
+import {
   frequencyOptions,
   applyFrequencySelection,
   isAsNeededFrequency,
@@ -145,7 +149,9 @@ export function AddMedicationPage({
   const profile = useAppStore((state) => state.profile);
   const medications = useAppStore((state) => state.medications);
   const saveIntakeDraft = useAppStore((state) => state.saveIntakeDraft);
+  const clearIntakeDraft = useAppStore((state) => state.clearIntakeDraft);
   const addMedication = useAppStore((state) => state.addMedication);
+  const updateMedication = useAppStore((state) => state.updateMedication);
   const initialDraft: IntakeDraft | undefined =
     manualMode
       ? createManualDraft()
@@ -169,6 +175,7 @@ export function AddMedicationPage({
   const [progressLabel, setProgressLabel] = useState("");
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
+  const [simpleMode, setSimpleMode] = useState(true);
   const [autoFillStatus, setAutoFillStatus] = useState("");
   const [riskCheck, setRiskCheck] = useState<RiskCheck>();
   const [candidateMedication, setCandidateMedication] = useState<Medication>();
@@ -654,6 +661,26 @@ export function AddMedicationPage({
       setFormError("请选择饭前、饭后，或“说明书未注明”");
       return;
     }
+    if (
+      draft.remainingDoses !== undefined &&
+      (!Number.isInteger(draft.remainingDoses) ||
+        draft.remainingDoses < 0 ||
+        draft.remainingDoses > 9999)
+    ) {
+      setFormError(
+        "剩余可服次数需要填写 0 到 9999 之间的整数"
+      );
+      return;
+    }
+    if (
+      draft.refillReminderDays !== undefined &&
+      (!Number.isInteger(draft.refillReminderDays) ||
+        draft.refillReminderDays < 1 ||
+        draft.refillReminderDays > 30)
+    ) {
+      setFormError("开药提醒天数需要填写 1 到 30 之间的整数");
+      return;
+    }
     const asNeeded = isAsNeededFrequency(draft.frequency);
     if (!asNeeded) {
       const timeValidation = validateTimes(draft.times);
@@ -683,6 +710,10 @@ export function AddMedicationPage({
       relation: draft.relation.trim(),
       instructions: draft.instructions.trim(),
       price: draft.price?.trim(),
+      remainingDoses: draft.remainingDoses,
+      refillReminderDays: draft.refillReminderDays,
+      stockUpdatedAt:
+        draft.remainingDoses !== undefined ? createdAt : undefined,
       startDate: dateKey(),
       status: "pending",
       reminderEnabled: !isAsNeededFrequency(draft.frequency),
@@ -742,6 +773,10 @@ export function AddMedicationPage({
       relation: draft.relation.trim(),
       instructions: draft.instructions.trim(),
       price: draft.price?.trim(),
+      remainingDoses: draft.remainingDoses,
+      refillReminderDays: draft.refillReminderDays,
+      stockUpdatedAt:
+        draft.remainingDoses !== undefined ? createdAt : undefined,
       startDate: dateKey(),
       status:
         riskCheck.level === "high" || riskCheck.level === "emergency"
@@ -759,7 +794,23 @@ export function AddMedicationPage({
       createdAt,
       updatedAt: createdAt
     };
-    addMedication(medication, riskCheck);
+    const matchingActiveMedication =
+      draft.remainingDoses !== undefined
+        ? findMatchingActiveMedication(medications, medication)
+        : undefined;
+    let savedMedicationId = medication.id;
+    if (matchingActiveMedication) {
+      updateMedication(matchingActiveMedication.id, {
+        remainingDoses: draft.remainingDoses,
+        ...(draft.refillReminderDays !== undefined
+          ? { refillReminderDays: draft.refillReminderDays }
+          : {})
+      });
+      clearIntakeDraft();
+      savedMedicationId = matchingActiveMedication.id;
+    } else {
+      addMedication(medication, riskCheck);
+    }
     if (detectedDrafts.length > 1) {
       const remainingDrafts = detectedDrafts.filter(
         (_item, index) => index !== activeDraftIndex
@@ -796,7 +847,7 @@ export function AddMedicationPage({
     } else if (embedded) {
       onExit?.();
     } else {
-      navigate(`/medications/${medication.id}`);
+      navigate(`/medications/${savedMedicationId}`);
     }
   }
 
@@ -806,6 +857,40 @@ export function AddMedicationPage({
   const displayRiskCheck = riskCheck
     ? localizeRiskCheckForScenario(riskCheck, medications)
     : undefined;
+  const dailyDoseUnits =
+    draft && !isAsNeededFrequency(draft.frequency)
+      ? Math.max(1, draft.times.length || 1)
+      : 1;
+  const quickSupplyOptions = [
+    {
+      key: "empty",
+      label: tr("已经没有了"),
+      detail: tr("当前余量为 0 次"),
+      remainingDoses: 0
+    },
+    {
+      key: "soon",
+      label: tr("快吃完了"),
+      detail: isAsNeededFrequency(draft?.frequency || "")
+        ? tr("大约还剩 3 次")
+        : tr("大约够 3 天"),
+      remainingDoses: dailyDoseUnits * 3
+    },
+    {
+      key: "week",
+      label: tr("还有约一周"),
+      detail: isAsNeededFrequency(draft?.frequency || "")
+        ? tr("大约还剩 7 次")
+        : tr("大约够 7 天"),
+      remainingDoses: dailyDoseUnits * 7
+    },
+    {
+      key: "unset",
+      label: tr("先不设置"),
+      detail: tr("以后仍可补充"),
+      remainingDoses: undefined
+    }
+  ] as const;
 
   return (
     <div className={embedded ? "embedded-add-medication" : "page"}>
@@ -1016,7 +1101,7 @@ export function AddMedicationPage({
                 {tr(autoFillStatus)}
               </div>
             ) : null}
-            {insufficientFields.length ||
+            {(!simpleMode && insufficientFields.length) ||
             evidenceStatus ||
             evidenceProcessing ? (
               <div
@@ -1123,7 +1208,32 @@ export function AddMedicationPage({
               instructions={`${draft.instructions} ${draft.dosage} ${draft.strength ?? ""} ${draft.packageSpec ?? ""}`}
               compact
             />
-            <div className="form-grid">
+            <div className="add-medication-simple-guide">
+              <div>
+                <strong>{tr("按顺序核对就能完成")}</strong>
+                <span>
+                  {tr(
+                    "先核对药名和每次剂量，再确认频次和时间，最后点一下还剩多少药。其他附加信息不知道可以不填。"
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setSimpleMode((current) => !current)
+                }
+              >
+                {simpleMode
+                  ? tr("显示更多信息")
+                  : tr("收起更多信息")}
+              </button>
+            </div>
+            <div
+              className={`form-grid ${
+                simpleMode ? "is-simple" : ""
+              }`}
+            >
               <label className={`field full ${draft.lowConfidenceFields.includes("name") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("药名 *")}</span>
                 <input
@@ -1137,7 +1247,7 @@ export function AddMedicationPage({
                   <span className="field-hint">这一项需要您核对，可能没有看清。</span>
                 ) : null}
               </label>
-              <label className="field">
+              <label className="field optional-field">
                 <span className="field-label">{tr("通用名")}</span>
                 <input
                   className="input"
@@ -1147,7 +1257,7 @@ export function AddMedicationPage({
                   }
                 />
               </label>
-              <label className="field">
+              <label className="field optional-field">
                 <span className="field-label">{tr("有效成分")}</span>
                 <input
                   className="input"
@@ -1156,7 +1266,7 @@ export function AddMedicationPage({
                   onChange={(event) => updateField("ingredientsText", event.target.value)}
                 />
               </label>
-              <label className="field">
+              <label className="field optional-field">
                 <span className="field-label">{tr("参考价格")}</span>
                 <input
                   className="input"
@@ -1196,7 +1306,7 @@ export function AddMedicationPage({
                   </span>
                 ) : null}
               </label>
-              <label className="field">
+              <label className="field optional-field">
                 <span className="field-label">{tr("单片/单粒规格")}</span>
                 <input
                   className="input"
@@ -1205,7 +1315,7 @@ export function AddMedicationPage({
                   onChange={(event) => updateField("strength", event.target.value)}
                 />
               </label>
-              <label className="field">
+              <label className="field optional-field">
                 <span className="field-label">{tr("包装数量")}</span>
                 <input
                   className="input"
@@ -1214,6 +1324,157 @@ export function AddMedicationPage({
                   onChange={(event) => updateField("packageSpec", event.target.value)}
                 />
               </label>
+              <div className="field full supply-quick-panel">
+                <span className="field-label">
+                  {tr("余量提醒（可选，不知道怎么填就点一项）")}
+                </span>
+                <p className="supply-quick-intro">
+                  {tr(
+                    "这是新药的话会保存余量；如果是同一种药补货，会直接更新原药物，不会重复添加。"
+                  )}
+                </p>
+                <div
+                  className="supply-quick-options"
+                  role="group"
+                  aria-label={tr("选择当前大约还剩多少药")}
+                >
+                  {quickSupplyOptions.map((option) => {
+                    const active =
+                      option.remainingDoses === undefined
+                        ? draft.remainingDoses === undefined
+                        : draft.remainingDoses ===
+                          option.remainingDoses;
+                    return (
+                      <button
+                        type="button"
+                        key={option.key}
+                        className={
+                          active ? "active" : ""
+                        }
+                        aria-pressed={active}
+                        onClick={() =>
+                          updateFields({
+                            remainingDoses:
+                              option.remainingDoses,
+                            refillReminderDays:
+                              option.remainingDoses === undefined
+                                ? undefined
+                                : DEFAULT_REFILL_REMINDER_DAYS
+                          })
+                        }
+                      >
+                        <strong>{option.label}</strong>
+                        <small>{option.detail}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div
+                  className="supply-quick-current"
+                  aria-live="polite"
+                >
+                  {draft.remainingDoses === undefined
+                    ? tr("暂不设置余量提醒")
+                    : quickSupplyOptions.some(
+                          (option) =>
+                            option.remainingDoses ===
+                            draft.remainingDoses
+                        )
+                      ? tr(
+                          "按您的选择，预计还剩 {count} 次可服",
+                          {
+                            count: draft.remainingDoses
+                          }
+                        )
+                      : tr(
+                          "当前已精确设置为 {count} 次",
+                          {
+                            count: draft.remainingDoses
+                          }
+                        )}
+                </div>
+                <details className="supply-manual">
+                  <summary>
+                    {tr("我知道具体次数，手动填写")}
+                  </summary>
+                  <div className="form-grid supply-manual-fields">
+                    <label className="field">
+                      <span className="field-label">
+                        {tr("剩余可服次数（选填）")}
+                      </span>
+                      <input
+                        className="input"
+                        type="number"
+                        min="0"
+                        max="9999"
+                        step="1"
+                        value={
+                          draft.remainingDoses === undefined
+                            ? ""
+                            : String(draft.remainingDoses)
+                        }
+                        placeholder={tr("例如：10")}
+                        onChange={(event) => {
+                          const raw = event.target.value.trim();
+                          if (!raw) {
+                            updateField(
+                              "remainingDoses",
+                              undefined
+                            );
+                            return;
+                          }
+                          const parsed = Number(raw);
+                          if (!Number.isFinite(parsed)) return;
+                          updateField(
+                            "remainingDoses",
+                            Math.min(
+                              9999,
+                              Math.max(0, Math.trunc(parsed))
+                            )
+                          );
+                        }}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        {tr("提前几天提醒开药")}
+                      </span>
+                      <input
+                        className="input"
+                        type="number"
+                        min="1"
+                        max="30"
+                        step="1"
+                        value={
+                          draft.refillReminderDays === undefined
+                            ? ""
+                            : String(draft.refillReminderDays)
+                        }
+                        placeholder="7"
+                        onChange={(event) => {
+                          const raw = event.target.value.trim();
+                          if (!raw) {
+                            updateField(
+                              "refillReminderDays",
+                              undefined
+                            );
+                            return;
+                          }
+                          const parsed = Number(raw);
+                          if (!Number.isFinite(parsed)) return;
+                          updateField(
+                            "refillReminderDays",
+                            Math.min(
+                              30,
+                              Math.max(1, Math.trunc(parsed))
+                            )
+                          );
+                        }}
+                      />
+                    </label>
+                  </div>
+                </details>
+              </div>
               <label className={`field ${draft.lowConfidenceFields.includes("frequency") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("频次 *")}</span>
                 <select
@@ -1283,7 +1544,7 @@ export function AddMedicationPage({
                   </span>
                 </div>
               )}
-              <label className="field full">
+              <label className="field full optional-field">
                 <span className="field-label">{tr("识别到的说明文字")}</span>
                 <textarea
                   className="textarea"

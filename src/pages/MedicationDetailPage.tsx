@@ -11,8 +11,12 @@ import {
   ShieldCheck,
   Trash2
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import {
+  useLocation,
+  useNavigate,
+  useParams
+} from "react-router-dom";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
@@ -53,6 +57,7 @@ const doseStatusLabels = {
 export function MedicationDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const role = useAppStore((state) => state.role);
   const medications = useAppStore((state) => state.medications);
   const profile = useAppStore((state) => state.profile);
@@ -100,11 +105,25 @@ export function MedicationDetailPage() {
       : medication?.times ?? ["08:00"]
   );
   const [doseError, setDoseError] = useState("");
+  const [supplyNotice, setSupplyNotice] = useState("");
   const [checkingRisk, setCheckingRisk] = useState(false);
   const [checkedRisk, setCheckedRisk] = useState<
     ReturnType<typeof answerWithRules>["riskCheck"]
   >();
   const riskResultRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (location.hash !== "#update-supply") return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById("update-supply")
+        ?.scrollIntoView({
+          behavior: "smooth",
+          block: "start"
+        });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [location.hash, medication?.id]);
 
   if (!medication) {
     return (
@@ -129,6 +148,86 @@ export function MedicationDetailPage() {
     ? localizeRiskCheckForScenario(checkedRisk, medications)
     : undefined;
   const supplyStatus = getMedicationSupplyStatus(medication);
+  const asNeededSupply = isAsNeededFrequency(
+    medication.frequency
+  );
+  const dailySupplyUnits = asNeededSupply
+    ? null
+    : Math.max(1, medication.times.length || 1);
+  const quickSupplyChoices = [
+    {
+      key: "empty",
+      label: tr("已经没有了"),
+      detail: tr("余量改为 0 次"),
+      remainingDoses: 0
+    },
+    {
+      key: "three-days",
+      label: asNeededSupply
+        ? tr("只剩 3 次")
+        : tr("大约够 3 天"),
+      detail: asNeededSupply
+        ? tr("按次数估算")
+        : tr("按当前计划约 {count} 次", {
+            count: dailySupplyUnits! * 3
+          }),
+      remainingDoses: (dailySupplyUnits || 1) * 3
+    },
+    {
+      key: "one-week",
+      label: asNeededSupply
+        ? tr("还剩 7 次")
+        : tr("大约够 1 周"),
+      detail: asNeededSupply
+        ? tr("按次数估算")
+        : tr("按当前计划约 {count} 次", {
+            count: dailySupplyUnits! * 7
+          }),
+      remainingDoses: (dailySupplyUnits || 1) * 7
+    },
+    {
+      key: "two-weeks",
+      label: asNeededSupply
+        ? tr("还剩 14 次")
+        : tr("大约够 2 周"),
+      detail: asNeededSupply
+        ? tr("按次数估算")
+        : tr("按当前计划约 {count} 次", {
+            count: dailySupplyUnits! * 14
+          }),
+      remainingDoses: (dailySupplyUnits || 1) * 14
+    }
+  ];
+
+  function quickUpdateSupply(remaining: number) {
+    const currentMedication = medication;
+    if (!currentMedication) return;
+    updateMedication(currentMedication.id, {
+      remainingDoses: remaining,
+      refillReminderDays:
+        currentMedication.refillReminderDays ??
+        DEFAULT_REFILL_REMINDER_DAYS
+    });
+    setRemainingDoses(String(remaining));
+    setSupplyNotice(
+      tr("余量已更新为 {count} 次，现在已经生效。", {
+        count: remaining
+      })
+    );
+  }
+
+  function openPreciseSupplyEdit() {
+    setEditing(true);
+    setSupplyNotice("");
+    window.setTimeout(() => {
+      document
+        .getElementById("medication-remaining-input")
+        ?.scrollIntoView({
+          behavior: "smooth",
+          block: "center"
+        });
+    }, 80);
+  }
 
   function runSafetyCheck() {
     const currentMedication = medication;
@@ -382,6 +481,86 @@ export function MedicationDetailPage() {
         </aside>
 
         <div style={{ display: "grid", gap: 18 }}>
+          {role === "elder" ? (
+            <section
+              id="update-supply"
+              className="card card-pad supply-quick-update-card"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2>{tr("更新余量")}</h2>
+                  <p>
+                    {tr(
+                      "点一个最接近的情况就能立即更新，不需要修改整个药物。"
+                    )}
+                  </p>
+                </div>
+                <PackageOpen
+                  size={24}
+                  color="var(--primary)"
+                  aria-hidden="true"
+                />
+              </div>
+              <div
+                className="supply-quick-current"
+                aria-live="polite"
+              >
+                {supplyStatus.remainingDoses !== undefined
+                  ? `${tr("当前余量：{count} 次", {
+                      count: supplyStatus.remainingDoses
+                    })}${
+                      supplyStatus.daysRemaining !== null
+                        ? tr("（约 {days} 天）", {
+                            days: Math.ceil(
+                              supplyStatus.daysRemaining
+                            )
+                          })
+                        : ""
+                    }`
+                  : tr("尚未设置余量")}
+              </div>
+              <div
+                className="supply-quick-options"
+                role="group"
+                aria-label={tr("快速更新剩余药量")}
+              >
+                {quickSupplyChoices.map((option) => {
+                  const active =
+                    supplyStatus.remainingDoses ===
+                    option.remainingDoses;
+                  return (
+                    <button
+                      type="button"
+                      key={option.key}
+                      className={active ? "active" : ""}
+                      aria-pressed={active}
+                      onClick={() =>
+                        quickUpdateSupply(
+                          option.remainingDoses
+                        )
+                      }
+                    >
+                      <strong>{option.label}</strong>
+                      <small>{option.detail}</small>
+                    </button>
+                  );
+                })}
+              </div>
+              {supplyNotice ? (
+                <div className="notice" role="status">
+                  <CircleCheck size={19} aria-hidden="true" />
+                  {supplyNotice}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="btn"
+                onClick={openPreciseSupplyEdit}
+              >
+                {tr("手动填写次数")}
+              </button>
+            </section>
+          ) : null}
           <section className="card card-pad">
             <div className="section-heading">
               <div>
@@ -436,6 +615,7 @@ export function MedicationDetailPage() {
                 <label className="field">
                   <span className="field-label">剩余可服次数（选填）</span>
                   <input
+                    id="medication-remaining-input"
                     className="input"
                     type="number"
                     min="0"

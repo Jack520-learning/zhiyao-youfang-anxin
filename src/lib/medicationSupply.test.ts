@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Medication } from "../types";
 import {
+  findMatchingActiveMedication,
   getMedicationSupplyAlerts,
   getMedicationSupplyStatus
 } from "./medicationSupply";
@@ -65,5 +66,37 @@ describe("medication supply reminders", () => {
   it("does not invent a supply alert when quantity is unknown", () => {
     expect(getMedicationSupplyStatus(baseMedication).level).toBe("unknown");
     expect(getMedicationSupplyAlerts([baseMedication])).toEqual([]);
+  });
+
+  it("matches an existing active medicine only when its strength is compatible", () => {
+    const fiveMg = {
+      ...baseMedication,
+      strength: "5mg/片",
+      remainingDoses: 0
+    };
+    expect(
+      findMatchingActiveMedication([fiveMg], {
+        name: "苯磺酸氨氯地平片",
+        genericName: "氨氯地平",
+        strength: "5mg/片"
+      })?.id
+    ).toBe("med-supply");
+    expect(
+      findMatchingActiveMedication([fiveMg], {
+        name: "苯磺酸氨氯地平片",
+        genericName: "氨氯地平",
+        strength: "10mg/片"
+      })
+    ).toBeUndefined();
+    expect(
+      findMatchingActiveMedication(
+        [{ ...fiveMg, status: "stopped" }],
+        {
+          name: "苯磺酸氨氯地平片",
+          genericName: "氨氯地平",
+          strength: "5mg/片"
+        }
+      )
+    ).toBeUndefined();
   });
 });

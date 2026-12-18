@@ -49,7 +49,11 @@ export function MedicationSupplyCard({
       <div className="section-heading">
         <div>
           <h2>{tr("药快吃完了")}</h2>
-          <p>{tr("按当前用药计划估算，请提前联系医生或药师安排开药。")}</p>
+          <p>
+            {tr(
+              "按当前用药计划估算，请提前开药；买到药后，点药名进入详情，再点“更新余量”即可。"
+            )}
+          </p>
         </div>
         <PackageOpen size={24} color="var(--amber)" aria-hidden="true" />
       </div>

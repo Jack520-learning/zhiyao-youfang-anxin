@@ -117,6 +117,8 @@ export interface ChatMessage {
   pending?: boolean;
   followUpContext?:
     | "daily"
+    | "standard"
+    | "none"
     | "guided-operation"
     | "page-command"
     | "confirmation"
@@ -219,7 +221,10 @@ export interface AuditEvent {
     | "settings-updated"
     | "data-exported"
     | "data-deleted"
-    | "sos-opened";
+    | "sos-opened"
+    | "sos-notified"
+    | "emergency-call"
+    | "contact-call";
   summary: string;
   createdAt: string;
   metadata?: Record<string, string | number | boolean>;
@@ -241,6 +246,8 @@ export interface IntakeDraft {
   relation: string;
   instructions: string;
   price?: string;
+  remainingDoses?: number;
+  refillReminderDays?: number;
   confidence: number;
   lowConfidenceFields: string[];
   createdAt: string;

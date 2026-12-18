@@ -5,6 +5,51 @@ import { localizeDrugNameFromDictionary } from "./nameDictionaries";
 
 export const DEFAULT_REFILL_REMINDER_DAYS = 7;
 
+function normalizeMedicationIdentity(value: string | undefined): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/[，。,.、:：;；()（）/\\-]/g, "");
+}
+
+export function findMatchingActiveMedication(
+  medications: Medication[],
+  candidate: Pick<Medication, "name" | "genericName"> & {
+    strength?: string;
+  }
+): Medication | undefined {
+  const candidateName = normalizeMedicationIdentity(candidate.name);
+  const candidateGeneric = normalizeMedicationIdentity(
+    candidate.genericName
+  );
+  const candidateStrength = normalizeMedicationIdentity(
+    candidate.strength
+  );
+  return medications.find((medication) => {
+    if (medication.status !== "active") return false;
+    const existingStrength = normalizeMedicationIdentity(
+      medication.strength
+    );
+    const strengthsCompatible =
+      !candidateStrength ||
+      !existingStrength ||
+      candidateStrength === existingStrength;
+    if (!strengthsCompatible) return false;
+    if (
+      candidateName &&
+      normalizeMedicationIdentity(medication.name) === candidateName
+    ) {
+      return true;
+    }
+    const sameGeneric =
+      candidateGeneric &&
+      normalizeMedicationIdentity(medication.genericName) ===
+        candidateGeneric;
+    if (!sameGeneric) return false;
+    return true;
+  });
+}
+
 export interface MedicationSupplyStatus {
   medicationId: string;
   medicationName: string;

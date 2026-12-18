@@ -174,7 +174,7 @@ export function ReminderPage() {
         <Clock3 size={32} color="var(--primary)" aria-hidden="true" />
       </header>
 
-      <div className="intake-layout">
+      <div className="intake-layout missed-dose-layout">
         <section className="card card-pad progress-panel">
           <div className="notice warm">
             <ShieldAlert size={22} aria-hidden="true" />

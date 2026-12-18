@@ -17,7 +17,7 @@ import {
   ShieldAlert,
   Stethoscope
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { HandwritingPad } from "../components/HandwritingPad";
@@ -269,7 +269,7 @@ export function HomePage() {
 
   if (!nextDose) {
     return (
-      <div className="page">
+      <div className="page home-page">
         <header className="page-header">
           <div>
             <p className="eyebrow">{tr("今日用药")}</p>
@@ -301,9 +301,8 @@ export function HomePage() {
           voiceMode={preferences.voiceMode}
           customVoiceId={preferences.customVoiceId}
         />
-        <FamilyResponsePanel />
         {lastAction ? (
-          <div className="notice" style={{ marginBottom: 18 }}>
+          <div className="notice">
             刚才记录为“{lastAction.label}”。
             <button type="button" className="text-link" onClick={undoLastAction}>
               点错了，撤销
@@ -402,12 +401,13 @@ export function HomePage() {
           requestedMedicationIds={pendingRefillIds}
         />
         <ProactiveRiskPanel />
+        <FamilyResponsePanel />
       </div>
     );
   }
 
   return (
-    <div className="page">
+    <div className="page home-page">
       <header className="page-header">
         <div>
           <p className="eyebrow">
@@ -415,7 +415,12 @@ export function HomePage() {
             {tr("下午好")}
           </p>
           <h1 className="page-title">
-            {displayProfileName} · {tr("现在先看这一件事")}
+            <span className="page-title-person">
+              {displayProfileName}{" · "}
+            </span>
+            <span className="page-title-task">
+              {tr("现在先看这一件事")}
+            </span>
           </h1>
           <p className="page-description">
             {tr("先处理今天的用药任务；有疑问再打开旁边的小助手。")}
@@ -466,9 +471,8 @@ export function HomePage() {
         voiceMode={preferences.voiceMode}
         customVoiceId={preferences.customVoiceId}
       />
-      <FamilyResponsePanel />
       {lastAction ? (
-        <div className="notice" style={{ marginBottom: 18 }}>
+        <div className="notice">
           {tr("刚才记录为“{label}”。", {
             label: tr(lastAction.label)
           })}
@@ -587,7 +591,7 @@ export function HomePage() {
       />
 
       {latestRisk && displayLatestRisk ? (
-        <section className="card card-pad" style={{ marginTop: 20 }}>
+        <section className="card card-pad">
           <div className="section-heading">
             <div>
               <h2>{tr("最近一次安全核查")}</h2>
@@ -722,6 +726,7 @@ export function HomePage() {
         requestedMedicationIds={pendingRefillIds}
       />
       <ProactiveRiskPanel />
+      <FamilyResponsePanel />
     </div>
   );
 }
@@ -737,7 +742,7 @@ function DiscomfortNotice({
 }) {
   if (status === "idle") return null;
   return (
-    <div className="notice danger" style={{ marginBottom: 18 }} role="alert">
+    <div className="notice danger" role="alert">
       <ShieldAlert size={22} aria-hidden="true" />
       <span>
         {status === "sending"
@@ -765,7 +770,6 @@ function HomeSearch() {
   const medications = useAppStore((state) => state.medications);
   const [query, setQuery] = useState("");
   const [handwritingOpen, setHandwritingOpen] = useState(false);
-  const composingRef = useRef(false);
   const speech = useQwenSpeechRecognition((transcript) => setQuery(transcript));
   const results = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -837,20 +841,16 @@ function HomeSearch() {
       >
         <Search size={24} aria-hidden="true" />
         <input
+          type="text"
+          name="medication-search"
           value={query}
           lang={getAppLocale()}
           inputMode="search"
+          enterKeyHint="search"
           autoComplete="off"
-          onCompositionStart={() => {
-            composingRef.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            composingRef.current = false;
-            setQuery(event.currentTarget.value);
-          }}
-          onChange={(event) => {
-            if (!composingRef.current) setQuery(event.target.value);
-          }}
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(event) => setQuery(event.target.value)}
           placeholder="搜药名，或直接说不舒服"
           aria-label="搜索药物或提问"
         />
