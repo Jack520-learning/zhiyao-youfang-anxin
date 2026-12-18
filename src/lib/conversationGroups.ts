@@ -145,6 +145,34 @@ export function resolveConversationGroupId(
   );
 }
 
+/**
+ * 解析一条对话当前实际所在的分组：
+ * - 未分组保持不变；
+ * - 有效分组保持不变；
+ * - 历史数据没有 groupId 时归入默认分组；
+ * - 指向已删除分组的对话归入未分组，不能冒充其他分组。
+ */
+export function effectiveConversationGroupId(
+  value: string | null | undefined,
+  groups?: ConversationGroup[]
+): string {
+  const normalized = normalizeConversationGroups(groups);
+  if (value === UNGROUPED_CONVERSATION_GROUP_ID) {
+    return UNGROUPED_CONVERSATION_GROUP_ID;
+  }
+  if (value && normalized.some((group) => group.id === value)) {
+    return value;
+  }
+  if (value) return UNGROUPED_CONVERSATION_GROUP_ID;
+  return (
+    normalized.find(
+      (group) => group.id === DEFAULT_CONVERSATION_GROUP_ID
+    )?.id ||
+    normalized[0]?.id ||
+    UNGROUPED_CONVERSATION_GROUP_ID
+  );
+}
+
 export function conversationGroupForPath(
   pathname: string,
   search?: URLSearchParams,
@@ -152,16 +180,20 @@ export function conversationGroupForPath(
 ): string {
   if (pathname === "/chat") {
     const requested = search?.get("group") || search?.get("source");
-    if (
-      requested &&
-      (isDefaultConversationGroupId(requested) ||
-        normalizeConversationGroups(groups).some(
-          (group) => group.id === requested
-        ))
-    ) {
-      return requested;
+    if (requested) {
+      const exists =
+        groups === undefined
+          ? isDefaultConversationGroupId(requested)
+          : normalizeConversationGroups(groups).some(
+              (group) => group.id === requested
+            );
+      if (exists || isDefaultConversationGroupId(requested)) {
+        return requested;
+      }
+      // 请求的分组已经被删除时，不再假装它变成了其他分组。
+      return UNGROUPED_CONVERSATION_GROUP_ID;
     }
-    return resolveConversationGroupId(requested, groups);
+    return resolveConversationGroupId(undefined, groups);
   }
   if (pathname.startsWith("/catalog")) {
     return "catalog";
@@ -222,7 +254,7 @@ export function latestConversationForGroup(
               UNGROUPED_CONVERSATION_GROUP_ID
             : conversation.groupId !==
                 UNGROUPED_CONVERSATION_GROUP_ID &&
-              resolveConversationGroupId(
+              effectiveConversationGroupId(
                 conversation.groupId,
                 normalizedGroups
               ) === normalizedGroupId
@@ -259,7 +291,7 @@ export function normalizeConversations(
 ): Conversation[] {
   const normalizedGroups = normalizeConversationGroups(groups);
   const validGroupIds = new Set(normalizedGroups.map((group) => group.id));
-  const fallbackGroupId =
+  const fallbackDefaultGroupId =
     normalizedGroups.find(
       (group) => group.id === DEFAULT_CONVERSATION_GROUP_ID
     )?.id ||
@@ -267,18 +299,24 @@ export function normalizeConversations(
     UNGROUPED_CONVERSATION_GROUP_ID;
   return limitRecentConversations(
     (Array.isArray(conversations) ? conversations : []).map(
-      (conversation) => ({
-        ...conversation,
-        groupId:
-          conversation.groupId ===
-            UNGROUPED_CONVERSATION_GROUP_ID ||
-          validGroupIds.has(conversation.groupId || "")
-            ? conversation.groupId
-            : fallbackGroupId,
-        messages: Array.isArray(conversation.messages)
-          ? conversation.messages
-          : []
-      })
+      (conversation) => {
+        const groupId = conversation.groupId;
+        const resolvedGroupId =
+          groupId === UNGROUPED_CONVERSATION_GROUP_ID
+            ? UNGROUPED_CONVERSATION_GROUP_ID
+            : groupId && validGroupIds.has(groupId)
+              ? groupId
+              : groupId
+                ? UNGROUPED_CONVERSATION_GROUP_ID
+                : fallbackDefaultGroupId;
+        return {
+          ...conversation,
+          groupId: resolvedGroupId,
+          messages: Array.isArray(conversation.messages)
+            ? conversation.messages
+            : []
+        };
+      }
     )
   );
 }

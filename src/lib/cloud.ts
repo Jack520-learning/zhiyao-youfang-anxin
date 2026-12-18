@@ -1,4 +1,5 @@
 import type {
+  AppPreferences,
   CloudSnapshot,
   EmergencyContact,
   FamilyAlert,
@@ -106,6 +107,34 @@ export async function syncCloudSnapshot(
   }
   const payload = (await response.json()) as { revision: number };
   return payload.revision;
+}
+
+export async function syncFamilySharedPreferences(
+  familyCode: string,
+  preferences: Partial<AppPreferences>
+): Promise<{
+  applied: boolean;
+  preferences: AppPreferences;
+  revision: number;
+}> {
+  const response = await fetch(
+    `/api/family/${encodeURIComponent(
+      familyCode.toUpperCase()
+    )}/preferences`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences })
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`偏好同步失败：${response.status}`);
+  }
+  return (await response.json()) as {
+    applied: boolean;
+    preferences: AppPreferences;
+    revision: number;
+  };
 }
 
 export async function fetchFamilySnapshot(

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   CloudRevisionConflictError,
   fetchFamilySnapshotState,
-  syncCloudSnapshot
+  syncCloudSnapshot,
+  syncFamilySharedPreferences
 } from "../lib/cloud";
 import {
   AccountRequestError,
@@ -15,6 +16,7 @@ import {
   isChatGenerationActive,
   subscribeChatGenerationEnded
 } from "../lib/chatSyncGuard";
+import { sharedSpeechPreferences } from "../lib/voiceDefaults";
 
 export type SyncStatus = "idle" | "syncing" | "synced" | "offline" | "error";
 
@@ -50,6 +52,12 @@ export function useCloudSync() {
   );
   const familyReplies = useAppStore((state) => state.familyReplies);
   const conversations = useAppStore((state) => state.conversations);
+  const conversationGroups = useAppStore(
+    (state) => state.conversationGroups
+  );
+  const intakeDraft = useAppStore((state) => state.intakeDraft);
+  const preferences = useAppStore((state) => state.preferences);
+  const lastFamilyPreferenceStampRef = useRef("");
 
   useEffect(() => {
     lastElderContactUpdateRef.current = "";
@@ -57,6 +65,7 @@ export function useCloudSync() {
     lastUploadedElderFingerprintRef.current = "";
     pendingElderWriteRef.current = false;
     initialSyncDoneRef.current = {};
+    lastFamilyPreferenceStampRef.current = "";
   }, [sessionAccountId, familyCode, role]);
 
   useEffect(() => {
@@ -101,6 +110,12 @@ export function useCloudSync() {
 
     void refreshAccounts();
     const interval = window.setInterval(refreshAccounts, 15_000);
+    const accountEvents = new EventSource(
+      `/api/auth/events?token=${encodeURIComponent(sessionToken)}`
+    );
+    accountEvents.onmessage = () => {
+      void refreshAccounts();
+    };
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshAccounts();
     };
@@ -109,6 +124,7 @@ export function useCloudSync() {
     return () => {
       cancelled = true;
       window.clearInterval(interval);
+      accountEvents.close();
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
@@ -183,6 +199,8 @@ export function useCloudSync() {
           );
           lastUploadedElderFingerprintRef.current = remoteFingerprint;
           useAppStore.getState().mergeFamilySummary(existing.snapshot);
+          lastFamilyPreferenceStampRef.current =
+            existing.snapshot.preferences?.speechUpdatedAt || "";
           useAppStore.getState().markSynced(existing.revision);
         } else {
           const snapshot = useAppStore.getState().getCloudSnapshot();
@@ -192,6 +210,8 @@ export function useCloudSync() {
           );
           lastUploadedElderFingerprintRef.current =
             cloudSnapshotFingerprint(snapshot);
+          lastFamilyPreferenceStampRef.current =
+            snapshot.preferences?.speechUpdatedAt || "";
           useAppStore.getState().markSynced(revision);
         }
         initialSyncDoneRef.current[key] = true;
@@ -277,6 +297,86 @@ export function useCloudSync() {
     medicationChanges,
     familyReplies,
     conversations,
+    conversationGroups,
+    intakeDraft,
+    preferences,
+    connectionTick
+  ]);
+
+  // Family devices can also change shared speech settings such as dialect,
+  // reminder state and voice mode. Only those shared fields are pushed so a
+  // family device never overwrites the elder's clinical records.
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !sessionAccountId ||
+      !familyCode ||
+      role !== "family"
+    ) {
+      return;
+    }
+    const key = `${sessionAccountId}:${familyCode}`;
+    if (!initialSyncDoneRef.current[key]) return;
+    const stamp = preferences.speechUpdatedAt || "";
+    if (
+      !stamp ||
+      stamp === lastFamilyPreferenceStampRef.current
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      if (!navigator.onLine) {
+        setStatus("offline");
+        return;
+      }
+      const currentPreferences =
+        useAppStore.getState().preferences;
+      const currentStamp =
+        currentPreferences.speechUpdatedAt || "";
+      if (
+        !currentStamp ||
+        currentStamp ===
+          lastFamilyPreferenceStampRef.current
+      ) {
+        return;
+      }
+      setStatus((current) =>
+        current === "synced" ? current : "syncing"
+      );
+      try {
+        const result = await syncFamilySharedPreferences(
+          familyCode,
+          sharedSpeechPreferences(currentPreferences)
+        );
+        if (result.applied) {
+          lastFamilyPreferenceStampRef.current =
+            currentStamp;
+        } else {
+          lastFamilyPreferenceStampRef.current =
+            result.preferences.speechUpdatedAt || "";
+          const localSnapshot =
+            useAppStore.getState().getCloudSnapshot();
+          useAppStore.getState().mergeFamilySummary({
+            ...localSnapshot,
+            preferences: result.preferences,
+            updatedAt: new Date().toISOString()
+          });
+        }
+        useAppStore
+          .getState()
+          .markSynced(result.revision);
+        setStatus("synced");
+      } catch {
+        setStatus("offline");
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [
+    hydrated,
+    sessionAccountId,
+    role,
+    familyCode,
+    preferences,
     connectionTick
   ]);
 
@@ -385,6 +485,8 @@ export function useCloudSync() {
           lastFamilyUpdateRef.current = snapshot.updatedAt;
           useAppStore.getState().mergeFamilySummary(snapshot);
         }
+        lastFamilyPreferenceStampRef.current =
+          snapshot.preferences?.speechUpdatedAt || "";
         useAppStore.getState().markSynced(remote.revision);
         setStatus("synced");
       } catch {

@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PhoneCall, ShieldAlert, UserRoundCheck, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
 import { useLocalizedTexts } from "../lib/contentTranslation";
+import { createId } from "../lib/ids";
+import { dialPhoneNumber } from "../lib/deviceActions";
+import { nowIso } from "../lib/time";
 import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
@@ -21,8 +24,17 @@ export function SosModal({
   const consent = useAppStore((state) => state.consent);
   const familyCode = useAppStore((state) => state.familyCode);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
+  const addFamilyAlert = useAppStore(
+    (state) => state.addFamilyAlert
+  );
   const [notified, setNotified] = useState(false);
   const [notifyError, setNotifyError] = useState("");
+  const [notifyBusy, setNotifyBusy] = useState(false);
+  const [deliveredCount, setDeliveredCount] = useState(0);
+  const [callStatus, setCallStatus] = useState("");
+  const notifyBusyRef = useRef(false);
+  const notifiedRef = useRef(false);
+  const activeAlertIdRef = useRef("");
   const personNames = [
     profile.name,
     ...contacts.map((contact) => contact.name)
@@ -56,6 +68,12 @@ export function SosModal({
     if (!open) {
       setNotified(false);
       setNotifyError("");
+      setNotifyBusy(false);
+      setDeliveredCount(0);
+      setCallStatus("");
+      notifyBusyRef.current = false;
+      notifiedRef.current = false;
+      activeAlertIdRef.current = "";
       return;
     }
     addAuditEvent("sos-opened", tr("打开紧急求助页面"));
@@ -79,14 +97,55 @@ export function SosModal({
         : localizedAllergies.values[index] || allergy
   );
 
-  async function notifyFamily() {
+  async function notifyFamily(options?: {
+    emergencyNumber?: string;
+    trigger?: string;
+  }) {
+    if (notifyBusyRef.current || notifiedRef.current) return;
     setNotifyError("");
+    notifyBusyRef.current = true;
+    setNotifyBusy(true);
+    const alertId =
+      activeAlertIdRef.current || createId("sos");
+    activeAlertIdRef.current = alertId;
+    const emergencyNumber = options?.emergencyNumber || "";
+    const alertMessage = emergencyNumber
+      ? tr(
+          "老人已点击一键拨打 {number}，请立即联系并确认老人当前状态。",
+          { number: emergencyNumber }
+        )
+      : tr(
+          "老人发起紧急求助，请立即联系并确认当前状态。"
+        );
+    addFamilyAlert({
+      id: alertId,
+      type: "sos",
+      title: emergencyNumber
+        ? tr("老人请求拨打 {number}", {
+            number: emergencyNumber
+          })
+        : tr("老人发起 SOS 求助"),
+      message: alertMessage,
+      createdAt: nowIso()
+    });
+    addAuditEvent(
+      emergencyNumber ? "emergency-call" : "sos-notified",
+      emergencyNumber
+        ? tr("一键拨打 {number} 并通知授权家属", {
+            number: emergencyNumber
+          })
+        : tr("通知已授权家属")
+    );
     try {
       const response = await fetch("/api/sos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           familyCode,
+          alertId,
+          emergencyNumber,
+          trigger: options?.trigger || "notify-family",
+          message: alertMessage,
           elderName: displayPersonName(profile.name),
           age: profile.age,
           allergies: displayAllergyValues,
@@ -98,9 +157,63 @@ export function SosModal({
         })
       });
       if (!response.ok) throw new Error(tr("发送失败"));
+      const result = (await response.json().catch(() => ({}))) as {
+        delivered?: number;
+      };
+      notifiedRef.current = true;
       setNotified(true);
+      setDeliveredCount(
+        Number.isFinite(Number(result.delivered))
+          ? Math.max(0, Number(result.delivered))
+          : 0
+      );
     } catch {
-      setNotifyError(tr("通知发送失败，请直接拨打电话。"));
+      setNotifyError(
+        tr(
+          "网络暂不可用，求助已保存在本机，恢复网络后会自动同步；请同时直接拨打电话。"
+        )
+      );
+    } finally {
+      notifyBusyRef.current = false;
+      setNotifyBusy(false);
+    }
+  }
+
+  function placePhoneCall(
+    phone: string,
+    name: string,
+    notifyAuthorizedFamily: boolean
+  ) {
+    const normalized = String(phone || "").trim();
+    const emergency = normalized === "120" || normalized === "110";
+    const started = dialPhoneNumber(normalized);
+    addAuditEvent(
+      emergency ? "emergency-call" : "contact-call",
+      emergency
+        ? tr("一键拨打 {number}", { number: normalized })
+        : tr("拨打{name}的电话", { name })
+    );
+    setCallStatus(
+      started
+        ? emergency
+          ? tr(
+              "已向设备发送 {number} 拨号请求。若电话没有自动打开，请立即手动拨打 {number}。",
+              { number: normalized }
+            )
+          : tr(
+              "已向设备发送拨打 {number} 的请求。若电话没有自动打开，请手动拨打。",
+              { number: normalized }
+            )
+        : tr(
+            "当前设备无法直接调起电话，请立即手动拨打 {number}。",
+            { number: normalized }
+          )
+    );
+    if (emergency && notifyAuthorizedFamily && consent.allowSosContact) {
+      void notifyFamily({
+        emergencyNumber: normalized,
+        trigger: "one-click-call"
+      });
     }
   }
 
@@ -143,15 +256,41 @@ export function SosModal({
         <h2 id="sos-title">{tr("现在需要帮助")}</h2>
         <p>{profileSummary}</p>
         <div className="modal-actions">
-          <a className="btn btn-danger btn-large" href="tel:120">
+          <button
+            type="button"
+            className="btn btn-danger btn-large"
+            onClick={() =>
+              placePhoneCall(
+                "120",
+                tr("急救中心"),
+                true
+              )
+            }
+          >
             <PhoneCall size={21} aria-hidden="true" />
             {tr("一键拨打 120")}
-          </a>
-          <a className="btn btn-large" href="tel:110">
+          </button>
+          <button
+            type="button"
+            className="btn btn-large"
+            onClick={() =>
+              placePhoneCall(
+                "110",
+                tr("报警服务台"),
+                true
+              )
+            }
+          >
             <PhoneCall size={21} aria-hidden="true" />
             {tr("一键拨打 110")}
-          </a>
+          </button>
         </div>
+        {callStatus ? (
+          <div className="notice" role="status">
+            <PhoneCall size={20} aria-hidden="true" />
+            {callStatus}
+          </div>
+        ) : null}
         <hr style={{ margin: "24px 0", border: 0, borderTop: "1px solid var(--line)" }} />
         {consent.allowSosContact ? (
           <>
@@ -163,9 +302,16 @@ export function SosModal({
             </div>
             <div className="medication-list">
               {contacts.map((contact) => (
-                <a
+                <button
+                  type="button"
                   className="card medication-card"
-                  href={`tel:${contact.phone}`}
+                  onClick={() =>
+                    placePhoneCall(
+                      contact.phone,
+                      displayPersonName(contact.name),
+                      false
+                    )
+                  }
                   key={contact.id}
                 >
                   <span className="medication-icon">
@@ -176,19 +322,34 @@ export function SosModal({
                     <span>{tr(contact.relation)}</span>
                   </span>
                   <span className="text-link">{tr("拨打电话")}</span>
-                </a>
+                </button>
               ))}
             </div>
             <button
               type="button"
               className="btn btn-primary btn-large"
               style={{ width: "100%", marginTop: 16 }}
-              onClick={notifyFamily}
+              disabled={notifyBusy || notified}
+              onClick={() => void notifyFamily()}
             >
-              {notified
+              {notifyBusy
+                ? tr("正在发送求助摘要…")
+                : notified
                 ? tr("已发送求助摘要")
                 : tr("通知已授权家属")}
             </button>
+            {notified ? (
+              <p className="field-hint" role="status">
+                {deliveredCount > 0
+                  ? tr(
+                      "求助已发送至家庭端，并推送到 {count} 台家属设备。",
+                      { count: deliveredCount }
+                    )
+                  : tr(
+                      "求助已写入家庭端并开始实时推送，请同时尝试电话联系。"
+                    )}
+              </p>
+            ) : null}
           </>
         ) : (
           <div className="notice warm">

@@ -4,6 +4,19 @@ import { isAppLocale, isChineseDialect } from "./i18n";
 export const DEFAULT_VOICE_MODE: AppPreferences["voiceMode"] = "warm";
 export const CUSTOM_VOICE_NAME_MAX_LENGTH = 24;
 
+export const SHARED_SPEECH_PREFERENCE_KEYS = [
+  "remindersEnabled",
+  "soundEnabled",
+  "voiceMode",
+  "customVoiceId",
+  "customVoiceName",
+  "customVoices",
+  "chineseDialect",
+  "customDialectName",
+  "learnedDialects",
+  "activeLearnedDialectId"
+] as const;
+
 export function normalizeCustomVoiceName(
   value: unknown,
   fallbackIndex = 0
@@ -154,4 +167,92 @@ export function isLocalSpeechSettingNewer(
   if (!Number.isFinite(localTime)) return false;
   if (!Number.isFinite(remoteTime)) return true;
   return localTime > remoteTime;
+}
+
+export function updateTouchesSharedSpeech(
+  preferences: Partial<AppPreferences>
+): boolean {
+  return SHARED_SPEECH_PREFERENCE_KEYS.some(
+    (key) => key in preferences
+  );
+}
+
+export function sharedSpeechPreferences(
+  preferences: AppPreferences
+): Partial<AppPreferences> {
+  return {
+    remindersEnabled: preferences.remindersEnabled,
+    soundEnabled: preferences.soundEnabled,
+    speechUpdatedAt: preferences.speechUpdatedAt,
+    voiceMode: preferences.voiceMode,
+    customVoiceId: preferences.customVoiceId || "",
+    customVoiceName: preferences.customVoiceName || "",
+    customVoices: preferences.customVoices.map((voice) => ({
+      ...voice
+    })),
+    chineseDialect: preferences.chineseDialect,
+    customDialectName: preferences.customDialectName || "",
+    learnedDialects: (preferences.learnedDialects ?? []).map(
+      (entry) => ({ ...entry })
+    ),
+    activeLearnedDialectId:
+      preferences.activeLearnedDialectId || ""
+  };
+}
+
+export function sharedSpeechFingerprint(
+  preferences: AppPreferences
+): string {
+  const shared = sharedSpeechPreferences(preferences);
+  return JSON.stringify({
+    remindersEnabled: shared.remindersEnabled,
+    soundEnabled: shared.soundEnabled,
+    voiceMode: shared.voiceMode,
+    customVoiceId: shared.customVoiceId,
+    customVoiceName: shared.customVoiceName,
+    customVoices: shared.customVoices,
+    chineseDialect: shared.chineseDialect,
+    customDialectName: shared.customDialectName,
+    learnedDialects: shared.learnedDialects,
+    activeLearnedDialectId: shared.activeLearnedDialectId
+  });
+}
+
+/**
+ * 同步共享的方言和语音设置，同时保留本机专属的语言、字号、对比度和通知权限。
+ * speechUpdatedAt 用于解决老人端与家属端同时修改时的冲突。
+ */
+export function mergeSharedSpeechPreferencesFromCloud(
+  local: AppPreferences,
+  remote?: AppPreferences
+): AppPreferences {
+  if (!remote) return local;
+  const keepLocal = isLocalSpeechSettingNewer(
+    remote.speechUpdatedAt,
+    local.speechUpdatedAt
+  );
+  const source = keepLocal ? local : remote;
+  return sanitizeVoicePreferences({
+    ...local,
+    remindersEnabled:
+      source.remindersEnabled ?? local.remindersEnabled,
+    soundEnabled: source.soundEnabled ?? local.soundEnabled,
+    speechUpdatedAt:
+      source.speechUpdatedAt ?? local.speechUpdatedAt,
+    voiceMode: source.voiceMode ?? local.voiceMode,
+    customVoiceId: source.customVoiceId,
+    customVoiceName: source.customVoiceName,
+    customVoices:
+      source.customVoices ?? local.customVoices,
+    chineseDialect:
+      source.chineseDialect ?? local.chineseDialect,
+    customDialectName: source.customDialectName,
+    learnedDialects:
+      source.learnedDialects ?? local.learnedDialects,
+    activeLearnedDialectId: source.activeLearnedDialectId,
+    notificationsEnabled: local.notificationsEnabled,
+    fontScale: local.fontScale,
+    highContrast: local.highContrast,
+    locale: local.locale
+  });
 }

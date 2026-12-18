@@ -3,7 +3,8 @@ import type { CloudSnapshot } from "../types";
 import {
   CloudRevisionConflictError,
   fetchFamilySnapshotState,
-  syncCloudSnapshot
+  syncCloudSnapshot,
+  syncFamilySharedPreferences
 } from "./cloud";
 import {
   cloudSnapshotFingerprint,
@@ -77,6 +78,22 @@ describe("cloud snapshot fingerprint", () => {
           messages: []
         }
       ]
+    };
+    expect(cloudSnapshotFingerprint(first)).not.toBe(
+      cloudSnapshotFingerprint(next)
+    );
+  });
+
+  it("changes when a shared dialect preference changes", () => {
+    const first = snapshot("2026-11-16T00:00:00.000Z");
+    const next = {
+      ...first,
+      preferences: {
+        ...first.preferences!,
+        chineseDialect: "cantonese" as const,
+        customDialectName: "广州话",
+        speechUpdatedAt: "2026-12-18T09:00:00.000Z"
+      }
     };
     expect(cloudSnapshotFingerprint(first)).not.toBe(
       cloudSnapshotFingerprint(next)
@@ -300,6 +317,55 @@ describe("cloud revision sync", () => {
 
     await expect(syncCloudSnapshot(remote, 2)).rejects.toBeInstanceOf(
       CloudRevisionConflictError
+    );
+  });
+
+  it("syncs family dialect and reminder preferences without replacing clinical data", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          applied: true,
+          revision: 9,
+          preferences: {
+            remindersEnabled: false,
+            chineseDialect: "cantonese",
+            customDialectName: "广州话",
+            speechUpdatedAt: "2026-12-18T09:00:00.000Z"
+          }
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await syncFamilySharedPreferences(
+      "123456",
+      {
+        remindersEnabled: false,
+        chineseDialect: "cantonese",
+        customDialectName: "广州话",
+        speechUpdatedAt: "2026-12-18T09:00:00.000Z"
+      }
+    );
+
+    expect(result.applied).toBe(true);
+    expect(result.revision).toBe(9);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/family/123456/preferences",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          preferences: {
+            remindersEnabled: false,
+            chineseDialect: "cantonese",
+            customDialectName: "广州话",
+            speechUpdatedAt: "2026-12-18T09:00:00.000Z"
+          }
+        })
+      })
     );
   });
 });

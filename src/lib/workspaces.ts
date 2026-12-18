@@ -2,6 +2,7 @@ import { createInitialState } from "../data/seed";
 import { collectTrackableRiskChecks } from "./riskTracking";
 import {
   isLocalSpeechSettingNewer,
+  mergeSharedSpeechPreferencesFromCloud,
   sanitizeVoicePreferences
 } from "./voiceDefaults";
 import {
@@ -232,45 +233,10 @@ export function workspaceFromCloud(
       snapshot.conversations || workspace.conversations,
       conversationGroups
     ),
-    preferences: snapshot.preferences
-      ? sanitizeVoicePreferences({
-          ...workspace.preferences,
-          ...snapshot.preferences,
-          soundEnabled: keepLocalSpeechSetting
-            ? devicePreferences.soundEnabled
-            : snapshot.preferences.soundEnabled ??
-              devicePreferences.soundEnabled,
-          speechUpdatedAt: keepLocalSpeechSetting
-            ? devicePreferences.speechUpdatedAt
-            : snapshot.preferences.speechUpdatedAt,
-          voiceMode: keepLocalSpeechSetting
-            ? devicePreferences.voiceMode
-            : snapshot.preferences.voiceMode ?? devicePreferences.voiceMode,
-          customVoiceId: keepLocalSpeechSetting
-            ? devicePreferences.customVoiceId
-            : snapshot.preferences.customVoiceId,
-          customVoiceName: keepLocalSpeechSetting
-            ? devicePreferences.customVoiceName
-            : snapshot.preferences.customVoiceName,
-          customVoices:
-            keepLocalSpeechSetting
-              ? devicePreferences.customVoices
-              : snapshot.preferences.customVoices ??
-                devicePreferences.customVoices,
-          notificationsEnabled: devicePreferences.notificationsEnabled,
-          remindersEnabled: devicePreferences.remindersEnabled,
-          fontScale: devicePreferences.fontScale,
-          highContrast: devicePreferences.highContrast,
-          locale: devicePreferences.locale,
-          chineseDialect: devicePreferences.chineseDialect,
-          customDialectName: devicePreferences.customDialectName,
-          learnedDialects: [
-            ...(devicePreferences.learnedDialects ?? [])
-          ],
-          activeLearnedDialectId:
-            devicePreferences.activeLearnedDialectId
-        })
-      : devicePreferences,
+    preferences: mergeSharedSpeechPreferencesFromCloud(
+      devicePreferences,
+      snapshot.preferences
+    ),
     intakeDraft: snapshot.intakeDraft ?? workspace.intakeDraft,
     lastSyncedAt: snapshot.updatedAt,
     cloudRevision

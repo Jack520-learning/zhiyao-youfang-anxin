@@ -102,6 +102,10 @@ describe("account workspace helpers", () => {
     state.preferences.highContrast = true;
     state.preferences.notificationsEnabled = true;
     state.preferences.remindersEnabled = false;
+    state.preferences.chineseDialect = "sichuan";
+    state.preferences.customDialectName = "成都话";
+    state.preferences.speechUpdatedAt =
+      "2026-12-14T09:55:00.000Z";
     state.profile.medicalRecordSummary = "2026年出院记录：高血压，继续监测。";
     const workspace = captureWorkspace(state);
 
@@ -130,7 +134,10 @@ describe("account workspace helpers", () => {
         notificationsEnabled: false,
         remindersEnabled: true,
         fontScale: "standard",
-        highContrast: false
+        highContrast: false,
+        chineseDialect: "cantonese",
+        customDialectName: "广州话",
+        speechUpdatedAt: "2026-12-14T10:05:00.000Z"
       }
     } satisfies CloudSnapshot;
 
@@ -143,7 +150,9 @@ describe("account workspace helpers", () => {
     expect(restored.preferences.fontScale).toBe("extra-large");
     expect(restored.preferences.highContrast).toBe(true);
     expect(restored.preferences.notificationsEnabled).toBe(true);
-    expect(restored.preferences.remindersEnabled).toBe(false);
+    expect(restored.preferences.remindersEnabled).toBe(true);
+    expect(restored.preferences.chineseDialect).toBe("cantonese");
+    expect(restored.preferences.customDialectName).toBe("广州话");
     expect(restored.profile.medicalRecordSummary).toBe(
       "2026年出院记录：高血压，继续监测。"
     );

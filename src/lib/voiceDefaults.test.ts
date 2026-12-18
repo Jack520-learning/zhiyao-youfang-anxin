@@ -3,10 +3,13 @@ import {
   CUSTOM_VOICE_NAME_MAX_LENGTH,
   DEFAULT_VOICE_MODE,
   isLocalSpeechSettingNewer,
+  mergeSharedSpeechPreferencesFromCloud,
   nextCustomVoiceName,
   normalizeCustomVoiceName,
   normalizeVoiceMode,
-  sanitizeVoicePreferences
+  sanitizeVoicePreferences,
+  sharedSpeechPreferences,
+  updateTouchesSharedSpeech
 } from "./voiceDefaults";
 import { createInitialState } from "../data/seed";
 
@@ -161,5 +164,77 @@ describe("voice preference behavior", () => {
     ]);
     expect(cleaned.activeLearnedDialectId).toBe("learned:sc1");
     expect(cleaned.chineseDialect).toBe("sichuan");
+  });
+
+  it("treats dialect, reminders and speech settings as shared preferences", () => {
+    expect(
+      updateTouchesSharedSpeech({
+        chineseDialect: "cantonese",
+        customDialectName: "广州话"
+      })
+    ).toBe(true);
+    expect(
+      updateTouchesSharedSpeech({ remindersEnabled: false })
+    ).toBe(true);
+    expect(
+      updateTouchesSharedSpeech({
+        fontScale: "extra-large",
+        locale: "en-US"
+      })
+    ).toBe(false);
+
+    const preferences = createInitialState().preferences;
+    expect(
+      sharedSpeechPreferences({
+        ...preferences,
+        chineseDialect: "sichuan",
+        remindersEnabled: false,
+        activeLearnedDialectId: undefined,
+        customDialectName: undefined
+      })
+    ).toMatchObject({
+      chineseDialect: "sichuan",
+      remindersEnabled: false,
+      activeLearnedDialectId: "",
+      customDialectName: ""
+    });
+  });
+
+  it("applies newer cloud dialect and voice settings while keeping device-only settings local", () => {
+    const local = {
+      ...createInitialState().preferences,
+      locale: "ko-KR" as const,
+      fontScale: "extra-large" as const,
+      highContrast: true,
+      notificationsEnabled: true,
+      remindersEnabled: false,
+      chineseDialect: "sichuan" as const,
+      customDialectName: "成都话",
+      speechUpdatedAt: "2026-12-18T08:00:00.000Z"
+    };
+    const remote = {
+      ...local,
+      locale: "en-US" as const,
+      fontScale: "standard" as const,
+      highContrast: false,
+      notificationsEnabled: false,
+      remindersEnabled: true,
+      voiceMode: "male" as const,
+      chineseDialect: "cantonese" as const,
+      customDialectName: "广州话",
+      speechUpdatedAt: "2026-12-18T08:05:00.000Z"
+    };
+    const merged = mergeSharedSpeechPreferencesFromCloud(
+      local,
+      remote
+    );
+    expect(merged.chineseDialect).toBe("cantonese");
+    expect(merged.customDialectName).toBe("广州话");
+    expect(merged.voiceMode).toBe("male");
+    expect(merged.remindersEnabled).toBe(true);
+    expect(merged.locale).toBe("ko-KR");
+    expect(merged.fontScale).toBe("extra-large");
+    expect(merged.highContrast).toBe(true);
+    expect(merged.notificationsEnabled).toBe(true);
   });
 });

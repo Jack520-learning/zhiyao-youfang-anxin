@@ -82,16 +82,19 @@ describe("conversation grouping and retention", () => {
     expect(latest?.id).toBe("conversation-2");
   });
 
-  it("migrates legacy conversations into the default module group", () => {
+  it("keeps conversations with missing groups ungrouped instead of moving them to another group", () => {
     const normalized = normalizeConversations(
       Array.from({ length: 22 }, (_, index) =>
         conversation(index)
       ).map((item) => ({ ...item, groupId: "unknown-group" }))
     );
     expect(normalized).toHaveLength(20);
-    expect(normalized.every((item) => item.groupId === "assistant")).toBe(
-      true
-    );
+    expect(
+      normalized.every(
+        (item) =>
+          item.groupId === UNGROUPED_CONVERSATION_GROUP_ID
+      )
+    ).toBe(true);
   });
 
   it("keeps system groups and custom groups while removing duplicate names", () => {
@@ -198,7 +201,7 @@ describe("conversation grouping and retention", () => {
     ).toBe(true);
   });
 
-  it("keeps module default group ids so the entry can recreate its own group", () => {
+  it("keeps module default group ids so an explicit module entry can recreate its own group", () => {
     const groupsWithoutAssistant = createDefaultConversationGroups().filter(
       (group) => group.id !== "assistant"
     );

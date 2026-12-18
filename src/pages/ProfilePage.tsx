@@ -160,6 +160,7 @@ export function ProfilePage() {
     "idle" | "loading" | "granted" | "denied"
   >("idle");
   const [editingHealth, setEditingHealth] = useState(false);
+  const [showMoreHealth, setShowMoreHealth] = useState(false);
   const [medicalRecordCameraOpen, setMedicalRecordCameraOpen] = useState(false);
   const [medicalRecordBusy, setMedicalRecordBusy] = useState(false);
   const [medicalRecordProgress, setMedicalRecordProgress] = useState("");
@@ -317,12 +318,12 @@ export function ProfilePage() {
         />
         {tr("方言设置")}
       </summary>
-      <p className="field-hint" style={{ marginTop: 10 }}>
+      <p className="field-hint" style={{ marginTop: "var(--space-compact)" }}>
         {tr(
           "方言只影响中文语音输入和中文朗读；界面语言跟随设备，对话语言跟随每次输入。"
         )}
       </p>
-      <div className="form-grid" style={{ marginTop: 12 }}>
+      <div className="form-grid" style={{ marginTop: "var(--space-field)" }}>
         <label className="field full">
           <span className="field-label">
             {tr("老人语音场景")}
@@ -1505,7 +1506,7 @@ export function ProfilePage() {
                   </div>
                 );
               })}
-              <div className="notice warm" style={{ marginTop: 10 }}>
+              <div className="notice warm" style={{ marginTop: "var(--space-compact)" }}>
                 <ShieldCheck size={20} aria-hidden="true" />
                 高风险用药提示必须保留给家人协助处理，不能悄悄关闭。
               </div>
@@ -1540,6 +1541,15 @@ export function ProfilePage() {
             </summary>
             {editingHealth ? (
               <div className="form-grid">
+                <div className="notice full">
+                  <ShieldCheck
+                    size={20}
+                    aria-hidden="true"
+                  />
+                  {tr(
+                    "只填您知道的就可以，不知道的可以留空，不需要一次全部填完。"
+                  )}
+                </div>
                 <label className="field">
                   <span className="field-label">称呼</span>
                   <input
@@ -1583,6 +1593,8 @@ export function ProfilePage() {
                     <option value="female">女</option>
                   </select>
                 </label>
+                {showMoreHealth ? (
+                  <>
                 <label className="field">
                   <span className="field-label">身高（厘米）</span>
                   <input
@@ -1617,6 +1629,8 @@ export function ProfilePage() {
                     }
                   />
                 </label>
+                  </>
+                ) : null}
                 <label className="field full">
                   <span className="field-label">疾病（顿号分隔）</span>
                   <input
@@ -1643,6 +1657,8 @@ export function ProfilePage() {
                     }
                   />
                 </label>
+                {showMoreHealth ? (
+                  <>
                 <label className="field">
                   <span className="field-label">肾功能</span>
                   <select
@@ -1717,6 +1733,21 @@ export function ProfilePage() {
                     <option value="regular">长期或经常饮酒</option>
                   </select>
                 </label>
+                  </>
+                ) : null}
+                <div className="field full">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() =>
+                      setShowMoreHealth((current) => !current)
+                    }
+                  >
+                    {showMoreHealth
+                      ? tr("收起更多身体情况")
+                      : tr("填写更多身体情况（可不填）")}
+                  </button>
+                </div>
                 <div className="health-record-tools full">
                   <div>
                     <strong>拍病例识别</strong>
@@ -1820,7 +1851,7 @@ export function ProfilePage() {
                   </div>
                 </div>
                 {profile.conditions.length || profile.allergies.length ? (
-                  <div className="chip-row" style={{ marginTop: 14 }}>
+                  <div className="chip-row" style={{ marginTop: "var(--space-field)" }}>
                     {profile.conditions.map((condition, index) => (
                       <span className="chip" key={condition}>
                         {displayConditionValues[index]}
@@ -1834,7 +1865,7 @@ export function ProfilePage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="field-hint" style={{ marginTop: 12 }}>
+                  <p className="field-hint" style={{ marginTop: "var(--space-field)" }}>
                     暂未填写疾病或过敏史。
                   </p>
                 )}
@@ -1847,7 +1878,7 @@ export function ProfilePage() {
                 <button
                   className="btn btn-primary"
                   type="button"
-                  style={{ marginTop: 14 }}
+                  style={{ marginTop: "var(--space-field)" }}
                   onClick={openHealthEditor}
                 >
                   编辑健康资料
@@ -1906,15 +1937,15 @@ export function ProfilePage() {
               <Copy size={19} />
             </button>
           </div>
-          <label className="field" style={{ marginTop: 14 }}>
+          <label className="field" style={{ marginTop: "var(--space-field)" }}>
             <span className="field-label">加入其他家庭</span>
             <input className="input" value={codeInput} onChange={(event) => setCodeInput(event.target.value)} />
           </label>
-          <button className="btn btn-primary" type="button" style={{ marginTop: 10 }} onClick={changeFamilyCode}>
+          <button className="btn btn-primary" type="button" style={{ marginTop: "var(--space-compact)" }} onClick={changeFamilyCode}>
             <Cloud size={18} aria-hidden="true" />
             保存家庭连接码
           </button>
-          <p className="field-hint" style={{ marginTop: 12 }}>
+          <p className="field-hint" style={{ marginTop: "var(--space-field)" }}>
             家庭连接码只用于关联已授权的老人与家属，请只告诉可信任的家人。
           </p>
         </section>
@@ -1981,11 +2012,11 @@ export function ProfilePage() {
         </section>
       </div>
 
-      <section className="card card-pad" style={{ marginTop: 16 }}>
+      <section className="card card-pad">
         {emergencyContactEditor}
       </section>
 
-      <div className="settings-grid" style={{ marginTop: 16 }}>
+      <div className="settings-grid profile-shared-settings-grid">
         <section className="card card-pad">
           <div className="section-heading">
             <div>
@@ -2188,7 +2219,7 @@ export function ProfilePage() {
         </section>
       </div>
 
-      <section className="card card-pad" style={{ marginTop: 16 }}>
+      <section className="card card-pad">
         <div className="section-heading">
           <div>
             <h2>数据管理</h2>
@@ -2218,25 +2249,25 @@ export function ProfilePage() {
             退出当前账号
           </button>
         </div>
-        <div className="form-grid" style={{ marginTop: 18 }}>
+        <div className="form-grid" style={{ marginTop: "var(--space-section)" }}>
           {contacts.map((contact, index) => (
             <div className="card card-pad card-soft" key={contact.id}>
               <strong>
                 {displayContactName(index)} · {tr(contact.relation)}
               </strong>
-              <p style={{ marginTop: 5, color: "var(--muted)" }}>{contact.phone}</p>
+              <p style={{ marginTop: 4, color: "var(--muted)" }}>{contact.phone}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <details className="card card-pad" style={{ marginTop: 16 }}>
+      <details className="card card-pad">
         <summary style={{ cursor: "pointer", fontWeight: 750 }}>
           {tr("查看最近 {count} 条审计记录", {
             count: Math.min(auditEvents.length, 10)
           })}
         </summary>
-        <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+        <div style={{ display: "grid", gap: "var(--space-compact)", marginTop: "var(--space-field)" }}>
           {auditEvents.slice(0, 10).map((event, index) => (
             <div className="settings-row" key={event.id}>
               <div className="settings-copy">
@@ -2269,7 +2300,7 @@ export function ProfilePage() {
             <p>
               注销后只删除当前家属账号和家庭访问权限。老人账号、健康资料、用药记录和其他账号都会保留。
             </p>
-            <label className="field" style={{ marginTop: 16 }}>
+            <label className="field" style={{ marginTop: "var(--space-section)" }}>
               <span className="field-label">输入当前账号密码确认</span>
               <input
                 className="input"

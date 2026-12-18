@@ -325,30 +325,67 @@ function isDefaultChineseScenario(
   return scenario.isDefaultChinese;
 }
 
+function firstSpeechChunkLimit(
+  scenario: ResolvedSpeechScenario
+): number {
+  return scenario.locale === "zh-CN" ? 28 : 44;
+}
+
 function splitSpeechChunks(
   text: string,
   maxLength = 180,
-  scenario: ResolvedSpeechScenario = resolveSpeechScenario()
+  scenario: ResolvedSpeechScenario = resolveSpeechScenario(),
+  firstChunkMaxLength = maxLength
 ): string[] {
+  const sentencePattern =
+    scenario.locale === "zh-CN"
+      ? /[^。！？；!?;]+[。！？；!?;]?/g
+      : /[^.!?;\n]+[.!?;]*/g;
+  const clausePattern =
+    scenario.locale === "zh-CN"
+      ? /[^，,、：:。！？；!?;]+[，,、：:。！？；!?;]?/g
+      : /[^,.;:!?]+[,.;:!?]?/g;
   const sentences =
-    naturalSpeechText(text, scenario).match(
-      scenario.locale === "zh-CN"
-        ? /[^。！？；!?;]+[。！？；!?;]?/g
-        : /[^.!?;\n]+[.!?;]*/g
-    ) || [];
+    naturalSpeechText(text, scenario).match(sentencePattern) || [];
+  const clauses = sentences.flatMap((sentence) => {
+    const pieces = sentence.match(clausePattern) || [sentence];
+    return pieces.flatMap((piece) => {
+      const clean = piece.trim();
+      if (!clean) return [];
+      if (clean.length <= maxLength) return [clean];
+      const hardPieces: string[] = [];
+      for (let offset = 0; offset < clean.length; offset += maxLength) {
+        hardPieces.push(clean.slice(offset, offset + maxLength));
+      }
+      return hardPieces;
+    });
+  });
   const chunks: string[] = [];
   let current = "";
-  for (const sentence of sentences) {
-    const clean = sentence.trim();
-    if (!clean) continue;
-    if (current && current.length + clean.length > maxLength) {
+  for (const clause of clauses) {
+    const limit =
+      chunks.length === 0
+        ? Math.min(firstChunkMaxLength, maxLength)
+        : maxLength;
+    if (current && current.length + clause.length > limit) {
       chunks.push(current);
-      current = clean;
+      current = clause;
     } else {
-      current += clean;
+      current += clause;
     }
   }
   if (current) chunks.push(current);
+  const firstLimit = Math.min(firstChunkMaxLength, maxLength);
+  if (chunks[0] && chunks[0].length > firstLimit) {
+    const first = chunks[0];
+    const rest = first.slice(firstLimit).trim();
+    chunks.splice(
+      0,
+      1,
+      first.slice(0, firstLimit),
+      ...(rest ? [rest] : [])
+    );
+  }
   return chunks.length
     ? chunks
     : [naturalSpeechText(text, scenario)];
@@ -631,7 +668,14 @@ async function playServerAudio(
   signal: AbortSignal,
   scenario: ResolvedSpeechScenario
 ): Promise<boolean> {
-  const chunks = splitSpeechChunks(text, 180, scenario);
+  // 首段保持短小，让第一段语音尽快开始播放；后续段会在首段播放
+  // 期间并行预取，既缩短等待，也避免长回答分段间出现停顿。
+  const chunks = splitSpeechChunks(
+    text,
+    96,
+    scenario,
+    firstSpeechChunkLimit(scenario)
+  );
   async function playChunk(
     index: number,
     preparedUrl?: Promise<{ audioUrl: string; voice: string }>
@@ -827,12 +871,20 @@ export async function preloadSpeech(
   scenarioOptions?: SpeechScenarioOptions
 ): Promise<void> {
   if (!text.trim()) return;
-  await getSpeechAudioUrl(
+  const scenario = resolveSpeechScenario(scenarioOptions);
+  const firstChunk = splitSpeechChunks(
     text,
+    96,
+    scenario,
+    firstSpeechChunkLimit(scenario)
+  )[0];
+  if (!firstChunk) return;
+  await getSpeechAudioUrl(
+    firstChunk,
     voiceMode,
     customVoiceId,
     undefined,
-    resolveSpeechScenario(scenarioOptions)
+    scenario
   );
 }
 

@@ -257,36 +257,50 @@ describe("speech playback start", () => {
     await expect(
       testVoiceMode("custom", "qwen-audio-preview-en")
     ).resolves.toBe(true);
-    expect(requests[0]).toMatchObject({
+    const englishRequests = requests.filter(
+      (request) => request.locale === "en-US"
+    );
+    expect(englishRequests[0]).toMatchObject({
       locale: "en-US",
       language: "en-US",
       voiceMode: "custom",
       customVoiceId: "qwen-audio-preview-en"
     });
-    expect(String(requests[0].text)).toContain(
-      "personal health assistant"
-    );
+    expect(
+      englishRequests.map((request) => request.text).join("")
+    ).toContain("personal health assistant");
 
     configureLanguage("ko-KR", "mandarin");
     await expect(testVoiceMode("warm")).resolves.toBe(true);
-    expect(requests[1]).toMatchObject({
+    const koreanRequests = requests.filter(
+      (request) => request.locale === "ko-KR"
+    );
+    expect(koreanRequests[0]).toMatchObject({
       locale: "ko-KR",
       language: "ko-KR",
       voiceMode: "warm"
     });
-    expect(String(requests[1].text)).toContain("부드럽고 또렷한");
+    expect(
+      koreanRequests.map((request) => request.text).join("")
+    ).toContain("부드럽고 또렷한");
 
     configureLanguage("zh-CN", "sichuan");
     await expect(
       testVoiceMode("custom", "qwen-audio-preview-sc")
     ).resolves.toBe(true);
-    expect(requests[2]).toMatchObject({
+    const sichuanRequests = requests.filter(
+      (request) =>
+        request.customVoiceId === "qwen-audio-preview-sc"
+    );
+    expect(sichuanRequests[0]).toMatchObject({
       locale: "zh-CN",
       dialect: "sichuan",
       voiceMode: "custom",
       customVoiceId: "qwen-audio-preview-sc"
     });
-    expect(String(requests[2].text)).toBe(
+    expect(
+      sichuanRequests.map((request) => request.text).join("")
+    ).toBe(
       "您好，这是您的专属健康助手。我会用您熟悉的声音，清楚、温和地为您朗读用药信息。"
     );
   });
@@ -335,15 +349,18 @@ describe("speech playback start", () => {
         { locale: "en-US" }
       )
     ).resolves.toBe(true);
-    expect(requests[0]).toMatchObject({
+    const englishRequests = requests.filter(
+      (request) => request.locale === "en-US"
+    );
+    expect(englishRequests[0]).toMatchObject({
       locale: "en-US",
       dialect: "mandarin",
       language: "en-US",
       dialectLabel: "English"
     });
-    expect(String(requests[0].text)).toContain(
-      "how should I take"
-    );
+    expect(
+      englishRequests.map((request) => request.text).join(" ")
+    ).toContain("how should I take");
 
     configureLanguage("en-US", "mandarin");
     await expect(
@@ -359,7 +376,10 @@ describe("speech playback start", () => {
         }
       )
     ).resolves.toBe(true);
-    expect(requests[1]).toMatchObject({
+    const sichuanRequests = requests.filter(
+      (request) => request.dialect === "sichuan"
+    );
+    expect(sichuanRequests[0]).toMatchObject({
       locale: "zh-CN",
       dialect: "sichuan",
       customDialectName: "成都话",
@@ -648,8 +668,66 @@ describe("speech playback start", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("uses a short first audio chunk and reuses the same preloaded prefix for fast playback", async () => {
+    const requestedTexts: string[] = [];
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          text?: string;
+        };
+        const text = body.text || "";
+        requestedTexts.push(text);
+        return new Response(
+          JSON.stringify({
+            audioUrl: `https://audio.example/chunk-${requestedTexts.length}.wav`,
+            voice: "longanhuan_v3.1"
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      })
+    );
+    const text =
+      "这是专门检查朗读速度的首次分片内容，应该先播放一个很短的完整短语。" +
+      "第二段会明显更长，用来确认后续语音仍然可以连续读取，不会把整段长回答重新塞回第一个请求里。" +
+      "第三段继续补充说明，确保整个回答需要多个音频片段才能完整播放结束。";
+
+    await preloadSpeech(text, "warm");
+    const preloadedPrefix = requestedTexts[0];
+    expect(preloadedPrefix.length).toBeLessThanOrEqual(28);
+    expect(preloadedPrefix).toMatch(/[，。！？；,.!?;]$/);
+
+    await expect(
+      speakText(text, true, "warm")
+    ).resolves.toBe(true);
+    expect(requestedTexts[1]).not.toBe(preloadedPrefix);
+    expect(
+      requestedTexts.filter(
+        (item) => item === preloadedPrefix
+      )
+    ).toHaveLength(1);
+    stopSpeaking();
+  });
+
   it("reads the general-knowledge notice only once", async () => {
-    let spokenText = "";
+    const spokenTexts: string[] = [];
     class FakeAudio {
       paused = false;
       currentTime = 0;
@@ -667,7 +745,7 @@ describe("speech playback start", () => {
         const body = JSON.parse(String(init?.body || "{}")) as {
           text?: string;
         };
-        spokenText = body.text || "";
+        spokenTexts.push(body.text || "");
         return new Response(
           JSON.stringify({
             audioUrl: "https://audio.example/notice.wav",
@@ -685,6 +763,7 @@ describe("speech playback start", () => {
         "warm"
       )
     ).resolves.toBe(true);
+    const spokenText = spokenTexts.join("");
     expect(spokenText.match(/温馨提示/g)).toHaveLength(1);
     expect(spokenText).toContain("天空呈蓝色");
   });
