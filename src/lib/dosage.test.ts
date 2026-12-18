@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyFrequencySelection,
   isAsNeededFrequency,
+  normalizeDosageNumerals,
   splitDosageText,
   validateDosageText,
   validateTimes
@@ -17,8 +18,20 @@ describe("dosage validation", () => {
     expect(validateDosageText("0mg").valid).toBe(false);
   });
 
-  it("requires a number and unit", () => {
-    expect(validateDosageText("一次一片").valid).toBe(false);
+  it("accepts ordinary Chinese dose numerals and still requires a unit", () => {
+    expect(validateDosageText("一次一片").valid).toBe(true);
+    expect(validateDosageText("每次半片").valid).toBe(true);
+    expect(validateDosageText("每次一片").valid).toBe(true);
+    expect(validateDosageText("每次服用").valid).toBe(false);
+  });
+
+  it("normalizes Chinese dose numerals without changing unrelated text", () => {
+    expect(normalizeDosageNumerals("每次半片，每日一次")).toBe(
+      "每次0.5片，每日一次"
+    );
+    expect(normalizeDosageNumerals("每次两粒或十二粒")).toBe(
+      "每次2粒或12粒"
+    );
   });
 
   it("rejects duplicate daily time slots", () => {

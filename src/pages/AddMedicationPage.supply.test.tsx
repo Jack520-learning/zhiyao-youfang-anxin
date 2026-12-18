@@ -198,6 +198,107 @@ describe("add medication supply updates", () => {
     expect(medications[0].stockUpdatedAt).toBeTruthy();
   });
 
+  it("locates and marks an invalid dosage when safety review is clicked", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDCHECK"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [],
+      intakeDraft: completeDraft({ dosage: "99999mg" })
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/add-medication?review=1"]}
+        >
+          <Routes>
+            <Route
+              path="/add-medication"
+              element={<AddMedicationPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    await act(async () => {
+      findButton("我已核对，开始安全核查")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+
+    const dosageInput = document.getElementById(
+      "medication-dosage-input"
+    ) as HTMLInputElement;
+    expect(dosageInput.getAttribute("aria-invalid")).toBe("true");
+    expect(dosageInput.classList.contains("is-invalid")).toBe(true);
+    expect(document.activeElement).toBe(dosageInput);
+    expect(document.body.textContent).toContain(
+      "单次剂量超出可填写范围"
+    );
+
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setValue?.call(dosageInput, "1片");
+      dosageInput.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    expect(dosageInput.getAttribute("aria-invalid")).toBe("false");
+    expect(dosageInput.classList.contains("is-invalid")).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("offers a direct supplement-photo action when dosage information is insufficient", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDCHECK"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [],
+      intakeDraft: completeDraft({
+        dosage: "",
+        lowConfidenceFields: ["dosage"]
+      })
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/add-medication?review=1"]}
+        >
+          <Routes>
+            <Route
+              path="/add-medication"
+              element={<AddMedicationPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const supplementButton = findButton(
+      "看不清剂量时，拍照添加说明书"
+    );
+    expect(supplementButton).toBeTruthy();
+    await act(async () => {
+      supplementButton?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector('[role="dialog"]')?.textContent
+    ).toContain("拍清说明书中的药名和用法用量");
+    await act(async () => root.unmount());
+  });
+
   it("lets the older adult update an existing medicine supply with one tap", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

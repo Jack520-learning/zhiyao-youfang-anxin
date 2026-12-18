@@ -825,6 +825,23 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   font-weight: 700;
 }
 
+.field-inline-action {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: calc(14px * var(--font-scale));
+  text-align: left;
+}
+
+.field-inline-action:hover {
+  text-decoration: underline;
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -2343,6 +2360,14 @@ button.medication-card {
   background: var(--surface);
   color: var(--ink);
   font-size: calc(17px * var(--font-scale));
+}
+
+.input.is-invalid,
+.select.is-invalid,
+.textarea.is-invalid {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red-soft) 38%, var(--surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 16%, transparent);
 }
 
 .textarea {

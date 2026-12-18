@@ -11,6 +11,51 @@ const strengthPattern =
 const packagePattern =
   /(\d+(?:\.\d+)?)\s*(片|粒|袋|支|瓶|板|包)\s*\/\s*(盒|瓶|袋|包|板)/i;
 
+const CHINESE_DIGITS: Record<string, number> = {
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9
+};
+
+function chineseDoseNumber(value: string): string | undefined {
+  if (value === "半") return "0.5";
+  if (value.includes("十")) {
+    const [tensText, onesText] = value.split("十");
+    const tens =
+      tensText === "" ? 1 : CHINESE_DIGITS[tensText];
+    const ones =
+      onesText === "" ? 0 : CHINESE_DIGITS[onesText];
+    if (
+      tens === undefined ||
+      ones === undefined
+    ) {
+      return undefined;
+    }
+    return String(tens * 10 + ones);
+  }
+  if (value.length === 1 && CHINESE_DIGITS[value] !== undefined) {
+    return String(CHINESE_DIGITS[value]);
+  }
+  return undefined;
+}
+
+export function normalizeDosageNumerals(value: string): string {
+  return String(value || "").replace(
+    /([一二两三四五六七八九十半]+)\s*(mg|毫克|g|克|ml|毫升|片|粒|袋|滴)/gi,
+    (match, numeral: string, unit: string) => {
+      const normalized = chineseDoseNumber(numeral);
+      return normalized ? `${normalized}${unit}` : match;
+    }
+  );
+}
+
 export function splitDosageText(value: string): {
   dosage: string;
   strength: string;
@@ -36,7 +81,7 @@ export function splitDosageText(value: string): {
 }
 
 export function validateDosageText(value: string): ValidationResult {
-  const details = splitDosageText(value);
+  const details = splitDosageText(normalizeDosageNumerals(value));
   const text = details.dosage;
   if (!text) {
     return {

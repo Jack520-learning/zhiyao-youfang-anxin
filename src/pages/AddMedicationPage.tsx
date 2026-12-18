@@ -34,6 +34,7 @@ import {
   frequencyOptions,
   applyFrequencySelection,
   isAsNeededFrequency,
+  normalizeDosageNumerals,
   splitDosageText,
   validateDosageText,
   validateTimes
@@ -175,6 +176,7 @@ export function AddMedicationPage({
   const [progressLabel, setProgressLabel] = useState("");
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
+  const [formErrorField, setFormErrorField] = useState("");
   const [simpleMode, setSimpleMode] = useState(true);
   const [autoFillStatus, setAutoFillStatus] = useState("");
   const [riskCheck, setRiskCheck] = useState<RiskCheck>();
@@ -335,7 +337,7 @@ export function AddMedicationPage({
     }
     progressTickerRef.current = window.setInterval(() => {
       setProgress((current) =>
-        Math.min(0.985, current + (0.985 - current) * 0.08 + 0.0015)
+        Math.min(0.92, current + (0.92 - current) * 0.08 + 0.0015)
       );
     }, 120);
     let visionError = "";
@@ -389,6 +391,9 @@ export function AddMedicationPage({
               "未识别到药品或中药材。请重新拍照，或从相册选择清晰的药品包装、药材、说明书或处方单。"
             )
         );
+        await showCompletedRecognitionProgress(
+          tr("识别与核对已完成，请查看结果")
+        );
         setPhase("unrecognized");
         return;
       }
@@ -401,8 +406,7 @@ export function AddMedicationPage({
       setActiveDraftIndex(0);
       setDraft(nextDrafts[0]);
       saveIntakeDraft(nextDrafts[0]);
-      setProgress(1);
-      setProgressLabel(
+      await showCompletedRecognitionProgress(
         tr("识别完成，共找到 {count} 种药物，请逐项核对", {
           count: nextDrafts.length
         })
@@ -434,6 +438,9 @@ export function AddMedicationPage({
           "识别暂时没有完成。原图已经保存，请直接核对并填写药名、剂量和用法。"
         )
       );
+      await showCompletedRecognitionProgress(
+        tr("识别与核对已完成，请核对并补充信息")
+      );
       setPhase("review");
     } finally {
       if (progressTickerRef.current) {
@@ -441,6 +448,20 @@ export function AddMedicationPage({
         progressTickerRef.current = undefined;
       }
     }
+  }
+
+  async function showCompletedRecognitionProgress(label: string) {
+    if (progressTickerRef.current) {
+      window.clearInterval(progressTickerRef.current);
+      progressTickerRef.current = undefined;
+    }
+    setProgress(1);
+    setProgressLabel(label);
+    // Allow the completed state to paint before switching to the review
+    // screen, so users can actually see 100% instead of stopping at 99%.
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 220);
+    });
   }
 
   async function onFileChange(file: File | undefined) {
@@ -518,6 +539,8 @@ export function AddMedicationPage({
       );
       saveIntakeDraft(best.draft);
       setError("");
+      setFormError("");
+      setFormErrorField("");
       setEvidenceStatus(
         `已补充并合并：${best.mergedFields
           .map((field) => {
@@ -570,6 +593,7 @@ export function AddMedicationPage({
     };
     setDraft(nextDraft);
     setFormError("");
+    setFormErrorField("");
     setDetectedDrafts((current) =>
       current.length
         ? current.map((item, index) =>
@@ -594,6 +618,7 @@ export function AddMedicationPage({
     };
     setDraft(nextDraft);
     setFormError("");
+    setFormErrorField("");
     setDetectedDrafts((current) =>
       current.length
         ? current.map((item, index) =>
@@ -613,6 +638,8 @@ export function AddMedicationPage({
     setCandidateMedication(undefined);
     setEvidenceStatus("");
     setEvidenceImages([]);
+    setFormError("");
+    setFormErrorField("");
     setPhase("review");
   }
 
@@ -624,23 +651,48 @@ export function AddMedicationPage({
     setError("");
     setEvidenceStatus("");
     setEvidenceImages([]);
+    setFormError("");
+    setFormErrorField("");
     setPhase("review");
+  }
+
+  function failFormValidation(
+    message: string,
+    fieldId?: string
+  ) {
+    setFormError(message);
+    setFormErrorField(fieldId || "");
+    if (!fieldId) return;
+    window.setTimeout(() => {
+      const field = document.getElementById(fieldId);
+      const details = field?.closest("details");
+      if (details) details.open = true;
+      field?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "center"
+      });
+      field?.focus();
+    }, 60);
   }
 
   function confirmRecognition() {
     if (!draft) return;
     if (!draft.name.trim()) {
-      setFormError("请先填写药名");
-      return;
-    }
-    if (!draft.dosage.trim()) {
-      setFormError(
-        "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml；包装数量不能代替单次剂量"
+      failFormValidation(
+        "请先填写药名",
+        "medication-name-input"
       );
       return;
     }
-    const canonicalDosage = localizeMedicationValueToChinese(
-      draft.dosage
+    if (!draft.dosage.trim()) {
+      failFormValidation(
+        "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml；包装数量不能代替单次剂量",
+        "medication-dosage-input"
+      );
+      return;
+    }
+    const canonicalDosage = normalizeDosageNumerals(
+      localizeMedicationValueToChinese(draft.dosage)
     );
     const canonicalStrength = draft.strength?.trim()
       ? localizeMedicationValueToChinese(draft.strength)
@@ -650,15 +702,24 @@ export function AddMedicationPage({
       : undefined;
     const dosageValidation = validateDosageText(canonicalDosage);
     if (!dosageValidation.valid) {
-      setFormError(dosageValidation.message || "剂量填写不正确");
+      failFormValidation(
+        dosageValidation.message || "剂量填写不正确",
+        "medication-dosage-input"
+      );
       return;
     }
     if (!draft.frequency.trim()) {
-      setFormError("请选择每天服用次数");
+      failFormValidation(
+        "请选择每天服用次数",
+        "medication-frequency-select"
+      );
       return;
     }
     if (!draft.relation.trim()) {
-      setFormError("请选择饭前、饭后，或“说明书未注明”");
+      failFormValidation(
+        "请选择饭前、饭后，或“说明书未注明”",
+        "medication-relation-select"
+      );
       return;
     }
     if (
@@ -667,8 +728,9 @@ export function AddMedicationPage({
         draft.remainingDoses < 0 ||
         draft.remainingDoses > 9999)
     ) {
-      setFormError(
-        "剩余可服次数需要填写 0 到 9999 之间的整数"
+      failFormValidation(
+        "剩余可服次数需要填写 0 到 9999 之间的整数",
+        "medication-remaining-input-add"
       );
       return;
     }
@@ -678,18 +740,25 @@ export function AddMedicationPage({
         draft.refillReminderDays < 1 ||
         draft.refillReminderDays > 30)
     ) {
-      setFormError("开药提醒天数需要填写 1 到 30 之间的整数");
+      failFormValidation(
+        "开药提醒天数需要填写 1 到 30 之间的整数",
+        "medication-reminder-days-input"
+      );
       return;
     }
     const asNeeded = isAsNeededFrequency(draft.frequency);
     if (!asNeeded) {
       const timeValidation = validateTimes(draft.times);
       if (!timeValidation.valid) {
-        setFormError(timeValidation.message || "请检查每天用药时间");
+        failFormValidation(
+          timeValidation.message || "请检查每天用药时间",
+          "medication-times-section"
+        );
         return;
       }
     }
     setFormError("");
+    setFormErrorField("");
     const createdAt = nowIso();
     const candidate: Medication = {
       id: createId("med"),
@@ -744,8 +813,8 @@ export function AddMedicationPage({
   function saveToMedicationList(destination: "detail" | "chat" = "detail") {
     if (!draft || !riskCheck || !candidateMedication) return;
     const createdAt = nowIso();
-    const canonicalDosage = localizeMedicationValueToChinese(
-      draft.dosage
+    const canonicalDosage = normalizeDosageNumerals(
+      localizeMedicationValueToChinese(draft.dosage)
     );
     const canonicalStrength = draft.strength?.trim()
       ? localizeMedicationValueToChinese(draft.strength)
@@ -1101,7 +1170,7 @@ export function AddMedicationPage({
                 {tr(autoFillStatus)}
               </div>
             ) : null}
-            {(!simpleMode && insufficientFields.length) ||
+            {insufficientFields.length ||
             evidenceStatus ||
             evidenceProcessing ? (
               <div
@@ -1237,7 +1306,15 @@ export function AddMedicationPage({
               <label className={`field full ${draft.lowConfidenceFields.includes("name") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("药名 *")}</span>
                 <input
-                  className="input"
+                  id="medication-name-input"
+                  className={`input ${
+                    formErrorField === "medication-name-input"
+                      ? "is-invalid"
+                      : ""
+                  }`}
+                  aria-invalid={
+                    formErrorField === "medication-name-input"
+                  }
                   value={displayDraftName}
                   onChange={(event) =>
                     updateField("name", event.target.value)
@@ -1279,7 +1356,15 @@ export function AddMedicationPage({
               <label className={`field ${draft.lowConfidenceFields.includes("dosage") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("每次实际服用剂量 *")}</span>
                 <input
-                  className="input"
+                  id="medication-dosage-input"
+                  className={`input ${
+                    formErrorField === "medication-dosage-input"
+                      ? "is-invalid"
+                      : ""
+                  }`}
+                  aria-invalid={
+                    formErrorField === "medication-dosage-input"
+                  }
                   value={localizeMedicationValue(draft.dosage)}
                   placeholder={tr("例如：每次 1 片、0.5mg 或 10ml")}
                   onChange={(event) => updateField("dosage", event.target.value)}
@@ -1299,6 +1384,20 @@ export function AddMedicationPage({
                 <span className="field-hint">
                   {tr("这里只填一次实际服用量。包装数量，例如“100片/盒”，不能填在这里。")}
                 </span>
+                {!draft.dosage.trim() ||
+                draft.lowConfidenceFields.includes("dosage") ||
+                formErrorField === "medication-dosage-input" ? (
+                  <button
+                    type="button"
+                    className="text-link field-inline-action"
+                    onClick={() =>
+                      setEvidenceCameraOpen(true)
+                    }
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    {tr("看不清剂量时，拍照添加说明书")}
+                  </button>
+                ) : null}
                 {draft.dosageBasis ? (
                   <span className="field-hint">
                     {tr("自动填写依据：")}
@@ -1403,7 +1502,17 @@ export function AddMedicationPage({
                         {tr("剩余可服次数（选填）")}
                       </span>
                       <input
-                        className="input"
+                        id="medication-remaining-input-add"
+                        className={`input ${
+                          formErrorField ===
+                          "medication-remaining-input-add"
+                            ? "is-invalid"
+                            : ""
+                        }`}
+                        aria-invalid={
+                          formErrorField ===
+                          "medication-remaining-input-add"
+                        }
                         type="number"
                         min="0"
                         max="9999"
@@ -1440,7 +1549,17 @@ export function AddMedicationPage({
                         {tr("提前几天提醒开药")}
                       </span>
                       <input
-                        className="input"
+                        id="medication-reminder-days-input"
+                        className={`input ${
+                          formErrorField ===
+                          "medication-reminder-days-input"
+                            ? "is-invalid"
+                            : ""
+                        }`}
+                        aria-invalid={
+                          formErrorField ===
+                          "medication-reminder-days-input"
+                        }
                         type="number"
                         min="1"
                         max="30"
@@ -1478,7 +1597,17 @@ export function AddMedicationPage({
               <label className={`field ${draft.lowConfidenceFields.includes("frequency") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("频次 *")}</span>
                 <select
-                  className="select"
+                  id="medication-frequency-select"
+                  className={`select ${
+                    formErrorField ===
+                    "medication-frequency-select"
+                      ? "is-invalid"
+                      : ""
+                  }`}
+                  aria-invalid={
+                    formErrorField ===
+                    "medication-frequency-select"
+                  }
                   value={
                     frequencyOptions.some((item) => item.value === draft.frequency)
                       ? draft.frequency
@@ -1501,7 +1630,23 @@ export function AddMedicationPage({
               </label>
               <label className={`field ${draft.lowConfidenceFields.includes("relation") ? "low-confidence" : ""}`}>
                 <span className="field-label">{tr("饭前还是饭后 *")}</span>
-                <select className="select" value={draft.relation} onChange={(event) => updateField("relation", event.target.value)}>
+                <select
+                  id="medication-relation-select"
+                  className={`select ${
+                    formErrorField ===
+                    "medication-relation-select"
+                      ? "is-invalid"
+                      : ""
+                  }`}
+                  aria-invalid={
+                    formErrorField ===
+                    "medication-relation-select"
+                  }
+                  value={draft.relation}
+                  onChange={(event) =>
+                    updateField("relation", event.target.value)
+                  }
+                >
                   <option value="">{tr("请选择")}</option>
                   <option value="饭前">{tr("饭前")}</option>
                   <option value="饭后">{tr("饭后")}</option>
@@ -1520,7 +1665,11 @@ export function AddMedicationPage({
                   </div>
                 </div>
               ) : (
-                <div className="field full">
+                <div
+                  id="medication-times-section"
+                  className="field full"
+                  tabIndex={-1}
+                >
                   <span className="field-label">{tr("每天用药时间")}</span>
                   <div className="time-slot-grid">
                     {draft.times.map((time, index) => (
