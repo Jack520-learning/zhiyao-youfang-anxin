@@ -208,4 +208,53 @@ describe("expandable medication records", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     await act(async () => root.unmount());
   });
+
+  it("shows only missed-dose records in My record-only mode", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const report: AdherenceReport = {
+      startDateKey: "2026-12-13",
+      endDateKey: "2026-12-19",
+      dueDoses: 7,
+      taken: 6,
+      onTime: 6,
+      late: 0,
+      early: 0,
+      missed: 1,
+      unconfirmed: 0,
+      unsure: 0,
+      onTimeRate: 86,
+      missedRecords: [
+        {
+          doseId: "dose-only-record",
+          medicationId: "med-1",
+          medicationName: "测试药",
+          dosage: "1片",
+          scheduledAt: "2026-12-19T08:00:00.000Z",
+          dateKey: "2026-12-19",
+          status: "skipped"
+        }
+      ],
+      weeklySentence: "这周该吃 7 次，吃了 6 次。"
+    };
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(
+        <MedicationAdherenceCard
+          report={report}
+          timeZone="Asia/Shanghai"
+          recordOnly
+        />
+      )
+    );
+    expect(
+      document.querySelector(".adherence-stats")
+    ).toBeNull();
+    expect(
+      document.querySelector(".adherence-rate")
+    ).toBeNull();
+    expect(
+      document.querySelectorAll(".missed-dose-list > div")
+    ).toHaveLength(1);
+    await act(async () => root.unmount());
+  });
 });

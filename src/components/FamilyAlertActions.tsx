@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   LoaderCircle,
   MessageCircleHeart,
-  PhoneCall,
   Send
 } from "lucide-react";
 import { useState } from "react";
@@ -47,9 +46,6 @@ export function FamilyAlertActions({
   const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore(
     (state) => state.sessionAccountId
-  );
-  const contacts = useAppStore(
-    (state) => state.emergencyContacts
   );
   const addFamilyAlert = useAppStore(
     (state) => state.addFamilyAlert
@@ -109,7 +105,6 @@ export function FamilyAlertActions({
     }
   }
 
-  const contact = contacts[0];
   const statusText =
     alert.acknowledgement
       ? familyAcknowledgementLabel(alert.acknowledgement)
@@ -130,17 +125,8 @@ export function FamilyAlertActions({
         </div>
       ) : null}
 
-      <div className="family-alert-contact-row">
-        {contact ? (
-          <a
-            className="btn btn-primary"
-            href={`tel:${contact.phone}`}
-          >
-            <PhoneCall size={18} aria-hidden="true" />
-            {tr("立即联系 {name}", { name: contact.name })}
-          </a>
-        ) : null}
-        {familyAccounts.length > 1 ? (
+      {familyAccounts.length > 1 ? (
+        <div className="family-alert-contact-row">
           <label className="field family-alert-assignee">
             <span className="field-label">{tr("由谁处理")}</span>
             <select
@@ -160,8 +146,8 @@ export function FamilyAlertActions({
               ))}
             </select>
           </label>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className="family-quick-replies">
         <span>{tr("快速回应老人")}</span>

@@ -462,8 +462,7 @@ function publicSnapshot(snapshot) {
       ? snapshot.medications.map((medication) => ({
           ...medication,
           source: {
-            ...medication.source,
-            imageDataUrl: undefined
+            ...medication.source
           }
         }))
       : []
@@ -5843,7 +5842,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/sync" && request.method === "PUT") {
-      const body = await readJson(request);
+      const body = await readJson(request, 24 * 1024 * 1024);
       const familyCode = sanitizeFamilyCode(body.familyCode);
       if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
       const family = (database.families[familyCode] ??= {

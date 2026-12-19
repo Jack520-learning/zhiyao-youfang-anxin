@@ -878,6 +878,10 @@ const translations: Record<string, TranslationEntry> = {
   "这里集中显示服药、漏服、不适和用药变更记录。": {
     en: "Medication-taking, missed-dose, discomfort and medication-change records are collected here.",
     ko: "복약, 미복용, 불편 증상과 약 변경 기록을 이곳에 모아 표시합니다."
+  },
+  "这里只显示近 7 天明确记录为“没有服用”的漏服记录。": {
+    en: "This shows only missed-dose entries explicitly recorded as not taken in the past seven days.",
+    ko: "최근 7일 동안 ‘복용하지 않음’으로 명확히 기록된 미복용 항목만 표시합니다."
   }
 };
 

@@ -198,7 +198,7 @@ export function AppShell() {
   }, [sessionAccountId, role]);
 
   useEffect(() => {
-    const active = role !== "admin" && tapToReadEnabled;
+    const active = role === "elder" && tapToReadEnabled;
     document.body.classList.toggle("tap-to-read-active", active);
     return () => {
       document.body.classList.remove("tap-to-read-active");
@@ -226,7 +226,7 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (role === "admin" || !tapToReadEnabled) return;
+    if (role !== "elder" || !tapToReadEnabled) return;
     const handleTapToRead = (event: MouseEvent) => {
       if (event.button !== 0) return;
       if (isTapToReadExcluded(event.target)) return;
@@ -309,7 +309,7 @@ export function AppShell() {
       : role === "family"
         ? tr("家属端 · 协同照护")
         : tr("后台管理端 · 系统管理");
-  const tapToReadActive = role !== "admin" && tapToReadEnabled;
+  const tapToReadActive = role === "elder" && tapToReadEnabled;
 
   function toggleTapToRead() {
     setTapToReadEnabled((current) => {
@@ -353,7 +353,7 @@ export function AppShell() {
       </NavLink>
     ));
   const sidebarAssist =
-    role !== "admin" ? (
+    role === "elder" ? (
       <section
         className="sidebar-assist-group"
         aria-label={tr("辅助功能")}
@@ -573,7 +573,7 @@ export function AppShell() {
                 <Mic size={20} aria-hidden="true" />
               </button>
             ) : null}
-            {role !== "admin" ? (
+            {role === "elder" ? (
               <button
                 type="button"
                 className={`icon-btn tap-to-read-mobile ${

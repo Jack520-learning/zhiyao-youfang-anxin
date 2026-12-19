@@ -2347,6 +2347,7 @@ export function ProfilePage() {
               <MedicationAdherenceCard
                 report={adherenceReport}
                 timeZone={profile.timeZone}
+                recordOnly
                 onOpenMedication={(medicationId) =>
                   navigate(`/medications/${medicationId}`)
                 }
@@ -2713,16 +2714,6 @@ export function ProfilePage() {
             <LogOut size={19} aria-hidden="true" />
             退出当前账号
           </button>
-        </div>
-        <div className="form-grid" style={{ marginTop: "var(--space-section)" }}>
-          {contacts.map((contact, index) => (
-            <div className="card card-pad card-soft" key={contact.id}>
-              <strong>
-                {displayContactName(index)} · {tr(contact.relation)}
-              </strong>
-              <p style={{ marginTop: 4, color: "var(--muted)" }}>{contact.phone}</p>
-            </div>
-          ))}
         </div>
       </section>
 

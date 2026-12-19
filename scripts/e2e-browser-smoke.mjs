@@ -3,7 +3,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  rmSync
+  rmSync,
+  writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +22,14 @@ const profileDir = mkdtempSync(
 );
 const downloadDir = join(profileDir, "downloads");
 mkdirSync(downloadDir, { recursive: true });
+const medicationPhotoPath = join(
+  profileDir,
+  "medicine-box.svg"
+);
+writeFileSync(
+  medicationPhotoPath,
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#e5f0e9"/><rect x="30" y="24" width="180" height="112" rx="16" fill="#ffffff" stroke="#215a46" stroke-width="4"/><text x="120" y="88" text-anchor="middle" font-family="Arial" font-size="24" fill="#215a46">MEDICINE</text></svg>'
+);
 const chrome = spawn(
   chromePath,
   [
@@ -756,6 +765,7 @@ async function main() {
     discomfortHistory: Boolean(document.querySelector(".home-page .discomfort-history-block")),
     changeLog: Boolean(document.querySelector(".home-page .medication-change-list")),
     adherenceFunction: Boolean(document.querySelector(".today-function-stack .adherence-card")),
+    adherenceSummary: Boolean(document.querySelector(".today-function-stack .adherence-stats")),
     discomfortFunction: Boolean(document.querySelector(".today-function-stack .discomfort-record-card")),
     discomfortForm: Boolean(document.querySelector(".today-function-stack .discomfort-symptom-grid"))
   })`);
@@ -766,6 +776,7 @@ async function main() {
       !movedHomeSections.discomfortHistory &&
       !movedHomeSections.changeLog &&
       movedHomeSections.adherenceFunction &&
+      movedHomeSections.adherenceSummary &&
       movedHomeSections.discomfortFunction &&
       movedHomeSections.discomfortForm,
     `今日页应保留功能入口，但不应重复显示详细记录：${JSON.stringify(
@@ -816,11 +827,11 @@ async function main() {
     8000
   );
   const profileRecordOnly = await client.evaluate(
-    "document.querySelector('.profile-health-records .discomfort-symptom-grid') === null"
+    "document.querySelector('.profile-health-records .discomfort-symptom-grid') === null && document.querySelector('.profile-health-records .adherence-stats') === null"
   );
   assert(
     profileRecordOnly,
-    "我的页只显示不适记录，不应重复显示录入表单"
+    "我的页只显示记录，不应重复显示录入表单和统计概览"
   );
   record("详细健康记录只在我的页显示", true);
 
@@ -1052,8 +1063,19 @@ async function main() {
     "document.querySelector('#camera-title')?.textContent?.includes('拍清药盒或说明书上的药名和规格') === true",
     5000
   );
-  await clickSelector("button[aria-label='关闭相机']");
+  await client.uploadFile(
+    "input[aria-label^='从相册选择']",
+    medicationPhotoPath
+  );
+  await waitFor(
+    "document.querySelector('.medication-source-photo')?.complete === true && document.querySelector('.medication-source-photo')?.naturalWidth > 0 && document.querySelector('.medication-source-photo')?.src.startsWith('data:image/')",
+    10000
+  );
+  const elderMedicationPhotoSrc = await client.evaluate(
+    "document.querySelector('.medication-source-photo')?.src || ''"
+  );
   record("用药详情可打开补拍原图入口", true);
+  record("用药详情保存并显示真实上传药盒原图", true);
   await clickText("大约够 1 周", ".supply-quick-options button");
   await waitFor(
     "document.body.innerText.includes('当前余量：7 次')",
@@ -1829,6 +1851,20 @@ async function main() {
     8000
   );
   record("家属端可添加并绑定紧急联系人", true);
+  const duplicateContactRemoved = await client.evaluate(`(() => {
+    const management = [...document.querySelectorAll("section.card")].find(
+      (section) => section.querySelector("h2")?.textContent?.trim() === "数据管理"
+    );
+    return Boolean(
+      management &&
+      !management.innerText.includes("13800000001")
+    );
+  })()`);
+  assert(
+    duplicateContactRemoved,
+    "数据管理区域不应重复显示紧急联系人卡片"
+  );
+  record("家属端联系人只在紧急联系人区域显示", true);
 
   mkdirSync(downloadDir, { recursive: true });
   const downloadsBeforeExport =
@@ -1938,6 +1974,22 @@ async function main() {
     "document.body.innerText.includes('我下午去复诊') && document.body.innerText.includes('晚上七点吃药')",
     20000
   );
+  const repeatedContactActionRemoved = await client.evaluate(
+    "document.querySelector('.family-alert-actions a[href^=\"tel:\"]') === null"
+  );
+  assert(
+    repeatedContactActionRemoved,
+    "家属异常提醒卡片不应重复显示“立即联系”联系人按钮"
+  );
+  record("家属端异常提醒已移除重复联系联系人按钮", true);
+  const familyTapToReadHidden = await client.evaluate(
+    "document.querySelector('[data-tap-read-toggle]') === null && document.body.classList.contains('tap-to-read-active') === false"
+  );
+  assert(
+    familyTapToReadHidden,
+    "家属端不应显示或启用点读功能"
+  );
+  record("家属端已移除点读入口及点击朗读行为", true);
   await navigate("/today");
   await waitFor(
     "location.pathname === '/family'",
@@ -1995,7 +2047,31 @@ async function main() {
       !familyMedicationText.includes("输入药名加药"),
     "家属端用药摘要不应出现老人端加药操作"
   );
-  record("家属端风险页和只读用药摘要正确", true);
+  await clickText("查看", ".medication-card button");
+  await waitFor(
+    "location.pathname.startsWith('/medications/') && document.querySelector('.medication-source-photo')?.complete === true && document.querySelector('.medication-source-photo')?.naturalWidth > 0",
+    8000
+  );
+  const familyMedicationPhotoSrc = await client.evaluate(
+    "document.querySelector('.medication-source-photo')?.src || ''"
+  );
+  assert(
+    familyMedicationPhotoSrc &&
+      familyMedicationPhotoSrc === elderMedicationPhotoSrc,
+    "家属端药品详情应同步显示老人端拍照保存的真实药盒原图"
+  );
+  const familyDetailText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    familyDetailText.includes("检查当前用药风险") &&
+      !familyDetailText.includes("删除这个药") &&
+      !familyDetailText.includes("更新剩余药量") &&
+      !familyDetailText.includes("说错了，我来改") &&
+      !familyDetailText.includes("补拍原图"),
+    "家属端药品详情应保留查看与风险核查，但不应出现老人专属编辑操作"
+  );
+  record("家属端风险页、真实药盒原图和只读用药摘要正确", true);
 
   await navigate("/multi-drug");
   await fillSelector(

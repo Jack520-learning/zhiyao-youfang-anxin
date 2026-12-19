@@ -2792,8 +2792,7 @@ export const useAppStore = create<AppStore>()(
             ? visibleMedications.map((medication) => ({
                 ...medication,
                 source: {
-                  ...medication.source,
-                  imageDataUrl: undefined
+                  ...medication.source
                 }
               }))
             : [],

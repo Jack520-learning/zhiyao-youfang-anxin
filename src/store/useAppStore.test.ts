@@ -164,7 +164,7 @@ describe("device accessibility preferences", () => {
     );
   });
 
-  it("keeps the original medicine photo when a cloud summary omits image data", () => {
+  it("shares the original medicine photo with the family portal and keeps it after sync", () => {
     const initial = createInitialState({
       role: "elder",
       familyCode: "IMG888"
@@ -205,7 +205,27 @@ describe("device accessibility preferences", () => {
       useAppStore.getState().getCloudSnapshot();
     expect(
       snapshot.medications[0].source.imageDataUrl
-    ).toBeUndefined();
+    ).toBe(originalPhoto);
+    useAppStore.getState().mergeFamilySummary({
+      ...snapshot,
+      updatedAt: "2026-12-19T00:10:00.000Z"
+    });
+    expect(
+      useAppStore
+        .getState()
+        .medications.find(
+          (item) => item.id === medication.id
+        )?.source.imageDataUrl
+    ).toBe(originalPhoto);
+
+    const familyInitial = createInitialState({
+      role: "family",
+      familyCode: "IMG888"
+    });
+    useAppStore.setState({
+      ...familyInitial,
+      hydrated: true
+    });
     useAppStore.getState().mergeFamilySummary({
       ...snapshot,
       updatedAt: "2026-12-19T00:10:00.000Z"

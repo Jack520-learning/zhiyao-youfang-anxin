@@ -411,7 +411,6 @@ export function MedicationsPage() {
       )}
       {!addMode && !readOnly ? (
         <div className="medication-risk-stack">
-          <ProactiveRiskPanel />
           <MedicationSupplyCard
             alerts={supplyAlerts}
             onOpenMedication={(medicationId) =>
@@ -420,6 +419,7 @@ export function MedicationsPage() {
             onRequestRefill={requestRefill}
             requestedMedicationIds={pendingRefillIds}
           />
+          <ProactiveRiskPanel />
         </div>
       ) : null}
     </div>

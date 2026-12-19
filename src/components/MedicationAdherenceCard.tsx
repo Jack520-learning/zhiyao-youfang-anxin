@@ -19,6 +19,7 @@ export function MedicationAdherenceCard({
   weeklySentence = false,
   onOpenMedication,
   showMissedRecords = true,
+  recordOnly = false,
   actionLabel,
   onAction
 }: {
@@ -28,6 +29,7 @@ export function MedicationAdherenceCard({
   weeklySentence?: boolean;
   onOpenMedication?: (medicationId: string) => void;
   showMissedRecords?: boolean;
+  recordOnly?: boolean;
   actionLabel?: string;
   onAction?: () => void;
 }) {
@@ -50,50 +52,71 @@ export function MedicationAdherenceCard({
   );
 
   return (
-    <section className="card card-pad adherence-card">
+    <section
+      className={`card card-pad adherence-card ${
+        recordOnly ? "is-record-only" : ""
+      }`}
+    >
       <div className="section-heading">
         <div>
           <h2>{tr(title)}</h2>
           <p>
-            {tr(
-              "按时指在计划时间前后 30 分钟内确认服用；未点击不会被直接算作漏服。"
-            )}
+            {recordOnly
+              ? tr(
+                  "这里只显示近 7 天明确记录为“没有服用”的漏服记录。"
+                )
+              : tr(
+                  "按时指在计划时间前后 30 分钟内确认服用；未点击不会被直接算作漏服。"
+                )}
           </p>
         </div>
-        <div className="adherence-rate" aria-label="按时服药比例">
-          <strong>
-            {report.onTimeRate === null ? "—" : `${report.onTimeRate}%`}
-          </strong>
-          <span>{tr("按时率")}</span>
-        </div>
+        {!recordOnly ? (
+          <div className="adherence-rate" aria-label="按时服药比例">
+            <strong>
+              {report.onTimeRate === null
+                ? "—"
+                : `${report.onTimeRate}%`}
+            </strong>
+            <span>{tr("按时率")}</span>
+          </div>
+        ) : null}
       </div>
-      {weeklySentence ? (
+      {weeklySentence && !recordOnly ? (
         <p className="weekly-summary-sentence">{report.weeklySentence}</p>
       ) : null}
-      <div className="adherence-stats">
-        <span>
-          {tr("该吃")} <strong>{report.dueDoses}</strong> {tr("次")}
-        </span>
-        <span>
-          {tr("吃了")} <strong>{report.taken}</strong> {tr("次")}
-        </span>
-        <span>
-          {tr("按时")} <strong>{report.onTime}</strong> {tr("次")}
-        </span>
-        <span>
-          {tr("明确漏服")} <strong>{report.missed}</strong> {tr("次")}
-        </span>
-        <span>
-          {tr("尚未确认")} <strong>{report.unconfirmed}</strong> {tr("次")}
-        </span>
-      </div>
-      {report.late || report.early ? (
-        <p className="field-hint">
-          {tr(
-            "已服药但未落在按时窗口内：偏晚 {late} 次，偏早 {early} 次。",
-            { late: report.late, early: report.early }
-          )}
-        </p>
+      {!recordOnly ? (
+        <>
+          <div className="adherence-stats">
+            <span>
+              {tr("该吃")} <strong>{report.dueDoses}</strong>{" "}
+              {tr("次")}
+            </span>
+            <span>
+              {tr("吃了")} <strong>{report.taken}</strong>{" "}
+              {tr("次")}
+            </span>
+            <span>
+              {tr("按时")} <strong>{report.onTime}</strong>{" "}
+              {tr("次")}
+            </span>
+            <span>
+              {tr("明确漏服")} <strong>{report.missed}</strong>{" "}
+              {tr("次")}
+            </span>
+            <span>
+              {tr("尚未确认")} <strong>{report.unconfirmed}</strong>{" "}
+              {tr("次")}
+            </span>
+          </div>
+          {report.late || report.early ? (
+            <p className="field-hint">
+              {tr(
+                "已服药但未落在按时窗口内：偏晚 {late} 次，偏早 {early} 次。",
+                { late: report.late, early: report.early }
+              )}
+            </p>
+          ) : null}
+        </>
       ) : null}
       {showMissedRecords && report.missedRecords.length ? (
         <div className="missed-dose-records">
