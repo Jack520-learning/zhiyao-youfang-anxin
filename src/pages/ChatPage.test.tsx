@@ -324,12 +324,61 @@ describe("ChatPage new conversation", () => {
       document.querySelector(".ai-voice-mode-hint")?.textContent
     ).toContain("自动识别方言");
     expect(
-      document.querySelector(".ai-voice-mode-guide")?.textContent
-    ).toContain("当前是不转文字");
+      document.querySelector(".ai-voice-mode-guide")
+    ).toBeNull();
+    expect(
+      document.querySelector(".ai-voice-status")?.textContent
+    ).toContain("已切换为不转文字");
     expect(
       String(speakSpy.mock.calls.at(-1)?.[0])
     ).toContain("已切换为不转文字");
 
+    await act(async () => root.unmount());
+  });
+
+  it("announces when automatic read-aloud is turned back on", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "READ99"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      profile: {
+        ...initial.profile,
+        voiceEnabled: false
+      },
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: false
+      }
+    });
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const enableButton =
+      document.querySelector<HTMLButtonElement>(
+        'button[aria-label="开启自动朗读"]'
+      );
+    expect(enableButton).not.toBeNull();
+    await act(async () => enableButton!.click());
+    expect(
+      useAppStore.getState().profile.voiceEnabled
+    ).toBe(true);
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain("自动朗读已开启");
+    expect(
+      document.querySelector(".ai-voice-status")?.textContent
+    ).toContain("自动朗读已开启");
     await act(async () => root.unmount());
   });
 
@@ -347,6 +396,9 @@ describe("ChatPage new conversation", () => {
         activeLearnedDialectId: undefined
       }
     });
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
       root.render(
@@ -373,6 +425,9 @@ describe("ChatPage new conversation", () => {
     expect(
       useAppStore.getState().preferences.chineseDialect
     ).toBe("sichuan");
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain("已把方言切换到四川话");
 
     const textarea =
       document.querySelector<HTMLTextAreaElement>(
@@ -2273,8 +2328,14 @@ describe("ChatPage guided page commands", () => {
       composerInput.compareDocumentPosition(modeDock) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
     await act(async () => chatModeButton!.click());
     expect(localStorage.getItem("zhiyao-chat-mode")).toBe("1");
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain("聊天模式已开启");
 
     const textarea =
       document.querySelector<HTMLTextAreaElement>(

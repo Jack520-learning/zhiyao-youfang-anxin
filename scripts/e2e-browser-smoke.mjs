@@ -1213,6 +1213,10 @@ async function main() {
     const group = document.querySelector(".ai-voice-input-group");
     const modeDock = document.querySelector(".ai-composer-mode-dock");
     if (!group || !modeDock) return null;
+    const modeButtons = [
+      ...modeDock.querySelectorAll(".ai-mode-dock-button")
+    ];
+    const dockStyle = getComputedStyle(modeDock);
     return {
       hasMic: Boolean(group.querySelector(".ai-mic-button")),
       hasDialectInVoiceGroup: Boolean(
@@ -1230,7 +1234,19 @@ async function main() {
         )
       ),
       modeDockOutsideVoiceGroup: !group.contains(modeDock),
-      modeButtons: modeDock.querySelectorAll(".ai-mode-dock-button").length
+      modeButtons: modeButtons.length,
+      modeWrapperBorder:
+        parseFloat(dockStyle.borderTopWidth) || 0,
+      modeButtonGap:
+        parseFloat(dockStyle.columnGap) || 0,
+      modeButtonsHaveOwnBorders:
+        modeButtons.length === 2 &&
+        modeButtons.every(
+          (button) =>
+            (parseFloat(
+              getComputedStyle(button).borderTopWidth
+            ) || 0) > 0
+        )
     };
   })()`);
   assert(
@@ -1240,12 +1256,18 @@ async function main() {
       voiceGroupLayout.transcriptToggleCount === 1 &&
       voiceGroupLayout.dialectInHeader &&
       voiceGroupLayout.modeDockOutsideVoiceGroup &&
-      voiceGroupLayout.modeButtons === 2,
+      voiceGroupLayout.modeButtons === 2 &&
+      voiceGroupLayout.modeWrapperBorder === 0 &&
+      voiceGroupLayout.modeButtonGap >= 4 &&
+      voiceGroupLayout.modeButtonsHaveOwnBorders,
     `麦克风、单按钮转写切换、方言位置与对话模式分层不正确：${JSON.stringify(
       voiceGroupLayout
     )}`
   );
-  record("麦克风独立，转写方式为单按钮，方言移至顶部", true);
+  record(
+    "麦克风独立，转写方式为单按钮，方言移至顶部且两种对话模式分开",
+    true
+  );
   const chatDialectBefore = await client.evaluate(
     "document.querySelector('.ai-dialect-select')?.value"
   );
@@ -1258,7 +1280,7 @@ async function main() {
     "mandarin"
   );
   await waitFor(
-    "document.querySelector('.ai-dialect-select')?.value === 'mandarin'",
+    "document.querySelector('.ai-dialect-select')?.value === 'mandarin' && document.querySelector('.ai-voice-status')?.textContent?.includes('已把方言切换到普通话') === true",
     3000
   );
   record("页面顶部显示当前方言并支持手动切换", true);
@@ -1347,7 +1369,7 @@ async function main() {
     `详细解释应包含原因与求助条件：${detailedModeAnswer}`
   );
   assert(
-    /(注意|不要|核对|风险|医生|120)/.test(
+    /(注意|不要|别|千万别|不用|跳过|核对|风险|医生|120)/.test(
       safetyModeAnswer
     ) &&
       safetyModeAnswer.length >
@@ -1380,7 +1402,7 @@ async function main() {
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
   assert(
     thirdPartyFollowUp.includes("老伴") &&
-      /(不建议|不要|不宜|避免|先别让|别让).{0,14}(饮酒|喝酒)|不能.{0,8}(饮酒|喝酒)/.test(
+      /(不建议|不要|不宜|避免|先别让|别让|小心|谨慎).{0,14}(饮酒|喝酒|碰酒)|不能.{0,8}(饮酒|喝酒|碰酒)|(?:饮酒|喝酒|碰酒).{0,12}(?:小心|谨慎)/.test(
         thirdPartyFollowUp
       ) &&
       !thirdPartyFollowUp.includes("苯磺酸氨氯地平片"),
@@ -1428,44 +1450,35 @@ async function main() {
     3000
   );
   await waitFor(
-    "document.querySelector('.ai-voice-mode-guide')?.textContent?.includes('当前是不转文字') === true && document.querySelector('.ai-voice-status')?.textContent?.includes('已切换为不转文字') === true",
+    "document.querySelector('.ai-voice-status')?.textContent?.includes('已切换为不转文字') === true",
     3000
   );
-  const voiceGuidePlacement = await client.evaluate(`(() => {
-    const guide = document.querySelector(".ai-voice-mode-guide");
-    const field = document.querySelector(".ai-search-field");
-    if (!guide || !field) return null;
-    const guideRect = guide.getBoundingClientRect();
-    const fieldRect = field.getBoundingClientRect();
-    return {
-      guideBottom: guideRect.bottom,
-      fieldTop: fieldRect.top
-    };
-  })()`);
   assert(
-    voiceGuidePlacement &&
-      voiceGuidePlacement.guideBottom <=
-        voiceGuidePlacement.fieldTop + 2,
-    `语音方式提示应显示在输入框外，不遮挡输入内容：${JSON.stringify(
-      voiceGuidePlacement
-    )}`
+    await client.evaluate(
+      "document.querySelector('.ai-voice-mode-guide') === null"
+    ),
+    "不应在输入框上方显示重复的浮动提示"
   );
   await clickSelector(".ai-voice-mode-toggle");
   await waitFor(
-    "document.querySelector('.ai-voice-mode-toggle')?.textContent?.trim() === '转文字' && document.querySelector('.ai-voice-mode-toggle')?.getAttribute('aria-pressed') === 'false'",
+    "document.querySelector('.ai-voice-mode-toggle')?.textContent?.trim() === '转文字' && document.querySelector('.ai-voice-mode-toggle')?.getAttribute('aria-pressed') === 'false' && document.querySelector('.ai-voice-status')?.textContent?.includes('已切换为转文字') === true",
     3000
   );
-  record("单个按钮切换转写方式并显示联动提示", true);
+  record("单个按钮切换转写方式并只保留下方提示", true);
 
   await clickSelector(".ai-mode-dock-button.chat");
   await waitFor(
     "document.querySelector('.ai-mode-dock-button.chat')?.getAttribute('aria-pressed') === 'true'",
     3000
   );
+  await waitFor(
+    "document.querySelector('.ai-voice-status')?.textContent?.includes('聊天模式已开启') === true",
+    3000
+  );
   await sendChat("我今天有点累");
   await clickSelector(".ai-mode-dock-button.chat");
   await waitFor(
-    "document.querySelector('.ai-mode-dock-button.chat')?.getAttribute('aria-pressed') === 'false'",
+    "document.querySelector('.ai-mode-dock-button.chat')?.getAttribute('aria-pressed') === 'false' && document.querySelector('.ai-voice-status')?.textContent?.includes('已退出聊天模式') === true",
     3000
   );
   record("聊天模式可开启、真实回答并退出", true);

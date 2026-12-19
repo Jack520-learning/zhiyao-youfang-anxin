@@ -621,8 +621,6 @@ export function ChatPage() {
         ? "voiceOnly"
         : "transcribe"
     );
-  const [voiceInputGuideOpen, setVoiceInputGuideOpen] =
-    useState(false);
   const [continuousVoiceEnabled, setContinuousVoiceEnabled] =
     useState(() => searchParams.get("wake") === "1");
   const [chatModeEnabled, setChatModeEnabled] = useState(
@@ -651,7 +649,6 @@ export function ChatPage() {
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
   const continuousBusyRef = useRef(false);
   const continuousRestartTimerRef = useRef(0);
-  const voiceInputGuideTimerRef = useRef(0);
   const sendingRef = useRef(sending);
   const speechBusyRef = useRef(false);
   const pendingHighRiskRef = useRef<{
@@ -678,7 +675,6 @@ export function ChatPage() {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       stopSpeaking();
-      window.clearTimeout(voiceInputGuideTimerRef.current);
       dragCleanupRef.current?.();
       conversationDragCleanupRef.current?.();
       document.body.classList.remove("chat-group-dragging");
@@ -820,6 +816,12 @@ export function ChatPage() {
             ? entry.name
             : undefined
       });
+      void announceControlPrompt(
+        tr(
+          "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+          { dialect: entry.name }
+        )
+      );
       return;
     }
     updatePreferences({
@@ -829,6 +831,22 @@ export function ChatPage() {
         ? {}
         : { customDialectName: undefined })
     });
+    const definition = CHINESE_DIALECTS.find(
+      (dialect) => dialect.id === value
+    );
+    const nextLabel =
+      definition
+        ? dialectDisplayLabel(definition)
+        : value === "custom"
+          ? preferences.customDialectName?.trim() ||
+            tr("自定义方言")
+          : tr("普通话");
+    void announceControlPrompt(
+      tr(
+        "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+        { dialect: nextLabel }
+      )
+    );
   }
 
   function selectVoiceInputMode(
@@ -841,25 +859,21 @@ export function ChatPage() {
     speech.clearError();
   }
 
-  function announceVoiceInputMode(
-    next: VoiceInputMode
-  ) {
-    const prompt = tr(
-      next === "voiceOnly"
-        ? "已切换为不转文字。您说完后会直接回答，并按当前方言朗读。"
-        : "已切换为转文字。您说完后会先显示成文字。"
-    );
+  function announceControlPrompt(
+    prompt: string
+  ): Promise<boolean> {
     setSpeechNotice(prompt);
     const latestState = useAppStore.getState();
     if (
       !latestState.profile.voiceEnabled ||
       !latestState.preferences.soundEnabled
     ) {
-      return;
+      return Promise.resolve(false);
     }
-    speechRunRef.current += 1;
+    const promptRunId = speechRunRef.current + 1;
+    speechRunRef.current = promptRunId;
     setSpeakingMessageId("");
-    void speakText(
+    return speakText(
       prompt,
       true,
       latestState.preferences.voiceMode,
@@ -868,7 +882,7 @@ export function ChatPage() {
         locale: activeLocale,
         dialect:
           activeLocale === "zh-CN"
-            ? activeDialect
+            ? getChineseDialect()
             : "mandarin",
         customDialectName:
           activeLocale === "zh-CN"
@@ -876,8 +890,26 @@ export function ChatPage() {
             : ""
       }
     ).then((started) => {
-      if (!started) setSpeechNotice(prompt);
+      if (
+        speechRunRef.current === promptRunId &&
+        !started
+      ) {
+        setSpeechNotice(prompt);
+      }
+      return started;
     });
+  }
+
+  function announceVoiceInputMode(
+    next: VoiceInputMode
+  ) {
+    void announceControlPrompt(
+      tr(
+        next === "voiceOnly"
+          ? "已切换为不转文字。您说完后会直接回答，并按当前方言朗读。"
+          : "已切换为转文字。您说完后会先显示成文字。"
+      )
+    );
   }
 
   function toggleVoiceInputMode() {
@@ -886,7 +918,6 @@ export function ChatPage() {
         ? "voiceOnly"
         : "transcribe";
     selectVoiceInputMode(next);
-    setVoiceInputGuideOpen(true);
     announceVoiceInputMode(next);
   }
 
@@ -1220,6 +1251,7 @@ export function ChatPage() {
   ]);
 
   useEffect(() => {
+    let cancelled = false;
     window.clearTimeout(continuousRestartTimerRef.current);
     if (!continuousVoiceEnabled) return;
     setVoiceInputMode("voiceOnly");
@@ -1230,15 +1262,38 @@ export function ChatPage() {
       );
       return;
     }
-    setSpeechNotice(
+    const prompt = tr(
       "连续语音对话已开启，请直接说话；停顿约 3 秒后会自动发送。"
     );
-    window.clearTimeout(continuousRestartTimerRef.current);
-    continuousRestartTimerRef.current = window.setTimeout(() => {
-      stopSpeaking();
-      scheduleContinuousListen(300);
-    }, 650);
+    setSpeechNotice(prompt);
+    const beginListening = () => {
+      if (cancelled || !continuousVoiceRef.current) return;
+      window.clearTimeout(continuousRestartTimerRef.current);
+      continuousRestartTimerRef.current =
+        window.setTimeout(() => {
+          if (
+            cancelled ||
+            !continuousVoiceRef.current
+          ) {
+            return;
+          }
+          stopSpeaking();
+          scheduleContinuousListen(300);
+        }, 300);
+    };
+    const latestState = useAppStore.getState();
+    const shouldReadPrompt =
+      latestState.profile.voiceEnabled &&
+      latestState.preferences.soundEnabled;
+    if (shouldReadPrompt) {
+      void announceControlPrompt(prompt).finally(
+        beginListening
+      );
+    } else {
+      beginListening();
+    }
     return () => {
+      cancelled = true;
       window.clearTimeout(continuousRestartTimerRef.current);
     };
   }, [continuousVoiceEnabled, speech.supported]);
@@ -1257,31 +1312,6 @@ export function ChatPage() {
   useEffect(() => {
     localStorage.setItem("chat-voice-input-mode", voiceInputMode);
   }, [voiceInputMode]);
-
-  useEffect(() => {
-    window.clearTimeout(
-      voiceInputGuideTimerRef.current
-    );
-    if (speech.listening || speech.processing) {
-      setVoiceInputGuideOpen(true);
-      return;
-    }
-    if (!voiceInputGuideOpen) return;
-    voiceInputGuideTimerRef.current =
-      window.setTimeout(
-        () => setVoiceInputGuideOpen(false),
-        7000
-      );
-    return () => {
-      window.clearTimeout(
-        voiceInputGuideTimerRef.current
-      );
-    };
-  }, [
-    speech.listening,
-    speech.processing,
-    voiceInputGuideOpen
-  ]);
 
   useEffect(() => {
     localStorage.setItem(
@@ -1357,17 +1387,23 @@ export function ChatPage() {
       continuousBusyRef.current = false;
       speech.cancel();
       stopSpeaking();
-      setSpeechNotice("已结束连续语音对话。");
+      setContinuousVoiceEnabled(false);
+      void announceControlPrompt(
+        tr("已结束连续语音对话。")
+      );
+      return;
     }
     setContinuousVoiceEnabled(next);
   }
 
   function setCompanionChatMode(enabled: boolean) {
     setChatModeEnabled(enabled);
-    setSpeechNotice(
-      enabled
-        ? "聊天模式已开启，您可以慢慢说，我在听。"
-        : "已退出聊天模式，有用药问题可以继续问我。"
+    void announceControlPrompt(
+      tr(
+        enabled
+          ? "聊天模式已开启，您可以慢慢说，我在听。"
+          : "已退出聊天模式，有用药问题可以继续问我。"
+      )
     );
   }
 
@@ -5293,7 +5329,9 @@ export function ChatPage() {
 
   function fillVoiceTranscript(transcript: string) {
     setInput(transcript);
-    setSpeechNotice("文字已填入输入框，可以修改后发送。");
+    void announceControlPrompt(
+      tr("文字已填入输入框，可以修改后发送。")
+    );
     window.setTimeout(() => {
       composerInputRef.current?.focus();
       composerInputRef.current?.setSelectionRange(
@@ -6052,6 +6090,10 @@ export function ChatPage() {
                   setSpeakingMessageId("");
                   setSpeechNotice("");
                   stopSpeaking();
+                } else {
+                  void announceControlPrompt(
+                    tr("自动朗读已开启。")
+                  );
                 }
               }}
             >
@@ -6833,7 +6875,6 @@ export function ChatPage() {
                       event.currentTarget.setPointerCapture(
                         event.pointerId
                       );
-                      setVoiceInputGuideOpen(true);
                       setSpeechNotice("");
                       stopSpeaking();
                       speech.start();
@@ -6895,30 +6936,6 @@ export function ChatPage() {
                       )}
                     </span>
                   </button>
-                  {voiceInputGuideOpen ||
-                  speech.listening ||
-                  speech.processing ? (
-                    <div
-                      className="ai-voice-mode-guide"
-                      role="status"
-                    >
-                      {speech.listening
-                        ? tr(
-                            voiceInputMode === "voiceOnly"
-                              ? "正在聆听，不转文字。说完会直接回答并朗读，旁边的按钮可以切换为转文字。"
-                              : "正在聆听，松开后转成文字。旁边的按钮可以切换为不转文字。"
-                          )
-                        : speech.processing
-                          ? tr(
-                              "正在识别刚才的话，请稍候…"
-                            )
-                          : tr(
-                              voiceInputMode === "voiceOnly"
-                                ? "当前是不转文字：说完直接回答，并按当前方言朗读。"
-                                : "当前是转文字：说完先把话显示到输入框。"
-                            )}
-                    </div>
-                  ) : null}
                   <span className="sr-only ai-voice-mode-hint">
                     {tr(
                       voiceInputMode === "voiceOnly"
@@ -7141,11 +7158,17 @@ export function ChatPage() {
                 ? speech.error
                 : wake.error
                   ? wake.error
-                  : speech.interim
-                    ? `正在听：${speech.interim}`
+                  : speech.processing
+                    ? tr("正在识别刚才的话，请稍候…")
                     : speech.listening
-                      ? "正在聆听，松开后结束"
-                      : ""}
+                      ? tr(
+                          voiceInputMode === "voiceOnly"
+                            ? "正在聆听，不转文字，松开后会直接回答并朗读。"
+                            : "正在聆听，松开后会先转成文字。"
+                        )
+                      : speech.interim
+                        ? `正在听：${speech.interim}`
+                        : ""}
             </div>
           </div>
         </div>
