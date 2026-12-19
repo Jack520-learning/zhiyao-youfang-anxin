@@ -18,6 +18,7 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
     "test": "vitest run",
+    "test:browser": "node scripts/e2e-browser-smoke.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },

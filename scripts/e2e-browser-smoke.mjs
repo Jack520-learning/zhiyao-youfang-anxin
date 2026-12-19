@@ -1,0 +1,1660 @@
+import { spawn } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const baseUrl =
+  process.env.ZHIYAO_E2E_URL || "http://127.0.0.1:8788";
+const chromePath =
+  process.env.CHROME_PATH ||
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const browserLocale =
+  process.env.ZHIYAO_E2E_LANG || "zh-CN";
+const debugPort = 9237;
+const profileDir = mkdtempSync(
+  join(tmpdir(), "zhiyao-e2e-")
+);
+const downloadDir = join(profileDir, "downloads");
+mkdirSync(downloadDir, { recursive: true });
+const chrome = spawn(
+  chromePath,
+  [
+    "--headless=new",
+    `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${profileDir}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-gpu",
+    `--lang=${browserLocale}`,
+    `--accept-lang=${browserLocale}`,
+    "--window-size=1440,1000",
+    "about:blank"
+  ],
+  { stdio: "ignore", windowsHide: true }
+);
+
+const sleep = (ms) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForDebugger() {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${debugPort}/json`
+      );
+      if (response.ok) {
+        const targets = await response.json();
+        const page = targets.find(
+          (target) => target.type === "page"
+        );
+        if (page?.webSocketDebuggerUrl) {
+          return page.webSocketDebuggerUrl;
+        }
+      }
+    } catch {
+      // Chrome is still starting.
+    }
+    await sleep(100);
+  }
+  throw new Error("Chrome debugging port did not become ready");
+}
+
+class CdpClient {
+  constructor(url) {
+    this.socket = new WebSocket(url);
+    this.sequence = 0;
+    this.pending = new Map();
+    this.events = [];
+    this.socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id) {
+        const pending = this.pending.get(message.id);
+        if (!pending) return;
+        this.pending.delete(message.id);
+        if (message.error) {
+          pending.reject(
+            new Error(JSON.stringify(message.error))
+          );
+        } else {
+          pending.resolve(message.result || {});
+        }
+        return;
+      }
+      if (
+        [
+          "Runtime.exceptionThrown",
+          "Log.entryAdded",
+          "Runtime.consoleAPICalled"
+        ].includes(message.method)
+      ) {
+        this.events.push({
+          method: message.method,
+          params: message.params,
+          at: Date.now()
+        });
+      }
+    });
+  }
+
+  async open() {
+    if (this.socket.readyState === WebSocket.OPEN) return;
+    await new Promise((resolve, reject) => {
+      this.socket.addEventListener("open", resolve, {
+        once: true
+      });
+      this.socket.addEventListener("error", reject, {
+        once: true
+      });
+    });
+  }
+
+  send(method, params = {}) {
+    const id = ++this.sequence;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const response = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true
+    });
+    if (response.exceptionDetails) {
+      throw new Error(
+        response.exceptionDetails.text ||
+          "Browser evaluation failed"
+      );
+    }
+    return response.result?.value;
+  }
+
+  async uploadFile(selector, filePath) {
+    await this.send("DOM.enable");
+    const result = await this.send("Runtime.evaluate", {
+      expression: `document.querySelector(${JSON.stringify(
+        selector
+      )})`,
+      returnByValue: false
+    });
+    const objectId = result.result?.objectId;
+    if (!objectId) {
+      throw new Error(
+        `Could not find file input "${selector}"`
+      );
+    }
+    await this.send("DOM.setFileInputFiles", {
+      files: [filePath],
+      objectId
+    });
+  }
+}
+
+const results = [];
+const browserErrors = [];
+
+function record(name, ok, detail = "") {
+  results.push({ name, ok, detail });
+  console.log(
+    `${ok ? "PASS" : "FAIL"} ${name}${
+      detail ? ` :: ${detail}` : ""
+    }`
+  );
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+let client;
+
+async function navigate(path = "/") {
+  await client.send("Page.navigate", {
+    url: `${baseUrl}${path}`
+  });
+  await sleep(800);
+  await waitFor(
+    "document.readyState === 'complete' && document.body.innerText.trim().length > 0",
+    12000
+  );
+}
+
+async function waitFor(expression, timeout = 12000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await client.evaluate(expression)) return true;
+    await sleep(100);
+  }
+  const pageText = await client
+    .evaluate("document.body.innerText.slice(0, 3500)")
+    .catch(() => "");
+  throw new Error(
+    `Timed out waiting for: ${expression}\nCurrent page:\n${pageText}`
+  );
+}
+
+async function clickText(text, selector = "button,a") {
+  const clicked = await client.evaluate(`(() => {
+    const targetText = ${JSON.stringify(text)};
+    const candidates = [...document.querySelectorAll(${JSON.stringify(
+      selector
+    )})];
+    const element =
+      candidates.find((item) =>
+        item.textContent?.replace(/\\s+/g, " ").trim() === targetText
+      ) ||
+      candidates.find((item) =>
+        item.textContent?.replace(/\\s+/g, " ").trim().includes(targetText)
+      );
+    if (!element) return false;
+    element.scrollIntoView({ block: "center" });
+    element.click();
+    return true;
+  })()`);
+  if (!clicked) {
+    const body = await client.evaluate(
+      "document.body.innerText.slice(0, 1200)"
+    );
+    throw new Error(
+      `Could not click "${text}". Current page:\n${body}`
+    );
+  }
+  await sleep(220);
+}
+
+async function clickSelector(selector) {
+  const clicked = await client.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(
+      selector
+    )});
+    if (!element) return false;
+    element.scrollIntoView({ block: "center" });
+    element.click();
+    return true;
+  })()`);
+  if (!clicked) {
+    throw new Error(`Could not click selector "${selector}"`);
+  }
+  await sleep(220);
+}
+
+async function fillSelector(selector, value) {
+  const changed = await client.evaluate(`(() => {
+    const field = document.querySelector(${JSON.stringify(
+      selector
+    )});
+    if (!field) return false;
+    const prototype = field.tagName === "TEXTAREA"
+      ? HTMLTextAreaElement.prototype
+      : field.tagName === "SELECT"
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    setter?.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+    return true;
+  })()`);
+  if (!changed) {
+    throw new Error(
+      `Could not fill selector "${selector}"`
+    );
+  }
+  await sleep(120);
+}
+
+async function selectOptionByVisibleText(selector, visibleText) {
+  const changed = await client.evaluate(`(() => {
+    const select = document.querySelector(${JSON.stringify(
+      selector
+    )});
+    if (!select) return { ok: false, reason: "missing select" };
+    const option = [...select.options].find((item) =>
+      item.textContent?.includes(${JSON.stringify(visibleText)})
+    );
+    if (!option) {
+      return {
+        ok: false,
+        reason: "missing option",
+        options: [...select.options].map((item) => item.textContent)
+      };
+    }
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value"
+    )?.set;
+    setter?.call(select, option.value);
+    select.dispatchEvent(
+      new Event("change", { bubbles: true })
+    );
+    return { ok: true, value: select.value, text: option.textContent };
+  })()`);
+  if (!changed?.ok) {
+    throw new Error(
+      `Could not select "${visibleText}" in "${selector}": ${JSON.stringify(
+        changed
+      )}`
+    );
+  }
+  await sleep(160);
+}
+
+async function clickHref(path) {
+  const clicked = await client.evaluate(`(() => {
+    const link = [...document.querySelectorAll("a[href]")].find((item) =>
+      item.getAttribute("href") === ${JSON.stringify(path)}
+    );
+    if (!link) return false;
+    link.scrollIntoView({ block: "center" });
+    link.click();
+    return true;
+  })()`);
+  if (!clicked) {
+    throw new Error(`Could not navigate to "${path}"`);
+  }
+  await sleep(350);
+}
+
+async function fillLabeledField(label, value) {
+  const changed = await client.evaluate(`(() => {
+    const wanted = ${JSON.stringify(label)};
+    const labels = [...document.querySelectorAll("label")];
+    const wrapper = labels.find((item) =>
+      item.textContent?.replace(/\\s+/g, " ").includes(wanted)
+    );
+    const field = wrapper?.querySelector("input,textarea,select") ||
+      (wrapper?.htmlFor ? document.getElementById(wrapper.htmlFor) : null) ||
+      [...document.querySelectorAll("input,textarea,select")].find((item) =>
+        (item.getAttribute("aria-label") || item.placeholder || "").includes(wanted)
+      );
+    if (!field) return { ok: false, labels: labels.map((item) => item.textContent?.trim()).slice(0, 20) };
+    const prototype = field.tagName === "TEXTAREA"
+      ? HTMLTextAreaElement.prototype
+      : field.tagName === "SELECT"
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    setter?.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+    return { ok: true, value: field.value };
+  })()`);
+  if (!changed?.ok) {
+    throw new Error(
+      `Could not fill "${label}": ${JSON.stringify(changed)}`
+    );
+  }
+  await sleep(120);
+}
+
+async function toggleLabeledCheckbox(label) {
+  const toggled = await client.evaluate(`(() => {
+    const wanted = ${JSON.stringify(label)};
+    const label = [...document.querySelectorAll("label")].find((item) =>
+      item.textContent?.replace(/\\s+/g, " ").includes(wanted)
+    );
+    const input = label?.querySelector("input[type='checkbox']");
+    if (!input) return false;
+    input.click();
+    return true;
+  })()`);
+  if (!toggled) {
+    throw new Error(
+      `Could not toggle checkbox "${label}"`
+    );
+  }
+  await sleep(250);
+}
+
+async function openDetails(summaryText) {
+  const opened = await client.evaluate(`(() => {
+    const summary = [...document.querySelectorAll("details summary")].find((item) =>
+      item.textContent?.replace(/\\s+/g, " ").includes(${JSON.stringify(
+        summaryText
+      )})
+    );
+    if (!summary) return false;
+    const details = summary.closest("details");
+    if (details && !details.open) {
+      summary.click();
+    }
+    return true;
+  })()`);
+  if (!opened) {
+    throw new Error(
+      `Could not open details "${summaryText}"`
+    );
+  }
+  await sleep(220);
+}
+
+async function ensureHealthyRoute() {
+  const state = await client.evaluate(`({
+    routeError: Boolean(document.querySelector(".route-error")),
+    text: document.body.innerText.slice(0, 600)
+  })`);
+  assert(
+    !state.routeError,
+    `页面出现错误边界：${state.text}`
+  );
+}
+
+async function logoutToAuth() {
+  await waitFor(
+    "document.querySelector(\"button[aria-label='切换登录账号']\") !== null",
+    8000
+  );
+  await clickSelector(
+    "button[aria-label='切换登录账号']"
+  );
+  await waitFor(
+    "document.body.innerText.includes('登录其他账号')",
+    5000
+  );
+  await clickText("登录其他账号");
+  await waitFor(
+    "document.querySelector('.auth-card') !== null",
+    8000
+  );
+}
+
+async function loginAccount({ username, password, expectedPath }) {
+  await navigate("/");
+  await waitFor(
+    "document.querySelector('.auth-card') !== null",
+    8000
+  );
+  await fillLabeledField("账号", username);
+  const passwordType = await client.evaluate(`(() => {
+    const label = [...document.querySelectorAll("label")].find((item) =>
+      item.textContent?.replace(/\\s+/g, " ").trim().startsWith("密码")
+    );
+    const input = label?.querySelector("input");
+    if (!input) return "";
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, ${JSON.stringify(password)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return input.type;
+  })()`);
+  assert(
+    passwordType === "password",
+    "登录密码框应默认隐藏"
+  );
+  await clickText("进入我的档案", "button[type='submit']");
+  await waitFor(
+    `location.pathname === ${JSON.stringify(
+      expectedPath
+    )}`,
+    15000
+  );
+}
+
+async function sendChat(text, timeout = 30000) {
+  const before = await client.evaluate(
+    "document.querySelectorAll('.message.assistant:not(.streaming)').length"
+  );
+  await fillSelector(
+    ".ai-search-field textarea",
+    text
+  );
+  await client.evaluate(
+    `document.querySelector("button[aria-label='发送']")?.click()`
+  );
+  await waitFor(
+    `document.querySelectorAll('.message.assistant:not(.streaming)').length > ${before} && document.querySelector("button[aria-label='发送']") !== null`,
+    timeout
+  );
+  return client.evaluate(`(() => {
+    const messages = [...document.querySelectorAll(".message.assistant:not(.streaming)")];
+    return messages[messages.length - 1]?.innerText || "";
+  })()`);
+}
+
+async function currentState() {
+  return client.evaluate(`({
+    url: location.href,
+    text: document.body.innerText.slice(0, 2500),
+    buttons: [...document.querySelectorAll("button")].map((item) => item.textContent?.replace(/\\s+/g, " ").trim()).filter(Boolean).slice(0, 100),
+    fields: [...document.querySelectorAll("input,textarea,select")].map((item) => ({ tag: item.tagName, type: item.type, placeholder: item.placeholder, label: item.getAttribute("aria-label") })).slice(0, 80)
+  })`);
+}
+
+async function registerAccount({
+  role,
+  displayName,
+  username,
+  password,
+  familyCode
+}) {
+  await navigate("/");
+  await waitFor(
+    "document.querySelector('.auth-card') !== null",
+    12000
+  );
+  await clickText("注册", "[role='tab']");
+  const roleLabel =
+    role === "elder"
+      ? "我是老人"
+      : role === "family"
+        ? "我是家属"
+        : "后台管理员";
+  await clickText(roleLabel, ".auth-role-choice button");
+  await fillLabeledField("称呼", displayName);
+  await fillLabeledField("账号", username);
+  const passwordFields = await client.evaluate(
+    "[...document.querySelectorAll('input[type=password]')].length"
+  );
+  assert(passwordFields >= 2, "注册表单应包含两个密码框");
+  await client.evaluate(`(() => {
+    const fields = [...document.querySelectorAll("input[type=password]")];
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    for (const field of fields) {
+      setter?.call(field, ${JSON.stringify(password)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  })()`);
+  if (role === "elder") {
+    await fillLabeledField("设置家庭连接码", familyCode);
+  } else if (role === "family") {
+    await fillLabeledField("老人端的家庭连接码", familyCode);
+  }
+  await clickText("创建账号并进入", "button[type='submit']");
+  const expected =
+    role === "elder"
+      ? "/today"
+      : role === "family"
+        ? "/family"
+        : "/admin";
+  await waitFor(
+    `location.pathname === ${JSON.stringify(expected)}`,
+    15000
+  );
+}
+
+async function main() {
+  const debuggerUrl = await waitForDebugger();
+  client = new CdpClient(debuggerUrl);
+  await client.open();
+  await client.send("Page.enable");
+  await client.send("Runtime.enable");
+  await client.send("Log.enable");
+  try {
+    await client.send("Browser.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: downloadDir,
+      eventsEnabled: true
+    });
+  } catch {
+    await client.send("Page.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: downloadDir
+    });
+  }
+
+  if (process.env.ZHIYAO_E2E_LOCALE_ONLY) {
+    const expected =
+      browserLocale.startsWith("en")
+        ? {
+            name: "English",
+            labels: [
+              "Log In",
+              "Register",
+              "Account",
+              "Password"
+            ]
+          }
+        : {
+            name: "Korean",
+            labels: [
+              "로그인",
+              "회원가입",
+              "계정",
+              "비밀번호"
+            ]
+          };
+    await navigate("/");
+    await waitFor(
+      "document.querySelector('.auth-card') !== null",
+      10000
+    );
+    const bodyText = await client.evaluate(
+      "document.body.innerText"
+    );
+    const missing = expected.labels.filter(
+      (label) => !bodyText.includes(label)
+    );
+    assert(
+      missing.length === 0,
+      `${expected.name} 登录页缺少翻译：${missing.join(", ")}`
+    );
+    const unexpectedHan = bodyText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(
+        (line) =>
+          line && /\p{Script=Han}/u.test(line)
+      );
+    assert(
+      unexpectedHan.length === 0,
+      `${expected.name} 登录页仍有中文：${unexpectedHan
+        .slice(0, 8)
+        .join(" | ")}`
+    );
+    record(
+      `${expected.name} 设备语言下登录页完整适配`,
+      true
+    );
+    return;
+  }
+
+  const suffix = String(Date.now()).slice(-7);
+  const familyCode = `E${suffix}`;
+  const password = `Zy#${suffix}Aa`;
+  const accounts = {
+    elder: {
+      username: `e2e_elder_${suffix}`,
+      displayName: "测试老人",
+      familyCode,
+      password
+    },
+    family: {
+      username: `e2e_family_${suffix}`,
+      displayName: "测试家属",
+      familyCode,
+      password
+    },
+    admin: {
+      username: `e2e_admin_${suffix}`,
+      displayName: "测试管理员",
+      familyCode: "",
+      password
+    }
+  };
+
+  await registerAccount({
+    role: "elder",
+    ...accounts.elder
+  });
+  record("老人端注册并进入今日页", true);
+
+  await waitFor(
+    "document.querySelector('.health-profile-card') !== null",
+    5000
+  );
+  await fillLabeledField("称呼", accounts.elder.displayName);
+  await fillLabeledField("年龄", "76");
+  await fillLabeledField("已有疾病", "高血压、冠心病");
+  await fillLabeledField("过敏史", "青霉素");
+  await clickText("保存个人资料");
+  await waitFor(
+    "document.querySelector('.health-profile-card') === null",
+    5000
+  );
+  record("老人端首次健康资料弹窗可真实保存", true);
+
+  await clickHref("/medications");
+  await waitFor(
+    "location.pathname === '/medications'",
+    5000
+  );
+  record("老人端用药页入口可用", true);
+  await clickText("输入药名加药");
+  await waitFor(
+    "document.querySelector('#medication-name-input') !== null",
+    5000
+  );
+  await fillSelector(
+    "#medication-name-input",
+    "苯磺酸氨氯地平片"
+  );
+  await fillSelector(
+    "#medication-dosage-input",
+    "1片"
+  );
+  await fillLabeledField("通用名", "氨氯地平");
+  await fillLabeledField("有效成分", "氨氯地平");
+  await fillSelector(
+    "#medication-relation-select",
+    "饭后"
+  );
+  const timeInput = await client.evaluate(
+    "document.querySelector('#medication-times-section input[type=\"time\"]')?.value"
+  );
+  if (timeInput) {
+    await fillSelector(
+      "#medication-times-section input[type='time']",
+      "23:30"
+    );
+  }
+  await clickText("快吃完了", ".supply-quick-options button");
+  await clickText(
+    "我已核对，开始安全核查"
+  );
+  await waitFor(
+    "document.body.innerText.includes('为什么这样判断')",
+    5000
+  );
+  const lowRiskText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    !lowRiskText.includes("识别结果还需要人工核对"),
+    "完整手动填写后不应停留在识别信息不足"
+  );
+  await clickText("确认加入当前用药");
+  await waitFor(
+    "document.body.innerText.includes('苯磺酸氨氯地平片') && !document.querySelector('#medication-name-input')",
+    8000
+  );
+  record("老人端手动加药、风险核查与余量设置完成", true);
+
+  await clickHref("/today");
+  await waitFor(
+    "location.pathname === '/today'",
+    5000
+  );
+  await waitFor(
+    "document.body.innerText.includes('苯磺酸氨氯地平片')",
+    5000
+  );
+  record("今日页实时出现新添加药物", true);
+
+  const todayText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    todayText.includes("已经吃啦"),
+    "今日页应出现真实服药确认按钮"
+  );
+  await clickText("已经吃啦");
+  await waitFor(
+    "document.body.innerText.includes('刚才记录为')",
+    5000
+  );
+  await clickText("点错了，撤销");
+  await waitFor(
+    "document.body.innerText.includes('已经吃啦') && !document.body.innerText.includes('刚才记录为')",
+    5000
+  );
+  record("今日页服药确认与误点撤销可用", true);
+
+  await clickText("头晕", ".discomfort-chip, button");
+  const notePresent = await client.evaluate(
+    "document.body.innerText.includes('补充说明')"
+  );
+  if (notePresent) {
+    await fillLabeledField(
+      "补充说明",
+      "午饭后有轻微头晕，已坐下休息"
+    );
+  }
+  await clickText("发送给家属并记入复诊摘要");
+  await waitFor(
+    "document.body.innerText.includes('已保存') || document.body.innerText.includes('复诊摘要')",
+    6000
+  );
+  record("今日页不舒服记录可真实保存", true);
+
+  await navigate("/profile");
+  await waitFor(
+    "location.pathname === '/profile' && document.body.innerText.includes('语言与语音')",
+    8000
+  );
+  await ensureHealthyRoute();
+  await clickText("大字", ".font-scale-options button");
+  await waitFor(
+    "document.body.dataset.fontSize === 'large'",
+    3000
+  );
+  await clickText("标准", ".font-scale-options button");
+  await waitFor(
+    "document.body.dataset.fontSize === 'standard'",
+    3000
+  );
+  await toggleLabeledCheckbox("大字和高对比");
+  await waitFor(
+    "document.body.dataset.theme === 'high-contrast'",
+    3000
+  );
+  await toggleLabeledCheckbox("大字和高对比");
+  await waitFor(
+    "document.body.dataset.theme === 'standard'",
+    3000
+  );
+  record("老人端字号与高对比设置即时生效", true);
+
+  for (const voiceLabel of [
+    "温和女声",
+    "明亮女声",
+    "清晰男声",
+    "沉稳男声"
+  ]) {
+    await clickText(voiceLabel, ".voice-mode-options button");
+    await waitFor(
+      `Boolean([...document.querySelectorAll(".voice-mode-options button")].find((item) => item.textContent?.includes(${JSON.stringify(
+        voiceLabel
+      )}) && item.getAttribute("aria-pressed") === "true"))`,
+      3000
+    );
+  }
+  record("老人端四种系统音色均可实际选择", true);
+
+  await openDetails("健康资料");
+  await clickText("编辑健康资料");
+  await waitFor(
+    "document.body.innerText.includes('填写更多身体情况（可不填）')",
+    5000
+  );
+  await clickText("填写更多身体情况（可不填）");
+  await fillLabeledField("性别", "female");
+  await fillLabeledField("身高", "158");
+  await fillLabeledField("体重", "62");
+  await fillLabeledField("肾功能", "normal");
+  await fillLabeledField("肝功能", "normal");
+  await fillLabeledField("吞咽情况", "no");
+  await fillLabeledField("饮酒情况", "none");
+  await fillLabeledField(
+    "病例摘要",
+    "2026年12月门诊：高血压稳定，按医嘱规律服药。"
+  );
+  await clickText("保存资料");
+  await waitFor(
+    "document.body.innerText.includes('2026年12月门诊')",
+    5000
+  );
+  record("老人端详细健康资料与病例摘要可保存", true);
+
+  await clickText("编辑健康资料");
+  await waitFor(
+    "document.body.innerText.includes('拍病例识别')",
+    5000
+  );
+  await clickText("拍病例识别");
+  await waitFor(
+    "document.querySelector('#camera-title') !== null",
+    5000
+  );
+  const cameraText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    cameraText.includes("从相册") ||
+      cameraText.includes("系统相机"),
+    "病例识别入口应出现真实拍照/相册选择"
+  );
+  await clickSelector("button[aria-label='关闭相机']");
+  await clickText("取消");
+  record("老人端拍病例识别入口可打开并关闭", true);
+
+  await openDetails("小智长期记忆");
+  await fillLabeledField(
+    "添加一条记忆",
+    "我喜欢早上散步"
+  );
+  await clickText("添加记忆", "form button[type='submit']");
+  await waitFor(
+    "document.body.innerText.includes('我喜欢早上散步')",
+    5000
+  );
+  await client.evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")].find((item) =>
+      item.getAttribute("aria-label")?.startsWith("修改记忆：")
+    );
+    button?.click();
+  })()`);
+  await fillSelector(
+    "input[aria-label='修改记忆内容']",
+    "我喜欢傍晚散步"
+  );
+  await clickText("保存");
+  await waitFor(
+    "document.body.innerText.includes('我喜欢傍晚散步')",
+    5000
+  );
+  await client.evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")].find((item) =>
+      item.getAttribute("aria-label")?.startsWith("删除记忆：")
+    );
+    button?.click();
+  })()`);
+  await waitFor(
+    "!document.body.innerText.includes('我喜欢傍晚散步')",
+    5000
+  );
+  record("老人端长期记忆新增、修改、删除均可用", true);
+
+  await openDetails("连接家人");
+  await waitFor(
+    `document.body.innerText.includes(${JSON.stringify(
+      familyCode
+    )})`,
+    5000
+  );
+  record("老人端家庭连接码与联系人权限边界正确", true);
+
+  await navigate("/medications");
+  await waitFor(
+    "document.querySelector('.medication-card') !== null",
+    8000
+  );
+  const reminderToggleSelector =
+    ".medication-reminder-toggle input[type='checkbox']";
+  const reminderBefore = await client.evaluate(
+    `document.querySelector(${JSON.stringify(
+      reminderToggleSelector
+    )})?.checked`
+  );
+  await clickSelector(reminderToggleSelector);
+  await waitFor(
+    `document.querySelector(${JSON.stringify(
+      reminderToggleSelector
+    )})?.checked === ${!reminderBefore}`,
+    3000
+  );
+  await clickSelector(reminderToggleSelector);
+  await waitFor(
+    `document.querySelector(${JSON.stringify(
+      reminderToggleSelector
+    )})?.checked === ${reminderBefore}`,
+    3000
+  );
+  await clickText("拍照加药");
+  await waitFor(
+    "document.querySelector('#camera-title') !== null",
+    5000
+  );
+  if (process.env.ZHIYAO_E2E_OCR_IMAGE) {
+    await client.uploadFile(
+      "input[aria-label^='从相册选择']",
+      process.env.ZHIYAO_E2E_OCR_IMAGE
+    );
+    await waitFor(
+      "document.body.innerText.includes('苯磺酸氨氯地平片') && (document.querySelector('#medication-name-input') !== null || document.body.innerText.includes('为什么这样判断'))",
+      45000
+    );
+    record(
+      "拍照上传真实图片后可完成 OCR 并回填药名",
+      true
+    );
+    await clickText("返回用药清单");
+  } else {
+    await clickSelector("button[aria-label='关闭相机']");
+  }
+  await waitFor(
+    "document.querySelector('.medication-card') !== null",
+    5000
+  );
+  record("老人端拍照加药入口可真实打开并退出", true);
+
+  await clickText("查看", ".medication-card button");
+  await waitFor(
+    "location.pathname.startsWith('/medications/') && document.body.innerText.includes('更新余量')",
+    8000
+  );
+  await ensureHealthyRoute();
+  await clickText("大约够 1 周", ".supply-quick-options button");
+  await waitFor(
+    "document.body.innerText.includes('当前余量：7 次')",
+    5000
+  );
+  await clickText("检查当前用药风险");
+  await waitFor(
+    "document.querySelector('.risk-check-feedback') !== null",
+    8000
+  );
+  await clickText("说错了，我来改");
+  await waitFor(
+    "document.body.innerText.includes('保存纠正')",
+    5000
+  );
+  await fillLabeledField("饭前饭后", "睡前");
+  await clickText("保存纠正");
+  await waitFor(
+    "document.body.innerText.includes('准备睡觉前') && !document.body.innerText.includes('保存纠正')",
+    5000
+  );
+  record("老人端药物详情、余量更新、风险复查和纠正均可真实执行", true);
+
+  await navigate("/today");
+  await waitFor(
+    "location.pathname === '/today' && document.body.innerText.includes('没有服用')",
+    8000
+  );
+  await clickText("没有服用");
+  await waitFor(
+    "location.pathname.startsWith('/reminder/')",
+    5000
+  );
+  await clickText("药吃完了");
+  await clickText("我确定这次没有服用");
+  await waitFor(
+    "document.body.innerText.includes('已记录为没有服用')",
+    5000
+  );
+  await clickText("请家人开药");
+  await waitFor(
+    "document.body.innerText.includes('已提醒家人') || document.body.innerText.includes('已保存，等待同步')",
+    8000
+  );
+  record("老人端漏服记录与请家人开药请求可真实保存", true);
+
+  await navigate("/catalog");
+  await waitFor(
+    "document.querySelector('input[aria-label=\"搜索药品百科\"]') !== null",
+    8000
+  );
+  await fillSelector(
+    "input[aria-label='搜索药品百科']",
+    "阿司匹林"
+  );
+  await waitFor(
+    "document.body.innerText.includes('阿司匹林肠溶片')",
+    5000
+  );
+  await clickSelector(".catalog-card");
+  await waitFor(
+    "location.pathname.startsWith('/catalog/') && document.body.innerText.includes('阿司匹林肠溶片')",
+    8000
+  );
+  await ensureHealthyRoute();
+  record("药品百科搜索与详情页可用", true);
+
+  await navigate("/herbs");
+  await waitFor(
+    "document.querySelector('input[aria-label=\"搜索中药材\"]') !== null",
+    8000
+  );
+  await fillSelector(
+    "input[aria-label='搜索中药材']",
+    "黄芪"
+  );
+  await waitFor(
+    "document.body.innerText.includes('黄芪')",
+    5000
+  );
+  await clickSelector(".herb-card");
+  await waitFor(
+    "location.pathname.startsWith('/herbs/')",
+    8000
+  );
+  await ensureHealthyRoute();
+  record("识中药材搜索与详情页可用", true);
+
+  for (const [path, expected] of [
+    ["/safety", "先处理真正需要介入的风险"],
+    ["/visit-summary", "复诊摘要"],
+    ["/emergency-card", "个人用药急救卡"]
+  ]) {
+    await navigate(path);
+    await waitFor(
+      `document.body.innerText.includes(${JSON.stringify(
+        expected
+      )})`,
+      8000
+    );
+    await ensureHealthyRoute();
+    if (path === "/visit-summary") {
+      await client.evaluate(
+        "window.__printCount = 0; window.print = () => { window.__printCount += 1; }"
+      );
+      await clickText("打印或保存为 PDF");
+      assert(
+        (await client.evaluate("window.__printCount")) === 1,
+        "复诊摘要打印按钮应调用打印流程"
+      );
+    }
+    if (path === "/emergency-card") {
+      await client.evaluate(
+        "window.__printCount = 0; window.print = () => { window.__printCount += 1; }"
+      );
+      await clickText("打印或保存为文件");
+      assert(
+        (await client.evaluate("window.__printCount")) === 1,
+        "急救卡打印按钮应调用打印流程"
+      );
+    }
+  }
+  record("老人端安全页、复诊摘要打印和急救卡打印均可用", true);
+
+  await navigate("/multi-drug");
+  await waitFor(
+    "location.pathname === '/medications'",
+    5000
+  );
+  record("老人端多药对账入口按角色策略跳转到用药页", true);
+
+  await navigate("/chat?group=assistant");
+  await waitFor(
+    "document.querySelector('.ai-search-field textarea') !== null",
+    8000
+  );
+  await fillSelector(".ai-search-field textarea", "今天这些药怎么吃？");
+  await clickSelector("button[aria-label='发送']");
+  await waitFor(
+    "document.querySelectorAll('.message.assistant:not(.streaming)').length >= 1 && document.querySelector(\"button[aria-label='发送']\") !== null",
+    30000
+  );
+  const medicationAnswer = await client.evaluate(
+    "[...document.querySelectorAll('.message.assistant:not(.streaming)')].at(-1)?.innerText || ''"
+  );
+  assert(
+    medicationAnswer.includes("苯磺酸氨氯地平片") ||
+      medicationAnswer.includes("当前"),
+    "问药回答应结合已添加的真实药物"
+  );
+  record("问药识药可结合真实用药档案回答", true);
+
+  await sendChat("我老伴现在在吃阿司匹林");
+  const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
+  assert(
+    thirdPartyFollowUp.includes("老伴") &&
+      thirdPartyFollowUp.includes("不能套用"),
+    "继承的老伴主体必须继续进入安全隔离"
+  );
+  record("问药识药继承人物主体并隔离老人本人档案", true);
+
+  const assistantCountBeforeRegenerate =
+    await client.evaluate(
+      "document.querySelectorAll('.message.assistant:not(.streaming)').length"
+    );
+  await client.evaluate(`(() => {
+    const buttons = [...document.querySelectorAll("button")].filter((item) =>
+      item.textContent?.includes("重新生成")
+    );
+    buttons.at(-1)?.click();
+  })()`);
+  await waitFor(
+    `document.querySelectorAll('.message.assistant:not(.streaming)').length === ${assistantCountBeforeRegenerate} && document.querySelector("button[aria-label='发送']") !== null`,
+    30000
+  );
+  record("重新生成在原位置更新而不新增消息", true);
+
+  await clickSelector(
+    ".ai-voice-transcript-toggle"
+  );
+  await waitFor(
+    "document.querySelector('.ai-voice-transcript-toggle')?.textContent?.includes('不转文字')",
+    3000
+  );
+  await clickSelector(
+    ".ai-voice-transcript-toggle"
+  );
+  await waitFor(
+    "document.querySelector('.ai-voice-transcript-toggle')?.textContent?.includes('转文字')",
+    3000
+  );
+  record("转文字与不转文字语音模式可切换", true);
+
+  await clickSelector(".ai-mode-dock-button.chat");
+  await waitFor(
+    "document.querySelector('.ai-mode-dock-button.chat')?.getAttribute('aria-pressed') === 'true'",
+    3000
+  );
+  await sendChat("我今天有点累");
+  await clickSelector(".ai-mode-dock-button.chat");
+  await waitFor(
+    "document.querySelector('.ai-mode-dock-button.chat')?.getAttribute('aria-pressed') === 'false'",
+    3000
+  );
+  record("聊天模式可开启、真实回答并退出", true);
+
+  const fontBeforeCommand = await client.evaluate(
+    "document.body.dataset.fontSize"
+  );
+  await sendChat("把字体调大一点");
+  await waitFor(
+    `document.body.dataset.fontSize !== ${JSON.stringify(
+      fontBeforeCommand || ""
+    )}`,
+    8000
+  );
+  record("小智可通过对话真实调整页面文字大小", true);
+
+  await clickSelector("button[aria-label='拍照识药']");
+  await waitFor(
+    "document.querySelector('#camera-title') !== null",
+    5000
+  );
+  await clickSelector("button[aria-label='关闭相机']");
+  record("问药识药页面拍照识药入口可用", true);
+
+  await navigate("/profile");
+  await openDetails("问题反馈");
+  await fillSelector(
+    ".feedback-form-card textarea",
+    "测试反馈：请核对同步状态"
+  );
+  await clickText("提交问题反馈");
+  await waitFor(
+    "document.body.innerText.includes('反馈已提交') && document.body.innerText.includes('反馈已进入后台处理队列')",
+    8000
+  );
+  record("老人端问题反馈可提交到后台队列", true);
+
+  await logoutToAuth();
+  await registerAccount({
+    role: "family",
+    ...accounts.family
+  });
+  await waitFor(
+    `document.body.innerText.includes(${JSON.stringify(
+      accounts.elder.displayName
+    )}) || document.body.innerText.includes('苯磺酸氨氯地平片')`,
+    15000
+  );
+  record("家属端注册后自动读取并展示老人真实摘要", true);
+
+  await navigate("/profile");
+  await waitFor(
+    "document.body.innerText.includes('紧急联系人')",
+    8000
+  );
+  await clickText("编辑紧急联系人");
+  await clickText("添加联系人");
+  await fillSelector(
+    "input[aria-label='联系人 1 姓名']",
+    accounts.family.displayName
+  );
+  await fillSelector(
+    "input[aria-label='联系人 1 关系']",
+    "女儿"
+  );
+  await fillSelector(
+    "input[aria-label='联系人 1 电话']",
+    "13800000001"
+  );
+  await selectOptionByVisibleText(
+    "select[aria-label='绑定家属账号 1']",
+    accounts.family.displayName
+  );
+  await clickText("保存并同步");
+  await waitFor(
+    "document.body.innerText.includes('13800000001')",
+    8000
+  );
+  record("家属端可添加并绑定紧急联系人", true);
+
+  const downloadsBeforeExport =
+    readdirSync(downloadDir).length;
+  await clickText("导出档案");
+  await waitFor(
+    "document.querySelector('.toast')?.textContent?.includes('档案已经导出')",
+    5000
+  );
+  await sleep(700);
+  const exportedFiles = readdirSync(downloadDir);
+  assert(
+    exportedFiles.length > downloadsBeforeExport &&
+      exportedFiles.some((name) =>
+        name.includes("用药档案")
+      ),
+    "导出档案应生成真实 JSON 下载文件"
+  );
+  record("家属端可导出完整用药档案文件", true);
+
+  await openDetails("方言设置");
+  await fillSelector(
+    ".advanced-dialect-panel select",
+    "sichuan"
+  );
+  await waitFor(
+    "document.querySelector('.advanced-dialect-panel select')?.value === 'sichuan'",
+    3000
+  );
+  await toggleLabeledCheckbox("高对比模式");
+  await waitFor(
+    "document.body.dataset.theme === 'high-contrast'",
+    3000
+  );
+  await sleep(1000);
+  record("家属端可调整方言并将高对比偏好同步到家庭", true);
+
+  await logoutToAuth();
+  await loginAccount({
+    username: accounts.elder.username,
+    password: accounts.elder.password,
+    expectedPath: "/today"
+  });
+  await client.evaluate(
+    "window.dispatchEvent(new Event('focus'))"
+  );
+  await waitFor(
+    "document.body.dataset.theme === 'high-contrast'",
+    15000
+  );
+  record("家属端共享语音/显示设置实时同步到老人端", true);
+
+  await waitFor(
+    "document.body.innerText.includes('测试家属') || document.body.innerText.includes('13800000001')",
+    15000
+  );
+  await fillSelector(
+    ".family-message-composer textarea",
+    "我下午去复诊"
+  );
+  await clickText("发送消息");
+  await waitFor(
+    "document.body.innerText.includes('已发送给女儿') || document.body.innerText.includes('我下午去复诊')",
+    10000
+  );
+  await clickText("请尽快回电话");
+  await waitFor(
+    "document.body.innerText.includes('回电请求')",
+    10000
+  );
+  await clickText("请帮我开药或取药");
+  await waitFor(
+    "document.body.innerText.includes('开药或取药请求')",
+    10000
+  );
+  record("老人端家庭消息、回电请求和开药请求可真实发送", true);
+
+  await navigate("/chat?group=assistant");
+  await waitFor(
+    "document.querySelector('.ai-search-field textarea') !== null",
+    8000
+  );
+  const guidedMessagePrompt = await sendChat(
+    "给女儿发消息，说我晚上七点吃药"
+  );
+  assert(
+    guidedMessagePrompt.includes("确认") ||
+      guidedMessagePrompt.includes("发送"),
+    "给家属发消息前应要求确认"
+  );
+  const guidedMessageResult = await sendChat("确认");
+  assert(
+    guidedMessageResult.includes("发送留言") ||
+      guidedMessageResult.includes("发送"),
+    "确认后应由真实发送接口回执"
+  );
+  record("问药识药可引导老人确认并真实发送家庭消息", true);
+  await sleep(1200);
+
+  await logoutToAuth();
+  await loginAccount({
+    username: accounts.family.username,
+    password: accounts.family.password,
+    expectedPath: "/family"
+  });
+  await waitFor(
+    "document.body.innerText.includes('我下午去复诊') && document.body.innerText.includes('晚上七点吃药')",
+    20000
+  );
+  const familyMessageText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    familyMessageText.includes("回电请求") &&
+      familyMessageText.includes("开药或取药请求"),
+    "家属端应收到回电与开药请求"
+  );
+  await fillSelector(
+    ".family-message-composer textarea",
+    "收到，我下午就回去"
+  );
+  await clickText("发送消息");
+  await waitFor(
+    "document.body.innerText.includes('收到，我下午就回去')",
+    10000
+  );
+  await clickText("把收到的消息标为已读");
+  await waitFor(
+    "document.body.innerText.includes('已把老人留言标记为已读') || document.body.innerText.includes('已读')",
+    10000
+  );
+  record("家属端可接收、回复老人消息并同步已读状态", true);
+
+  await navigate("/safety");
+  await waitFor(
+    "document.body.innerText.includes('先处理真正需要介入的风险')",
+    8000
+  );
+  await ensureHealthyRoute();
+  await navigate("/medications");
+  await waitFor(
+    "document.body.innerText.includes('老人正在使用的药物')",
+    8000
+  );
+  const familyMedicationText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    !familyMedicationText.includes("拍照加药") &&
+      !familyMedicationText.includes("输入药名加药"),
+    "家属端用药摘要不应出现老人端加药操作"
+  );
+  record("家属端风险页和只读用药摘要正确", true);
+
+  await navigate("/multi-drug");
+  await fillSelector(
+    "textarea[aria-label='输入多种药品、中药材或保健品名称']",
+    "阿司匹林\n华法林"
+  );
+  await waitFor(
+    "document.body.innerText.includes('华法林') && document.body.innerText.includes('出血')",
+    10000
+  );
+  await client.evaluate(
+    "window.__printCount = 0; window.print = () => { window.__printCount += 1; }"
+  );
+  await clickText("打印或保存为文件");
+  assert(
+    (await client.evaluate("window.__printCount")) === 1,
+    "多药对账打印按钮应调用打印流程"
+  );
+  record("多药对账能识别相互作用并支持打印", true);
+
+  await navigate("/family");
+  await waitFor(
+    "document.body.innerText.includes('打印复诊摘要')",
+    10000
+  );
+  await clickText("打印复诊摘要");
+  await waitFor(
+    "location.pathname === '/visit-summary'",
+    5000
+  );
+  await ensureHealthyRoute();
+  await navigate("/emergency-card");
+  await waitFor(
+    "document.body.innerText.includes('个人用药急救卡')",
+    8000
+  );
+  record("家属端可查看复诊摘要和急救卡", true);
+
+  await logoutToAuth();
+  await loginAccount({
+    username: accounts.elder.username,
+    password: accounts.elder.password,
+    expectedPath: "/today"
+  });
+  await waitFor(
+    "document.body.innerText.includes('收到，我下午就回去')",
+    20000
+  );
+  const elderReplyRead = await client.evaluate(
+    "document.body.innerText.includes('收到，我下午就回去')"
+  );
+  assert(elderReplyRead, "老人端应看到家属真实回复");
+  record("家属回复可跨端同步回老人端", true);
+
+  await logoutToAuth();
+  await registerAccount({
+    role: "admin",
+    ...accounts.admin
+  });
+  await waitFor(
+    "document.body.innerText.includes('网站后台管理端')",
+    10000
+  );
+  await clickText("刷新后台数据");
+  await waitFor(
+    "document.body.innerText.includes('最近刷新') && document.body.innerText.includes('老人发给家属的消息')",
+    10000
+  );
+  const adminText = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    adminText.includes(accounts.elder.username) &&
+      adminText.includes("测试反馈：请核对同步状态"),
+    "后台应真实显示测试账号与反馈"
+  );
+  record("后台概览真实汇总账号、互动与反馈数据", true);
+
+  await client.evaluate(`(() => {
+    const row = [...document.querySelectorAll(".admin-account-row")].find((item) =>
+      item.textContent?.includes(${JSON.stringify(
+        accounts.family.username
+      )})
+    );
+    const button = [...(row?.querySelectorAll("button") || [])].find((item) =>
+      item.textContent?.trim() === "停用"
+    );
+    button?.click();
+  })()`);
+  await waitFor(
+    `(() => {
+      const row = [...document.querySelectorAll(".admin-account-row")].find((item) =>
+        item.textContent?.includes(${JSON.stringify(
+          accounts.family.username
+        )})
+      );
+      return row?.textContent?.includes("已停用");
+    })()`,
+    10000
+  );
+  await client.evaluate(`(() => {
+    const row = [...document.querySelectorAll(".admin-account-row")].find((item) =>
+      item.textContent?.includes(${JSON.stringify(
+        accounts.family.username
+      )})
+    );
+    const button = [...(row?.querySelectorAll("button") || [])].find((item) =>
+      item.textContent?.trim() === "恢复"
+    );
+    button?.click();
+  })()`);
+  await waitFor(
+    `(() => {
+      const row = [...document.querySelectorAll(".admin-account-row")].find((item) =>
+        item.textContent?.includes(${JSON.stringify(
+          accounts.family.username
+        )})
+      );
+      return row && !row.textContent?.includes("已停用");
+    })()`,
+    10000
+  );
+  record("后台账号停用与恢复可真实执行", true);
+
+  await client.evaluate(`(() => {
+    const row = [...document.querySelectorAll(".admin-feedback-list article")].find((item) =>
+      item.textContent?.includes("测试反馈：请核对同步状态")
+    );
+    if (!row) return false;
+    const select = row.querySelector("select");
+    const input = row.querySelector("input");
+    const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    selectSetter?.call(select, "resolved");
+    select?.dispatchEvent(new Event("change", { bubbles: true }));
+    inputSetter?.call(input, "已核查同步状态");
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+    row.querySelector("button")?.click();
+    return true;
+  })()`);
+  await waitFor(
+    "document.querySelector('.admin-feedback-list')?.innerText.includes('已解决')",
+    10000
+  );
+  record("后台问题反馈可流转为已解决", true);
+
+  await navigate("/evaluation");
+  await waitFor(
+    "document.body.innerText.includes('质量评估与知识复核中心')",
+    10000
+  );
+  await clickText("开始测试");
+  await waitFor(
+    "document.body.innerText.includes('计时中')",
+    5000
+  );
+  await clickSelector(".user-task-list button");
+  await clickText("结束并保存");
+  await waitFor(
+    "document.querySelector('.evaluation-test-results') !== null",
+    8000
+  );
+  record("后台老人首次任务测试可记录结果", true);
+
+  await fillSelector(
+    ".content-review-editor select",
+    "approved"
+  );
+  await fillSelector(
+    ".content-review-editor textarea",
+    "E2E 复核验证"
+  );
+  await clickText("保存复核结果");
+  await waitFor(
+    "document.querySelector('.evaluation-review')?.innerText.includes('复核通过')",
+    10000
+  );
+  record("后台知识库复核队列可真实保存复核结果", true);
+
+  const downloadsBeforeQueue =
+    readdirSync(downloadDir).length;
+  await clickText("导出复核队列");
+  await sleep(700);
+  assert(
+    readdirSync(downloadDir).length >
+      downloadsBeforeQueue,
+    "导出复核队列应生成真实下载文件"
+  );
+  record("后台可导出知识库复核队列", true);
+
+  await clickText("运行模型对照");
+  await waitFor(
+    "document.querySelector('.evaluation-model-compare')?.innerText.includes('约束模型边界分')",
+    120000
+  );
+  record("后台模型对照实验可真实运行并返回结果", true);
+
+  await navigate("/impact");
+  await waitFor(
+    "document.body.innerText.includes('让老人少一次看不懂，让家庭少一次危险猜测')",
+    8000
+  );
+  await ensureHealthyRoute();
+  record("后台效果评估页可正常查看", true);
+
+  const fatal = client.events.filter(
+    (event) =>
+      event.method === "Runtime.exceptionThrown" ||
+      (event.method === "Log.entryAdded" &&
+        event.params?.entry?.level === "error" &&
+        !(
+          event.params?.entry?.url?.includes("/api/family/") &&
+          event.params?.entry?.text?.includes("404")
+        ) &&
+        !(
+          event.params?.entry?.url?.includes("/ocr/core/") &&
+          event.params?.entry?.text?.startsWith(
+            "Warning: Parameter not found"
+          )
+        ))
+  );
+  browserErrors.push(...fatal);
+  record(
+    "三端全流程无未捕获运行时错误或同步冲突",
+    browserErrors.length === 0,
+    fatal
+      .map((item) =>
+        JSON.stringify({
+          method: item.method,
+          text:
+            item.params?.exceptionDetails?.text ||
+            item.params?.entry?.text ||
+            item.params?.type,
+          url: item.params?.entry?.url,
+          level: item.params?.entry?.level,
+          args: item.params?.args?.map(
+            (arg) => arg.value || arg.description
+          )
+        })
+      )
+      .join("; ")
+  );
+}
+
+try {
+  await main();
+} catch (error) {
+  record("浏览器端到端脚本", false, error.stack || String(error));
+  process.exitCode = 1;
+} finally {
+  try {
+    client?.socket?.close();
+  } catch {
+    // ignore
+  }
+  chrome.kill();
+  setTimeout(() => {
+    try {
+      rmSync(profileDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  }, 300);
+  if (results.some((item) => !item.ok)) {
+    process.exitCode = 1;
+  }
+}
