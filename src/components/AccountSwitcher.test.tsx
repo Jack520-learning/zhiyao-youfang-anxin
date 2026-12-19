@@ -118,6 +118,9 @@ describe("AccountSwitcher", () => {
     expect(text).not.toContain("admin_account");
     expect(text).not.toContain("已失效账号");
     expect(text).not.toContain("后台管理端");
+    expect(
+      document.querySelector(".account-switcher > p")
+    ).toBeNull();
     const rows = Array.from(
       document.querySelectorAll(".account-switch-row")
     );
@@ -138,6 +141,16 @@ describe("AccountSwitcher", () => {
     const otherRow = rows.find(
       (row) => row !== activeRow
     )!;
+    expect(
+      activeRow.querySelector<HTMLButtonElement>(
+        ".account-switch-main"
+      )?.disabled
+    ).toBe(false);
+    expect(
+      otherRow.querySelector<HTMLButtonElement>(
+        ".account-switch-main"
+      )?.disabled
+    ).toBe(true);
     expect(
       Array.from(
         activeRow.querySelectorAll<HTMLButtonElement>(
@@ -177,7 +190,7 @@ describe("AccountSwitcher", () => {
     await act(async () => root.unmount());
   });
 
-  it("moves account action permissions to the newly switched current account", async () => {
+  it("keeps other account rows and switch controls visible but disabled", async () => {
     const root = createRoot(
       document.getElementById("root")!
     );
@@ -208,12 +221,12 @@ describe("AccountSwitcher", () => {
     });
 
     expect(useAppStore.getState().sessionAccountId).toBe(
-      "family-home"
+      "elder-current"
     );
     const activeRow = document.querySelector(
       ".account-switch-row.active"
     )!;
-    expect(activeRow.textContent).toContain("本家家属");
+    expect(activeRow.textContent).toContain("本家老人");
     expect(
       Array.from(
         activeRow.querySelectorAll<HTMLButtonElement>(
@@ -221,15 +234,20 @@ describe("AccountSwitcher", () => {
         )
       ).every((button) => !button.disabled)
     ).toBe(true);
-    const formerActiveRow = Array.from(
+    const disabledRow = Array.from(
       document.querySelectorAll(".account-switch-row")
     ).find((row) => row !== activeRow)!;
     expect(
       Array.from(
-        formerActiveRow.querySelectorAll<HTMLButtonElement>(
+        disabledRow.querySelectorAll<HTMLButtonElement>(
           ".account-delete-button"
         )
       ).every((button) => button.disabled)
+    ).toBe(true);
+    expect(
+      disabledRow.querySelector<HTMLButtonElement>(
+        ".account-switch-main"
+      )?.disabled
     ).toBe(true);
     await act(async () => root.unmount());
   });

@@ -6,7 +6,6 @@ import {
   loginServerAccount,
   prepareServerAssistantLogin,
   resetServerAccountPassword,
-  switchServerAccount,
   updateServerAccount
 } from "./accountApi";
 
@@ -145,43 +144,6 @@ describe("account service client", () => {
     );
     await vi.advanceTimersByTimeAsync(12000);
     await expectation;
-  });
-
-  it("switches to another linked family account without accepting an administrator password", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          token: "family-session",
-          account: {
-            id: "family-2",
-            username: "family2",
-            displayName: "家属二",
-            role: "family",
-            familyCode: "ABC123",
-            linkedFamilyCodes: ["ABC123"],
-            createdAt: "2026-01-01T00:00:00.000Z"
-          },
-          accounts: []
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await switchServerAccount("current-session", {
-      accountId: "family-2",
-      username: "family2"
-    });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/auth/switch",
-      expect.objectContaining({
-        body: JSON.stringify({
-          accountId: "family-2",
-          username: "family2"
-        })
-      })
-    );
   });
 
   it("uses the current session token when editing the signed-in account", async () => {

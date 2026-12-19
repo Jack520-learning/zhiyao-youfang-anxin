@@ -4757,11 +4757,10 @@ const server = createServer(async (request, response) => {
           error: "后台管理员账号需要单独登录，不能通过切换账号进入"
         });
       }
-      if (
-        target.id !== currentAccount.id &&
-        !accountsShareActiveFamily(currentAccount, target)
-      ) {
-        return json(response, 403, { error: "没有权限切换到该账号" });
+      if (target.id !== currentAccount.id) {
+        return json(response, 403, {
+          error: "不能直接切换到其他账号，请先退出当前账号再登录"
+        });
       }
       const token = issueSession(target.id);
       await saveDatabase();

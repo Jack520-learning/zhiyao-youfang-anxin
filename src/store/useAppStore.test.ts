@@ -1258,7 +1258,7 @@ describe("grouped conversations", () => {
   });
 });
 
-describe("family-scoped account switching", () => {
+describe("account switching and self-only management", () => {
   const makeAccount = (
     overrides: Partial<LocalAccount> &
       Pick<LocalAccount, "id" | "username" | "role">
@@ -1273,7 +1273,7 @@ describe("family-scoped account switching", () => {
     ...overrides
   });
 
-  it("only switches between linked family accounts and rejects administrator switches", async () => {
+  it("rejects direct switching to every other account while keeping the current session", async () => {
     const current = makeAccount({
       id: "elder-home",
       username: "elder_home",
@@ -1318,7 +1318,7 @@ describe("family-scoped account switching", () => {
       .getState()
       .switchAccount(otherFamily.id);
     expect(otherResult.ok).toBe(false);
-    expect(otherResult.error).toContain("当前家庭");
+    expect(otherResult.error).toContain("不能直接切换");
 
     const adminResult = await useAppStore
       .getState()
@@ -1329,10 +1329,11 @@ describe("family-scoped account switching", () => {
     const familyResult = await useAppStore
       .getState()
       .switchAccount(linkedFamily.id);
-    expect(familyResult.ok).toBe(true);
-    expect(useAppStore.getState().role).toBe("family");
+    expect(familyResult.ok).toBe(false);
+    expect(familyResult.error).toContain("不能直接切换");
+    expect(useAppStore.getState().role).toBe("elder");
     expect(useAppStore.getState().sessionAccountId).toBe(
-      linkedFamily.id
+      current.id
     );
   });
 

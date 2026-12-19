@@ -5876,6 +5876,12 @@ button.medication-card {
   text-align: left;
 }
 
+.account-switch-main:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
 .account-switch-row.active .account-switch-main {
   border-color: var(--primary);
   background: var(--primary-soft);

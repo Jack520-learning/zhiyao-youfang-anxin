@@ -2050,6 +2050,13 @@ async function main() {
         ...(modal?.querySelectorAll(".account-switch-row") || [])
       ].map((row) => ({
         active: row.classList.contains("active"),
+        mainDisabled:
+          row.querySelector(".account-switch-main")?.disabled ??
+          true,
+        mainLabel:
+          row
+            .querySelector(".account-switch-main")
+            ?.getAttribute("aria-label") || "",
         actions: [
           ...row.querySelectorAll(".account-delete-button")
         ].map((button) => ({
@@ -2060,6 +2067,8 @@ async function main() {
       return {
         text,
         rows,
+        explanationParagraphs:
+          modal?.querySelectorAll(":scope > p").length || 0,
         switchButtons:
           modal?.querySelectorAll(".account-switch-main")
             .length || 0
@@ -2085,26 +2094,26 @@ async function main() {
       initialSwitchState.rows
         .filter((row) => row.active)
         .every((row) =>
-          row.actions.every(
-            (action) => !action.disabled
-          )
+          !row.mainDisabled &&
+          row.actions.every((action) => !action.disabled)
         ) &&
       initialSwitchState.rows
         .filter((row) => !row.active)
         .every((row) =>
+          row.mainDisabled &&
+          row.mainLabel.includes("不能直接切换") &&
           row.actions.every(
             (action) =>
               action.disabled &&
-              action.label.includes(
-                "仅当前登录账号"
-              )
+              action.label.includes("仅当前登录账号")
           )
         ) &&
-      initialSwitchState.switchButtons === 2,
-    "编辑、查看密码和删除按钮应保留，但只允许当前登录账号使用"
+      initialSwitchState.switchButtons === 2 &&
+      initialSwitchState.explanationParagraphs === 0,
+    "顶部解释文字应移除，非当前账号的切换与三个操作按钮都应禁用"
   );
   record(
-    "切换账号显示家庭现存账号，账号管理按钮仅当前登录账号可用",
+    "非当前账号不可直接切换，其三个管理按钮也保持禁用",
     true
   );
   await client.evaluate(`(() => {

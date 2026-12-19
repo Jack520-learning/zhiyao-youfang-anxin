@@ -1066,6 +1066,10 @@ const translations: Record<string, TranslationEntry> = {
   "账号会话已失效，请重新登录后再修改": {
     en: "The account session has expired. Sign in again before editing.",
     ko: "계정 세션이 만료되었습니다. 다시 로그인한 후 수정하세요."
+  },
+  "不能直接切换到其他账号，请先退出当前账号再登录": {
+    en: "You cannot switch to another account here. Sign out of the current account and sign in again.",
+    ko: "여기서 다른 계정으로 전환할 수 없습니다. 현재 계정에서 로그아웃한 후 다시 로그인하세요."
   }
 };
 

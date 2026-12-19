@@ -1063,9 +1063,6 @@ export const useAppStore = create<AppStore>()(
         if (!currentAccount) {
           return { ok: false, error: "请先登录当前账号" };
         }
-        const activeFamilyCode = normalizeFamilyCode(
-          currentAccount.familyCode
-        );
         if (
           currentAccount.role === "admin" ||
           selectedAccount.role === "admin"
@@ -1075,16 +1072,11 @@ export const useAppStore = create<AppStore>()(
             error: "后台管理员账号需要单独登录，不能通过切换账号进入。"
           };
         }
-        if (
-          selectedAccount.id !== currentAccount.id &&
-          (!activeFamilyCode ||
-            !getLinkedFamilyCodes(selectedAccount).includes(
-              activeFamilyCode
-            ))
-        ) {
+        if (selectedAccount.id !== currentAccount.id) {
           return {
             ok: false,
-            error: "只能切换到当前家庭中已绑定的账号。"
+            error:
+              "不能直接切换到其他账号，请先退出当前账号再登录。"
           };
         }
         let serverSession: AccountSessionResponse | undefined;

@@ -36,9 +36,6 @@ export function AccountSwitcher({
   const sessionAccountId = useAppStore(
     (state) => state.sessionAccountId
   );
-  const switchAccount = useAppStore(
-    (state) => state.switchAccount
-  );
   const verifyAccountPassword = useAppStore(
     (state) => state.verifyAccountPassword
   );
@@ -188,20 +185,6 @@ export function AccountSwitcher({
   async function completeSwitch(account: LocalAccount) {
     onClose();
     navigate(account.role === "family" ? "/family" : "/");
-  }
-
-  async function switchTo(account: LocalAccount) {
-    setNotice("");
-    if (account.id !== signedInAccount.id) {
-      const result = await switchAccount(account.id);
-      if (!result.ok) {
-        setNotice(
-          result.error || tr("账号切换失败，请稍后重试。")
-        );
-        return;
-      }
-    }
-    await completeSwitch(account);
   }
 
   function startEdit(account: LocalAccount) {
@@ -532,11 +515,6 @@ export function AccountSwitcher({
           <X size={22} />
         </button>
         <h2 id="account-switcher-title">切换账号</h2>
-        <p>
-          {tr(
-            "仅展示当前家庭中已绑定的老人和家属账号；切换账号始终可用，编辑信息、查看密码和删除账号只对当前登录账号开放。"
-          )}
-        </p>
         <div className="account-switch-family-badge">
           <span>{tr("当前家庭连接码")}</span>
           <strong>{activeFamilyCode || tr("未绑定")}</strong>
@@ -577,6 +555,11 @@ export function AccountSwitcher({
                           name: displayAccountName(account)
                         })
                       : tr("仅当前登录账号可删除账号");
+                    const switchLabel = active
+                      ? tr("当前登录账号")
+                      : tr(
+                          "不能直接切换到其他账号，请先退出当前账号再登录"
+                        );
                     return (
                       <div key={account.id}>
                         <div
@@ -587,9 +570,16 @@ export function AccountSwitcher({
                           <button
                             type="button"
                             className="account-switch-main"
-                            onClick={() =>
-                              void switchTo(account)
-                            }
+                            disabled={!active}
+                            title={switchLabel}
+                            aria-label={switchLabel}
+                            onClick={() => {
+                              if (active) {
+                                void completeSwitch(
+                                  account
+                                );
+                              }
+                            }}
                             aria-current={
                               active ? "true" : undefined
                             }
