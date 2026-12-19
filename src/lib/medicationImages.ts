@@ -81,6 +81,28 @@ export function resolveMedicationSourceImage(
   return undefined;
 }
 
+export function applyMedicationSourcePhoto(
+  medication: Medication,
+  imageDataUrl: string,
+  capturedAt: string
+): Medication {
+  return {
+    ...medication,
+    source: {
+      ...medication.source,
+      type: "medicine-label",
+      title:
+        medication.source.type === "medicine-label"
+          ? medication.source.title
+          : "用户拍摄并确认的药品或中药材",
+      capturedAt,
+      imageDataUrl,
+      confirmed: true
+    },
+    updatedAt: capturedAt
+  };
+}
+
 /**
  * 云同步会刻意不传图片以减小数据量。老人本机合并远端摘要时，
  * 需要按药物 ID 把原本地照片保留下来，避免详情页退回通用药片图标。

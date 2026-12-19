@@ -9,7 +9,8 @@ export function CameraCaptureModal({
   onCapture,
   eyebrow = "拍照识药",
   title = "把药品包装或中药材放在画面中间",
-  subjectLabel = "药品或中药材"
+  subjectLabel = "药品或中药材",
+  captureLabel = "拍摄并识别"
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +18,7 @@ export function CameraCaptureModal({
   eyebrow?: string;
   title?: string;
   subjectLabel?: string;
+  captureLabel?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -223,7 +225,7 @@ export function CameraCaptureModal({
                   onClick={takePhoto}
                 >
                   <Camera size={21} aria-hidden="true" />
-                  {tr("拍摄并识别")}
+                  {tr(captureLabel)}
                 </button>
               )}
             </>

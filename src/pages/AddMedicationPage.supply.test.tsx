@@ -24,6 +24,12 @@ vi.mock("idb-keyval", () => ({
   set: vi.fn(async () => undefined),
   del: vi.fn(async () => undefined)
 }));
+vi.mock("../lib/image", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/image")>()),
+  fileToCompressedDataUrl: vi.fn(
+    async () => "data:image/jpeg;base64,cmVwaG90b2dyYXBoZWQ="
+  )
+}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -406,6 +412,82 @@ describe("add medication supply updates", () => {
     expect(
       document.querySelector(".progress-panel .medication-icon")
     ).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("lets the older adult rephotograph and save a missing medicine image", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDREPHOTO"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [existingMedication()]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            "/medications/med-amlodipine"
+          ]}
+        >
+          <Routes>
+            <Route
+              path="/medications/:id"
+              element={<MedicationDetailPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(
+      document.querySelector(".medication-icon")
+    ).not.toBeNull();
+    await act(async () => {
+      findButton("补拍原图")?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector('[role="dialog"]')?.textContent
+    ).toContain("拍清药盒或说明书上的药名和规格");
+    const input = document.querySelector<HTMLInputElement>(
+      "input[aria-label='从相册选择药品原图照片']"
+    );
+    expect(input).toBeTruthy();
+    await act(async () => {
+      Object.defineProperty(input!, "files", {
+        configurable: true,
+        value: [new File(["photo"], "photo.jpg", { type: "image/jpeg" })]
+      });
+      input!.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+    const saved =
+      useAppStore
+        .getState()
+        .medications.find(
+          (item) => item.id === "med-amlodipine"
+        );
+    expect(saved?.source).toMatchObject({
+      type: "medicine-label",
+      title: "用户拍摄并确认的药品或中药材",
+      imageDataUrl:
+        "data:image/jpeg;base64,cmVwaG90b2dyYXBoZWQ=",
+      confirmed: true
+    });
+    expect(
+      document.querySelector<HTMLImageElement>(
+        ".medication-source-photo"
+      )?.src
+    ).toBe("data:image/jpeg;base64,cmVwaG90b2dyYXBoZWQ=");
+    expect(document.body.textContent).toContain(
+      "原图已保存到当前药物。"
+    );
     await act(async () => root.unmount());
   });
 

@@ -5,6 +5,7 @@ import type {
   Medication
 } from "../types";
 import {
+  applyMedicationSourcePhoto,
   preserveLocalMedicationImages,
   resolveMedicationSourceImage
 } from "./medicationImages";
@@ -120,5 +121,28 @@ describe("medication source images", () => {
         { conversations: [conversation] }
       )?.[0].source.imageDataUrl
     ).toBe("data:image/jpeg;base64,real-box-photo");
+  });
+
+  it("attaches a newly photographed real image to the medicine source", () => {
+    const updated = applyMedicationSourcePhoto(
+      {
+        ...medication,
+        source: {
+          type: "professional-note",
+          title: "用户手动录入",
+          capturedAt: "2026-12-19T00:00:00.000Z",
+          confirmed: true
+        }
+      },
+      "data:image/jpeg;base64,new-box-photo",
+      "2026-12-19T02:00:00.000Z"
+    );
+    expect(updated.source).toMatchObject({
+      type: "medicine-label",
+      title: "用户拍摄并确认的药品或中药材",
+      imageDataUrl: "data:image/jpeg;base64,new-box-photo",
+      capturedAt: "2026-12-19T02:00:00.000Z",
+      confirmed: true
+    });
   });
 });

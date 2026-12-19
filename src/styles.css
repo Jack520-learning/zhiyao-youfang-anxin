@@ -2076,6 +2076,21 @@ button.medication-card {
   object-fit: contain;
 }
 
+.medication-photo-block {
+  display: grid;
+  gap: 12px;
+}
+
+.medication-photo-actions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.medication-photo-button {
+  min-height: 42px;
+}
+
 .medication-info h3 {
   font-size: calc(19px * var(--font-scale));
 }

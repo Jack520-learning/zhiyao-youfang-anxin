@@ -17,6 +17,7 @@ import {
   useNavigate,
   useParams
 } from "react-router-dom";
+import { CameraCaptureModal } from "../components/CameraCaptureModal";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
@@ -29,7 +30,7 @@ import {
   validateDosageText,
   validateTimes
 } from "../lib/dosage";
-import { humanizeRelation } from "../lib/time";
+import { humanizeRelation, nowIso } from "../lib/time";
 import {
   DEFAULT_REFILL_REMINDER_DAYS,
   getMedicationSupplyStatus
@@ -46,7 +47,10 @@ import {
   useLocalizedDrugNames
 } from "../lib/nameLocalization";
 import { healthProfileSignature } from "../lib/healthProfileContext";
-import { resolveMedicationSourceImage } from "../lib/medicationImages";
+import {
+  applyMedicationSourcePhoto,
+  resolveMedicationSourceImage
+} from "../lib/medicationImages";
 
 const doseStatusLabels = {
   taken: "已服用",
@@ -61,6 +65,7 @@ export function MedicationDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const role = useAppStore((state) => state.role);
+  const readOnly = role === "family";
   const medications = useAppStore((state) => state.medications);
   const profile = useAppStore((state) => state.profile);
   const riskChecks = useAppStore((state) => state.riskChecks);
@@ -111,6 +116,8 @@ export function MedicationDetailPage() {
   const [doseError, setDoseError] = useState("");
   const [supplyNotice, setSupplyNotice] = useState("");
   const [checkingRisk, setCheckingRisk] = useState(false);
+  const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState("");
   const [checkedRisk, setCheckedRisk] = useState<
     ReturnType<typeof answerWithRules>["riskCheck"]
   >();
@@ -119,6 +126,12 @@ export function MedicationDetailPage() {
   const previousProfileSignatureRef = useRef(
     profileSignature
   );
+  const medicationSourceImage = medication
+    ? resolveMedicationSourceImage(medication, {
+        intakeDraft,
+        conversations
+      })
+    : undefined;
 
   useEffect(() => {
     if (location.hash !== "#update-supply") return;
@@ -148,6 +161,27 @@ export function MedicationDetailPage() {
     }
   }, [profileSignature, medication?.id]);
 
+  useEffect(() => {
+    if (
+      !medication ||
+      medication.source.imageDataUrl ||
+      !medicationSourceImage
+    ) {
+      return;
+    }
+    updateMedication(medication.id, {
+      source: {
+        ...medication.source,
+        imageDataUrl: medicationSourceImage
+      }
+    });
+  }, [
+    medication?.id,
+    medication?.source.imageDataUrl,
+    medicationSourceImage,
+    updateMedication
+  ]);
+
   if (!medication) {
     return (
       <div className="page">
@@ -171,13 +205,6 @@ export function MedicationDetailPage() {
     ? localizeRiskCheckForScenario(checkedRisk, medications)
     : undefined;
   const supplyStatus = getMedicationSupplyStatus(medication);
-  const medicationSourceImage = resolveMedicationSourceImage(
-    medication,
-    {
-      intakeDraft,
-      conversations
-    }
-  );
   const asNeededSupply = isAsNeededFrequency(
     medication.frequency
   );
@@ -280,6 +307,20 @@ export function MedicationDetailPage() {
         block: "center"
       });
     }, 80);
+  }
+
+  function saveSourcePhoto(imageDataUrl: string) {
+    if (!medication) return;
+    const updated = applyMedicationSourcePhoto(
+      medication,
+      imageDataUrl,
+      nowIso()
+    );
+    updateMedication(medication.id, {
+      source: updated.source
+    });
+    setPhotoEditorOpen(false);
+    setPhotoNotice(tr("原图已保存到当前药物。"));
   }
 
   function saveCorrection() {
@@ -404,20 +445,55 @@ export function MedicationDetailPage() {
 
       <div className="intake-layout">
         <aside className="card card-pad progress-panel">
-          {medicationSourceImage ? (
-            <img
-              className="medication-source-photo"
-              src={medicationSourceImage}
-              alt={tr("拍照加药时保存的药品原图")}
-            />
-          ) : (
-            <span
-              className="medication-icon"
-              style={{ width: 80, height: 80 }}
-            >
-              <Pill size={36} aria-hidden="true" />
-            </span>
-          )}
+          <div className="medication-photo-block">
+            {medicationSourceImage ? (
+              <img
+                className="medication-source-photo"
+                src={medicationSourceImage}
+                alt={tr("拍照加药时保存的药品原图")}
+              />
+            ) : (
+              <span
+                className="medication-icon"
+                style={{ width: 80, height: 80 }}
+              >
+                <Pill size={36} aria-hidden="true" />
+              </span>
+            )}
+            {!readOnly ? (
+              <div className="medication-photo-actions">
+                {!medicationSourceImage ? (
+                  <p className="field-hint">
+                    {medication.source.type === "medicine-label"
+                      ? tr("这张旧记录的原图已在同步时丢失，请重新补拍。")
+                      : tr("还没保存药品原图，可以拍照或从相册补充。")}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className={
+                    medicationSourceImage
+                      ? "btn medication-photo-button"
+                      : "btn btn-primary medication-photo-button"
+                  }
+                  onClick={() => {
+                    setPhotoNotice("");
+                    setPhotoEditorOpen(true);
+                  }}
+                >
+                  <Camera size={18} aria-hidden="true" />
+                  {medicationSourceImage
+                    ? tr("更换原图")
+                    : tr("补拍原图")}
+                </button>
+                {photoNotice ? (
+                  <p className="field-hint" role="status">
+                    {photoNotice}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
           <h2 style={{ marginTop: 18, fontSize: 24 }}>
             {humanizeRelation(medication.relation, medication.instructions)}
           </h2>
@@ -915,6 +991,16 @@ export function MedicationDetailPage() {
           </section>
         </div>
       </div>
+
+      <CameraCaptureModal
+        open={photoEditorOpen}
+        onClose={() => setPhotoEditorOpen(false)}
+        onCapture={saveSourcePhoto}
+        eyebrow="药品原图"
+        title="拍清药盒或说明书上的药名和规格"
+        subjectLabel="药品原图"
+        captureLabel="拍摄原图"
+      />
     </div>
   );
 }

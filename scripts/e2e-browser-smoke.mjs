@@ -1010,6 +1010,13 @@ async function main() {
     8000
   );
   await ensureHealthyRoute();
+  await clickText("补拍原图");
+  await waitFor(
+    "document.querySelector('#camera-title')?.textContent?.includes('拍清药盒或说明书上的药名和规格') === true",
+    5000
+  );
+  await clickSelector("button[aria-label='关闭相机']");
+  record("用药详情可打开补拍原图入口", true);
   await clickText("大约够 1 周", ".supply-quick-options button");
   await waitFor(
     "document.body.innerText.includes('当前余量：7 次')",

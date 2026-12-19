@@ -892,6 +892,26 @@ Object.assign(translations, {
     en: "Original medicine photo saved when adding it by camera",
     ko: "사진으로 약을 추가할 때 저장한 원본 사진"
   },
+  "原图已保存到当前药物。": {
+    en: "The original photo has been saved to this medicine.",
+    ko: "원본 사진을 현재 약에 저장했습니다."
+  },
+  "这张旧记录的原图已在同步时丢失，请重新补拍。": {
+    en: "The original photo for this older record was lost during sync. Take a new photo to restore it.",
+    ko: "이전 기록의 원본 사진이 동기화 중에 사라졌습니다. 다시 촬영해 복원하세요."
+  },
+  "还没保存药品原图，可以拍照或从相册补充。": {
+    en: "No original medicine photo has been saved yet. Take a photo or choose one from the album.",
+    ko: "아직 약 원본 사진이 없습니다. 촬영하거나 앨범에서 선택하세요."
+  },
+  "更换原图": { en: "Replace Photo", ko: "원본 사진 교체" },
+  "补拍原图": { en: "Take Original Photo", ko: "원본 사진 다시 촬영" },
+  "药品原图": { en: "Original Medicine Photo", ko: "약 원본 사진" },
+  "拍清药盒或说明书上的药名和规格": {
+    en: "Keep the medicine name and strength clear on the box or label",
+    ko: "약 상자나 설명서의 약 이름과 규격이 선명하게 보이도록 촬영하세요"
+  },
+  "拍摄原图": { en: "Take Original Photo", ko: "원본 촬영" },
   "小智长期记忆": { en: "Xiaozhi Long-Term Memory", ko: "샤오즈 장기 기억" },
   "这里只保存称呼、喜好、日常习惯和家人称呼，换对话或换设备后会继续参考。": {
     en: "Only preferred names, likes, routines, and family terms are saved for use across conversations and devices.",
