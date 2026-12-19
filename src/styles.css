@@ -9020,10 +9020,12 @@ body.chat-conversation-dragging * {
 .ai-search-field {
   display: flex;
   min-width: 0;
+  flex-direction: column;
+  gap: 6px;
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
-  padding: 6px 13px;
+  padding: 6px 10px 8px;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -9172,8 +9174,9 @@ body.chat-conversation-dragging * {
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   margin-top: 0;
-  border-top: 0;
-  padding: 0 2px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--line) 74%, transparent);
+  padding: 7px 2px 1px;
 }
 
 .ai-active-skill {
@@ -9941,7 +9944,7 @@ body.chat-conversation-dragging * {
       "modes send";
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px;
-    padding: 0;
+    padding: 6px 0 0;
   }
 
   .ai-tool-group {

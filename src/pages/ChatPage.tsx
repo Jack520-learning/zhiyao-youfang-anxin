@@ -6604,7 +6604,6 @@ export function ChatPage() {
                   }
                 }}
               />
-            </div>
             <div className="ai-composer-actions">
               <div className="ai-composer-leading">
                 <button
@@ -6998,6 +6997,7 @@ export function ChatPage() {
                   </button>
                 )}
               </div>
+            </div>
             </div>
             <div className={`ai-voice-status ${speech.error || wake.error || speechNotice ? "error" : ""}`} aria-live="polite">
               {continuousVoiceEnabled

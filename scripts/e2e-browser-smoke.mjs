@@ -1167,8 +1167,11 @@ async function main() {
       dockRight: dockRect.right,
       sendLeft: sendRect.left,
       sendRight: sendRect.right,
-      controlsOutsideInput: actionsRect.top >= fieldRect.bottom,
-      controlsAreSiblings: field.nextElementSibling === actions,
+      controlsInsideInput: field.contains(actions),
+      controlsParentIsField: actions.parentElement === field,
+      controlsBelowTextarea:
+        actionsRect.top >=
+        textarea.getBoundingClientRect().bottom - 2,
       directChild: dock.parentElement === field,
       viewport: window.innerWidth,
       horizontalOverflow:
@@ -1184,8 +1187,9 @@ async function main() {
         24 &&
       composerLayout.dockTop >=
         composerLayout.textareaBottom - 2 &&
-      composerLayout.controlsOutsideInput &&
-      composerLayout.controlsAreSiblings &&
+      composerLayout.controlsInsideInput &&
+      composerLayout.controlsParentIsField &&
+      composerLayout.controlsBelowTextarea &&
       composerLayout.dockRight <= composerLayout.sendLeft + 1 &&
       composerLayout.sendRight <=
         composerLayout.viewport + 1 &&
