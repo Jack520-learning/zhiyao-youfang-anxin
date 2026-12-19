@@ -28,7 +28,11 @@ function messageKindLabel(kind: FamilyReply["kind"]): string {
   return tr("家庭消息");
 }
 
-export function FamilyMessagesPanel() {
+export function FamilyMessagesPanel({
+  embedded = false
+}: {
+  embedded?: boolean;
+} = {}) {
   const role = useAppStore((state) => state.role);
   const familyCode = useAppStore((state) => state.familyCode);
   const profile = useAppStore((state) => state.profile);
@@ -406,9 +410,16 @@ export function FamilyMessagesPanel() {
         ? reply.direction !== "elder-to-family"
         : reply.direction === "elder-to-family")
   );
+  const Root = embedded ? "div" : "section";
 
   return (
-    <section className="card card-pad family-messages-panel">
+    <Root
+      className={
+        embedded
+          ? "family-messages-panel family-messages-section"
+          : "card card-pad family-messages-panel"
+      }
+    >
       <div className="section-heading">
         <div>
           <h2>{tr("家庭消息")}</h2>
@@ -659,6 +670,6 @@ export function FamilyMessagesPanel() {
           {error}
         </div>
       ) : null}
-    </section>
+    </Root>
   );
 }

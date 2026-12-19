@@ -62,6 +62,30 @@ describe("FamilyMessagesPanel", () => {
     document.body.innerHTML = "";
   });
 
+  it("renders embedded inside the combined family panel without a nested card", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILY1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(<FamilyMessagesPanel embedded />)
+    );
+    const panel = document.querySelector(
+      ".family-messages-panel"
+    );
+    expect(panel).not.toBeNull();
+    expect(panel?.classList.contains("card")).toBe(false);
+    expect(panel?.classList.contains("card-pad")).toBe(false);
+    expect(document.body.textContent).toContain("家庭消息");
+    await act(async () => root.unmount());
+  });
+
   it("lets the older adult send a direct message to a family contact", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

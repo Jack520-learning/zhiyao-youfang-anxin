@@ -402,8 +402,10 @@ export function HomePage() {
           requestedMedicationIds={pendingRefillIds}
         />
         <ProactiveRiskPanel />
-        <FamilyResponsePanel />
-        <FamilyMessagesPanel />
+        <section className="card card-pad family-communication-panel">
+          <FamilyResponsePanel embedded />
+          <FamilyMessagesPanel embedded />
+        </section>
       </div>
     );
   }
@@ -728,8 +730,10 @@ export function HomePage() {
         requestedMedicationIds={pendingRefillIds}
       />
       <ProactiveRiskPanel />
-      <FamilyResponsePanel />
-      <FamilyMessagesPanel />
+      <section className="card card-pad family-communication-panel">
+        <FamilyResponsePanel embedded />
+        <FamilyMessagesPanel embedded />
+      </section>
     </div>
   );
 }
