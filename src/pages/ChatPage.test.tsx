@@ -382,6 +382,95 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("finishes the continuous voice prompt before starting to listen", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "VOICE9"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const originalMediaDevices =
+      Object.getOwnPropertyDescriptor(
+        navigator,
+        "mediaDevices"
+      );
+    const getUserMedia = vi.fn(
+      async () =>
+        ({
+          getTracks: () => []
+        }) as unknown as MediaStream
+    );
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia }
+    });
+    vi.stubGlobal(
+      "MediaRecorder",
+      class MediaRecorderStub {}
+    );
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockImplementation(
+        () => new Promise<boolean>(() => undefined)
+      );
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/chat"]}>
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      const continuous =
+        document.querySelector<HTMLButtonElement>(
+          ".ai-mode-dock-button.continuous"
+        );
+      expect(continuous).not.toBeNull();
+      await act(async () => {
+        continuous!.click();
+        await Promise.resolve();
+      });
+      expect(
+        String(speakSpy.mock.calls.at(-1)?.[0])
+      ).toContain("连续语音对话已开启。");
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 450)
+        );
+      });
+      expect(getUserMedia).not.toHaveBeenCalled();
+
+      await act(async () => {
+        window.dispatchEvent(
+          new Event("speech-state-change")
+        );
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 850)
+        );
+      });
+      expect(getUserMedia).toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      if (originalMediaDevices) {
+        Object.defineProperty(
+          navigator,
+          "mediaDevices",
+          originalMediaDevices
+        );
+      } else {
+        Reflect.deleteProperty(
+          navigator,
+          "mediaDevices"
+        );
+      }
+    }
+  });
+
   it("shows the current dialect and switches it manually or by conversation", async () => {
     const initial = createInitialState({
       role: "elder",
@@ -427,7 +516,7 @@ describe("ChatPage new conversation", () => {
     ).toBe("sichuan");
     expect(
       String(speakSpy.mock.calls.at(-1)?.[0])
-    ).toContain("已把方言切换到四川话");
+    ).toContain("已切换到四川话");
 
     const textarea =
       document.querySelector<HTMLTextAreaElement>(

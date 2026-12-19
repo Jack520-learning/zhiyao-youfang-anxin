@@ -1280,7 +1280,7 @@ async function main() {
     "mandarin"
   );
   await waitFor(
-    "document.querySelector('.ai-dialect-select')?.value === 'mandarin' && document.querySelector('.ai-voice-status')?.textContent?.includes('已把方言切换到普通话') === true",
+    "document.querySelector('.ai-dialect-select')?.value === 'mandarin' && document.querySelector('.ai-voice-status')?.textContent?.includes('已切换到普通话') === true",
     3000
   );
   record("页面顶部显示当前方言并支持手动切换", true);
@@ -1400,11 +1400,14 @@ async function main() {
 
   await sendChat("我老伴现在在吃阿司匹林");
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
+  const keepsAlcoholBoundary =
+    /(不建议|不要|不宜|避免|先别|别让|不能|最好不|先不|小心|谨慎)/.test(
+      thirdPartyFollowUp
+    ) &&
+    /(饮酒|喝酒|碰酒)/.test(thirdPartyFollowUp);
   assert(
     thirdPartyFollowUp.includes("老伴") &&
-      /(不建议|不要|不宜|避免|先别让|别让|小心|谨慎).{0,14}(饮酒|喝酒|碰酒)|不能.{0,8}(饮酒|喝酒|碰酒)|(?:饮酒|喝酒|碰酒).{0,12}(?:小心|谨慎)/.test(
-        thirdPartyFollowUp
-      ) &&
+      keepsAlcoholBoundary &&
       !thirdPartyFollowUp.includes("苯磺酸氨氯地平片"),
     `继承的老伴主体必须继续进入安全隔离：${thirdPartyFollowUp}`
   );

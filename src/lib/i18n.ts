@@ -3571,6 +3571,34 @@ Object.assign(translations, {
   "连续语音与聊天模式": { en: "Continuous Voice and Chat Modes", ko: "연속 음성 및 대화 모드" },
   "当前不转文字，点击切换为转文字": { en: "Currently not transcribing; click to switch to transcription", ko: "현재 문자 변환 안 함, 클릭하면 문자 변환으로 전환" },
   "当前转文字，点击切换为不转文字": { en: "Currently transcribing; click to switch to no transcription", ko: "현재 문자 변환 중, 클릭하면 문자 변환 안 함으로 전환" },
+  "已切换为转文字。": {
+    en: "Switched to transcription.",
+    ko: "텍스트 변환으로 바꿨습니다."
+  },
+  "已切换为不转文字。": {
+    en: "Switched to voice-only mode.",
+    ko: "텍스트 변환 없이 모드로 바꿨습니다."
+  },
+  "已切换到{dialect}。": {
+    en: "Switched to {dialect}.",
+    ko: "{dialect}(으)로 바꿨습니다."
+  },
+  "聊天模式已开启。": {
+    en: "Chat mode is on.",
+    ko: "대화 모드가 켜졌습니다."
+  },
+  "已退出聊天模式。": {
+    en: "Chat mode is off.",
+    ko: "대화 모드를 종료했습니다."
+  },
+  "文字已填入输入框。": {
+    en: "The text has been placed in the input box.",
+    ko: "문자를 입력란에 채웠습니다."
+  },
+  "连续语音对话已开启。": {
+    en: "Continuous voice chat is on.",
+    ko: "연속 음성 대화가 켜졌습니다."
+  },
   "正在聆听，不转文字，松开后会直接回答并朗读。": {
     en: "Listening in voice-only mode. Release to answer and read aloud directly.",
     ko: "텍스트 변환 없이 듣고 있습니다. 손을 떼면 바로 답하고 읽어드립니다."

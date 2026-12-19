@@ -818,7 +818,7 @@ export function ChatPage() {
       });
       void announceControlPrompt(
         tr(
-          "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+          "已切换到{dialect}。",
           { dialect: entry.name }
         )
       );
@@ -843,7 +843,7 @@ export function ChatPage() {
           : tr("普通话");
     void announceControlPrompt(
       tr(
-        "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+        "已切换到{dialect}。",
         { dialect: nextLabel }
       )
     );
@@ -906,8 +906,8 @@ export function ChatPage() {
     void announceControlPrompt(
       tr(
         next === "voiceOnly"
-          ? "已切换为不转文字。您说完后会直接回答，并按当前方言朗读。"
-          : "已切换为转文字。您说完后会先显示成文字。"
+          ? "已切换为不转文字。"
+          : "已切换为转文字。"
       )
     );
   }
@@ -1263,7 +1263,7 @@ export function ChatPage() {
       return;
     }
     const prompt = tr(
-      "连续语音对话已开启，请直接说话；停顿约 3 秒后会自动发送。"
+      "连续语音对话已开启。"
     );
     setSpeechNotice(prompt);
     const beginListening = () => {
@@ -1286,9 +1286,10 @@ export function ChatPage() {
       latestState.profile.voiceEnabled &&
       latestState.preferences.soundEnabled;
     if (shouldReadPrompt) {
-      void announceControlPrompt(prompt).finally(
-        beginListening
-      );
+      // speakText resolves when playback starts. The global
+      // speech-state-change listener starts listening only after the
+      // actual audio finishes, preventing the prompt from being cut off.
+      void announceControlPrompt(prompt);
     } else {
       beginListening();
     }
@@ -1401,8 +1402,8 @@ export function ChatPage() {
     void announceControlPrompt(
       tr(
         enabled
-          ? "聊天模式已开启，您可以慢慢说，我在听。"
-          : "已退出聊天模式，有用药问题可以继续问我。"
+          ? "聊天模式已开启。"
+          : "已退出聊天模式。"
       )
     );
   }
@@ -5330,7 +5331,7 @@ export function ChatPage() {
   function fillVoiceTranscript(transcript: string) {
     setInput(transcript);
     void announceControlPrompt(
-      tr("文字已填入输入框，可以修改后发送。")
+      tr("文字已填入输入框。")
     );
     window.setTimeout(() => {
       composerInputRef.current?.focus();
@@ -7151,7 +7152,7 @@ export function ChatPage() {
                   ? "正在识别刚才的话，请稍候…"
                   : speech.listening
                     ? "正在聆听，说完停顿约 3 秒会自动发送。"
-                    : "连续语音对话已开启，回答朗读结束后会自动继续聆听。"
+                    : tr("连续语音对话已开启。")
                 : speechNotice
                 ? speechNotice
                 : speech.error
