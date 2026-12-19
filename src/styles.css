@@ -935,7 +935,8 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 
 .home-page > .home-grid,
 .home-page > .today-medication-audio-card,
-.home-page > .family-communication-panel,
+.home-page > .family-response-panel,
+.home-page > .family-messages-panel,
 .home-page > .discomfort-record-card,
 .home-page > .home-search-lower,
 .home-page > .adherence-card,
@@ -7241,28 +7242,6 @@ button.medication-card {
 .family-response-panel {
   margin-top: 16px;
   border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
-}
-
-.family-communication-panel {
-  margin-top: 0;
-  border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
-}
-
-.family-communication-panel .family-response-section,
-.family-communication-panel .family-messages-section {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.family-communication-panel
-  .family-response-section
-  + .family-messages-section {
-  margin-top: 18px;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
 }
 
 .family-messages-panel {

@@ -9,11 +9,7 @@ import { localizeFamilyAlertForScenario } from "../lib/localizedFallback";
 import { speakText } from "../lib/speech";
 import { useAppStore } from "../store/useAppStore";
 
-export function FamilyResponsePanel({
-  embedded = false
-}: {
-  embedded?: boolean;
-} = {}) {
+export function FamilyResponsePanel() {
   const replies = useAppStore(
     (state) => state.familyReplies ?? []
   );
@@ -36,16 +32,9 @@ export function FamilyResponsePanel({
     )
     .slice(0, 5);
   if (!unread.length && !activeAlerts.length) return null;
-  const Root = embedded ? "div" : "section";
 
   return (
-    <Root
-      className={
-        embedded
-          ? "family-response-panel family-response-section"
-          : "card card-pad family-response-panel"
-      }
-    >
+    <section className="card card-pad family-response-panel">
       <div className="section-heading">
         <div>
           <h2>{tr("家人回应")}</h2>
@@ -122,6 +111,6 @@ export function FamilyResponsePanel({
           })}
         </div>
       ) : null}
-    </Root>
+    </section>
   );
 }

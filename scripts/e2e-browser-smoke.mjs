@@ -1995,28 +1995,33 @@ async function main() {
     "document.body.innerText.includes('收到，我下午就回去')"
   );
   assert(elderReplyRead, "老人端应看到家属真实回复");
-  const combinedFamilyPanel = await client.evaluate(`(() => {
-    const panel = document.querySelector(".family-communication-panel");
-    if (!panel) return null;
+  const familyPanelOrder = await client.evaluate(`(() => {
+    const messages = document.querySelector(".family-messages-panel");
+    const response = document.querySelector(".family-response-panel");
+    if (!messages || !response) return null;
     return {
-      cardsInside: panel.querySelectorAll(".card").length,
-      hasResponse: Boolean(panel.querySelector(".family-response-section")),
-      hasMessages: Boolean(panel.querySelector(".family-messages-section")),
-      text: panel.innerText
+      separate:
+        !messages.contains(response) &&
+        !response.contains(messages) &&
+        !document.querySelector(".family-communication-panel"),
+      bothCards:
+        messages.classList.contains("card") &&
+        response.classList.contains("card"),
+      messageTop: messages.getBoundingClientRect().top,
+      responseTop: response.getBoundingClientRect().top
     };
   })()`);
   assert(
-    combinedFamilyPanel &&
-      combinedFamilyPanel.cardsInside === 0 &&
-      combinedFamilyPanel.hasResponse &&
-      combinedFamilyPanel.hasMessages &&
-      combinedFamilyPanel.text.includes("家人回应") &&
-      combinedFamilyPanel.text.includes("家庭消息"),
-    `家人回应与家庭消息应合并在同一个卡片区域：${JSON.stringify(
-      combinedFamilyPanel
+    familyPanelOrder &&
+      familyPanelOrder.separate &&
+      familyPanelOrder.bothCards &&
+      familyPanelOrder.responseTop >
+        familyPanelOrder.messageTop,
+    `家庭消息与家人回应应为独立卡片，且家人回应显示在最后：${JSON.stringify(
+      familyPanelOrder
     )}`
   );
-  record("家人回应与家庭消息已合并为同一个区域", true);
+  record("家庭消息与家人回应分开显示，家人回应位于最后", true);
   record("家属回复可跨端同步回老人端", true);
 
   await logoutToAuth();
