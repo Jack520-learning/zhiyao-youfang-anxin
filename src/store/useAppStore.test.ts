@@ -778,6 +778,66 @@ describe("grouped conversations", () => {
     expect(useAppStore.getState().conversationGroups).toEqual([]);
   });
 
+  it("keeps newer local elder changes when a stale remote snapshot arrives during sync", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "SYNC88"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [],
+      lastSyncedAt: "2026-12-19T08:00:00.000Z",
+      lastLocalSaveAt: "2026-12-19T08:00:05.000Z"
+    });
+    const staleRemote = {
+      ...useAppStore.getState().getCloudSnapshot(),
+      updatedAt: "2026-12-19T08:00:02.000Z",
+      medications: []
+    };
+    const localMedication = {
+      id: "med-local-new",
+      name: "氨氯地平片",
+      genericName: "氨氯地平",
+      ingredients: ["氨氯地平"],
+      dosage: "1片",
+      frequency: "每日 1 次",
+      times: ["08:00"],
+      relation: "饭后",
+      instructions: "",
+      startDate: "2026-12-19",
+      status: "active" as const,
+      reminderEnabled: true,
+      source: {
+        type: "medicine-label" as const,
+        title: "手动录入",
+        capturedAt: "2026-12-19T08:00:05.000Z",
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt: "2026-12-19T08:00:05.000Z",
+      updatedAt: "2026-12-19T08:00:05.000Z"
+    };
+    useAppStore.setState((state) => ({
+      medications: [localMedication],
+      profile: {
+        ...state.profile,
+        name: "本地最新称呼"
+      }
+    }));
+    useAppStore
+      .getState()
+      .mergeFamilySummary(staleRemote);
+    expect(
+      useAppStore
+        .getState()
+        .medications.map((item) => item.id)
+    ).toEqual(["med-local-new"]);
+    expect(useAppStore.getState().profile.name).toBe(
+      "本地最新称呼"
+    );
+  });
+
   it("recreates the requested default group without creating a new conversation", () => {
     const initial = createInitialState({
       role: "elder",

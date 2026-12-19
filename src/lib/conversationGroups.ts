@@ -1,4 +1,8 @@
-import type { Conversation, ConversationGroup } from "../types";
+import type {
+  Conversation,
+  ConversationGroup,
+  ConversationTopicState
+} from "../types";
 
 export const MAX_RECENT_CONVERSATIONS = 20;
 export const DEFAULT_CONVERSATION_GROUP_ID = "assistant";
@@ -312,6 +316,9 @@ export function normalizeConversations(
         return {
           ...conversation,
           groupId: resolvedGroupId,
+          topicState: normalizeConversationTopicState(
+            conversation.topicState
+          ),
           messages: Array.isArray(conversation.messages)
             ? conversation.messages
             : []
@@ -319,6 +326,62 @@ export function normalizeConversations(
       }
     )
   );
+}
+
+export function normalizeConversationTopicState(
+  value: unknown
+): ConversationTopicState | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const candidate = value as Partial<ConversationTopicState>;
+  const subject = candidate.subject;
+  const updatedAt =
+    typeof candidate.updatedAt === "string" &&
+    Number.isFinite(Date.parse(candidate.updatedAt))
+      ? candidate.updatedAt
+      : "";
+  if (
+    !updatedAt ||
+    !["self", "other", "mixed", "unknown"].includes(
+      String(subject)
+    )
+  ) {
+    return undefined;
+  }
+  const medicineNames = Array.from(
+    new Set(
+      (Array.isArray(candidate.medicineNames)
+        ? candidate.medicineNames
+        : []
+      )
+        .map((name) => String(name || "").trim().slice(0, 80))
+        .filter(Boolean)
+    )
+  ).slice(0, 8);
+  return {
+    subject: subject as ConversationTopicState["subject"],
+    ...(typeof candidate.subjectLabel === "string" &&
+    candidate.subjectLabel.trim()
+      ? {
+          subjectLabel: candidate.subjectLabel
+            .trim()
+            .slice(0, 40)
+        }
+      : {}),
+    medicineNames,
+    lastUserQuestion:
+      typeof candidate.lastUserQuestion === "string"
+        ? candidate.lastUserQuestion.trim().slice(0, 220)
+        : "",
+    lastAssistantConclusion:
+      typeof candidate.lastAssistantConclusion === "string"
+        ? candidate.lastAssistantConclusion
+            .trim()
+            .slice(0, 1000)
+        : "",
+    updatedAt
+  };
 }
 
 export function conversationGroupName(

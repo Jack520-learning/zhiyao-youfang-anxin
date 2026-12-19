@@ -26,7 +26,10 @@ import {
   buildSafetyModeAnswer,
   type AnswerMode
 } from "./assistantAnswer";
-import { detectDialogueSubject } from "./dialogueSubject";
+import {
+  detectDialogueSubject,
+  type DialogueSubjectContext
+} from "./dialogueSubject";
 
 export const knowledge = knowledgeData as SharedKnowledgeBase;
 
@@ -398,7 +401,11 @@ export function answerWithRules(
   query: string,
   currentMedications: Medication[],
   profile: ElderProfile,
-  options?: { missedMedication?: Medication; answerMode?: AnswerMode }
+  options?: {
+    missedMedication?: Medication;
+    answerMode?: AnswerMode;
+    subject?: DialogueSubjectContext;
+  }
 ): AssistantResponse {
   const started = nowIso();
   void started;
@@ -419,7 +426,8 @@ export function answerWithRules(
   }
 
   const normalizedQuery = normalize(query);
-  const dialogueSubject = detectDialogueSubject(query);
+  const dialogueSubject =
+    options?.subject || detectDialogueSubject(query);
   const isEmergency = knowledge.emergencyKeywords.some((keyword) =>
     normalizedQuery.includes(normalize(keyword))
   );

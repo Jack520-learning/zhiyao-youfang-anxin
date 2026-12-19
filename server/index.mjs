@@ -5188,7 +5188,7 @@ const server = createServer(async (request, response) => {
         account,
         "content-review",
         `${itemType}:${itemName || itemId}`,
-        status
+        review.status
       );
       await saveDatabase();
       broadcastAdmin({
@@ -6067,6 +6067,7 @@ const server = createServer(async (request, response) => {
           )
             ? body.kind
             : "message",
+          deliveryStatus: "sent",
           replyToId:
             typeof body.replyToId === "string" &&
             body.replyToId

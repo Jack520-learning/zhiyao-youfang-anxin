@@ -11,6 +11,10 @@ import {
   getChineseDialect,
   getCustomDialectName
 } from "./i18n";
+import {
+  beginCloudMutation,
+  endCloudMutation
+} from "./cloudMutationGate";
 
 export interface FamilySnapshotState {
   snapshot: CloudSnapshot;
@@ -29,12 +33,24 @@ export class CloudRevisionConflictError extends Error {
   }
 }
 
+async function fetchCloudMutation(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  beginCloudMutation();
+  try {
+    return await fetch(input, init);
+  } finally {
+    endCloudMutation();
+  }
+}
+
 export async function sendConcernAlert(input: {
   familyCode: string;
   elderName: string;
   message: string;
 }): Promise<void> {
-  const response = await fetch("/api/concern", {
+  const response = await fetchCloudMutation("/api/concern", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input)
@@ -61,7 +77,7 @@ export async function sendFamilyAlert(input: {
     | "medicationNames"
   >;
 }): Promise<FamilyAlert> {
-  const response = await fetch("/api/family-alert", {
+  const response = await fetchCloudMutation("/api/family-alert", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -117,7 +133,7 @@ export async function syncFamilySharedPreferences(
   preferences: AppPreferences;
   revision: number;
 }> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       familyCode.toUpperCase()
     )}/preferences`,
@@ -166,7 +182,7 @@ export async function fetchFamilySnapshotState(
 }
 
 export async function deleteCloudFamily(familyCode: string): Promise<void> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(familyCode.toUpperCase())}`,
     { method: "DELETE" }
   );
@@ -179,7 +195,7 @@ export async function updateFamilyEmergencyContacts(
   familyCode: string,
   contacts: EmergencyContact[]
 ): Promise<void> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(familyCode.toUpperCase())}/contacts`,
     {
       method: "PUT",
@@ -200,7 +216,7 @@ export async function sendFamilyMessageToElder(input: {
   replyToId?: string;
   id?: string;
 }): Promise<FamilyReply> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       input.familyCode.toUpperCase()
     )}/messages`,
@@ -243,7 +259,7 @@ export async function sendElderMessageToFamily(input: {
   message: string;
   kind?: "message" | "callback" | "refill-request";
 }): Promise<FamilyReply> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       input.familyCode.toUpperCase()
     )}/messages`,
@@ -280,7 +296,7 @@ export async function markFamilyMessagesReadRemote(
   ids: string[],
   token: string
 ): Promise<FamilyReply[]> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       familyCode.toUpperCase()
     )}/messages/read`,
@@ -315,7 +331,7 @@ export async function updateFamilyAlertStatus(input: {
   alert: FamilyAlert;
   reply?: FamilyReply;
 }> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       input.familyCode.toUpperCase()
     )}/alerts/${encodeURIComponent(input.alertId)}`,
@@ -345,7 +361,7 @@ export async function updateFamilyRiskReview(input: {
   reviewedBy: string;
   reviewedAt?: string;
 }): Promise<{ reviewedAt: string; reviewedBy: string }> {
-  const response = await fetch(
+  const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
       input.familyCode.toUpperCase()
     )}/risks/${encodeURIComponent(input.riskCheckId)}`,

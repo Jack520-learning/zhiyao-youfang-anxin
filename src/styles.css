@@ -7189,6 +7189,20 @@ button.medication-card {
   line-height: 1.55;
 }
 
+.family-message-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.family-message-retry {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: calc(12px * var(--font-scale));
+}
+
 .family-message-composer {
   display: grid;
   gap: 10px;

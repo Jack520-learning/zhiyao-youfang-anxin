@@ -132,8 +132,18 @@ export interface Conversation {
   updatedAt: string;
   messages: ChatMessage[];
   medicineContext?: IntakeDraft;
+  topicState?: ConversationTopicState;
   groupId?: string;
   position?: number;
+}
+
+export interface ConversationTopicState {
+  subject: "self" | "other" | "mixed" | "unknown";
+  subjectLabel?: string;
+  medicineNames: string[];
+  lastUserQuestion: string;
+  lastAssistantConclusion: string;
+  updatedAt: string;
 }
 
 export interface ConversationGroup {
@@ -381,6 +391,7 @@ export interface FamilyReply {
   recipientAccountName?: string;
   kind?: "message" | "callback" | "refill-request";
   replyToId?: string;
+  deliveryStatus?: "local" | "sending" | "sent" | "failed";
   readAt?: string;
 }
 

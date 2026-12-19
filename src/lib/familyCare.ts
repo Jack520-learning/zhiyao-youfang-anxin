@@ -82,6 +82,13 @@ export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
       replyToId: reply.replyToId
         ? String(reply.replyToId).slice(0, 80)
         : undefined,
+      deliveryStatus: ["local", "sending", "sent", "failed"].includes(
+        String(reply.deliveryStatus)
+      )
+        ? reply.deliveryStatus
+        : reply.direction === "elder-to-family"
+          ? "local"
+          : "sent",
       readAt:
         typeof reply.readAt === "string" &&
         Number.isFinite(new Date(reply.readAt).getTime())

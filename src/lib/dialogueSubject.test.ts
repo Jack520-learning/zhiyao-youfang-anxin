@@ -10,6 +10,12 @@ describe("dialogue subject detection", () => {
       hasSelfReference: true,
       hasOtherReference: false
     });
+    expect(
+      detectDialogueSubject("我吃阿司匹林能喝酒吗？")
+    ).toMatchObject({
+      kind: "self",
+      hasSelfReference: true
+    });
   });
 
   it("does not treat the possessive 我 in 我老伴 as the patient", () => {
@@ -71,6 +77,34 @@ describe("dialogue subject detection", () => {
     ).toMatchObject({
       kind: "self",
       hasSelfReference: true
+    });
+  });
+
+  it("recognizes colloquial relatives and caregivers as other people", () => {
+    expect(detectDialogueSubject("我岳母吃阿司匹林能喝酒吗？")).toMatchObject({
+      kind: "other",
+      label: "岳母"
+    });
+    expect(detectDialogueSubject("我外孙女发烧能吃这个药吗？")).toMatchObject({
+      kind: "other",
+      label: "外孙女"
+    });
+    expect(detectDialogueSubject("护工平时吃什么药？")).toMatchObject({
+      kind: "other",
+      label: "护工"
+    });
+  });
+
+  it("keeps a family member who is helping the older adult on the self side", () => {
+    expect(detectDialogueSubject("我老伴怎么帮我吃药？")).toMatchObject({
+      kind: "self",
+      hasSelfReference: true,
+      hasOtherReference: false
+    });
+    expect(detectDialogueSubject("家人怎么提醒我服药？")).toMatchObject({
+      kind: "self",
+      hasSelfReference: true,
+      hasOtherReference: false
     });
   });
 });

@@ -70,6 +70,7 @@ import {
   mergeConversationGroups,
   normalizeConversationGroups,
   normalizeConversations,
+  normalizeConversationTopicState,
   resolveConversationGroupId,
   sortConversationGroup,
   UNGROUPED_CONVERSATION_GROUP_ID
@@ -93,6 +94,7 @@ import type {
   CloudSnapshot,
   Conversation,
   ConversationGroup,
+  ConversationTopicState,
   ConsentSettings,
   DoseEvent,
   DoseStatus,
@@ -422,6 +424,10 @@ interface AppActions {
     draft?: IntakeDraft,
     conversationId?: string
   ) => void;
+  setConversationTopicState: (
+    topicState: ConversationTopicState,
+    conversationId?: string
+  ) => void;
   addAuditEvent: (
     type: AuditEvent["type"],
     summary: string,
@@ -431,7 +437,10 @@ interface AppActions {
   clearAllData: () => Promise<void>;
   exportSnapshot: () => string;
   getCloudSnapshot: () => CloudSnapshot;
-  mergeFamilySummary: (snapshot: CloudSnapshot) => void;
+  mergeFamilySummary: (
+    snapshot: CloudSnapshot,
+    options?: { preserveLocalElderData?: boolean }
+  ) => void;
 }
 
 export type AppStore = AppState & AppActions;
@@ -1520,8 +1529,8 @@ export const useAppStore = create<AppStore>()(
       addFamilyReply: (reply) =>
         setState((state) => ({
           familyReplies: mergeFamilyReplies(
-            [reply],
-            state.familyReplies
+            state.familyReplies ?? [],
+            [reply]
           ),
           lastLocalSaveAt: nowIso()
         })),
@@ -2648,6 +2657,30 @@ export const useAppStore = create<AppStore>()(
             lastLocalSaveAt: nowIso()
           };
         }),
+      setConversationTopicState: (
+        topicState,
+        conversationId
+      ) =>
+        setState((state) => {
+          const targetId =
+            conversationId || state.activeConversationId;
+          const normalizedTopic =
+            normalizeConversationTopicState(topicState);
+          if (!targetId || !normalizedTopic) return {};
+          return {
+            conversations: limitRecentConversations(
+              state.conversations.map((conversation) =>
+                conversation.id === targetId
+                  ? {
+                      ...conversation,
+                      topicState: normalizedTopic
+                    }
+                  : conversation
+              )
+            ),
+            lastLocalSaveAt: nowIso()
+          };
+        }),
       addAuditEvent: (type, summary, metadata) =>
         setState((state) => ({
           auditEvents: [
@@ -2811,7 +2844,7 @@ export const useAppStore = create<AppStore>()(
             : undefined
         };
       },
-      mergeFamilySummary: (snapshot) =>
+      mergeFamilySummary: (snapshot, options) =>
         setState((state) => {
           const familyAlerts = pruneHandledAlerts(
             snapshot.familyAlerts ?? state.familyAlerts
@@ -2844,10 +2877,23 @@ export const useAppStore = create<AppStore>()(
                       currentFamilyAccount?.serverAccountId
                 )
               : mergedFamilyReplies;
+          const localSaveTime = Date.parse(
+            state.lastLocalSaveAt || ""
+          );
+          const snapshotTime = Date.parse(
+            snapshot.updatedAt || ""
+          );
+          const hasPendingLocalElderChanges =
+            state.role === "elder" &&
+            (options?.preserveLocalElderData === true ||
+              (Number.isFinite(localSaveTime) &&
+                Number.isFinite(snapshotTime) &&
+                localSaveTime > snapshotTime));
           const hasPendingLocalConversationChanges = Boolean(
             (state.conversationDeletedAt &&
               Date.parse(state.conversationDeletedAt) >=
                 Date.parse(snapshot.updatedAt)) ||
+              hasPendingLocalElderChanges ||
               (state.lastSyncedAt &&
                 state.lastLocalSaveAt &&
                 Date.parse(state.lastLocalSaveAt) >=
@@ -2888,53 +2934,108 @@ export const useAppStore = create<AppStore>()(
           const next = {
           profile: {
             ...state.profile,
-            name: snapshot.elderName,
-            age: snapshot.profile.age,
-            conditions: snapshot.profile.conditions,
-            allergies: snapshot.profile.allergies,
-            timeZone: snapshot.profile.timeZone || state.profile.timeZone,
+            name: hasPendingLocalElderChanges
+              ? state.profile.name
+              : snapshot.elderName,
+            age: hasPendingLocalElderChanges
+              ? state.profile.age
+              : snapshot.profile.age,
+            conditions: hasPendingLocalElderChanges
+              ? state.profile.conditions
+              : snapshot.profile.conditions,
+            allergies: hasPendingLocalElderChanges
+              ? state.profile.allergies
+              : snapshot.profile.allergies,
+            timeZone: hasPendingLocalElderChanges
+              ? state.profile.timeZone
+              : snapshot.profile.timeZone ||
+                state.profile.timeZone,
             visionPreference:
-              snapshot.profile.visionPreference ?? state.profile.visionPreference,
-            sex: snapshot.profile.sex ?? state.profile.sex,
-            heightCm: snapshot.profile.heightCm ?? state.profile.heightCm,
-            weightKg: snapshot.profile.weightKg ?? state.profile.weightKg,
+              hasPendingLocalElderChanges
+                ? state.profile.visionPreference
+                : snapshot.profile.visionPreference ??
+                  state.profile.visionPreference,
+            sex: hasPendingLocalElderChanges
+              ? state.profile.sex
+              : snapshot.profile.sex ?? state.profile.sex,
+            heightCm: hasPendingLocalElderChanges
+              ? state.profile.heightCm
+              : snapshot.profile.heightCm ??
+                state.profile.heightCm,
+            weightKg: hasPendingLocalElderChanges
+              ? state.profile.weightKg
+              : snapshot.profile.weightKg ??
+                state.profile.weightKg,
             kidneyFunction:
-              snapshot.profile.kidneyFunction ?? state.profile.kidneyFunction,
+              hasPendingLocalElderChanges
+                ? state.profile.kidneyFunction
+                : snapshot.profile.kidneyFunction ??
+                  state.profile.kidneyFunction,
             liverFunction:
-              snapshot.profile.liverFunction ?? state.profile.liverFunction,
+              hasPendingLocalElderChanges
+                ? state.profile.liverFunction
+                : snapshot.profile.liverFunction ??
+                  state.profile.liverFunction,
             swallowingDifficulty:
-              snapshot.profile.swallowingDifficulty ??
-              state.profile.swallowingDifficulty,
+              hasPendingLocalElderChanges
+                ? state.profile.swallowingDifficulty
+                : snapshot.profile.swallowingDifficulty ??
+                  state.profile.swallowingDifficulty,
             alcoholUse:
-              snapshot.profile.alcoholUse ?? state.profile.alcoholUse,
+              hasPendingLocalElderChanges
+                ? state.profile.alcoholUse
+                : snapshot.profile.alcoholUse ??
+                  state.profile.alcoholUse,
             medicalRecordSummary:
-              snapshot.profile.medicalRecordSummary ??
-              state.profile.medicalRecordSummary,
+              hasPendingLocalElderChanges
+                ? state.profile.medicalRecordSummary
+                : snapshot.profile.medicalRecordSummary ??
+                  state.profile.medicalRecordSummary,
             updatedAt:
-              snapshot.profile.updatedAt ?? state.profile.updatedAt,
+              hasPendingLocalElderChanges
+                ? state.profile.updatedAt
+                : snapshot.profile.updatedAt ??
+                  state.profile.updatedAt,
             healthProfileCompleted:
-              snapshot.profile.healthProfileCompleted ??
-              state.profile.healthProfileCompleted,
+              hasPendingLocalElderChanges
+                ? state.profile.healthProfileCompleted
+                : snapshot.profile.healthProfileCompleted ??
+                  state.profile.healthProfileCompleted,
             healthProfilePromptSeen:
-              snapshot.profile.healthProfilePromptSeen ??
-              state.profile.healthProfilePromptSeen,
+              hasPendingLocalElderChanges
+                ? state.profile.healthProfilePromptSeen
+                : snapshot.profile.healthProfilePromptSeen ??
+                  state.profile.healthProfilePromptSeen,
             voiceEnabled:
               keepLocalSpeechSetting
                 ? state.profile.voiceEnabled
                 : snapshot.profile.voiceEnabled ?? state.profile.voiceEnabled
           },
-          medications: snapshot.medications,
-          doseEvents: snapshot.doseEvents,
-          riskChecks: collectTrackableRiskChecks(
-            snapshot.riskChecks || [],
-            conversations
-          ),
-          emergencyContacts: snapshot.emergencyContacts,
+          medications: hasPendingLocalElderChanges
+            ? state.medications
+            : snapshot.medications,
+          doseEvents: hasPendingLocalElderChanges
+            ? state.doseEvents
+            : snapshot.doseEvents,
+          riskChecks: hasPendingLocalElderChanges
+            ? collectTrackableRiskChecks(
+                state.riskChecks,
+                conversations
+              )
+            : collectTrackableRiskChecks(
+                snapshot.riskChecks || [],
+                conversations
+              ),
+          emergencyContacts: hasPendingLocalElderChanges
+            ? state.emergencyContacts
+            : snapshot.emergencyContacts,
           familyAlerts,
           discomfortRecords,
           medicationChanges,
           familyReplies,
-          consent: snapshot.consent,
+          consent: hasPendingLocalElderChanges
+            ? state.consent
+            : snapshot.consent,
           conversationGroups,
           conversations,
           activeConversationId,
@@ -2942,10 +3043,12 @@ export const useAppStore = create<AppStore>()(
             state.preferences,
             snapshot.preferences
           ),
-          intakeDraft: preserveLocalDraftImage(
-            snapshot.intakeDraft,
-            state.intakeDraft
-          ),
+          intakeDraft: hasPendingLocalElderChanges
+            ? state.intakeDraft
+            : preserveLocalDraftImage(
+                snapshot.intakeDraft,
+                state.intakeDraft
+              ),
           lastSyncedAt: snapshot.updatedAt,
           hydrated: true
           };

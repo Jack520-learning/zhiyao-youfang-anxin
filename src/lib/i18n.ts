@@ -1090,6 +1090,38 @@ Object.assign(translations, {
     en: "Sending to {recipient}…",
     ko: "{recipient}에게 보내는 중…"
   },
+  "正在发送": {
+    en: "Sending",
+    ko: "전송 중"
+  },
+  "发送失败，仅本机保存": {
+    en: "Failed to send; saved on this device only",
+    ko: "전송 실패, 이 기기에만 저장됨"
+  },
+  "仅本机保存，等待同步": {
+    en: "Saved on this device; waiting to sync",
+    ko: "이 기기에 저장됨, 동기화 대기 중"
+  },
+  "已送达，未读": {
+    en: "Delivered, unread",
+    ko: "전달됨, 읽지 않음"
+  },
+  "重试发送": {
+    en: "Retry sending",
+    ko: "다시 전송"
+  },
+  "消息暂时没有发送到家属端，已保存在本机，请稍后重试。": {
+    en: "The message has not reached the family portal yet. It is saved on this device; please try again shortly.",
+    ko: "메시지가 아직 가족 화면에 전달되지 않았습니다. 이 기기에 저장했으니 잠시 후 다시 시도해 주세요."
+  },
+  "消息已保存在本机，但暂时没有发送到家属端，请稍后重试。": {
+    en: "The message is saved on this device, but it has not reached the family portal yet. Please try again shortly.",
+    ko: "메시지는 이 기기에 저장되었지만 아직 가족 화면에 전달되지 않았습니다. 잠시 후 다시 시도해 주세요."
+  },
+  "消息已保存在本机，登录或联网后再同步。": {
+    en: "The message is saved on this device and will sync after you sign in or reconnect.",
+    ko: "메시지는 이 기기에 저장되었으며 로그인하거나 다시 연결되면 동기화됩니다."
+  },
   "当前账号尚未登录，无法发送回复。": {
     en: "This account is not signed in, so a reply cannot be sent.",
     ko: "현재 계정이 로그인되지 않아 답장을 보낼 수 없습니다."
@@ -3248,7 +3280,10 @@ Object.assign(translations, {
   "复核退回": { en: "Review Returned", ko: "검토 반려" },
   "记录审核人或修改意见": { en: "Record reviewer or requested changes", ko: "검토자 또는 수정 의견 기록" },
   "保存复核结果": { en: "Save Review Result", ko: "검토 결과 저장" },
-  "语音唤醒“小智小智”": { en: "Wake with “小智小智”", ko: "“小智小智” 음성 깨우기" },
+  "语音唤醒“小智小智”": {
+    en: "Wake with “Xiaozhi, Xiaozhi”",
+    ko: "“샤오즈샤오즈” 음성 깨우기"
+  },
   "字体已经是最大了。": { en: "The text is already at its largest size.", ko: "글씨가 이미 가장 큽니다." },
   "字体已经是最小了。": { en: "The text is already at its smallest size.", ko: "글씨가 이미 가장 작습니다." },
   "好的，已把字体调到最小。": { en: "Okay, I have set the text to its smallest size.", ko: "좋아요, 글씨를 가장 작게 설정했습니다." },
@@ -3311,9 +3346,15 @@ Object.assign(translations, {
   "点文字即可朗读": { en: "Tap text to hear it", ko: "문자를 누르면 읽어줍니다" },
   "已开启": { en: "On", ko: "켜짐" },
   "监听中": { en: "Listening", ko: "듣는 중" },
-  "开启后说“小智小智”": { en: "Turn on, then say “小智小智”", ko: "켜고 “小智小智”라고 말하세요" },
+  "开启后说“小智小智”": {
+    en: "Turn on, then say “Xiaozhi, Xiaozhi”",
+    ko: "켜고 “샤오즈샤오즈”라고 말하세요"
+  },
   "小智登录助手": { en: "Xiaozhi Login Assistant", ko: "샤오즈 로그인 도우미" },
-  "在登录页说“小智小智”即可唤醒，账号和密码仍需手动输入": { en: "Say “小智小智” on the login page to wake it; username and password must still be entered manually", ko: "로그인 페이지에서 “小智小智”라고 말하면 깨어납니다. 계정과 비밀번호는 직접 입력해야 합니다" },
+  "在登录页说“小智小智”即可唤醒，账号和密码仍需手动输入": {
+    en: "Say “Xiaozhi, Xiaozhi” on the login page to wake it; username and password must still be entered manually",
+    ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하면 깨어납니다. 계정과 비밀번호는 직접 입력해야 합니다"
+  },
   "当前浏览器不支持语音唤醒，请使用登录表单": { en: "This browser does not support voice wake; use the login form", ko: "이 브라우저는 음성 깨우기를 지원하지 않습니다. 로그인 양식을 사용하세요" },
   "只协助操作页面，不采集密码": { en: "Only helps with page actions and never collects passwords", ko: "화면 작업만 돕고 비밀번호를 수집하지 않습니다" },
   "关闭小智登录助手": { en: "Close Xiaozhi Login Assistant", ko: "샤오즈 로그인 도우미 닫기" },
@@ -3361,13 +3402,19 @@ Object.assign(translations, {
   "再说一次": { en: "Say Again", ko: "다시 말하기" },
   "请提供姓名确认": { en: "Provide Name for Confirmation", ko: "이름 확인 제공" },
   "请确认姓名或称呼": { en: "Confirm Name or Form of Address", ko: "이름 또는 호칭 확인" },
-  "请说出您的姓名或称呼，用于确认是您本人操作。例如：“我叫王阿姨”。": { en: "Say your name or form of address to confirm this is you. For example: “My name is Wang.”", ko: "본인 확인을 위해 이름이나 호칭을 말하세요. 예: “저는 왕阿姨입니다.”" },
+  "请说出您的姓名或称呼，用于确认是您本人操作。例如：“我叫王阿姨”。": {
+    en: "Say your name or form of address to confirm this is you. For example: “My name is Wang.”",
+    ko: "본인 확인을 위해 이름이나 호칭을 말하세요. 예: “저는 왕 아주머니입니다.”"
+  },
   "您确认姓名或称呼是“{name}”吗？": { en: "Do you confirm your name or form of address is “{name}”?", ko: "이름 또는 호칭이 “{name}”이(가) 맞나요?" },
   "确认后的称呼：{name}。该信息仅用于确认本人操作，不用于验证账号身份。": { en: "Confirmed name: {name}. This is only for confirming the person performing the action, not for account identity verification.", ko: "확인된 호칭: {name}. 본인 작업 확인용이며 계정 신원 인증에는 사용되지 않습니다." },
   "确认姓名": { en: "Confirm Name", ko: "이름 확인" },
   "确认操作人": { en: "Confirmed Operator", ko: "확인된 작업자" },
   "重新说": { en: "Say Again", ko: "다시 말하기" },
-  "在执行“{action}”前，请先告诉我您的姓名或称呼，用于确认是您本人操作。例如可以说“我叫王阿姨”。": { en: "Before {action}, tell me your name or form of address to confirm this is you. For example, say “My name is Wang.”", ko: "{action} 전에 본인 확인을 위해 이름이나 호칭을 알려주세요. 예: “저는 왕阿姨입니다.”" },
+  "在执行“{action}”前，请先告诉我您的姓名或称呼，用于确认是您本人操作。例如可以说“我叫王阿姨”。": {
+    en: "Before {action}, tell me your name or form of address to confirm this is you. For example, say “My name is Wang.”",
+    ko: "{action} 전에 본인 확인을 위해 이름이나 호칭을 알려주세요. 예: “저는 왕 아주머니입니다.”"
+  },
   "确认操作人：{name}。即将登录账号 {account}，密码已填写且不会显示或朗读。请核对后说“确认”，或点击确认按钮。": { en: "Confirmed operator: {name}. About to log in to {account}; the password is entered and will not be shown or read aloud. Verify and say “confirm” or click Confirm.", ko: "확인된 작업자: {name}. 계정 {account}로 로그인합니다. 비밀번호는 표시하거나 읽지 않습니다. 확인 후 “확인”이라고 말하거나 버튼을 누르세요." },
   "操作人已确认：{name}。请特殊信息确认：{action}。确认后才会执行，不想操作请说“取消”。": { en: "Operator confirmed: {name}. Sensitive confirmation: {action}. It runs only after confirmation; say “cancel” to stop.", ko: "작업자 확인: {name}. 민감 정보 확인: {action}. 확인 후에만 실행되며 원하지 않으면 “취소”라고 말하세요." },
   "姓名已确认。第一次登录确认已收到，请最后再说一次“确认执行”，或点击最终确认按钮。": { en: "Name confirmed. First login confirmation received; say “confirm execute” one final time or click Final Login Confirmation.", ko: "이름을 확인했습니다. 첫 로그인 확인을 받았습니다. “최종 확인”을 한 번 더 말하거나 최종 로그인 확인 버튼을 누르세요." },
@@ -3376,7 +3423,10 @@ Object.assign(translations, {
   "请确认：您的姓名或称呼是“{name}”，对吗？请说“对”或“不是”，也可以点击确认按钮。": { en: "Please confirm: your name or form of address is “{name}”, correct? Say “yes” or “no”, or click Confirm Name.", ko: "확인해 주세요. 이름 또는 호칭이 “{name}”이(가) 맞나요? “맞아요” 또는 “아니요”라고 말하거나 버튼을 누르세요." },
   "好的，请重新说一次您的姓名或称呼。": { en: "Okay, please say your name or form of address again.", ko: "좋아요, 이름 또는 호칭을 다시 말하세요." },
   "请回答“对”确认姓名，或说“不是”重新说一次。": { en: "Say “yes” to confirm the name, or “no” to say it again.", ko: "이름을 확인하려면 “맞아요”, 다시 말하려면 “아니요”라고 하세요." },
-  "请先说您的姓名或称呼，例如“我叫王阿姨”。": { en: "First say your name or form of address, for example “My name is Wang”.", ko: "먼저 이름이나 호칭을 말하세요. 예: “저는 왕阿姨입니다.”" },
+  "请先说您的姓名或称呼，例如“我叫王阿姨”。": {
+    en: "First say your name or form of address, for example “My name is Wang”.",
+    ko: "먼저 이름이나 호칭을 말하세요. 예: “저는 왕 아주머니입니다.”"
+  },
   "请重新说一次您的姓名或称呼。": { en: "Please say your name or form of address again.", ko: "이름 또는 호칭을 다시 말하세요." },
   "您有账号吗？": { en: "Do you have an account?", ko: "계정이 있으신가요?" },
   "有账号": { en: "I have an account", ko: "계정이 있어요" },
@@ -3411,8 +3461,14 @@ Object.assign(translations, {
   "姓名已确认：{name}。请在登录助手的账号和密码区域填写信息；密码只能手动输入，不会朗读或记录。": { en: "Name confirmed: {name}. Enter information in the assistant's username and password area; the password must be typed manually and will not be read or recorded.", ko: "이름 확인: {name}. 로그인 도우미의 계정·비밀번호 영역에 입력하세요. 비밀번호는 직접 입력하며 읽거나 기록하지 않습니다." },
   "确认操作人：{name}。即将提交{type}：账号 {account}，密码已填写且不会显示或朗读。请核对后说“确认”，或点击确认按钮。": { en: "Confirmed operator: {name}. About to submit {type} for account {account}; the password is entered and will not be displayed or read aloud. Verify and say “confirm” or click Confirm.", ko: "확인된 작업자: {name}. 계정 {account}의 {type}을(를) 제출합니다. 비밀번호는 표시하거나 읽지 않습니다. 확인 후 “확인” 또는 버튼을 누르세요." },
   "提交{role}注册申请：账号 {account}。密码已填写，不会显示或朗读": { en: "Submit {role} registration for account {account}. A password is entered and will not be displayed or read aloud.", ko: "{role} 가입 신청을 제출합니다. 계정 {account}, 비밀번호는 표시하거나 읽지 않습니다." },
-  "在登录页说“小智小智”即可唤醒，账号、密码等资料统一在小智表单填写，密码默认隐藏": { en: "Say “小智小智” on the login page to wake Xiaozhi. Enter account and password details in Xiaozhi's form; passwords are hidden by default.", ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하면 샤오즈가 깨어납니다. 계정·비밀번호 등 정보는 샤오즈 양식에 입력하며 비밀번호는 기본적으로 숨겨집니다." },
-  "在登录页说“小智小智”即可唤醒，确认姓名或称呼后，后台实时匹配账号并自动填入，密码默认隐藏": { en: "Say “小智小智” on the login page. After confirming your name or form of address, the backend matches and fills the account in real time; the password stays hidden by default.", ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하세요. 이름이나 호칭을 확인하면 백엔드에서 계정을 실시간으로 찾아 자동 입력하며 비밀번호는 기본적으로 숨겨집니다." },
+  "在登录页说“小智小智”即可唤醒，账号、密码等资料统一在小智表单填写，密码默认隐藏": {
+    en: "Say “Xiaozhi, Xiaozhi” on the login page to wake Xiaozhi. Enter account and password details in Xiaozhi's form; passwords are hidden by default.",
+    ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하면 샤오즈가 깨어납니다. 계정·비밀번호 등 정보는 샤오즈 양식에 입력하며 비밀번호는 기본적으로 숨겨집니다."
+  },
+  "在登录页说“小智小智”即可唤醒，确认姓名或称呼后，后台实时匹配账号并自动填入，密码默认隐藏": {
+    en: "Say “Xiaozhi, Xiaozhi” on the login page. After confirming your name or form of address, the backend matches and fills the account in real time; the password stays hidden by default.",
+    ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하세요. 이름이나 호칭을 확인하면 백엔드에서 계정을 실시간으로 찾아 자동 입력하며 비밀번호는 기본적으로 숨겨집니다."
+  },
   "统一填写登录或注册资料，密码默认隐藏": { en: "Enter login or registration details in one place; passwords are hidden by default.", ko: "로그인·회원가입 정보를 한곳에서 입력하며 비밀번호는 기본적으로 숨겨집니다." },
   "我在。登录或注册时，请先确认姓名或称呼，再由小智表单统一填写账号和密码。密码默认隐藏。": { en: "I am here. For login or registration, confirm your name or form of address first, then enter your account and password in Xiaozhi's form. Passwords are hidden by default.", ko: "여기 있어요. 로그인·회원가입 시 먼저 이름이나 호칭을 확인한 뒤 샤오즈 양식에서 계정과 비밀번호를 입력하세요. 비밀번호는 기본적으로 숨겨집니다." },
   "我在。登录时请先确认姓名或称呼，我会从后台实时匹配并自动填入账号和密码；注册时再由小智表单填写资料。密码默认隐藏，回答会自动朗读。": { en: "I am here. For login, confirm your name or form of address first; I will match the real account in the backend and fill the account and password automatically. For registration, use Xiaozhi's form. Passwords are hidden by default and answers are read aloud.", ko: "여기 있어요. 로그인 시 먼저 이름이나 호칭을 확인하면 백엔드에서 계정을 실시간으로 찾아 계정과 비밀번호를 자동 입력합니다. 회원가입 시에는 샤오즈 양식을 사용하세요. 비밀번호는 기본적으로 숨겨지며 답변을 읽어줍니다." },
@@ -3558,12 +3614,21 @@ Object.assign(translations, {
   "{name}下一次服药提醒怎么设置？": { en: "How should I set the next reminder for {name}?", ko: "{name}의 다음 복약 알림은 어떻게 설정하나요?" },
   "{name}属于需要谨慎处理漏服的药物吗？": { en: "Does {name} require special care after a missed dose?", ko: "{name}은(는) 누락 복용을 특히 주의해야 하는 약인가요?" },
   "当前浏览器不支持语音唤醒": { en: "This browser does not support voice wake", ko: "이 브라우저는 음성 깨우기를 지원하지 않습니다" },
-  "正在等待“小智小智”": { en: "Waiting for “小智小智”", ko: "“小智小智” 대기 중" },
+  "正在等待“小智小智”": {
+    en: "Waiting for “Xiaozhi, Xiaozhi”",
+    ko: "“샤오즈샤오즈” 대기 중"
+  },
   "正在重新监听": { en: "Restarting listening", ko: "다시 듣는 중" },
   "开启后说出唤醒词进入连续问药": { en: "Turn on, then say the wake phrase for continuous medication questions", ko: "켜고 깨우기 문구를 말하면 연속 복약 문의로 들어갑니다" },
-  "小智小智语音唤醒": { en: "Voice wake with 小智小智", ko: "小智小智 음성 깨우기" },
+  "小智小智语音唤醒": {
+    en: "Voice wake with Xiaozhi, Xiaozhi",
+    ko: "샤오즈샤오즈 음성 깨우기"
+  },
   "没有找到可用的麦克风，无法监听语音唤醒。": { en: "No usable microphone was found for voice wake.", ko: "음성 깨우기에 사용할 마이크를 찾지 못했습니다." },
-  "麦克风权限未开启，无法监听“小智小智”。": { en: "Microphone permission is off, so “小智小智” cannot be monitored.", ko: "마이크 권한이 꺼져 있어 “小智小智”를 들을 수 없습니다." },
+  "麦克风权限未开启，无法监听“小智小智”。": {
+    en: "Microphone permission is off, so “Xiaozhi, Xiaozhi” cannot be monitored.",
+    ko: "마이크 권한이 꺼져 있어 “샤오즈샤오즈”를 들을 수 없습니다."
+  },
   "语音唤醒暂时中断，正在重新监听。": { en: "Voice wake was interrupted and is restarting.", ko: "음성 깨우기가 잠시 중단되어 다시 듣고 있습니다." },
   "连续语音对话": { en: "Continuous Voice Chat", ko: "연속 음성 대화" },
   "结束连续对话": { en: "End Continuous Chat", ko: "연속 대화 종료" },

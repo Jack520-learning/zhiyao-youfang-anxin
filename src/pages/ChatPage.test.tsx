@@ -3270,4 +3270,120 @@ describe("ChatPage guided page commands", () => {
     ).toBe(true);
     await act(async () => root.unmount());
   });
+
+  it("keeps an inherited family subject isolated through safety answering and topic persistence", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILYCTX"
+    });
+    const createdAt = "2026-12-19T08:00:00.000Z";
+    const conversation = {
+      id: "conversation-family-context",
+      title: "老伴吃阿司匹林",
+      groupId: "assistant",
+      createdAt,
+      updatedAt: createdAt,
+      messages: [
+        {
+          id: "turn-user",
+          role: "user" as const,
+          content: "我老伴现在在吃阿司匹林",
+          createdAt
+        },
+        {
+          id: "turn-assistant",
+          role: "assistant" as const,
+          content: "请核对老伴自己的药品说明和剂量。",
+          createdAt
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      profile: {
+        ...initial.profile,
+        name: "李阿姨",
+        age: 76,
+        conditions: ["高血压"],
+        allergies: ["阿司匹林"]
+      },
+      medications: [
+        medicationFixture(
+          "med-amlodipine",
+          "苯磺酸氨氯地平片",
+          "氨氯地平"
+        )
+      ],
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response("unavailable", { status: 503 })
+      )
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/chat?group=assistant"]}
+        >
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(textarea, "那能喝酒吗？");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 2600)
+      );
+    });
+    const storedConversation =
+      useAppStore
+        .getState()
+        .conversations.find(
+          (item) =>
+            item.id ===
+            "conversation-family-context"
+        )!;
+    const lastAssistant = storedConversation.messages
+      .filter((message) => message.role === "assistant")
+      .slice(-1)[0];
+    expect(lastAssistant.content).toContain("老伴");
+    expect(lastAssistant.content).toContain(
+      "不能套用老人本人档案"
+    );
+    expect(lastAssistant.content).not.toContain(
+      "您当前在用"
+    );
+    expect(storedConversation.topicState).toMatchObject({
+      subject: "other",
+      subjectLabel: "老伴"
+    });
+    expect(
+      storedConversation.topicState?.medicineNames
+    ).toContain("阿司匹林肠溶片");
+    await act(async () => root.unmount());
+  });
 });

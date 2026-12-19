@@ -1,9 +1,12 @@
-import { findBestMedicine } from "../catalog/retrieval";
+import { findBestMedicine, matchMedicines } from "../catalog/retrieval";
+import type { ConversationTopicState } from "../types";
 import { normalizeDialogueInput } from "./dialogueNormalization";
 import {
   detectDialogueSubject,
   type DialogueSubjectContext
 } from "./dialogueSubject";
+
+export const CONVERSATION_TOPIC_TTL_MS = 30 * 60 * 1000;
 
 export interface DialogueStateSnapshot {
   subject: DialogueSubjectContext["kind"];
@@ -85,32 +88,87 @@ function conciseConclusion(value: string): string {
     .slice(0, 180);
 }
 
+function compactMedicineText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[（(].*?[）)]/g, "")
+    .replace(/[，。,.、·:：;；\s\-_/]/g, "")
+    .replace(/(片|胶囊|颗粒|口服液|肠溶片|缓释胶囊|散|说明书|药盒)/g, "");
+}
+
+function explicitMedicineName(text: string): string {
+  const compact = compactMedicineText(text);
+  if (!compact) return "";
+  const match = matchMedicines(text, 6).find((candidate) => {
+    if (
+      candidate.score < 0.68 ||
+      candidate.matchedField === "警示说明"
+    ) {
+      return false;
+    }
+    const names = [
+      candidate.matchedAlias,
+      candidate.medicine.displayName,
+      candidate.medicine.activeIngredient,
+      ...candidate.medicine.aliases
+    ]
+      .map(compactMedicineText)
+      .filter((name) => name.length >= 2);
+    return names.some((name) => compact.includes(name));
+  });
+  return match?.medicine.displayName || "";
+}
+
 export function buildDialogueState(input: {
   query: string;
   subject?: DialogueSubjectContext;
   medicineName?: string;
   currentMedicationNames?: string[];
+  topicState?: ConversationTopicState;
   recentMessages?: Array<{
     role: "user" | "assistant";
     content: string;
   }>;
 }): DialogueStateSnapshot {
   const query = normalizeDialogueInput(input.query);
+  const followUp = shouldUseConversationContext(query);
   const recentMessages = input.recentMessages || [];
-  const previousUserQuestion =
+  const recentPreviousUserQuestion =
     [...recentMessages]
       .reverse()
       .find((message) => message.role === "user")
       ?.content.trim() || "";
-  const lastAssistantConclusion = conciseConclusion(
+  const recentAssistantConclusion = conciseConclusion(
     [...recentMessages]
       .reverse()
       .find((message) => message.role === "assistant")
       ?.content || ""
   );
+  const topicUpdatedAt = Date.parse(
+    input.topicState?.updatedAt || ""
+  );
+  const topicIsFresh =
+    Boolean(input.topicState) &&
+    Number.isFinite(topicUpdatedAt) &&
+    Date.now() - topicUpdatedAt <=
+      CONVERSATION_TOPIC_TTL_MS;
+  const topicIsUsable = followUp && topicIsFresh;
+  const previousUserQuestion =
+    recentPreviousUserQuestion ||
+    (topicIsUsable
+      ? input.topicState?.lastUserQuestion.trim() || ""
+      : "");
+  const lastAssistantConclusion =
+    recentAssistantConclusion ||
+    (topicIsUsable
+      ? conciseConclusion(
+          input.topicState?.lastAssistantConclusion || ""
+        )
+      : "");
   let subject =
     input.subject || detectDialogueSubject(query);
   if (
+    followUp &&
     subject.kind === "unknown" &&
     previousUserQuestion
   ) {
@@ -121,12 +179,48 @@ export function buildDialogueState(input: {
       subject = inherited;
     }
   }
+  if (
+    followUp &&
+    subject.kind === "unknown" &&
+    topicIsFresh &&
+    input.topicState?.subject &&
+    input.topicState.subject !== "unknown"
+  ) {
+    const kind = input.topicState.subject;
+    subject = {
+      kind,
+      ...(input.topicState.subjectLabel
+        ? { label: input.topicState.subjectLabel }
+        : {}),
+      hasSelfReference:
+        kind === "self" || kind === "mixed",
+      hasOtherReference:
+        kind === "other" || kind === "mixed"
+    };
+  }
 
-  const contextText = `${query} ${previousUserQuestion} ${lastAssistantConclusion}`;
+  const currentMedicine = explicitMedicineName(query);
+  const previousMedicine =
+    explicitMedicineName(previousUserQuestion);
+  const contextText = [
+    query,
+    previousUserQuestion,
+    lastAssistantConclusion,
+    ...(topicIsUsable
+      ? input.topicState?.medicineNames || []
+      : [])
+  ].join(" ");
   const activeMedicineNames = Array.from(
     new Set(
       [
-        input.medicineName || "",
+        subject.kind === "other"
+          ? ""
+          : input.medicineName || "",
+        currentMedicine,
+        previousMedicine,
+        ...(topicIsUsable
+          ? input.topicState?.medicineNames || []
+          : []),
         ...(input.currentMedicationNames || []).filter(
           (name) =>
             name.length >= 2 &&
@@ -144,6 +238,6 @@ export function buildDialogueState(input: {
     activeMedicineNames,
     lastUserQuestion: previousUserQuestion.slice(0, 220),
     lastAssistantConclusion,
-    followUp: shouldUseConversationContext(query)
+    followUp
   };
 }

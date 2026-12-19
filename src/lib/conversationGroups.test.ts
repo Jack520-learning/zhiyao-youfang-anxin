@@ -9,6 +9,7 @@ import {
   mergeConversationGroups,
   normalizeConversationGroups,
   normalizeConversations,
+  normalizeConversationTopicState,
   resolveConversationGroupId,
   sortConversationGroup,
   UNGROUPED_CONVERSATION_GROUP_ID
@@ -215,5 +216,48 @@ describe("conversation grouping and retention", () => {
     expect(
       conversationGroupForPath("/catalog", undefined, [])
     ).toBe("catalog");
+  });
+
+  it("sanitizes persisted conversation topic state for old and synced records", () => {
+    expect(normalizeConversationTopicState(null)).toBeUndefined();
+    expect(
+      normalizeConversationTopicState({
+        subject: "other",
+        subjectLabel: " 老伴 ",
+        medicineNames: [
+          "阿司匹林肠溶片",
+          "阿司匹林肠溶片",
+          "",
+          "氨氯地平片"
+        ],
+        lastUserQuestion: " 我老伴吃阿司匹林 ",
+        lastAssistantConclusion: " 请按处方核对 ",
+        updatedAt: "2026-12-19T08:00:00.000Z"
+      })
+    ).toEqual({
+      subject: "other",
+      subjectLabel: "老伴",
+      medicineNames: [
+        "阿司匹林肠溶片",
+        "氨氯地平片"
+      ],
+      lastUserQuestion: "我老伴吃阿司匹林",
+      lastAssistantConclusion: "请按处方核对",
+      updatedAt: "2026-12-19T08:00:00.000Z"
+    });
+    const normalized = normalizeConversations([
+      {
+        ...conversation(1),
+        topicState: {
+          subject: "other",
+          subjectLabel: "老伴",
+          medicineNames: ["阿司匹林肠溶片"],
+          lastUserQuestion: "上一轮",
+          lastAssistantConclusion: "结论",
+          updatedAt: "2026-12-19T08:00:00.000Z"
+        }
+      }
+    ]);
+    expect(normalized[0].topicState?.subjectLabel).toBe("老伴");
   });
 });

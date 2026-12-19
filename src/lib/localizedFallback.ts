@@ -26,6 +26,7 @@ import {
   buildQuickModeAnswer,
   type AnswerMode
 } from "./assistantAnswer";
+import type { DialogueSubjectContext } from "./dialogueSubject";
 
 type LocalizedIntent =
   | "emergency"
@@ -582,6 +583,140 @@ function koreanBodyForMode(
   ].join("\n\n");
 }
 
+const ENGLISH_RELATION_LABELS: Record<string, string> = {
+  老伴: "your spouse",
+  爱人: "your spouse",
+  丈夫: "your husband",
+  妻子: "your wife",
+  女儿: "your daughter",
+  儿子: "your son",
+  孙子: "your grandson",
+  孙女: "your granddaughter",
+  外孙: "your grandson",
+  外孙女: "your granddaughter",
+  爸爸: "your father",
+  妈妈: "your mother",
+  父亲: "your father",
+  母亲: "your mother",
+  家人: "your family member",
+  亲戚: "your relative",
+  朋友: "your friend",
+  护工: "the caregiver",
+  照护者: "the caregiver",
+  保姆: "the caregiver",
+  wife: "your wife",
+  husband: "your husband",
+  daughter: "your daughter",
+  son: "your son",
+  mother: "your mother",
+  father: "your father",
+  grandchild: "your grandchild",
+  "family member": "your family member",
+  partner: "your partner"
+};
+
+const KOREAN_RELATION_LABELS: Record<string, string> = {
+  老伴: "배우자",
+  爱人: "배우자",
+  丈夫: "남편",
+  妻子: "아내",
+  女儿: "딸",
+  儿子: "아들",
+  孙子: "손자",
+  孙女: "손녀",
+  外孙: "외손자",
+  外孙女: "외손녀",
+  爸爸: "아버지",
+  妈妈: "어머니",
+  父亲: "아버지",
+  母亲: "어머니",
+  家人: "가족",
+  亲戚: "친척",
+  朋友: "친구",
+  护工: "간병인",
+  照护者: "돌보는 분",
+  保姆: "간병인",
+  아내: "아내",
+  남편: "남편",
+  딸: "딸",
+  아들: "아들",
+  어머니: "어머니",
+  아버지: "아버지",
+  손주: "손주",
+  가족: "가족"
+};
+
+function thirdPartyCore(
+  query: string,
+  subject: DialogueSubjectContext,
+  locale: "en-US" | "ko-KR"
+): string {
+  const english = locale === "en-US";
+  const who = english
+    ? ENGLISH_RELATION_LABELS[subject.label || ""] ||
+      "the other person"
+    : KOREAN_RELATION_LABELS[subject.label || ""] ||
+      "다른 사람";
+  const privateRecord =
+    /(吃药了吗|服药了吗|吃没吃药|吃过药了吗|吃了吗|吃没吃|吃了没|按时吃|漏服记录|服药记录|余量|剩多少|还剩|提醒设置|当前吃的什么药|当前用药|健康资料|过敏史)|has.*taken|did.*take|missed(?:a)?(?:dose|record)|remaining(?:supply|doses)|currentmedications|healthprofile|allerg(?:y|ies)|먹었는지|먹었어|복용했는지|복약기록|미복용기록|남은약|남은수량|현재복용약|건강정보|알레르기/i.test(
+      query
+    );
+  if (privateRecord) {
+    return english
+      ? `I can only read the older adult's own records. I cannot check whether ${who} took a dose, missed a dose, has medicine left, has reminders set, or has any saved health details. Please ask ${who} to check in their own account.`
+      : `저는 어르신 본인의 기록만 확인할 수 있습니다. ${who}께서 약을 먹었는지, 빠뜨렸는지, 남은 약이나 알림 설정, 저장된 건강 정보가 있는지는 확인할 수 없습니다. ${who} 본인 계정에서 확인해 주세요.`;
+  }
+  const alcohol =
+    /酒|酒精|饮酒|alcohol|drink|drinking|술/.test(query);
+  if (alcohol) {
+    return english
+      ? `This question concerns ${who}, so I have not applied your personal medication list or health profile to them. Taking medicine does not make drinking automatically safe. Check ${who}'s exact medicine, dose, and package label with them or a doctor or pharmacist. Seek emergency help for fainting, confusion, breathing trouble, chest pain, or severe vomiting.`
+      : `이 질문은 ${who}에 관한 내용이므로 어르신 본인의 복약 목록이나 건강 정보를 적용하지 않았습니다. 약을 복용한다고 해서 음주가 안전한 것은 아닙니다. ${who}께서 실제로 복용하는 약의 이름, 용량과 설명서를 본인이나 의사·약사에게 확인하세요. 실신, 의식 혼란, 호흡 곤란, 흉통, 심한 구토가 있으면 즉시 응급 도움을 요청하세요.`;
+  }
+  return english
+    ? `This question concerns ${who}, so I have not applied your personal health profile or medication list to them. Confirm their actual medicine and medical history with ${who} or a doctor or pharmacist.`
+    : `이 질문은 ${who}에 관한 내용이므로 어르신 본인의 건강 정보나 복약 목록을 적용하지 않았습니다. ${who}의 실제 복용 약과 병력을 본인이나 의사·약사에게 확인하세요.`;
+}
+
+function thirdPartyBodyForMode(
+  query: string,
+  subject: DialogueSubjectContext,
+  locale: "en-US" | "ko-KR",
+  answerMode: AnswerMode
+): string {
+  const core = thirdPartyCore(query, subject, locale);
+  if (answerMode === "quick") return core;
+  const english = locale === "en-US";
+  const action = english
+    ? "Do not apply the older adult's private medication record to another person; confirm their own medicine and instructions."
+    : "어르신 본인의 개인 복약 기록을 다른 사람에게 적용하지 말고, 그 사람의 실제 약과 복용법을 확인하세요.";
+  const riskBoundary = english
+    ? "Private records are separated by person, and this information cannot replace a prescription or professional advice."
+    : "개인 기록은 사람별로 분리되어 있으며, 이 답변은 처방전이나 전문가의 안내를 대신할 수 없습니다.";
+  if (answerMode === "detailed") {
+    return [
+      english ? "## Detailed Explanation" : "## 자세한 설명",
+      core,
+      english ? "### Why This Matters" : "### 판단 근거",
+      `- ${riskBoundary}`,
+      english ? "### What to Manage" : "### 관리 방법",
+      `- ${action}`,
+      english ? "### Emergency Signs" : "### 즉시 응급 도움이 필요한 증상",
+      english
+        ? "- If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately."
+        : "- 흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요."
+    ].join("\n\n");
+  }
+  return [
+    english ? "## Safety-Focused Answer" : "## 안전 중심 답변",
+    core,
+    english ? "### Risk Boundary" : "### 위험 경계",
+    `- ${riskBoundary}`,
+    english ? "### What to Do Now" : "### 지금 할 일",
+    `- ${action}`
+  ].join("\n\n");
+}
+
 function dialectBody(
   intent: LocalizedIntent,
   profile: DialectProfile,
@@ -759,6 +894,7 @@ export function localizeFallbackResponse(
     generalKnowledge?: boolean;
     dailyConversation?: boolean;
     answerMode?: AnswerMode;
+    subject?: DialogueSubjectContext;
   },
   scenarioOverride?: LocalizationScenarioOverride
 ): AssistantResponse {
@@ -768,11 +904,20 @@ export function localizeFallbackResponse(
   const answerMode = options.answerMode || "safety";
   const intent = detectIntent(options.query, response.riskCheck, options);
   if (locale === "en-US") {
-    const message = englishBodyForMode(
-      intent,
-      options.medications,
-      answerMode
-    );
+    const message =
+      options.subject?.kind === "other" &&
+      response.riskCheck.level !== "emergency"
+        ? thirdPartyBodyForMode(
+            options.query,
+            options.subject,
+            "en-US",
+            answerMode
+          )
+        : englishBodyForMode(
+            intent,
+            options.medications,
+            answerMode
+          );
     return {
       ...response,
       message,
@@ -780,11 +925,20 @@ export function localizeFallbackResponse(
     };
   }
   if (locale === "ko-KR") {
-    const message = koreanBodyForMode(
-      intent,
-      options.medications,
-      answerMode
-    );
+    const message =
+      options.subject?.kind === "other" &&
+      response.riskCheck.level !== "emergency"
+        ? thirdPartyBodyForMode(
+            options.query,
+            options.subject,
+            "ko-KR",
+            answerMode
+          )
+        : koreanBodyForMode(
+            intent,
+            options.medications,
+            answerMode
+          );
     return {
       ...response,
       message,

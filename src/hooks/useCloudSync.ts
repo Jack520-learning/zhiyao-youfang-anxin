@@ -17,6 +17,7 @@ import {
   subscribeChatGenerationEnded
 } from "../lib/chatSyncGuard";
 import { sharedSpeechPreferences } from "../lib/voiceDefaults";
+import { waitForCloudMutations } from "../lib/cloudMutationGate";
 
 export type SyncStatus = "idle" | "syncing" | "synced" | "offline" | "error";
 
@@ -28,6 +29,8 @@ export function useCloudSync() {
   const initialSyncDoneRef = useRef<Record<string, boolean>>({});
   const lastUploadedElderFingerprintRef = useRef("");
   const pendingElderWriteRef = useRef(false);
+  const elderWriteInFlightRef = useRef(false);
+  const elderWriteQueuedRef = useRef(false);
   const hydrated = useAppStore((state) => state.hydrated);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const sessionToken = useAppStore(
@@ -64,6 +67,8 @@ export function useCloudSync() {
     lastFamilyUpdateRef.current = "";
     lastUploadedElderFingerprintRef.current = "";
     pendingElderWriteRef.current = false;
+    elderWriteInFlightRef.current = false;
+    elderWriteQueuedRef.current = false;
     initialSyncDoneRef.current = {};
     lastFamilyPreferenceStampRef.current = "";
   }, [sessionAccountId, familyCode, role]);
@@ -251,13 +256,37 @@ export function useCloudSync() {
     if (!initialSyncDoneRef.current[key]) return;
     pendingElderWriteRef.current = true;
     const timer = window.setTimeout(async () => {
+      if (elderWriteInFlightRef.current) {
+        elderWriteQueuedRef.current = true;
+        return;
+      }
       if (!navigator.onLine) {
         pendingElderWriteRef.current = false;
         setStatus("offline");
         return;
       }
+      elderWriteInFlightRef.current = true;
       setStatus((current) => (current === "synced" ? current : "syncing"));
       try {
+        await waitForCloudMutations();
+        const remoteState = await fetchFamilySnapshotState(
+          familyCode,
+          sessionToken
+        ).catch(() => null);
+        if (
+          remoteState &&
+          remoteState.revision !==
+            (useAppStore.getState().cloudRevision ?? 0)
+        ) {
+          useAppStore
+            .getState()
+            .mergeFamilySummary(remoteState.snapshot, {
+              preserveLocalElderData: true
+            });
+          useAppStore
+            .getState()
+            .markSynced(remoteState.revision);
+        }
         const snapshot = useAppStore.getState().getCloudSnapshot();
         const fingerprint = cloudSnapshotFingerprint(snapshot);
         if (fingerprint === lastUploadedElderFingerprintRef.current) {
@@ -273,30 +302,32 @@ export function useCloudSync() {
         setStatus("synced");
       } catch (error) {
         if (error instanceof CloudRevisionConflictError) {
-          const localSnapshot = useAppStore.getState().getCloudSnapshot();
-          const mergedSnapshot = {
-            ...error.snapshot,
-            conversations: localSnapshot.conversations,
-            conversationGroups: localSnapshot.conversationGroups
-          };
           lastUploadedElderFingerprintRef.current = "";
-          useAppStore.getState().mergeFamilySummary(mergedSnapshot);
+          useAppStore
+            .getState()
+            .mergeFamilySummary(error.snapshot, {
+              preserveLocalElderData: true
+            });
           useAppStore.getState().markSynced(error.revision);
           setStatus("syncing");
-          window.setTimeout(
-            () => setConnectionTick((value) => value + 1),
-            250
-          );
+          elderWriteQueuedRef.current = true;
           return;
         }
         setStatus("offline");
       } finally {
+        elderWriteInFlightRef.current = false;
         pendingElderWriteRef.current = false;
+        if (elderWriteQueuedRef.current) {
+          elderWriteQueuedRef.current = false;
+          setConnectionTick((value) => value + 1);
+        }
       }
     }, 150);
     return () => {
       window.clearTimeout(timer);
-      pendingElderWriteRef.current = false;
+      if (!elderWriteInFlightRef.current) {
+        pendingElderWriteRef.current = false;
+      }
     };
   }, [
     hydrated,

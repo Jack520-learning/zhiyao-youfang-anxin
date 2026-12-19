@@ -24,12 +24,20 @@ const INLINE_REPEATABLE_PHRASES = [
   "就是"
 ];
 
-const STUTTERED_SINGLE_CHARACTERS =
-  /([我你他她它这那能可要去来吃喝是在有就还的])(?:[\s，,、]*)\1+/gu;
+const STUTTERABLE_LEADING_CHARACTERS =
+  /^([我你他她它这那能可要就是有在还])(?:[\s，,、]*)\1+/u;
+const STUTTERABLE_INLINE_SINGLE_CHARACTERS =
+  /([我你他她它这那能可要就是有在还])(?:[\s，,、]*)\1+/gu;
+// Three identical action words in a row are much more likely to be an ASR
+// stutter than normal speech, while “吃吃看”“去去就来” must stay intact.
+const STUTTERED_REPEATED_ACTION =
+  /([吃去来喝看走说想问])[，,、\s]*\1[，,、\s]*\1+/gu;
 const PROTECTED_REPEATED_EXPRESSIONS = [
   "的的确确",
   "是是非非",
-  "一点儿一点儿"
+  "一点儿一点儿",
+  "吃吃看",
+  "去去就来"
 ];
 
 function escapeRegExp(value: string): string {
@@ -93,7 +101,18 @@ export function normalizeDialogueInput(value: string): string {
   let previous = "";
   while (previous !== text) {
     previous = text;
-    text = text.replace(STUTTERED_SINGLE_CHARACTERS, "$1");
+    text = text.replace(
+      STUTTERABLE_LEADING_CHARACTERS,
+      "$1"
+    );
+    text = text.replace(
+      STUTTERABLE_INLINE_SINGLE_CHARACTERS,
+      "$1"
+    );
+    text = text.replace(
+      STUTTERED_REPEATED_ACTION,
+      "$1"
+    );
   }
   for (const entry of protectedTokens) {
     text = text.replaceAll(entry.token, entry.expression);

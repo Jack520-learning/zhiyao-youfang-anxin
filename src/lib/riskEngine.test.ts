@@ -364,4 +364,23 @@ describe("riskEngine", () => {
     expect(result.message).toContain("华法林钠片");
     expect(result.message).toContain("不能自行加倍");
   });
+
+  it("uses an inherited third-party subject instead of re-applying the older adult's profile", () => {
+    const result = answerWithRules(
+      "上一轮问题：我老伴现在在吃阿司匹林\n这一轮接着问：那能喝酒吗？",
+      [aspirin],
+      profile,
+      {
+        subject: {
+          kind: "other",
+          label: "老伴",
+          hasSelfReference: false,
+          hasOtherReference: true
+        }
+      }
+    );
+    expect(result.message).toContain("老伴");
+    expect(result.message).toContain("不能套用老人本人档案");
+    expect(result.message).not.toContain("您当前在用");
+  });
 });

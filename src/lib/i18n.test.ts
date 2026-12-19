@@ -167,6 +167,58 @@ describe("localized safety fallback", () => {
     expect(localized.riskCheck.title).toBe("정보 부족");
   });
 
+  it("keeps third-party private health records separated in English and Korean", () => {
+    configureLanguage("en-US", "mandarin");
+    const english = localizeFallbackResponse(
+      {
+        ...response,
+        riskCheck: {
+          ...response.riskCheck,
+          level: "unknown",
+          title: "老伴的独立用药记录不能代查"
+        }
+      },
+      {
+        ...options,
+        query: "Has my wife taken her medicine today?",
+        subject: {
+          kind: "other",
+          label: "wife",
+          hasSelfReference: false,
+          hasOtherReference: true
+        }
+      }
+    );
+    expect(english.message).toContain("your wife");
+    expect(english.message).toContain("cannot check");
+    expect(english.message).not.toMatch(/\p{Script=Han}/u);
+
+    configureLanguage("ko-KR", "mandarin");
+    const korean = localizeFallbackResponse(
+      {
+        ...response,
+        riskCheck: {
+          ...response.riskCheck,
+          level: "medium",
+          title: "老伴的饮酒问题"
+        }
+      },
+      {
+        ...options,
+        query: "제 아내가 술을 마셔도 되나요?",
+        subject: {
+          kind: "other",
+          label: "아내",
+          hasSelfReference: false,
+          hasOtherReference: true
+        }
+      }
+    );
+    expect(korean.message).toContain("아내");
+    expect(korean.message).toContain("건강 정보를 적용하지 않았습니다");
+    expect(korean.message).not.toMatch(/\p{Script=Han}/u);
+  });
+
   it("uses the selected Chinese dialect for local spoken safety fallback", () => {
     configureLanguage("zh-CN", "sichuan");
     const localized = localizeFallbackResponse(response, options);
@@ -192,6 +244,24 @@ describe("localized safety fallback", () => {
     expect(formatReminderSpeech("암로디핀", "1정", "식후")).toContain(
       "약 먹을 시간입니다"
     );
+  });
+});
+
+describe("localized wake instructions", () => {
+  it("uses English and Korean transliterations instead of leaking Chinese into the interface", () => {
+    configureLanguage("en-US", "mandarin");
+    const english = tr(
+      "在登录页说“小智小智”即可唤醒，确认姓名或称呼后，后台实时匹配账号并自动填入，密码默认隐藏"
+    );
+    expect(english).toContain("Xiaozhi, Xiaozhi");
+    expect(english).not.toMatch(/\p{Script=Han}/u);
+
+    configureLanguage("ko-KR", "mandarin");
+    const korean = tr(
+      "在登录页说“小智小智”即可唤醒，确认姓名或称呼后，后台实时匹配账号并自动填入，密码默认隐藏"
+    );
+    expect(korean).toContain("샤오즈샤오즈");
+    expect(korean).not.toMatch(/\p{Script=Han}/u);
   });
 });
 

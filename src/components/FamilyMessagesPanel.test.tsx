@@ -257,4 +257,116 @@ describe("FamilyMessagesPanel", () => {
     });
     await act(async () => root.unmount());
   });
+
+  it("shows a failed local message honestly and retries it without creating a duplicate", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILY1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: elderAccount.id,
+      familyReplies: [],
+      emergencyContacts: [
+        {
+          id: "contact-daughter",
+          name: "小梅",
+          relation: "女儿",
+          phone: "13800000001",
+          kind: "family",
+          linkedAccountId: "daughter-server"
+        }
+      ]
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(
+        async (_url: string, init?: RequestInit) => {
+          const body = JSON.parse(
+            String(init?.body || "{}")
+          ) as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              reply: {
+                id: body.id,
+                message: body.message,
+                createdAt,
+                sentBy: body.senderName,
+                direction: body.direction,
+                recipientName: body.recipientName,
+                recipientAccountId:
+                  body.recipientAccountId,
+                recipientAccountName:
+                  body.recipientAccountName,
+                kind: body.kind,
+                deliveryStatus: "sent"
+              }
+            }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        }
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<FamilyMessagesPanel />));
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".family-message-composer textarea"
+      )!;
+    await act(async () => {
+      setTextarea(textarea, "请下午给我回电话");
+    });
+    const sendButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("发送消息")
+    );
+    await act(async () => {
+      sendButton?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await vi.waitFor(() => {
+      expect(
+        useAppStore.getState().familyReplies?.[0]
+          ?.deliveryStatus
+      ).toBe("failed");
+    });
+    expect(document.body.textContent).toContain(
+      "发送失败，仅本机保存"
+    );
+    const retryButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("重试发送")
+    );
+    expect(retryButton).not.toBeUndefined();
+    await act(async () => {
+      retryButton?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => {
+      expect(
+        useAppStore.getState().familyReplies?.[0]
+          ?.deliveryStatus
+      ).toBe("sent");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().familyReplies).toHaveLength(
+      1
+    );
+    await act(async () => root.unmount());
+  });
 });

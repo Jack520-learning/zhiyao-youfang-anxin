@@ -190,6 +190,7 @@ import type {
   AssistantStage,
   ChatMessage,
   ConversationGroup,
+  FamilyReply,
   RiskCheck
 } from "../types";
 import { dateKey } from "../lib/time";
@@ -500,6 +501,9 @@ export function ChatPage() {
   );
   const setConversationMedicineContext = useAppStore(
     (state) => state.setConversationMedicineContext
+  );
+  const setConversationTopicState = useAppStore(
+    (state) => state.setConversationTopicState
   );
   const [input, setInput] = useState(searchParams.get("q") ?? "");
   const [sending, setSending] = useState(false);
@@ -1568,13 +1572,13 @@ export function ChatPage() {
     };
   }
 
-  function executeGuidedOperation(
+  async function executeGuidedOperation(
     operation: GuidedOperation
-  ): {
+  ): Promise<{
     responseKey: string;
     values?: Record<string, string>;
     navigatePath?: string;
-  } {
+  }> {
     const state = useAppStore.getState();
     if (operation.type === "add-medication") {
       if (operation.mode === "photo") {
@@ -1619,7 +1623,7 @@ export function ChatPage() {
               )
             : operation.message;
       const replyId = createId("family-reply");
-      state.addFamilyReply({
+      const localReply: FamilyReply = {
         id: replyId,
         message: outboundMessage,
         createdAt: nowIso(),
@@ -1630,40 +1634,51 @@ export function ChatPage() {
           operation.recipientAccountId,
         recipientAccountName:
           operation.recipientName,
-        kind: operation.kind
-      });
+        kind: operation.kind,
+        deliveryStatus: "local"
+      };
+      state.addFamilyReply(localReply);
       const currentAccount = state.accounts.find(
         (account) =>
           account.id === state.sessionAccountId
       );
-      const canSendRealtime = Boolean(
-        currentAccount?.sessionToken &&
-          operation.recipientAccountId &&
-          navigator.onLine
-      );
+      let messageDelivered = false;
       if (
         currentAccount?.sessionToken &&
         operation.recipientAccountId
       ) {
-        void sendElderMessageToFamily({
-          familyCode: state.familyCode,
-          token: currentAccount.sessionToken,
-          id: replyId,
-          senderName:
-            state.profile.name || "老人",
-          recipientName: operation.recipientLabel,
-          recipientAccountId:
-            operation.recipientAccountId,
-          recipientAccountName:
-            operation.recipientName,
-          message: outboundMessage,
-          kind: operation.kind
-        })
-          .then((saved) =>
-            state.addFamilyReply(saved)
-          )
-          .catch(() => undefined);
+        state.addFamilyReply({
+          ...localReply,
+          deliveryStatus: "sending"
+        });
+        try {
+          const saved = await sendElderMessageToFamily({
+            familyCode: state.familyCode,
+            token: currentAccount.sessionToken,
+            id: replyId,
+            senderName:
+              state.profile.name || "老人",
+            recipientName: operation.recipientLabel,
+            recipientAccountId:
+              operation.recipientAccountId,
+            recipientAccountName:
+              operation.recipientName,
+            message: outboundMessage,
+            kind: operation.kind
+          });
+          state.addFamilyReply({
+            ...saved,
+            deliveryStatus: "sent"
+          });
+          messageDelivered = true;
+        } catch {
+          state.addFamilyReply({
+            ...localReply,
+            deliveryStatus: "failed"
+          });
+        }
       }
+      let alertDelivered = false;
       if (
         operation.kind === "callback" ||
         operation.kind === "refill-request"
@@ -1687,16 +1702,24 @@ export function ChatPage() {
           referenceId: replyId
         };
         state.addFamilyAlert(alert);
-        void sendFamilyAlert({
-          familyCode: state.familyCode,
-          elderName: state.profile.name,
-          alert
-        }).catch(() => undefined);
+        try {
+          await sendFamilyAlert({
+            familyCode: state.familyCode,
+            elderName: state.profile.name,
+            alert
+          });
+          alertDelivered = true;
+        } catch {
+          alertDelivered = false;
+        }
       }
+      const delivered =
+        messageDelivered ||
+        (operation.kind !== "message" && alertDelivered);
       return {
         responseKey:
-          !canSendRealtime
-            ? "消息已保存在本机，联网并登录后会自动同步给{recipient}。"
+          !delivered
+            ? "消息暂时没有发送到家属端，已保存在本机，请稍后重试。"
             : operation.kind === "callback"
               ? "好的，已经请{recipient}尽快给您回电话，家属端会马上收到。"
               : operation.kind === "refill-request"
@@ -2381,8 +2404,9 @@ export function ChatPage() {
         guidedReply = guidedOperationPrompt(confirmedOperation);
       } else if (guidedResponse?.kind === "confirm") {
         pendingGuidedOperationRef.current = null;
-        guidedReply =
-          executeGuidedOperation(pendingGuided);
+        guidedReply = await executeGuidedOperation(
+          pendingGuided
+        );
       } else {
         pendingGuidedOperationRef.current = null;
       }
@@ -2599,9 +2623,81 @@ export function ChatPage() {
       return;
     }
 
+    const activeMedications = medications.filter(
+      (medication) => medication.status === "active"
+    );
+    const stateAfterMessage = useAppStore.getState();
+    const currentConversation = stateAfterMessage.conversations.find(
+      (conversation) =>
+        conversation.id === stateAfterMessage.activeConversationId
+    );
+    const regeneration = isRegeneration
+      ? resolveChatRegeneration(
+          currentConversation?.messages ?? [],
+          regenerateMessageId!
+        )
+      : null;
+    const previousMessages = isRegeneration
+      ? regeneration?.historyMessages ?? []
+      : (currentConversation?.messages ?? []).filter(
+          (message) => message.id !== userMessage.id
+        );
+    const historyMessages = previousMessages;
+    const previousUserMessage = [...previousMessages]
+      .reverse()
+      .find((message) => message.role === "user");
+    const previousAssistantMessage = [...previousMessages]
+      .reverse()
+      .find((message) => message.role === "assistant");
+    const recentMemoryMessages = previousMessages
+      .slice(-8)
+      .map((message) => ({
+        role: message.role,
+        content:
+          message.voiceTranscript || message.content
+      }));
+    const currentConversationDraft =
+      currentConversation?.medicineContext ??
+      stateAfterMessage.intakeDraft;
+    const dialogueState = buildDialogueState({
+      query: clean,
+      subject: dialogueSubject,
+      medicineName:
+        dialogueSubject.kind === "other" ||
+        dialogueSubject.kind === "mixed"
+          ? undefined
+          : currentConversationDraft?.name,
+      currentMedicationNames: activeMedications.map(
+        (medication) => medication.name
+      ),
+      topicState: currentConversation?.topicState,
+      recentMessages: recentMemoryMessages
+    });
+    const effectiveSubject = {
+      kind: dialogueState.subject,
+      ...(dialogueState.subjectLabel
+        ? { label: dialogueState.subjectLabel }
+        : {}),
+      hasSelfReference:
+        dialogueState.subject === "self" ||
+        dialogueState.subject === "mixed",
+      hasOtherReference:
+        dialogueState.subject === "other" ||
+        dialogueState.subject === "mixed"
+    };
+    const isOtherPersonQuestion =
+      effectiveSubject.kind === "other" ||
+      effectiveSubject.kind === "mixed";
+    const safetyMedications = isOtherPersonQuestion
+      ? []
+      : activeMedications;
+    const safetyProfile = subjectAwareProfile(
+      profile,
+      effectiveSubject
+    );
     if (
       responseLanguage === "zh-CN" &&
-      dialogueSubject.kind !== "other" &&
+      !isOtherPersonQuestion &&
       isHealthProfileQuery(clean)
     ) {
       const profileAnswer = buildHealthProfileAnswer(profile);
@@ -2640,42 +2736,6 @@ export function ChatPage() {
       );
       return;
     }
-
-    const activeMedications = medications.filter(
-      (medication) => medication.status === "active"
-    );
-    const isOtherPersonQuestion =
-      dialogueSubject.kind === "other";
-    const safetyMedications = isOtherPersonQuestion
-      ? []
-      : activeMedications;
-    const safetyProfile = subjectAwareProfile(
-      profile,
-      dialogueSubject
-    );
-    const stateAfterMessage = useAppStore.getState();
-    const currentConversation = stateAfterMessage.conversations.find(
-      (conversation) =>
-        conversation.id === stateAfterMessage.activeConversationId
-    );
-    const regeneration = isRegeneration
-      ? resolveChatRegeneration(
-          currentConversation?.messages ?? [],
-          regenerateMessageId!
-        )
-      : null;
-    const previousMessages = isRegeneration
-      ? regeneration?.historyMessages ?? []
-      : (currentConversation?.messages ?? []).filter(
-          (message) => message.id !== userMessage.id
-        );
-    const historyMessages = previousMessages;
-    const previousUserMessage = [...previousMessages]
-      .reverse()
-      .find((message) => message.role === "user");
-    const previousAssistantMessage = [...previousMessages]
-      .reverse()
-      .find((message) => message.role === "assistant");
     const ordinaryConversationCandidate =
       !hasExplicitMedicationIntent &&
       (isDailyConversationQuery(clean) ||
@@ -2694,9 +2754,7 @@ export function ChatPage() {
       !chatModeEnabled && ordinaryConversationCandidate;
     const conversationOnlyTurn =
       dailyConversation || standardConversation;
-    const currentConversationDraft =
-      currentConversation?.medicineContext ?? stateAfterMessage.intakeDraft;
-    const contextualQuestion =
+    let contextualQuestion =
       conversationOnlyTurn
         ? clean
         : buildRecentConversationQuestion({
@@ -2710,24 +2768,22 @@ export function ChatPage() {
                 message.voiceTranscript || message.content
             }))
           });
+    if (
+      !conversationOnlyTurn &&
+      dialogueState.followUp &&
+      dialogueState.activeMedicineNames.length
+    ) {
+      const topicMedicine = dialogueState.activeMedicineNames.find(
+        (name) => !contextualQuestion.includes(name)
+      );
+      if (topicMedicine) {
+        contextualQuestion = `${topicMedicine} ${contextualQuestion}`;
+      }
+    }
     const ruleContextualQuestion = localizeQueryForRuleAnalysis(
       contextualQuestion,
       responseLanguage
     );
-    const dialogueState = buildDialogueState({
-      query: clean,
-      subject: dialogueSubject,
-      medicineName: isOtherPersonQuestion
-        ? undefined
-        : currentConversationDraft?.name,
-      currentMedicationNames: safetyMedications.map(
-        (medication) => medication.name
-      ),
-      recentMessages: previousMessages.slice(-8).map((message) => ({
-        role: message.role,
-        content: message.voiceTranscript || message.content
-      }))
-    });
     const responseHerb = conversationOnlyTurn
       ? undefined
       : findHerbsInText(ruleContextualQuestion)[0];
@@ -2835,7 +2891,8 @@ export function ChatPage() {
           safetyMedications,
           safetyProfile,
           {
-          answerMode: effectiveAnswerMode
+            answerMode: effectiveAnswerMode,
+            subject: effectiveSubject
           }
         );
     const explicitSkillResponse = buildSkillResponse(
@@ -2879,6 +2936,7 @@ export function ChatPage() {
       );
     if (
       !activeSkill &&
+      !isOtherPersonQuestion &&
       catalogResponse &&
       (!mentionsCurrentMedication ||
         catalogQuestionIntent ||
@@ -2968,7 +3026,8 @@ export function ChatPage() {
           ),
           generalKnowledge: generalKnowledgeQuery,
           dailyConversation,
-          answerMode: effectiveAnswerMode
+          answerMode: effectiveAnswerMode,
+          subject: effectiveSubject
         },
         {
           locale: responseLanguage,
@@ -3155,8 +3214,8 @@ export function ChatPage() {
               )
             ),
             subjectContext: {
-              kind: dialogueSubject.kind,
-              label: dialogueSubject.label
+              kind: effectiveSubject.kind,
+              label: effectiveSubject.label
             },
             dialogueState,
             evidence: localResponse.riskCheck.sourceIds,
@@ -3528,6 +3587,22 @@ export function ChatPage() {
         );
       }
     }
+    setConversationTopicState(
+      {
+        subject: effectiveSubject.kind,
+        ...(effectiveSubject.label
+          ? { subjectLabel: effectiveSubject.label }
+          : {}),
+        medicineNames: dialogueState.activeMedicineNames,
+        lastUserQuestion: clean,
+        lastAssistantConclusion: finalMessageContent
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 1000),
+        updatedAt: nowIso()
+      },
+      targetConversationId
+    );
     autoSpeakAnswer(
       assistantMessageId,
       finalMessageContent,

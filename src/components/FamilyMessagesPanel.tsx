@@ -3,6 +3,7 @@ import {
   LoaderCircle,
   MessageCircleHeart,
   PhoneCall,
+  RefreshCw,
   Send
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -158,7 +159,10 @@ export function FamilyMessagesPanel() {
         selectedContactAccount?.serverAccountId ||
         selectedContactAccount?.id,
       recipientAccountName: selectedContact.name,
-      kind: kind || "message"
+      kind: kind || "message",
+      deliveryStatus: sessionToken
+        ? ("sending" as const)
+        : ("local" as const)
     } as FamilyReply;
     addFamilyReply(reply);
     if (sessionToken) {
@@ -176,7 +180,10 @@ export function FamilyMessagesPanel() {
         kind: reply.kind
       })
         .then((saved) => {
-          addFamilyReply(saved);
+          addFamilyReply({
+            ...saved,
+            deliveryStatus: "sent"
+          });
           setNotice(
             tr(
               "已发送给{recipient}，家属端会实时收到。",
@@ -185,9 +192,13 @@ export function FamilyMessagesPanel() {
           );
         })
         .catch(() => {
+          addFamilyReply({
+            ...reply,
+            deliveryStatus: "failed"
+          });
           setNotice(
             tr(
-              "消息已保存在本机，网络恢复后会自动同步。"
+              "消息已保存在本机，但暂时没有发送到家属端，请稍后重试。"
             )
           );
         });
@@ -223,7 +234,7 @@ export function FamilyMessagesPanel() {
             recipient: recipientLabel
           })
         : tr(
-            "消息已保存在本机，网络恢复后会自动同步。"
+            "消息已保存在本机，登录或联网后再同步。"
           )
     );
   }
@@ -255,6 +266,91 @@ export function FamilyMessagesPanel() {
     } catch {
       setError(
         tr("回复尚未发送，请检查网络后重试。")
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryElderMessage(message: FamilyReply) {
+    if (busy || message.direction !== "elder-to-family") return;
+    if (!sessionToken) {
+      setError(
+        tr("当前账号尚未登录，无法发送回复。")
+      );
+      return;
+    }
+    const recipientAccountId =
+      message.recipientAccountId ||
+      linkedFamilyAccounts.find(
+        (account) =>
+          account.displayName.trim().toLowerCase() ===
+            (message.recipientAccountName || "").trim().toLowerCase() ||
+          account.username.trim().toLowerCase() ===
+            (message.recipientAccountName || "").trim().toLowerCase()
+      )?.serverAccountId ||
+      linkedFamilyAccounts.find(
+        (account) =>
+          account.displayName.trim().toLowerCase() ===
+            (message.recipientAccountName || "").trim().toLowerCase() ||
+          account.username.trim().toLowerCase() ===
+            (message.recipientAccountName || "").trim().toLowerCase()
+      )?.id;
+    if (!recipientAccountId) {
+      setError(
+        tr(
+          "这位家人还没有绑定家属账号，暂时不能定向发送。请先在家属端账号管理中完成绑定。"
+        )
+      );
+      return;
+    }
+    setBusy(true);
+    setError("");
+    addFamilyReply({
+      ...message,
+      recipientAccountId,
+      deliveryStatus: "sending"
+    });
+    try {
+      const saved = await sendElderMessageToFamily({
+        familyCode,
+        token: sessionToken,
+        id: message.id,
+        senderName: message.sentBy || profile.name || tr("老人"),
+        recipientName:
+          message.recipientName ||
+          message.recipientAccountName ||
+          tr("家属"),
+        recipientAccountId,
+        recipientAccountName: message.recipientAccountName,
+        message: message.message,
+        kind: message.kind
+      });
+      addFamilyReply({
+        ...saved,
+        deliveryStatus: "sent"
+      });
+      setNotice(
+        tr(
+          "已发送给{recipient}，家属端会实时收到。",
+          {
+            recipient:
+              message.recipientName ||
+              message.recipientAccountName ||
+              tr("家属")
+          }
+        )
+      );
+    } catch {
+      addFamilyReply({
+        ...message,
+        recipientAccountId,
+        deliveryStatus: "failed"
+      });
+      setError(
+        tr(
+          "消息已保存在本机，但暂时没有发送到家属端，请稍后重试。"
+        )
       );
     } finally {
       setBusy(false);
@@ -359,19 +455,51 @@ export function FamilyMessagesPanel() {
                   </time>
                 </div>
                 <p>{message.message}</p>
-                <small>
-                  {message.direction === "elder-to-family"
-                    ? message.recipientName
-                      ? tr("发给：{name}", {
-                          name: message.recipientName
-                        })
-                      : tr("发给家人")
-                    : tr("来自家属")}
-                  {" · "}
-                  {message.readAt
-                    ? tr("已读")
-                    : tr("已发送，未读")}
-                </small>
+                <div className="family-message-footer">
+                  <small>
+                    {message.direction === "elder-to-family"
+                      ? message.recipientName
+                        ? tr("发给：{name}", {
+                            name: message.recipientName
+                          })
+                        : tr("发给家人")
+                      : tr("来自家属")}
+                    {" · "}
+                    {message.readAt
+                      ? tr("已读")
+                      : message.direction ===
+                          "elder-to-family"
+                        ? message.deliveryStatus ===
+                          "sending"
+                          ? tr("正在发送")
+                          : message.deliveryStatus ===
+                              "failed"
+                            ? tr("发送失败，仅本机保存")
+                            : message.deliveryStatus ===
+                                "local"
+                              ? tr("仅本机保存，等待同步")
+                              : tr("已送达，未读")
+                        : tr("已送达，未读")}
+                  </small>
+                  {outgoing &&
+                  (message.deliveryStatus === "failed" ||
+                    message.deliveryStatus === "local") ? (
+                    <button
+                      type="button"
+                      className="btn family-message-retry"
+                      disabled={busy}
+                      onClick={() =>
+                        void retryElderMessage(message)
+                      }
+                    >
+                      <RefreshCw
+                        size={14}
+                        aria-hidden="true"
+                      />
+                      {tr("重试发送")}
+                    </button>
+                  ) : null}
+                </div>
               </article>
             );
           })}

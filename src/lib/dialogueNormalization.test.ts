@@ -34,6 +34,12 @@ describe("dialogue input normalization", () => {
     expect(normalizeDialogueInput("一点儿一点儿喝")).toBe(
       "一点儿一点儿喝"
     );
+    expect(normalizeDialogueInput("吃吃看这个药")).toBe(
+      "吃吃看这个药"
+    );
+    expect(normalizeDialogueInput("去去就来")).toBe(
+      "去去就来"
+    );
   });
 
   it("still removes obvious repeated drug names at the beginning", () => {

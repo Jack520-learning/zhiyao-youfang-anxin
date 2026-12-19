@@ -125,4 +125,61 @@ describe("conversation memory", () => {
       "请核对阿司匹林肠溶片"
     );
   });
+
+  it("restores a recent topic even after older chat messages are trimmed", () => {
+    const state = buildDialogueState({
+      query: "那能喝酒吗？",
+      topicState: {
+        subject: "other",
+        subjectLabel: "老伴",
+        medicineNames: ["阿司匹林肠溶片"],
+        lastUserQuestion: "我老伴现在在吃阿司匹林",
+        lastAssistantConclusion: "需要按老伴自己的处方核对。",
+        updatedAt: new Date().toISOString()
+      }
+    });
+    expect(state).toMatchObject({
+      subject: "other",
+      subjectLabel: "老伴",
+      followUp: true
+    });
+    expect(state.activeMedicineNames).toContain(
+      "阿司匹林肠溶片"
+    );
+  });
+
+  it("does not carry an old family topic into an independent question", () => {
+    const state = buildDialogueState({
+      query: "今天天气怎么样？",
+      topicState: {
+        subject: "other",
+        subjectLabel: "老伴",
+        medicineNames: ["阿司匹林肠溶片"],
+        lastUserQuestion: "我老伴现在在吃阿司匹林",
+        lastAssistantConclusion: "请按处方核对。",
+        updatedAt: new Date().toISOString()
+      }
+    });
+    expect(state.subject).toBe("unknown");
+    expect(state.activeMedicineNames).toEqual([]);
+    expect(state.followUp).toBe(false);
+  });
+
+  it("ignores a stale topic after the safety memory window", () => {
+    const state = buildDialogueState({
+      query: "那能喝酒吗？",
+      topicState: {
+        subject: "other",
+        subjectLabel: "老伴",
+        medicineNames: ["阿司匹林肠溶片"],
+        lastUserQuestion: "我老伴现在在吃阿司匹林",
+        lastAssistantConclusion: "请按处方核对。",
+        updatedAt: new Date(
+          Date.now() - 31 * 60 * 1000
+        ).toISOString()
+      }
+    });
+    expect(state.subject).toBe("unknown");
+    expect(state.activeMedicineNames).toEqual([]);
+  });
 });
