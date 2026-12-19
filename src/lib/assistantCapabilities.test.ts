@@ -125,4 +125,55 @@ describe("assistant capability replies", () => {
     expect(reply).toContain("老人端不显示");
     expect(reply).not.toContain("老人端可以打开");
   });
+
+  it("explains how to supplement a label photo instead of claiming to open the camera", () => {
+    const reply = buildAssistantHelpReply(
+      "怎样补拍说明书确认剂量？",
+      "李阿姨"
+    );
+    expect(reply).toContain("去核对并加入用药");
+    expect(reply).toContain("拍说明书补充");
+    expect(reply).toContain("用法用量");
+    expect(reply).toContain("先别猜剂量");
+    expect(reply).not.toContain("正在打开拍照识药");
+
+    expect(
+      buildAssistantHelpReply("怎么拍照识药？", "李阿姨")
+    ).toContain("点输入框旁的相机");
+  });
+
+  it("explains settings, chat mode, voice input and page entry without executing them", () => {
+    expect(
+      buildAssistantHelpReply("怎么关闭吃药提醒？", "李阿姨")
+    ).toContain("“我的”页面");
+    expect(
+      buildAssistantHelpReply("如何切换音色？", "李阿姨")
+    ).toContain("音色");
+    expect(
+      buildAssistantHelpReply("怎么进入聊天模式？", "李阿姨")
+    ).toContain("输入框下方");
+    expect(
+      buildAssistantHelpReply("怎么开启连续语音？", "李阿姨")
+    ).toContain("输入框下方");
+    expect(
+      buildAssistantHelpReply("怎么打开今日？", "李阿姨")
+    ).toContain("左侧菜单");
+    expect(
+      buildAssistantHelpReply(
+        "How do I change the font size?",
+        "Li",
+        "en-US"
+      )
+    ).toContain("Profile page");
+    expect(
+      buildAssistantHelpReply(
+        "오늘 페이지는 어디에 있어?",
+        "김",
+        "ko-KR"
+      )
+    ).toContain("왼쪽 메뉴");
+    expect(
+      buildAssistantHelpReply("怎么给女儿发消息？", "李阿姨")
+    ).toContain("先复述并请您确认");
+  });
 });

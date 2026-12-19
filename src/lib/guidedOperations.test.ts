@@ -138,4 +138,17 @@ describe("guided conversational operations", () => {
       parseGuidedOperation("加药后头晕怎么办")
     ).toBeUndefined();
   });
+
+  it("explains settings instead of starting a change when the user asks how", () => {
+    for (const question of [
+      "怎么关闭吃药提醒",
+      "如何切换音色",
+      "怎样修改健康资料"
+    ]) {
+      expect(
+        parseGuidedOperation(question),
+        question
+      ).toBeUndefined();
+    }
+  });
 });

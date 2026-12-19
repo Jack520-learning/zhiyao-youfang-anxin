@@ -111,4 +111,17 @@ describe("family direct message commands", () => {
       )
     ).toMatchObject({ kind: "clarify" });
   });
+
+  it("does not create a message operation when the user only asks how", () => {
+    for (const question of [
+      "怎么给女儿发消息",
+      "如何让女儿给我回电话",
+      "怎样请儿子帮我买药"
+    ]) {
+      expect(
+        parseFamilyMessageOperation(question, contacts),
+        question
+      ).toBeUndefined();
+    }
+  });
 });

@@ -8,6 +8,7 @@ import {
   translateStaticText,
   type AppLocale
 } from "./i18n";
+import { isInstructionalQuestion } from "./commandIntent";
 import { localizeDrugNameFromDictionary } from "./nameDictionaries";
 import { getNextDose } from "./time";
 
@@ -144,7 +145,13 @@ export function parseHighRiskCommand(
   context: HighRiskCommandContext
 ): HighRiskCommandParseResult {
   const text = normalize(input);
-  if (!text || isAdviceQuestion(text)) return undefined;
+  if (
+    !text ||
+    isInstructionalQuestion(text) ||
+    isAdviceQuestion(text)
+  ) {
+    return undefined;
+  }
 
   const activeMedications = context.medications.filter(
     (medication) => medication.status === "active"

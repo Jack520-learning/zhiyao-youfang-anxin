@@ -19,7 +19,11 @@ describe("chat action coverage", () => {
     const expected: Array<[string, string]> = [
       ["帮我识别药盒照片", "photo-scan"],
       ["拍照识药", "photo-scan"],
-      ["怎样补拍说明书或药盒来补充缺失信息？", "photo-scan"],
+      ["怎样补拍说明书或药盒来补充缺失信息？", "answer-only"],
+      ["怎么关闭吃药提醒？", "answer-only"],
+      ["如何切换音色？", "answer-only"],
+      ["怎么打开今日？", "answer-only"],
+      ["帮我补拍说明书", "photo-scan"],
       ["拍一张药盒照片，帮我录入正在吃的药", "add-medication"],
       ["拍照加药", "add-medication"],
       ["输入药名加药", "add-medication"],

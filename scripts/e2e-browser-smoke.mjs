@@ -1427,6 +1427,41 @@ async function main() {
   );
   record("同类问药问题按具体意图分别回答", true);
 
+  const supplementPhotoHelp = await sendChat(
+    "怎样补拍说明书确认剂量？"
+  );
+  assert(
+    supplementPhotoHelp.includes("拍说明书补充") &&
+      supplementPhotoHelp.includes("先别猜剂量") &&
+      !supplementPhotoHelp.includes("正在打开拍照识药") &&
+      (await client.evaluate(
+        "document.querySelector('#camera-title') === null"
+      )),
+    `补拍说明书操作问题应给出真实步骤，不能误开相机：${supplementPhotoHelp}`
+  );
+  record("补拍说明书操作指导不再误触拍照识药", true);
+
+  const settingsHowTo = await sendChat(
+    "怎么关闭吃药提醒？"
+  );
+  assert(
+    settingsHowTo.includes("“我的”页面") &&
+      !settingsHowTo.includes("已关闭"),
+    `询问设置方法时不应直接改设置：${settingsHowTo}`
+  );
+  const navigationHowTo = await sendChat(
+    "怎么打开今日？"
+  );
+  const stayedOnChat = await client.evaluate(
+    "location.pathname === '/chat'"
+  );
+  assert(
+    navigationHowTo.includes("左侧菜单") &&
+      stayedOnChat,
+    `询问页面入口时不应直接跳转：${navigationHowTo}`
+  );
+  record("设置与页面操作问题只说明方法而不误执行", true);
+
   await sendChat("我老伴现在在吃阿司匹林");
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
   const keepsAlcoholBoundary =

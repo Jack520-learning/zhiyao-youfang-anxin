@@ -19,6 +19,10 @@ type CapabilityKey =
   | "impact"
   | "voice"
   | "photo"
+  | "photoSupplement"
+  | "settings"
+  | "navigation"
+  | "familyMessage"
   | "chatMode"
   | "history"
   | "operations";
@@ -46,7 +50,7 @@ function asksForFeatures(
   english: string
 ): boolean {
   return (
-    /(有什么功能|有哪些功能|能做什么|能干什么|会做什么|怎么用|怎么操作|有什么用|有什么用途|有什么区别|什么意思|是什么|在哪|功能)/.test(
+    /(有什么功能|有哪些功能|能做什么|能干什么|会做什么|怎么|怎样|如何|有什么用|有什么用途|有什么区别|什么意思|是什么|在哪|功能)/.test(
       normalized
     ) ||
     /(function|feature|what can|what does|what is|how (?:do|can|to)|difference|where)/.test(
@@ -291,6 +295,26 @@ const COPY: Record<
     "en-US": "Tap the camera beside the input box to identify a medicine photo. Say “add medication by photo” to start adding a medicine after confirmation. If the box is unclear, add a photo of the leaflet on the review page.",
     "ko-KR": "입력란 옆 카메라를 누르면 약 사진을 인식합니다. ‘사진으로 약 추가’라고 말하면 확인 후 촬영·추가 화면을 엽니다. 상자가 흐리면 확인 화면에서 설명서 사진을 추가할 수 있습니다."
   },
+  photoSupplement: {
+    "zh-CN": "如果这是刚拍完照片的结果，先点结果下方的“去核对并加入用药”，进入这味药的核对页；如果已经在核对页，就找到“拍说明书补充”或“看不清剂量时，拍照添加说明书”。把说明书翻到有药名、规格和“用法用量”的那一段，整段拍清楚、不要反光，也可以点“从相册添加佐证”选一张清晰照片。照片只会合并到当前药物，药名不一致时不会自动覆盖；合并后请再核对每次剂量、每日次数和服用时间，确认无误再保存。还是看不清就重新补拍，或按医生处方、批准说明书手动填写，先别猜剂量。",
+    "en-US": "If you have just scanned a photo, tap “Review and Add Medicine” below the result to open this medicine's review page. If you are already on that page, choose “Add Label Photo” or “Photograph the label to confirm the dose”. Turn the label to the section showing the medicine name, strength and Directions for Use, and photograph the whole section clearly without glare. You can also choose “Add Evidence from Album”. The photo is merged only into the current medicine and will not overwrite it when the name differs. Check the dose per time, times per day and timing before saving. If it is still unclear, retake it or enter the dose from the prescription; do not guess.",
+    "ko-KR": "방금 사진을 촬영한 결과라면 결과 아래의 ‘검토 후 복약에 추가’를 눌러 이 약의 확인 화면으로 들어가세요. 이미 확인 화면에 있다면 ‘설명서 사진 추가’ 또는 ‘용량이 보이지 않으면 설명서 촬영’을 찾으세요. 설명서에서 약 이름, 규격, ‘용법·용량’이 적힌 부분을 빛 반사 없이 전체가 선명하게 찍고, ‘앨범에서 보충 자료 추가’로 선명한 사진을 고를 수도 있습니다. 사진은 현재 약에만 합쳐지며 약 이름이 다르면 자동으로 덮어쓰지 않습니다. 합친 뒤 1회 용량, 하루 횟수, 복용 시간을 다시 확인하고 저장하세요. 여전히 보이지 않으면 다시 촬영하거나 처방전·승인된 설명서를 보고 직접 입력하고 용량을 추측하지 마세요."
+  },
+  settings: {
+    "zh-CN": "字号、高对比、点读、自动朗读、音色和吃药提醒都在“我的”页面里调整；当前方言显示在问药识药页面顶部，也能在“我的”里切换。您也可以直接说“把字体调大”“开启高对比”“关闭自动朗读”或“切换到四川话”，我会按您的意思调整。",
+    "en-US": "Text size, high contrast, tap-to-read, automatic speech, voice and medication reminders are all adjusted on the Profile page. The current dialect is shown at the top of the Ask & Identify page and can also be changed on Profile. You can also say “make the text larger”, “turn on high contrast”, “turn off automatic speech” or “switch to Sichuanese”.",
+    "ko-KR": "글자 크기, 고대비, 탭 읽기, 자동 읽기, 음성과 복약 알림은 모두 ‘내 정보’ 페이지에서 조정합니다. 현재 방언은 약 문의·식별 페이지 상단에 표시되며 ‘내 정보’에서도 바꿀 수 있습니다. ‘글씨를 크게 해 줘’, ‘고대비 켜 줘’, ‘자동 읽기 끄기’, ‘쓰촨어로 바꿔’처럼 직접 말해도 됩니다."
+  },
+  navigation: {
+    "zh-CN": "页面入口在左侧菜单里：点“今日”“用药”“问药识药”或“安全·风险”等就能进入。也可以在问药识药里直接说“打开今日”“打开用药清单”“打开复诊摘要”“打开健康资料”或“打开求助页面”，我会带您过去。",
+    "en-US": "Page entrances are in the left menu: open Today, Medications, Ask & Identify or Safety & Risk directly. In Ask & Identify you can also say “open Today”, “open my medication list”, “open the visit summary”, “open Health Profile” or “open emergency help”.",
+    "ko-KR": "페이지 입구는 왼쪽 메뉴에 있습니다. ‘오늘’, ‘복약’, ‘약 문의·식별’, ‘안전·위험’을 눌러 들어가세요. 약 문의·식별에서 ‘오늘 열어 줘’, ‘복약 목록 열어 줘’, ‘진료 요약 열어 줘’, ‘건강 정보 열어 줘’, ‘긴급 도움 열어 줘’라고 말해도 이동합니다."
+  },
+  familyMessage: {
+    "zh-CN": "在问药识药里可以直接说完整的话，例如“给女儿发消息，说我下午去复诊”“让女儿给我回电话”或“请儿子帮我开药”。发送前我会先复述并请您确认，确认后才会发出；需要先在“我的”页面的紧急联系人里保存这位家人。",
+    "en-US": "In Ask & Identify, say the full request, for example “send my daughter a message saying I will visit the doctor this afternoon”, “ask my daughter to call me back” or “ask my son to help collect my medicine”. I will repeat it and ask for confirmation before sending. Save that family member in Emergency Contacts on the Profile page first.",
+    "ko-KR": "약 문의·식별에서 ‘딸에게 오후에 진료 간다고 메시지 보내 줘’, ‘딸이 나에게 전화하게 해 줘’, ‘아들이 약을 받아 오게 해 줘’처럼 전체 문장으로 말하세요. 보내기 전에 다시 읽고 확인을 받은 뒤에만 전송합니다. 먼저 ‘내 정보’의 긴급 연락처에 해당 가족을 저장해야 합니다."
+  },
   chatMode: {
     "zh-CN": "“聊天模式”在输入框下方的操作栏，和“连续语音对话”放在一起。开启后会像陪您说话一样回答；关闭后仍然可以正常问药和查用药安全。",
     "en-US": "Chat Mode is in the action bar below the input box, together with Continuous Voice Chat. It gives warmer conversational replies. When off, medication questions and safety checks still work normally.",
@@ -321,11 +345,81 @@ export function buildAssistantHelpReply(
   const normalized = compact(query);
   const english = latinCompact(text);
   if (!normalized || normalized.length > 100) return undefined;
-  if (!asksForFeatures(text, normalized, english)) {
+  const asksPhotoSupplement =
+    (/(?:补拍|补照片|补充照片|补充佐证|拍说明书|说明书.*确认剂量|确认剂量.*说明书|说明书.*补充)/.test(
+      normalized
+    ) &&
+      /(?:怎么|怎样|如何|步骤|在哪|哪里|拍哪|拍什么|注意什么)/.test(
+        normalized
+      )) ||
+    (/(?:label|leaflet|package|dose)/.test(english) &&
+      /(?:photo|photograph|picture|image|scan)/.test(english) &&
+      /(?:how|where)/.test(english)) ||
+    (/(?:설명서|포장|용량)/.test(normalized) &&
+      /(?:사진|촬영|찍)/.test(normalized) &&
+      /(?:어떻게|어디|다시)/.test(normalized));
+  const asksSettingsHowTo =
+    (/(?:字体|字号|文字大小|高对比|高反差|点读|自动朗读|语音朗读|音色|吃药提醒|用药提醒|服药提醒|方言|口音|普通话|四川话|粤语)/.test(
+      normalized
+    ) &&
+      /(?:怎么|怎样|如何|步骤|在哪|哪里|怎么操作|怎么设置|怎么调|怎么换|怎么切换)/.test(
+        normalized
+      )) ||
+    (/(?:fontsize|textsize|highcontrast|taptoread|automaticspeech|voice|reminder|dialect|accent|mandarin|sichuan|cantonese)/.test(
+      english
+    ) &&
+      /(?:how|where)/.test(english)) ||
+    (/(?:글씨|글자|고대비|탭읽기|자동읽기|음성|알림|방언|말투|표준중국어)/.test(
+      normalized
+    ) &&
+      /(?:어떻게|어디|방법)/.test(normalized));
+  const asksNavigationHowTo =
+    (/(?:页面|今日|首页|用药|药品百科|中药材|健康资料|复诊摘要|急救卡|求助|问药识药|聊天页面|安全风险|提醒页面)/.test(
+      normalized
+    ) &&
+      (/(?:在哪|哪里|去哪儿)/.test(normalized) ||
+        (/(?:打开|进入|跳到|去)/.test(normalized) &&
+          /(?:怎么|怎样|如何|步骤)/.test(normalized)))) ||
+    (/(?:page|today|medications|medicinecatalog|herbs|healthprofile|visitsummary|emergencycard|help|chatpage|safety|reminders)/.test(
+      english
+    ) &&
+      (/(?:where|how)/.test(english) ||
+        (/(?:open|enter|goto)/.test(english) &&
+          /(?:how|where)/.test(english)))) ||
+    (/(?:페이지|오늘|복약|약백과|중약재|건강정보|진료요약|응급카드|도움|약문의|안전|알림)/.test(
+      normalized
+    ) &&
+      /(?:어떻게|어디)/.test(normalized));
+  const asksFamilyMessageHowTo =
+    (/(?:怎么|怎样|如何|步骤|怎么操作)/.test(normalized) &&
+      /(?:发消息|留个言|留留言|给我回电话|回个电话|帮我买药|帮我开药|帮我取药|给我拿药)/.test(
+        normalized
+      )) ||
+    (/(?:how|where)/.test(english) &&
+      /(?:send.*message|callmeback|collect.*medicine|refill.*medicine)/.test(
+        english
+      )) ||
+    (/(?:어떻게|어디)/.test(normalized) &&
+      /(?:메시지|문자|전화|약.*받|약.*사)/.test(normalized));
+  if (
+    !asksPhotoSupplement &&
+    !asksSettingsHowTo &&
+    !asksNavigationHowTo &&
+    !asksFamilyMessageHowTo &&
+    !asksForFeatures(text, normalized, english)
+  ) {
     return undefined;
   }
 
-  let key: CapabilityKey | undefined;
+  let key: CapabilityKey | undefined = asksPhotoSupplement
+    ? "photoSupplement"
+    : asksSettingsHowTo
+      ? "settings"
+      : asksNavigationHowTo
+        ? "navigation"
+        : asksFamilyMessageHowTo
+          ? "familyMessage"
+          : undefined;
   if (
     /(整个网站|整个网页|全站|这个页面|当前页面|本页面|这网页|网站功能|网页功能)/.test(
       normalized
@@ -351,6 +445,9 @@ export function buildAssistantHelpReply(
       /(语音输入|按住说话|转文字|不转文字|连续语音).*(怎么|如何|区别|不同|什么|在哪|怎么开|怎么关)/.test(
         normalized
       ) ||
+      /(怎么|如何|怎样|在哪|哪里).*(语音输入|按住说话|转文字|不转文字|连续语音)/.test(
+        normalized
+      ) ||
       /(transcri|voiceonly|continuousvoice|voiceinput).*(how|what|differ|where|start|stop)/.test(
         text
       ) ||
@@ -361,6 +458,9 @@ export function buildAssistantHelpReply(
       key = "voice";
     } else if (
       /(拍照识药|拍照|相机|拍药盒).*(怎么|如何|能做什么|做什么|有什么用|在哪)/.test(
+        normalized
+      ) ||
+      /(怎么|如何|怎样|在哪|哪里).*(拍照|相机|拍药盒)/.test(
         normalized
       ) ||
       /(camera|medicinephoto|identify.*photo).*(how|what|where)/.test(
@@ -375,7 +475,13 @@ export function buildAssistantHelpReply(
       /(聊天模式).*(什么|什么意思|有什么用|在哪|怎么用|区别)/.test(
         normalized
       ) ||
+      /(怎么|如何|怎样|在哪|哪里).*(聊天模式)/.test(
+        normalized
+      ) ||
       /(chatmode).*(what|where|how)/.test(text) ||
+      /(how|where).*(chatmode)/.test(
+        english
+      ) ||
       /(대화모드).*(무엇|어디|어떻게)/.test(normalized)
     ) {
       key = "chatMode";

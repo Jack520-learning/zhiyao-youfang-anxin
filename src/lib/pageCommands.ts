@@ -3,6 +3,7 @@ import {
   CHINESE_DIALECTS,
   type ChineseDialect
 } from "./i18n";
+import { isInstructionalQuestion } from "./commandIntent";
 import { stripWakePhrase } from "./useWakeWord";
 
 export type ElderPageCommand =
@@ -139,6 +140,14 @@ function isToggleOff(text: string): boolean {
 }
 
 function isMedicinePhotoScanCommand(text: string): boolean {
+  const asksHowTo =
+    /(?:怎么|怎样|如何|怎么操作|步骤|去哪|在哪里|在哪拍|where|howto|howdo|어떻게|어디)/.test(
+      text
+    ) &&
+    /(?:拍|照片|图片|药盒|说明书|识药|photo|picture|camera|scan|사진|약상자)/.test(
+      text
+    );
+  if (asksHowTo) return false;
   if (
     /(加药|添加.{0,12}药|新增.{0,12}药|录入.{0,12}药|登记.{0,12}药|add.{0,24}(?:medicine|medication)|약.{0,16}(?:추가|등록|입력))/.test(
       text
@@ -325,9 +334,7 @@ export function parseElderPageCommand(
   const text = normalize(stripWakePhrase(input));
   if (!text) return undefined;
   if (
-    /(为什么|怎么会|是什么意思|怎么回事|如何看待|why|whatdoes|왜)/.test(
-      text
-    )
+    isInstructionalQuestion(text)
   ) {
     return undefined;
   }

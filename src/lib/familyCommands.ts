@@ -1,6 +1,7 @@
 import type {
   EmergencyContact
 } from "../types";
+import { isInstructionalQuestion } from "./commandIntent";
 import { normalizeDialogueInput } from "./dialogueNormalization";
 import type { GuidedOperation } from "./guidedOperations";
 
@@ -156,6 +157,7 @@ export function parseFamilyMessageOperation(
 ): FamilyCommandParseResult {
   const source = normalizeDialogueInput(input);
   if (!source) return undefined;
+  if (isInstructionalQuestion(source)) return undefined;
 
   const callbackTarget = callbackRecipient(source);
   if (callbackTarget) {

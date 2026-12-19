@@ -172,7 +172,11 @@ describe("elder page commands", () => {
     });
     expect(
       parseElderPageCommand("怎样补拍说明书或药盒来补充缺失信息？")
-    ).toEqual({
+    ).toBeUndefined();
+    expect(
+      parseElderPageCommand("怎样补拍说明书确认剂量？")
+    ).toBeUndefined();
+    expect(parseElderPageCommand("帮我补拍说明书")).toEqual({
       type: "photo-scan",
       target: "medicine"
     });
@@ -224,5 +228,29 @@ describe("elder page commands", () => {
     expect(
       parseElderPageCommand("这个字体为什么会变大")
     ).toBeUndefined();
+  });
+
+  it("does not execute an action when the user only asks how to operate it", () => {
+    for (const question of [
+      "怎么把字体调大",
+      "如何开启高对比",
+      "怎样关闭自动朗读",
+      "怎么关掉用药提醒",
+      "怎么切换到四川话",
+      "怎么进入聊天模式",
+      "怎么退出聊天模式",
+      "怎么打开今日",
+      "怎样打开求助页面",
+      "如何停止连续对话",
+      "怎么拍照识药",
+      "怎样补拍说明书确认剂量",
+      "How do I open Today?",
+      "오늘 페이지 어떻게 열어?"
+    ]) {
+      expect(
+        parseElderPageCommand(question),
+        question
+      ).toBeUndefined();
+    }
   });
 });

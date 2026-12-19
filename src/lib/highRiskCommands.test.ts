@@ -152,5 +152,20 @@ describe("high-risk elder commands", () => {
         contacts: []
       })
     ).toBeUndefined();
+    for (const question of [
+      "怎么把氨氯地平改成半片",
+      "如何停用氨氯地平",
+      "怎样删除氨氯地平",
+      "怎么给女儿打电话"
+    ]) {
+      expect(
+        parseHighRiskCommand(question, {
+          medications: [medication],
+          doseEvents: [],
+          contacts: [contact]
+        }),
+        question
+      ).toBeUndefined();
+    }
   });
 });

@@ -3007,6 +3007,58 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("explains how to supplement a label photo without misopening the scanner", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(
+        textarea,
+        "怎样补拍说明书确认剂量？"
+      );
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 40)
+      );
+    });
+
+    const messages = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      );
+    const reply = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant")?.content;
+    expect(reply).toContain("去核对并加入用药");
+    expect(reply).toContain("拍说明书补充");
+    expect(reply).toContain("先别猜剂量");
+    expect(reply).not.toContain("正在打开拍照识药");
+    expect(document.querySelector(".camera-modal")).toBeNull();
+    await act(async () => root.unmount());
+  });
+
   it("turns the photo-entry welcome prompt into a real add-medication action", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {

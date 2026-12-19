@@ -1,4 +1,5 @@
 import type { VoiceMode } from "./speech";
+import { isInstructionalQuestion } from "./commandIntent";
 
 export type GuidedOperation =
   | {
@@ -173,6 +174,7 @@ export function parseGuidedOperation(
           stage: "choose"
         };
   }
+  if (isInstructionalQuestion(text)) return undefined;
 
   if (
     /(修改|编辑|更新|完善|改).*(健康资料|健康档案|病例摘要|病史)/.test(
