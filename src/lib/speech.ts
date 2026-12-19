@@ -728,6 +728,12 @@ async function playServerAudio(
             scenario
           )
         : undefined;
+    if (nextPrepared) {
+      // 后续分段会在当前音频结束后才被等待。若此时用户停止朗读，
+      // 预取请求会随 signal 一起中止；提前挂接拒绝处理，避免留下
+      // 未被观察的 AbortError。
+      void nextPrepared.catch(() => undefined);
+    }
     audio.onended = () => {
       if (
         released ||

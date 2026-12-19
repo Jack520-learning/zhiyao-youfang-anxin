@@ -108,6 +108,16 @@ function setInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+async function clickButtonByText(text: string) {
+  const button = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("button")
+  ).find(
+    (item) => item.textContent?.trim().includes(text)
+  );
+  expect(button).toBeTruthy();
+  await act(async () => button?.click());
+}
+
 describe("AuthGate voice assistant", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="root"></div>';
@@ -143,6 +153,52 @@ describe("AuthGate voice assistant", () => {
     document.body.innerHTML = "";
   });
 
+  it("shows role selection before login fields and keeps the administrator entry separate", async () => {
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<AuthGate />));
+
+    expect(
+      document.querySelector(".auth-identity-gate")
+    ).not.toBeNull();
+    expect(
+      document.querySelector(".auth-selected-identity")
+    ).toBeNull();
+    expect(
+      document.querySelector(
+        'input[autocomplete="username"]'
+      )
+    ).toBeNull();
+    expect(
+      document.querySelector(".auth-admin-entry")
+        ?.textContent
+    ).toContain("后台管理员不参与家庭账号切换");
+
+    await clickButtonByText("我是家属");
+    expect(
+      document.querySelector(".auth-selected-identity")
+        ?.textContent
+    ).toContain("家属端");
+    expect(
+      document.querySelector(
+        'input[autocomplete="username"]'
+      )
+    ).not.toBeNull();
+    expect(
+      document.querySelector(".auth-identity-gate")
+    ).toBeNull();
+
+    await clickButtonByText("更换身份");
+    expect(
+      document.querySelector(".auth-identity-gate")
+    ).not.toBeNull();
+    await clickButtonByText("后台管理员登录");
+    expect(
+      document.querySelector(".auth-selected-identity")
+        ?.textContent
+    ).toContain("后台管理员");
+    await act(async () => root.unmount());
+  });
+
   it("confirms identity before auto-filling backend credentials and logging in", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => root.render(<AuthGate />));
@@ -150,6 +206,10 @@ describe("AuthGate voice assistant", () => {
     expect(document.body.textContent).toContain("小智登录助手");
 
     await act(async () => speechCallback?.("我要注册"));
+    expect(document.body.textContent).toContain(
+      "注册前请先选择身份"
+    );
+    await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain("请提供姓名确认");
     await act(async () => speechCallback?.("我叫王阿姨"));
     expect(document.body.textContent).toContain("请确认姓名或称呼");
@@ -164,10 +224,9 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => confirmRegistration?.click());
     expect(
-      Array.from(document.querySelectorAll("legend")).some(
-        (node) => node.textContent?.includes("选择身份")
-      )
-    ).toBe(true);
+      document.querySelector(".auth-selected-identity")
+        ?.textContent
+    ).toContain("老人端");
     expect(
       document.querySelector<HTMLInputElement>(
         'input[autocomplete="name"]'
@@ -211,7 +270,8 @@ describe("AuthGate voice assistant", () => {
       await Promise.resolve();
     });
     expect(prepareAssistantLoginMock).toHaveBeenCalledWith({
-      displayName: "王阿姨"
+      displayName: "王阿姨",
+      role: "elder"
     });
     const autoLoginPreview = document.querySelector(
       ".assistant-auto-login-preview"
@@ -253,6 +313,10 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.render(<AuthGate />));
     await act(async () => wakeCallback?.());
     await act(async () => speechCallback?.("帮我登录"));
+    expect(document.body.textContent).toContain(
+      "登录前请先选择身份"
+    );
+    await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain("您有账号吗？");
 
     await act(async () => speechCallback?.("没有账号"));
@@ -358,6 +422,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.render(<AuthGate />));
     await act(async () => wakeCallback?.());
     await act(async () => speechCallback?.("帮我登录"));
+    await act(async () => speechCallback?.("我是老人"));
     await act(async () => speechCallback?.("有账号"));
     await act(async () => speechCallback?.("我叫王阿姨"));
     await act(async () => speechCallback?.("对"));
@@ -421,6 +486,7 @@ describe("AuthGate voice assistant", () => {
       document.getElementById("root")!
     );
     await act(async () => root.render(<AuthGate />));
+    await clickButtonByText("我是老人");
     const forgotButton = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
     ).find(
@@ -505,7 +571,8 @@ describe("AuthGate voice assistant", () => {
     expect(resetPasswordMock).toHaveBeenCalledWith({
       username: "a_dmin",
       displayName: "王阿姨",
-      newPassword: "newpass123"
+      newPassword: "newpass123",
+      role: "elder"
     });
     await act(async () => root.unmount());
   });
@@ -519,7 +586,7 @@ describe("AuthGate voice assistant", () => {
     expect(speakText).toHaveBeenCalled();
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[0]
-    ).toContain("先确认姓名或称呼");
+    ).toContain("请先选择老人、家属或后台管理员身份");
 
     const stopListening = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
@@ -550,6 +617,7 @@ describe("AuthGate voice assistant", () => {
       document.getElementById("root")!
     );
     await act(async () => root.render(<AuthGate />));
+    await clickButtonByText("我是老人");
     const usernameInput =
       document.querySelector<HTMLInputElement>(
         'input[autocomplete="username"]'
@@ -571,6 +639,11 @@ describe("AuthGate voice assistant", () => {
 
     expect(document.body.textContent).toContain(
       "登录没有完成，请检查网络后重试。"
+    );
+    expect(loginMock).toHaveBeenCalledWith(
+      "a_dmin",
+      "secret123",
+      "elder"
     );
     expect(submitButton.textContent).not.toContain("正在处理");
     expect(submitButton.disabled).toBe(false);

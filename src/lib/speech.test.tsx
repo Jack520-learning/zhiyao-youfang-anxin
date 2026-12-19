@@ -544,6 +544,108 @@ describe("speech playback start", () => {
     expect(getSpeechStatus()).toBe("idle");
   });
 
+  it("handles an aborted background chunk prefetch without an unhandled rejection", async () => {
+    class FakeAudio {
+      paused = false;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    let prefetchedSignal: AbortSignal | undefined;
+    let requestCount = 0;
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) => {
+          requestCount += 1;
+          if (requestCount === 1) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  audioUrl:
+                    "https://audio.example/first-chunk.wav",
+                  voice: "longanhuan_v3.1"
+                }),
+                {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "application/json"
+                  }
+                }
+              )
+            );
+          }
+          prefetchedSignal = init?.signal || undefined;
+          return new Promise<Response>((_resolve, reject) => {
+            prefetchedSignal?.addEventListener(
+              "abort",
+              () =>
+                reject(
+                  new DOMException(
+                    "signal is aborted without reason",
+                    "AbortError"
+                  )
+                ),
+              { once: true }
+            );
+          });
+        }
+      )
+    );
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const nodeProcess = Reflect.get(
+      globalThis,
+      "process"
+    ) as {
+      on: (
+        event: "unhandledRejection",
+        listener: (reason: unknown) => void
+      ) => void;
+      off: (
+        event: "unhandledRejection",
+        listener: (reason: unknown) => void
+      ) => void;
+    };
+    nodeProcess.on(
+      "unhandledRejection",
+      onUnhandled
+    );
+    try {
+      await expect(
+        speakText(
+          "这是需要连续朗读的第一段内容，用来验证预取中止。".repeat(
+            8
+          ),
+          true,
+          "warm"
+        )
+      ).resolves.toBe(true);
+      expect(prefetchedSignal).toBeDefined();
+      stopSpeaking();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 0)
+      );
+      expect(unhandled).toHaveLength(0);
+    } finally {
+      nodeProcess.off(
+        "unhandledRejection",
+        onUnhandled
+      );
+      stopSpeaking();
+    }
+  });
+
   it("plays every chunk of a long answer through one audio element", async () => {
     const audios: FakeAudio[] = [];
     const requestedTexts: string[] = [];

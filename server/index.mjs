@@ -324,14 +324,28 @@ function accountsShareFamily(left, right) {
   return accountCodes(right).some((code) => leftCodes.has(code));
 }
 
+function accountsShareActiveFamily(account, candidate) {
+  const activeFamilyCode = sanitizeFamilyCode(
+    account?.familyCode
+  );
+  return (
+    Boolean(activeFamilyCode) &&
+    accountCodes(candidate).includes(activeFamilyCode)
+  );
+}
+
 function connectedAccounts(account) {
+  if (account.role === "admin") {
+    return [publicAccount(account)];
+  }
   return Object.values(database.accounts)
     .filter(
       (candidate) =>
-        account.role === "admin" ||
-        candidate.role === "admin" ||
-        candidate.id === account.id ||
-        accountsShareFamily(account, candidate)
+        candidate.role !== "admin" &&
+        (
+          candidate.id === account.id ||
+          accountsShareActiveFamily(account, candidate)
+        )
     )
     .sort((left, right) => {
       if (left.role !== right.role) return left.role === "elder" ? -1 : 1;
@@ -4377,13 +4391,26 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/api/auth/login" && request.method === "POST") {
       const body = await readJson(request, 64 * 1024);
       const username = normalizeUsername(body.username);
+      const requestedRole =
+        body.role === "admin" ||
+        body.role === "family" ||
+        body.role === "elder"
+          ? body.role
+          : "";
+      if (!requestedRole) {
+        return json(response, 400, {
+          error: "请先选择登录身份"
+        });
+      }
       const account = database.accounts[username];
       const valid =
         account &&
         !account.disabled &&
         (await verifyAccountPassword(String(body.password || ""), account));
-      if (!valid) {
-        return json(response, 401, { error: "账号或密码不正确" });
+      if (!valid || account.role !== requestedRole) {
+        return json(response, 401, {
+          error: "账号、密码或登录身份不匹配"
+        });
       }
       const token = issueSession(account.id);
       await saveDatabase();
@@ -4414,17 +4441,23 @@ const server = createServer(async (request, response) => {
           error: "请先确认完整的姓名或称呼，再匹配账号。"
         });
       }
+      if (!requestedRole) {
+        return json(response, 400, {
+          error: "请先选择登录身份，再匹配账号。"
+        });
+      }
+      if (requestedRole === "admin") {
+        return json(response, 403, {
+          error: "后台管理员需要使用账号和密码单独登录，不能通过小智自动匹配。"
+        });
+      }
       let matches = Object.values(database.accounts).filter(
         (account) =>
           !account.disabled &&
+          account.role === requestedRole &&
           compactIdentityText(account.displayName) ===
             confirmedIdentity
       );
-      if (requestedRole) {
-        matches = matches.filter(
-          (account) => account.role === requestedRole
-        );
-      }
       if (requestedFamilyCode) {
         matches = matches.filter((account) =>
           accountCodes(account).includes(requestedFamilyCode)
@@ -4510,10 +4543,18 @@ const server = createServer(async (request, response) => {
       const username = normalizeUsername(body.username);
       const confirmedIdentity = compactIdentityText(body.displayName);
       const newPassword = String(body.newPassword || "");
+      const requestedRole =
+        body.role === "admin" ||
+        body.role === "family" ||
+        body.role === "elder"
+          ? body.role
+          : "";
       const account = database.accounts[username];
       if (
+        !requestedRole ||
         !account ||
         account.disabled ||
+        account.role !== requestedRole ||
         !confirmedIdentity ||
         compactIdentityText(account.displayName) !==
           confirmedIdentity
@@ -4708,17 +4749,17 @@ const server = createServer(async (request, response) => {
       if (!target || target.disabled) {
         return json(response, 403, { error: "没有权限切换到该账号" });
       }
-      if (target.role === "admin" && target.id !== currentAccount.id) {
-        const valid = await verifyAccountPassword(
-          String(body.password || ""),
-          target
-        );
-        if (!valid) {
-          return json(response, 401, { error: "管理员密码不正确" });
-        }
-      } else if (
-        currentAccount.role !== "admin" &&
-        !accountsShareFamily(currentAccount, target)
+      if (
+        currentAccount.role === "admin" ||
+        target.role === "admin"
+      ) {
+        return json(response, 403, {
+          error: "后台管理员账号需要单独登录，不能通过切换账号进入"
+        });
+      }
+      if (
+        target.id !== currentAccount.id &&
+        !accountsShareActiveFamily(currentAccount, target)
       ) {
         return json(response, 403, { error: "没有权限切换到该账号" });
       }
@@ -4746,12 +4787,21 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/auth/verify-password" &&
       request.method === "POST"
     ) {
+      const { account: currentAccount } = authenticatedAccount(request);
+      if (!currentAccount) {
+        return json(response, 401, { error: "请先登录" });
+      }
       const body = await readJson(request, 64 * 1024);
       const target = Object.values(database.accounts).find(
         (account) => account.id === String(body.accountId || "")
       );
       if (!target) {
         return json(response, 404, { error: "没有找到该账号" });
+      }
+      if (target.id !== currentAccount.id) {
+        return json(response, 403, {
+          error: "只能验证当前登录账号的密码"
+        });
       }
       const valid = await verifyAccountPassword(
         String(body.password || ""),
@@ -4764,6 +4814,10 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/auth/update" && request.method === "POST") {
+      const { account: currentAccount } = authenticatedAccount(request);
+      if (!currentAccount) {
+        return json(response, 401, { error: "请先登录" });
+      }
       const body = await readJson(request, 64 * 1024);
       const accountId = String(body.accountId || "");
       const target = Object.values(database.accounts).find(
@@ -4771,6 +4825,11 @@ const server = createServer(async (request, response) => {
       );
       if (!target) {
         return json(response, 404, { error: "没有找到该账号" });
+      }
+      if (target.id !== currentAccount.id) {
+        return json(response, 403, {
+          error: "只能修改当前登录账号的信息"
+        });
       }
       // 必须验证当前密码
       if (!(await verifyAccountPassword(String(body.currentPassword || ""), target))) {
@@ -4829,6 +4888,10 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/auth/delete" && request.method === "POST") {
+      const { account: currentAccount } = authenticatedAccount(request);
+      if (!currentAccount) {
+        return json(response, 401, { error: "请先登录" });
+      }
       const body = await readJson(request, 64 * 1024);
       const accountId = String(body.accountId || "");
       const target = Object.values(database.accounts).find(
@@ -4836,6 +4899,11 @@ const server = createServer(async (request, response) => {
       );
       if (!target) {
         return json(response, 404, { error: "没有找到可删除的账号" });
+      }
+      if (target.id !== currentAccount.id) {
+        return json(response, 403, {
+          error: "只能注销当前登录账号"
+        });
       }
       if (!(await verifyAccountPassword(String(body.password || ""), target))) {
         return json(response, 401, { error: "密码不正确，账号尚未删除" });

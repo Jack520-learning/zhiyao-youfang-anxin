@@ -302,7 +302,8 @@ interface AppActions {
   }) => Promise<{ ok: boolean; error?: string; accountId?: string }>;
   loginAccount: (
     username: string,
-    password: string
+    password: string,
+    role: UserRole
   ) => Promise<{ ok: boolean; error?: string }>;
   prepareAssistantLogin: (input: {
     displayName: string;
@@ -323,10 +324,10 @@ interface AppActions {
     username: string;
     displayName: string;
     newPassword: string;
+    role: UserRole;
   }) => Promise<{ ok: boolean; error?: string }>;
   switchAccount: (
-    accountId: string,
-    options?: { adminPassword?: string }
+    accountId: string
   ) => Promise<{ ok: boolean; error?: string }>;
   verifyAccountPassword: (
     accountId: string,
@@ -732,11 +733,13 @@ export const useAppStore = create<AppStore>()(
         });
         return { ok: true, accountId: account.id };
       },
-      loginAccount: async (username, password) => {
+      loginAccount: async (username, password, requestedRole) => {
         const normalizedUsername = username.trim().toLowerCase();
         const state = getState();
         const localAccount = state.accounts.find(
-          (item) => item.username === normalizedUsername
+          (item) =>
+            item.username === normalizedUsername &&
+            item.role === requestedRole
         );
         let localPasswordValid = false;
         if (
@@ -760,7 +763,8 @@ export const useAppStore = create<AppStore>()(
         try {
           serverSession = await loginServerAccount(
             normalizedUsername,
-            password
+            password,
+            requestedRole
           );
         } catch (error) {
           if (
@@ -775,7 +779,12 @@ export const useAppStore = create<AppStore>()(
           );
         }
 
-        if (!serverSession && localAccount && localPasswordValid) {
+        if (
+          !serverSession &&
+          localAccount &&
+          localPasswordValid &&
+          localAccount.role === requestedRole
+        ) {
           try {
             serverSession = await registerServerAccount({
               username: localAccount.username,
@@ -993,13 +1002,15 @@ export const useAppStore = create<AppStore>()(
       resetAccountPassword: async ({
         username,
         displayName,
-        newPassword
+        newPassword,
+        role
       }) => {
         try {
           const result = await resetServerAccountPassword({
             username,
             displayName,
-            newPassword
+            newPassword,
+            role
           });
           const normalizedUsername =
             result.username.trim().toLowerCase();
@@ -1039,26 +1050,43 @@ export const useAppStore = create<AppStore>()(
           };
         }
       },
-      switchAccount: async (accountId, options) => {
+      switchAccount: async (accountId) => {
         const state = getState();
         const selectedAccount = state.accounts
           .map(normalizeAccount)
           .find((item) => item.id === accountId);
         if (!selectedAccount) return { ok: false, error: "账号不存在" };
-        if (
-          selectedAccount.role === "admin" &&
-          selectedAccount.id !== state.sessionAccountId &&
-          !options?.adminPassword
-        ) {
-          return {
-            ok: false,
-            error: "请输入后台管理员密码后再切换。"
-          };
-        }
         const currentAccount = activeLocalAccount(
           state.accounts.map(normalizeAccount),
           state.sessionAccountId || ""
         );
+        if (!currentAccount) {
+          return { ok: false, error: "请先登录当前账号" };
+        }
+        const activeFamilyCode = normalizeFamilyCode(
+          currentAccount.familyCode
+        );
+        if (
+          currentAccount.role === "admin" ||
+          selectedAccount.role === "admin"
+        ) {
+          return {
+            ok: false,
+            error: "后台管理员账号需要单独登录，不能通过切换账号进入。"
+          };
+        }
+        if (
+          selectedAccount.id !== currentAccount.id &&
+          (!activeFamilyCode ||
+            !getLinkedFamilyCodes(selectedAccount).includes(
+              activeFamilyCode
+            ))
+        ) {
+          return {
+            ok: false,
+            error: "只能切换到当前家庭中已绑定的账号。"
+          };
+        }
         let serverSession: AccountSessionResponse | undefined;
         if (currentAccount?.sessionToken) {
           try {
@@ -1066,18 +1094,14 @@ export const useAppStore = create<AppStore>()(
               currentAccount.sessionToken,
               {
                 accountId: selectedAccount.serverAccountId,
-                username: selectedAccount.username,
-                password: options?.adminPassword
+                username: selectedAccount.username
               }
             );
           } catch (error) {
-            if (selectedAccount.role === "admin") {
+            if (error instanceof AccountRequestError) {
               return {
                 ok: false,
-                error:
-                  error instanceof AccountRequestError
-                    ? error.message
-                    : "管理员密码验证失败，请重新输入。"
+                error: error.message
               };
             }
             // Local switching remains available as a temporary offline fallback.
@@ -1142,7 +1166,12 @@ export const useAppStore = create<AppStore>()(
         const account = state.accounts.find(
           (item) => item.id === accountId
         );
-        if (!account) return false;
+        if (
+          !account ||
+          account.id !== state.sessionAccountId
+        ) {
+          return false;
+        }
         // 优先用本地 hash 验证
         const localValid =
           Boolean(account.passwordHash) &&
@@ -1155,7 +1184,7 @@ export const useAppStore = create<AppStore>()(
         // 本地没有 hash 或验证失败，若有服务端账号则直接请求服务端验证
         if (!account.serverAccountId) return false;
         return verifyServerAccountPassword({
-          token: "",
+          token: account.sessionToken || "",
           accountId: account.serverAccountId,
           password
         });
@@ -1168,16 +1197,28 @@ export const useAppStore = create<AppStore>()(
         if (!targetAccount) {
           return { ok: false, error: "找不到这个账号" };
         }
+        if (targetAccount.id !== state.sessionAccountId) {
+          return {
+            ok: false,
+            error: "只能删除当前登录账号，不能删除其他家庭账号。"
+          };
+        }
         // 服务端账号：尽力调后端删除，失败不阻断（密码已由上层 verifyAccountPassword 验证）
         if (targetAccount.serverAccountId) {
           try {
             await deleteServerAccount({
-              token: "",
+              token: targetAccount.sessionToken || "",
               accountId: targetAccount.serverAccountId,
               password
             });
-          } catch {
-            // 后端删除失败不阻断本地删除，用户在当前设备仍能删除
+          } catch (error) {
+            return {
+              ok: false,
+              error: toChineseErrorMessage(
+                error,
+                "账号删除没有完成，请检查连接后重试。"
+              )
+            };
           }
         } else {
           // 纯本地账号：本地 hash 验证

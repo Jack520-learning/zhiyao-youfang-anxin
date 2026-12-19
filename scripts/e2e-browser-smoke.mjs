@@ -433,12 +433,47 @@ async function logoutToAuth() {
   );
 }
 
-async function loginAccount({ username, password, expectedPath }) {
+async function selectLoginIdentity(role) {
+  await waitFor(
+    "document.querySelector('.auth-identity-gate') !== null",
+    8000
+  );
+  const label =
+    role === "admin"
+      ? "后台管理员登录"
+      : role === "family"
+        ? "我是家属"
+        : "我是老人";
+  await clickText(
+    label,
+    role === "admin"
+      ? ".auth-admin-entry button"
+      : ".auth-identity-gate .auth-role-choice button"
+  );
+  await waitFor(
+    `document.querySelector('.auth-selected-identity')?.textContent?.includes(${JSON.stringify(
+      role === "admin"
+        ? "后台管理员"
+        : role === "family"
+          ? "家属端"
+          : "老人端"
+    )}) === true && document.querySelector('input[autocomplete="username"]') !== null`,
+    5000
+  );
+}
+
+async function loginAccount({
+  role,
+  username,
+  password,
+  expectedPath
+}) {
   await navigate("/");
   await waitFor(
     "document.querySelector('.auth-card') !== null",
     8000
   );
+  await selectLoginIdentity(role);
   await fillLabeledField("账号", username);
   const passwordType = await client.evaluate(`(() => {
     const label = [...document.querySelectorAll("label")].find((item) =>
@@ -506,14 +541,8 @@ async function registerAccount({
     "document.querySelector('.auth-card') !== null",
     12000
   );
+  await selectLoginIdentity(role);
   await clickText("注册", "[role='tab']");
-  const roleLabel =
-    role === "elder"
-      ? "我是老人"
-      : role === "family"
-        ? "我是家属"
-        : "后台管理员";
-  await clickText(roleLabel, ".auth-role-choice button");
   await fillLabeledField("称呼", displayName);
   await fillLabeledField("账号", username);
   const passwordFields = await client.evaluate(
@@ -571,6 +600,7 @@ async function main() {
       browserLocale.startsWith("en")
         ? {
             name: "English",
+            identityLabel: "I am an elder",
             labels: [
               "Log In",
               "Register",
@@ -580,6 +610,7 @@ async function main() {
           }
         : {
             name: "Korean",
+            identityLabel: "어르신입니다",
             labels: [
               "로그인",
               "회원가입",
@@ -595,14 +626,42 @@ async function main() {
     const bodyText = await client.evaluate(
       "document.body.innerText"
     );
-    const missing = expected.labels.filter(
-      (label) => !bodyText.includes(label)
+    assert(
+      bodyText.includes(expected.identityLabel),
+      `${expected.name} 登录页缺少身份选择翻译`
+    );
+    const initialUnexpectedHan = bodyText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(
+        (line) =>
+          line && /\p{Script=Han}/u.test(line)
+      );
+    assert(
+      initialUnexpectedHan.length === 0,
+      `${expected.name} 身份选择页仍有中文：${initialUnexpectedHan
+        .slice(0, 8)
+        .join(" | ")}`
+    );
+    await clickText(
+      expected.identityLabel,
+      ".auth-role-choice button"
+    );
+    await waitFor(
+      "document.querySelector('input[autocomplete=\"username\"]') !== null",
+      5000
+    );
+    const formText = await client.evaluate(
+      "document.body.innerText"
+    );
+    const formMissing = expected.labels.filter(
+      (label) => !formText.includes(label)
     );
     assert(
-      missing.length === 0,
-      `${expected.name} 登录页缺少翻译：${missing.join(", ")}`
+      formMissing.length === 0,
+      `${expected.name} 登录表单缺少翻译：${formMissing.join(", ")}`
     );
-    const unexpectedHan = bodyText
+    const unexpectedHan = formText
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(
@@ -1904,6 +1963,7 @@ async function main() {
 
   await logoutToAuth();
   await loginAccount({
+    role: "elder",
     username: accounts.elder.username,
     password: accounts.elder.password,
     expectedPath: "/today"
@@ -1966,6 +2026,7 @@ async function main() {
 
   await logoutToAuth();
   await loginAccount({
+    role: "family",
     username: accounts.family.username,
     password: accounts.family.password,
     expectedPath: "/family"
@@ -1973,6 +2034,91 @@ async function main() {
   await waitFor(
     "document.body.innerText.includes('我下午去复诊') && document.body.innerText.includes('晚上七点吃药')",
     20000
+  );
+  await clickSelector(
+    "button[aria-label='切换登录账号']"
+  );
+  await waitFor(
+    "document.querySelector('.account-switcher') !== null",
+    5000
+  );
+  const initialSwitchState =
+    await client.evaluate(`(() => {
+      const modal = document.querySelector(".account-switcher");
+      const text = modal?.innerText || "";
+      return {
+        text,
+        deleteButtons:
+          modal?.querySelectorAll(".account-delete-button")
+            .length || 0,
+        managementActions: [
+          "编辑账号",
+          "查看密码",
+          "删除账号"
+        ].filter((label) => text.includes(label))
+      };
+    })()`);
+  assert(
+    initialSwitchState.text.includes(
+      accounts.elder.username
+    ) &&
+      initialSwitchState.text.includes(
+        accounts.family.username
+      ) &&
+      !initialSwitchState.text.includes(
+        accounts.admin.username
+      ),
+    "切换账号应仅显示当前家庭现存老人和家属账号"
+  );
+  assert(
+    initialSwitchState.deleteButtons === 0 &&
+      initialSwitchState.managementActions.length === 0,
+    "切换账号不应提供编辑、查看密码或删除功能"
+  );
+  record(
+    "切换账号仅显示当前家庭现存账号且不提供账号管理权限",
+    true
+  );
+  await clickSelector(
+    "button[aria-label='关闭账号切换']"
+  );
+  const protectedAccountStatuses =
+    await client.evaluate(`(async () => {
+      const requests = [
+        ["/api/auth/verify-password", {
+          accountId: "other-account",
+          password: "not-allowed"
+        }],
+        ["/api/auth/update", {
+          accountId: "other-account",
+          currentPassword: "not-allowed",
+          displayName: "不应修改"
+        }],
+        ["/api/auth/delete", {
+          accountId: "other-account",
+          password: "not-allowed"
+        }]
+      ];
+      return Promise.all(
+        requests.map(async ([path, body]) => {
+          const response = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          return response.status;
+        })
+      );
+    })()`);
+  assert(
+    protectedAccountStatuses.every(
+      (status) => status === 401
+    ),
+    "未携带当前账号会话时，账号验密、修改和删除接口都应拒绝"
+  );
+  record(
+    "家庭账号管理接口已校验登录会话，不能越权修改其他账号",
+    true
   );
   const repeatedContactActionRemoved = await client.evaluate(
     "document.querySelector('.family-alert-actions a[href^=\"tel:\"]') === null"
@@ -2115,6 +2261,7 @@ async function main() {
 
   await logoutToAuth();
   await loginAccount({
+    role: "elder",
     username: accounts.elder.username,
     password: accounts.elder.password,
     expectedPath: "/today"
@@ -2308,6 +2455,100 @@ async function main() {
   await ensureHealthyRoute();
   record("后台效果评估页可正常查看", true);
 
+  await navigate("/admin");
+  await waitFor(
+    "document.body.innerText.includes('网站后台管理端')",
+    8000
+  );
+  const adminSwitchHidden = await client.evaluate(
+    "document.querySelector(\"button[aria-label='切换登录账号']\") === null"
+  );
+  assert(
+    adminSwitchHidden,
+    "后台管理端不应显示家庭账号切换入口"
+  );
+  await clickText("退出后台");
+  await waitFor(
+    "document.querySelector('.auth-identity-gate') !== null",
+    8000
+  );
+  await selectLoginIdentity("family");
+  await fillLabeledField(
+    "账号",
+    accounts.admin.username
+  );
+  await fillLabeledField(
+    "密码",
+    accounts.admin.password
+  );
+  await clickText("进入我的档案", "button[type='submit']");
+  await waitFor(
+    "document.querySelector('.auth-error')?.textContent?.includes('不匹配') === true",
+    8000
+  );
+  assert(
+    (await client.evaluate("location.pathname")) === "/",
+    "后台账号不能从家庭账号身份表单登录"
+  );
+  record("登录表单按已选身份校验，后台账号不能混入家庭入口", true);
+
+  await clickText("更换身份");
+  await selectLoginIdentity("admin");
+  await fillLabeledField(
+    "账号",
+    accounts.admin.username
+  );
+  await fillLabeledField(
+    "密码",
+    accounts.admin.password
+  );
+  await clickText("进入我的档案", "button[type='submit']");
+  await waitFor(
+    "location.pathname === '/admin'",
+    10000
+  );
+  record("后台管理员可从独立入口正常登录", true);
+  await clickText("退出后台");
+  await waitFor(
+    "document.querySelector('.auth-identity-gate') !== null",
+    8000
+  );
+
+  await loginAccount({
+    role: "family",
+    username: accounts.family.username,
+    password: accounts.family.password,
+    expectedPath: "/family"
+  });
+  await clickSelector(
+    "button[aria-label='切换登录账号']"
+  );
+  await waitFor(
+    "document.querySelector('.account-switcher') !== null",
+    5000
+  );
+  const switchTextAfterAdmin =
+    await client.evaluate(
+      "document.querySelector('.account-switcher')?.innerText || ''"
+    );
+  assert(
+    switchTextAfterAdmin.includes(
+      accounts.elder.username
+    ) &&
+      switchTextAfterAdmin.includes(
+        accounts.family.username
+      ) &&
+      !switchTextAfterAdmin.includes(
+        accounts.admin.username
+      ) &&
+      !switchTextAfterAdmin.includes("后台管理端"),
+    "存在后台账号时，家庭切换列表仍不得展示任何管理员账号"
+  );
+  await clickSelector(
+    "button[aria-label='关闭账号切换']"
+  );
+  record("家庭账号切换不包含后台管理员且后台登录完全分离", true);
+
   const fatal = client.events.filter(
     (event) =>
       event.method === "Runtime.exceptionThrown" ||
@@ -2322,6 +2563,22 @@ async function main() {
           event.params?.entry?.text?.startsWith(
             "Warning: Parameter not found"
           )
+        ) &&
+        !(
+          [
+            "/api/auth/login",
+            "/api/auth/verify-password",
+            "/api/auth/update",
+            "/api/auth/delete"
+          ].some((path) =>
+            event.params?.entry?.url?.includes(path)
+          ) &&
+          event.params?.entry?.text?.includes("401")
+        ) &&
+        !(
+          event.params?.entry?.text?.includes(
+            "Blocked call to navigator.vibrate"
+          )
         ))
   );
   browserErrors.push(...fatal);
@@ -2333,11 +2590,22 @@ async function main() {
         JSON.stringify({
           method: item.method,
           text:
+            item.params?.exceptionDetails?.exception
+              ?.description ||
             item.params?.exceptionDetails?.text ||
             item.params?.entry?.text ||
             item.params?.type,
           url: item.params?.entry?.url,
           level: item.params?.entry?.level,
+          stack:
+            item.params?.exceptionDetails?.stackTrace
+              ?.callFrames
+              ?.slice(0, 6)
+              .map(
+                (frame) =>
+                  `${frame.functionName || "<anonymous>"}@${frame.url}:${frame.lineNumber + 1}:${frame.columnNumber + 1}`
+              )
+              .join(" <- "),
           args: item.params?.args?.map(
             (arg) => arg.value || arg.description
           )

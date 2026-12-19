@@ -36,12 +36,23 @@ describe("account service client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const session = await loginServerAccount("family1", "secret123");
+    const session = await loginServerAccount(
+      "family1",
+      "secret123",
+      "family"
+    );
 
     expect(session.token).toBe("session-token");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/auth/login",
-      expect.objectContaining({ method: "POST" })
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          username: "family1",
+          password: "secret123",
+          role: "family"
+        })
+      })
     );
   });
 
@@ -95,7 +106,11 @@ describe("account service client", () => {
     );
 
     await expect(
-      loginServerAccount("deleted-account", "secret123")
+      loginServerAccount(
+        "deleted-account",
+        "secret123",
+        "elder"
+      )
     ).rejects.toEqual(
       expect.objectContaining<Partial<AccountRequestError>>({
         name: "AccountRequestError",
@@ -119,7 +134,11 @@ describe("account service client", () => {
       )
     );
 
-    const login = loginServerAccount("a_dmin", "secret123");
+    const login = loginServerAccount(
+      "a_dmin",
+      "secret123",
+      "elder"
+    );
     const expectation = expect(login).rejects.toThrow(
       "请检查手机与电脑是否连接同一个 Wi‑Fi／热点"
     );
@@ -127,18 +146,18 @@ describe("account service client", () => {
     await expectation;
   });
 
-  it("sends the administrator password when switching to a management account", async () => {
+  it("switches to another linked family account without accepting an administrator password", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          token: "admin-session",
+          token: "family-session",
           account: {
-            id: "admin-1",
-            username: "manage",
-            displayName: "管理员",
-            role: "admin",
-            familyCode: "",
-            linkedFamilyCodes: [],
+            id: "family-2",
+            username: "family2",
+            displayName: "家属二",
+            role: "family",
+            familyCode: "ABC123",
+            linkedFamilyCodes: ["ABC123"],
             createdAt: "2026-01-01T00:00:00.000Z"
           },
           accounts: []
@@ -149,16 +168,16 @@ describe("account service client", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await switchServerAccount("current-session", {
-      accountId: "admin-1",
-      password: "admin-password"
+      accountId: "family-2",
+      username: "family2"
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/auth/switch",
       expect.objectContaining({
         body: JSON.stringify({
-          accountId: "admin-1",
-          password: "admin-password"
+          accountId: "family-2",
+          username: "family2"
         })
       })
     );
@@ -218,7 +237,8 @@ describe("account service client", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const prepared = await prepareServerAssistantLogin({
-      displayName: "李阿姨"
+      displayName: "李阿姨",
+      role: "elder"
     });
     expect(prepared.ticket).toBe("assistant-ticket");
     expect(prepared.account.username).toBe("a_dmin");
@@ -227,7 +247,10 @@ describe("account service client", () => {
       "/api/auth/assistant-lookup",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ displayName: "李阿姨" })
+        body: JSON.stringify({
+          displayName: "李阿姨",
+          role: "elder"
+        })
       })
     );
 
@@ -262,7 +285,8 @@ describe("account service client", () => {
     await resetServerAccountPassword({
       username: "a_dmin",
       displayName: "李阿姨",
-      newPassword: "newpass123"
+      newPassword: "newpass123",
+      role: "elder"
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -272,7 +296,8 @@ describe("account service client", () => {
         body: JSON.stringify({
           username: "a_dmin",
           displayName: "李阿姨",
-          newPassword: "newpass123"
+          newPassword: "newpass123",
+          role: "elder"
         })
       })
     );

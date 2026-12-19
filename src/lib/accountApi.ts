@@ -132,11 +132,12 @@ export function registerServerAccount(
 
 export function loginServerAccount(
   username: string,
-  password: string
+  password: string,
+  role: UserRole
 ): Promise<AccountSessionResponse> {
   return accountRequest("/api/auth/login", {
     method: "POST",
-    body: { username, password }
+    body: { username, password, role }
   });
 }
 
@@ -164,6 +165,7 @@ export function resetServerAccountPassword(input: {
   username: string;
   displayName: string;
   newPassword: string;
+  role: UserRole;
 }): Promise<{
   ok: boolean;
   username: string;

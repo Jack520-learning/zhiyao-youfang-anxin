@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   Database,
   LoaderCircle,
+  LogOut,
   RefreshCw,
   Settings2,
   ShieldCheck,
@@ -265,19 +266,36 @@ export function AdminPage() {
             管理网站账号，查看运行数据、内容规模、质量评估和使用效果。
           </p>
         </div>
-        <button
-          className="btn"
-          type="button"
-          disabled={loading}
-          onClick={() => void loadOverview()}
-        >
-          {loading ? (
-            <LoaderCircle size={19} className="spin" aria-hidden="true" />
-          ) : (
-            <RefreshCw size={19} aria-hidden="true" />
-          )}
-          刷新后台数据
-        </button>
+        <div className="header-actions">
+          <button
+            className="btn"
+            type="button"
+            disabled={loading}
+            onClick={() => void loadOverview()}
+          >
+            {loading ? (
+              <LoaderCircle
+                size={19}
+                className="spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <RefreshCw size={19} aria-hidden="true" />
+            )}
+            刷新后台数据
+          </button>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              logoutAccount();
+              navigate("/");
+            }}
+          >
+            <LogOut size={19} aria-hidden="true" />
+            退出后台
+          </button>
+        </div>
       </header>
 
       {error ? (

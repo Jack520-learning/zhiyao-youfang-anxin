@@ -882,6 +882,154 @@ const translations: Record<string, TranslationEntry> = {
   "这里只显示近 7 天明确记录为“没有服用”的漏服记录。": {
     en: "This shows only missed-dose entries explicitly recorded as not taken in the past seven days.",
     ko: "최근 7일 동안 ‘복용하지 않음’으로 명확히 기록된 미복용 항목만 표시합니다."
+  },
+  "请先选择进入哪一端": {
+    en: "Choose where you want to sign in",
+    ko: "로그인할 역할을 먼저 선택하세요"
+  },
+  "选择身份后，只会显示该身份对应的登录或注册表单。": {
+    en: "After choosing a role, only the matching sign-in or registration form is shown.",
+    ko: "역할을 선택하면 해당 역할의 로그인 또는 회원가입 양식만 표시됩니다."
+  },
+  "家庭账号身份": {
+    en: "Family Account Role",
+    ko: "가족 계정 역할"
+  },
+  "后台管理独立入口": {
+    en: "Separate Administrator Entry",
+    ko: "관리자 전용 입구"
+  },
+  "后台管理员不参与家庭账号切换，需要单独登录。": {
+    en: "Administrator accounts are separate from family account switching and sign in independently.",
+    ko: "관리자 계정은 가족 계정 전환에 포함되지 않으며 별도로 로그인합니다."
+  },
+  "后台管理员登录": {
+    en: "Administrator Sign In",
+    ko: "관리자 로그인"
+  },
+  "退出后台": {
+    en: "Sign Out of Administration",
+    ko: "관리자 로그아웃"
+  },
+  "切换账号只会在当前家庭已绑定的老人和家属账号之间进行。": {
+    en: "Account switching only includes linked older-adult and family accounts in the current family.",
+    ko: "계정 전환은 현재 가족에 연결된 어르신과 가족 계정 사이에서만 이루어집니다."
+  },
+  "当前身份": {
+    en: "Current Role",
+    ko: "현재 역할"
+  },
+  "更换身份": {
+    en: "Change Role",
+    ko: "역할 변경"
+  },
+  "仅展示当前家庭中已绑定的老人和家属账号，可在这里直接切换；账号资料、密码和删除操作不在这里提供。": {
+    en: "Only existing linked older-adult and family accounts in the current family are shown for switching. Account editing, passwords and deletion are not available here.",
+    ko: "현재 가족에 연결된 기존 어르신과 가족 계정만 표시해 전환할 수 있습니다. 계정 정보 편집, 비밀번호 확인, 삭제는 여기서 제공하지 않습니다."
+  },
+  "当前家庭连接码": {
+    en: "Current Family Code",
+    ko: "현재 가족 연결 코드"
+  },
+  "未绑定": {
+    en: "Not Linked",
+    ko: "연결되지 않음"
+  },
+  "当前账号": {
+    en: "Current Account",
+    ko: "현재 계정"
+  },
+  "当前家庭暂无{role}账号": {
+    en: "No {role} account in the current family",
+    ko: "현재 가족에 {role} 계정이 없습니다"
+  },
+  "账号切换失败，请稍后重试。": {
+    en: "Account switching failed. Try again later.",
+    ko: "계정 전환에 실패했습니다. 나중에 다시 시도하세요."
+  },
+  "请先选择登录身份": {
+    en: "Choose a sign-in role first",
+    ko: "로그인 역할을 먼저 선택하세요"
+  },
+  "账号、密码或登录身份不匹配": {
+    en: "The account, password or selected role does not match",
+    ko: "계정, 비밀번호 또는 선택한 역할이 일치하지 않습니다"
+  },
+  "后台管理员需要使用账号和密码单独登录，不能通过小智自动匹配。": {
+    en: "Administrators must sign in separately with their account and password; automatic matching is unavailable.",
+    ko: "관리자는 계정과 비밀번호로 별도 로그인해야 하며 자동 매칭은 사용할 수 없습니다."
+  },
+  "后台管理员账号需要单独登录，不能通过切换账号进入。": {
+    en: "Administrator accounts must sign in separately and cannot be opened through account switching.",
+    ko: "관리자 계정은 별도로 로그인해야 하며 계정 전환으로 열 수 없습니다."
+  },
+  "只能切换到当前家庭中已绑定的账号。": {
+    en: "You can only switch to accounts linked to the current family.",
+    ko: "현재 가족에 연결된 계정으로만 전환할 수 있습니다."
+  },
+  "只能删除当前登录账号，不能删除其他家庭账号。": {
+    en: "You can only delete the currently signed-in account, not other family accounts.",
+    ko: "현재 로그인한 계정만 삭제할 수 있으며 다른 가족 계정은 삭제할 수 없습니다."
+  },
+  "只能验证当前登录账号的密码": {
+    en: "Only the currently signed-in account password can be verified",
+    ko: "현재 로그인한 계정의 비밀번호만 확인할 수 있습니다"
+  },
+  "只能修改当前登录账号的信息": {
+    en: "Only the currently signed-in account can be edited",
+    ko: "현재 로그인한 계정 정보만 수정할 수 있습니다"
+  },
+  "只能注销当前登录账号": {
+    en: "Only the currently signed-in account can be deleted",
+    ko: "현재 로그인한 계정만 삭제할 수 있습니다"
+  },
+  "账号删除没有完成，请检查连接后重试。": {
+    en: "Account deletion was not completed. Check the connection and try again.",
+    ko: "계정 삭제가 완료되지 않았습니다. 연결을 확인한 후 다시 시도하세요."
+  },
+  "我在。请先选择老人、家属或后台管理员身份；家庭账号确认姓名或称呼后会从后台实时匹配，后台管理员需要单独输入账号和密码。密码默认隐藏，回答会自动朗读。": {
+    en: "I am here. First choose the older adult, family member or administrator role. Family accounts are matched after confirming the name, while administrators must enter their account and password separately. Passwords stay hidden and answers are read aloud.",
+    ko: "여기 있어요. 먼저 어르신, 가족 또는 관리자 역할을 선택하세요. 가족 계정은 이름 확인 후 백엔드에서 실시간 매칭하며, 관리자는 계정과 비밀번호를 별도로 입력해야 합니다. 비밀번호는 숨겨지고 답변은 자동으로 읽힙니다."
+  },
+  "后台管理员需要单独输入管理员账号和密码登录，不能按姓名自动填入或登录。": {
+    en: "Administrators must enter their administrator account and password separately; automatic name matching or sign-in is unavailable.",
+    ko: "관리자는 관리자 계정과 비밀번호를 별도로 입력해야 하며 이름으로 자동 입력하거나 로그인할 수 없습니다."
+  },
+  "已进入后台管理员登录。后台账号需要单独输入账号和密码，小智不会按姓名自动匹配或填入。": {
+    en: "Administrator sign-in selected. Enter the administrator account and password separately; Xiaozhi will not automatically match or fill them by name.",
+    ko: "관리자 로그인으로 전환했습니다. 관리자 계정과 비밀번호를 별도로 입력하세요. 샤오지는 이름으로 자동 매칭하거나 입력하지 않습니다."
+  },
+  "已选择家属身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。": {
+    en: "Family member role selected. Do you have an account? Say “Have an account” or “No account”.",
+    ko: "가족 역할을 선택했습니다. 계정이 있습니까? ‘계정 있음’ 또는 ‘계정 없음’이라고 말하세요."
+  },
+  "已选择老人身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。": {
+    en: "Older adult role selected. Do you have an account? Say “Have an account” or “No account”.",
+    ko: "어르신 역할을 선택했습니다. 계정이 있습니까? ‘계정 있음’ 또는 ‘계정 없음’이라고 말하세요."
+  },
+  "登录前请先选择身份：老人、家属，还是后台管理员？后台管理员需要单独密码登录。": {
+    en: "Choose the sign-in role first: older adult, family member or administrator? Administrators must sign in separately with a password.",
+    ko: "로그인 전에 어르신, 가족 또는 관리자 역할을 선택하세요. 관리자는 별도 비밀번호로 로그인해야 합니다."
+  },
+  "注册前请先选择身份：老人、家属，还是后台管理员？": {
+    en: "Choose the registration role first: older adult, family member or administrator?",
+    ko: "회원가입 전에 어르신, 가족 또는 관리자 역할을 선택하세요."
+  },
+  "重置密码前请先选择身份。后台管理员需要单独进入后台登录入口，不能使用家庭账号入口。": {
+    en: "Choose a role before resetting the password. Administrators must use the separate administrator sign-in entry, not the family account entry.",
+    ko: "비밀번호를 재설정하기 전에 역할을 선택하세요. 관리자는 가족 계정 입구가 아닌 별도 관리자 로그인 입구를 사용해야 합니다."
+  },
+  "登录前请先选择身份：老人、家属，还是后台管理员？": {
+    en: "Choose the sign-in role first: older adult, family member or administrator?",
+    ko: "로그인 전에 어르신, 가족 또는 관리자 역할을 선택하세요."
+  },
+  "请回答“老人”“家属”或“后台管理员”来选择登录身份。": {
+    en: "Say “older adult”, “family member” or “administrator” to choose the sign-in role.",
+    ko: "‘어르신’, ‘가족’ 또는 ‘관리자’라고 말해 로그인 역할을 선택하세요."
+  },
+  "请先选择登录身份，再匹配账号。": {
+    en: "Choose the sign-in role before matching an account.",
+    ko: "계정을 매칭하기 전에 로그인 역할을 선택하세요."
   }
 };
 

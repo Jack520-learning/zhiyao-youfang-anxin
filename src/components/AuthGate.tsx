@@ -57,6 +57,8 @@ export function AuthGate() {
   );
   const [mode, setMode] = useState<"login" | "register">("login");
   const [role, setRole] = useState<UserRole>("elder");
+  const [identityChosen, setIdentityChosen] =
+    useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -81,7 +83,7 @@ export function AuthGate() {
   } | null>(null);
   const [confirmedLoginName, setConfirmedLoginName] = useState("");
   const [assistantAccountGate, setAssistantAccountGate] = useState<
-    "ask-account" | "choose-role" | null
+    "ask-account" | "choose-role" | "choose-login-role" | null
   >(null);
   const [assistantCredentialMode, setAssistantCredentialMode] =
     useState<"login" | "register" | "reset" | null>(null);
@@ -177,7 +179,7 @@ export function AuthGate() {
     }
     announceLoginAssistant(
       tr(
-        "我在。登录时请先确认姓名或称呼，我会从后台实时匹配并自动填入账号和密码；注册时再由小智表单填写资料。密码默认隐藏，回答会自动朗读。"
+        "我在。请先选择老人、家属或后台管理员身份；家庭账号确认姓名或称呼后会从后台实时匹配，后台管理员需要单独输入账号和密码。密码默认隐藏，回答会自动朗读。"
       )
     );
   }, [loginAssistantOpen]);
@@ -231,7 +233,7 @@ export function AuthGate() {
     try {
       const result =
         mode === "login"
-          ? await loginAccount(username, password)
+          ? await loginAccount(username, password, role)
           : await registerAccount({
               username,
               password,
@@ -545,6 +547,17 @@ export function AuthGate() {
   ) {
     setAssistantPending(null);
     setAssistantCredentialMode(null);
+    if (identityChosen && role === "admin") {
+      setAssistantAutoLoginPreview(null);
+      setAssistantCredentialMode("login");
+      setMode("login");
+      announceLoginAssistant(
+        tr(
+          "后台管理员需要单独输入管理员账号和密码登录，不能按姓名自动填入或登录。"
+        )
+      );
+      return;
+    }
     setAssistantBusy(true);
     setAssistantAutoLoginPreview({
       displayName: identityName,
@@ -561,7 +574,8 @@ export function AuthGate() {
       false
     );
     const prepared = await prepareAssistantLogin({
-      displayName: identityName
+      displayName: identityName,
+      ...(identityChosen ? { role } : {})
     });
     if (
       !prepared.ok ||
@@ -659,6 +673,15 @@ export function AuthGate() {
     setPassword("");
     setConfirmPassword("");
     setMode("login");
+    if (!identityChosen) {
+      setAssistantAccountGate("choose-login-role");
+      announceLoginAssistant(
+        tr(
+          "登录前请先选择身份：老人、家属，还是后台管理员？"
+        )
+      );
+      return;
+    }
     beginLoginIdentityVerification({
       type: "submit-login"
     });
@@ -684,12 +707,40 @@ export function AuthGate() {
     setAssistantAccountGate(null);
     setAssistantPending(null);
     setRole(selectedRole);
+    setIdentityChosen(true);
     setMode("register");
     beginLoginIdentityVerification({
       type: "select-role",
       role: selectedRole,
       switchToRegister: true
     });
+  }
+
+  function selectLoginRole(selectedRole: UserRole) {
+    setAssistantPending(null);
+    setAssistantAccountGate(null);
+    setRole(selectedRole);
+    setIdentityChosen(true);
+    setMode("login");
+    setAssistantCredentialMode(null);
+    setPassword("");
+    setConfirmPassword("");
+    if (selectedRole === "admin") {
+      announceLoginAssistant(
+        tr(
+          "已进入后台管理员登录。后台账号需要单独输入账号和密码，小智不会按姓名自动匹配或填入。"
+        )
+      );
+      return;
+    }
+    setAssistantAccountGate("ask-account");
+    announceLoginAssistant(
+      tr(
+        selectedRole === "family"
+          ? "已选择家属身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。"
+          : "已选择老人身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。"
+      )
+    );
   }
 
   function requestLoginAssistantConfirmation(
@@ -708,10 +759,46 @@ export function AuthGate() {
       setAssistantCredentialMode(null);
       setPassword("");
       setConfirmPassword("");
+      if (!identityChosen) {
+        setAssistantAccountGate("choose-login-role");
+        announceLoginAssistant(
+          tr(
+            "登录前请先选择身份：老人、家属，还是后台管理员？后台管理员需要单独密码登录。"
+          )
+        );
+        return;
+      }
       setAssistantAccountGate("ask-account");
       announceLoginAssistant(
         tr(
           "您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。我会根据您的选择继续帮助登录或注册。"
+        )
+      );
+      return;
+    }
+    if (
+      action.type === "switch-mode" &&
+      action.mode === "register" &&
+      !identityChosen
+    ) {
+      setAssistantCredentialMode(null);
+      setMode("register");
+      setAssistantAccountGate("choose-role");
+      announceLoginAssistant(
+        tr(
+          "注册前请先选择身份：老人、家属，还是后台管理员？"
+        )
+      );
+      return;
+    }
+    if (
+      action.type === "reset-password" &&
+      !identityChosen
+    ) {
+      setAssistantAccountGate("choose-login-role");
+      announceLoginAssistant(
+        tr(
+          "重置密码前请先选择身份。后台管理员需要单独进入后台登录入口，不能使用家庭账号入口。"
         )
       );
       return;
@@ -744,6 +831,16 @@ export function AuthGate() {
         setDisplayName(confirmedLoginName);
       }
       if (action.mode === "register") {
+        if (!identityChosen) {
+          setAssistantCredentialMode(null);
+          setAssistantAccountGate("choose-role");
+          announceLoginAssistant(
+            tr(
+              "注册前请先选择身份：老人、家属，还是后台管理员？"
+            )
+          );
+          return;
+        }
         setAssistantCredentialMode("register");
       } else {
         setAssistantCredentialMode(null);
@@ -759,6 +856,7 @@ export function AuthGate() {
     }
     if (action.type === "select-role") {
       setRole(action.role);
+      setIdentityChosen(true);
       if (action.switchToRegister) {
         setMode("register");
         setAssistantCredentialMode("register");
@@ -828,6 +926,15 @@ export function AuthGate() {
     if (action.type === "reset-password") {
       const identityName =
         confirmedLoginName || displayName.trim();
+      if (!identityChosen) {
+        setAssistantAccountGate("choose-login-role");
+        announceLoginAssistant(
+          tr(
+            "重置密码前请先选择身份。后台管理员需要单独进入后台登录入口，不能使用家庭账号入口。"
+          )
+        );
+        return;
+      }
       if (
         !username.trim() ||
         !identityName ||
@@ -845,7 +952,8 @@ export function AuthGate() {
       const result = await resetAccountPassword({
         username,
         displayName: identityName,
-        newPassword: password
+        newPassword: password,
+        role
       });
       setAssistantBusy(false);
       if (!result.ok) {
@@ -1055,6 +1163,7 @@ export function AuthGate() {
         }
         if (/我是老人|老人身份/.test(compact)) {
           setRole("elder");
+          setIdentityChosen(true);
           announceLoginAssistant(
             tr("已选择老人身份。")
           );
@@ -1062,6 +1171,7 @@ export function AuthGate() {
         }
         if (/我是家属|家属身份/.test(compact)) {
           setRole("family");
+          setIdentityChosen(true);
           announceLoginAssistant(
             tr("已选择家属身份。")
           );
@@ -1069,6 +1179,7 @@ export function AuthGate() {
         }
         if (/管理员|后台身份/.test(compact)) {
           setRole("admin");
+          setIdentityChosen(true);
           announceLoginAssistant(
             tr("已选择后台管理员身份。")
           );
@@ -1137,6 +1248,29 @@ export function AuthGate() {
       announceLoginAssistant(
         tr(
           "请选择注册身份：老人、家属，还是后台管理员？"
+        )
+      );
+      return;
+    }
+    if (assistantAccountGate === "choose-login-role") {
+      const normalized = input
+        .toLowerCase()
+        .replace(/[\s，。,.!?！？]/g, "");
+      if (/^(取消|算了|cancel|취소)$/.test(normalized)) {
+        setAssistantAccountGate(null);
+        announceLoginAssistant(
+          tr("好的，已取消刚才的操作。")
+        );
+        return;
+      }
+      const parsed = parseLoginAssistantCommand(input);
+      if (parsed?.type === "select-role") {
+        selectLoginRole(parsed.role);
+        return;
+      }
+      announceLoginAssistant(
+        tr(
+          "请回答“老人”“家属”或“后台管理员”来选择登录身份。"
         )
       );
       return;
@@ -1420,6 +1554,28 @@ export function AuthGate() {
     );
   }
 
+  function chooseManualIdentity(
+    selectedRole: UserRole
+  ) {
+    setRole(selectedRole);
+    setIdentityChosen(true);
+    setMode("login");
+    setError("");
+    setPassword("");
+    setConfirmPassword("");
+    setUsername("");
+    setDisplayName("");
+    setFamilyCodeInput("");
+    resetLoginAssistantFlow();
+  }
+
+  const selectedRoleLabel =
+    role === "elder"
+      ? tr("老人端")
+      : role === "family"
+        ? tr("家属端")
+        : tr("后台管理员");
+
   return (
     <main className="auth-page">
       <section className="auth-brand-panel">
@@ -1472,7 +1628,99 @@ export function AuthGate() {
       </section>
 
       <section className="auth-card">
-        <div className="auth-tabs" role="tablist" aria-label={tr("登录或注册")}>
+        {!identityChosen ? (
+          <div className="auth-identity-gate">
+            <p className="eyebrow">{tr("选择身份")}</p>
+            <h2>{tr("请先选择进入哪一端")}</h2>
+            <p>
+              {tr(
+                "选择身份后，只会显示该身份对应的登录或注册表单。"
+              )}
+            </p>
+            <div
+              className="auth-role-choice auth-role-choice-two"
+              role="group"
+              aria-label={tr("家庭账号身份")}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  chooseManualIdentity("elder")
+                }
+              >
+                <UserRound size={24} aria-hidden="true" />
+                <span>
+                  <strong>{tr("我是老人")}</strong>
+                  <small>{tr("管理自己的用药档案")}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  chooseManualIdentity("family")
+                }
+              >
+                <UsersRound size={24} aria-hidden="true" />
+                <span>
+                  <strong>{tr("我是家属")}</strong>
+                  <small>{tr("凭家庭码查看摘要")}</small>
+                </span>
+              </button>
+            </div>
+            <div className="auth-admin-entry">
+              <span>
+                <Settings2 size={21} aria-hidden="true" />
+                <span>
+                  <strong>{tr("后台管理独立入口")}</strong>
+                  <small>
+                    {tr(
+                      "后台管理员不参与家庭账号切换，需要单独登录。"
+                    )}
+                  </small>
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  chooseManualIdentity("admin")
+                }
+              >
+                {tr("后台管理员登录")}
+              </button>
+            </div>
+            <p className="auth-footnote auth-footnote-visible">
+              {tr(
+                "切换账号只会在当前家庭已绑定的老人和家属账号之间进行。"
+              )}
+            </p>
+          </div>
+        ) : (
+          <>
+        <div className="auth-selected-identity">
+          <span>
+            <small>{tr("当前身份")}</small>
+            <strong>{selectedRoleLabel}</strong>
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              setIdentityChosen(false);
+              setError("");
+              setPassword("");
+              setConfirmPassword("");
+              resetLoginAssistantFlow();
+            }}
+          >
+            {tr("更换身份")}
+          </button>
+        </div>
+        <div
+          className="auth-tabs"
+          role="tablist"
+          aria-label={tr("登录或注册")}
+        >
           <button
             type="button"
             role="tab"
@@ -1508,45 +1756,6 @@ export function AuthGate() {
         <form className="auth-form" onSubmit={submit}>
           {mode === "register" ? (
             <>
-              <fieldset className="auth-role-choice">
-                <legend>{tr("选择身份")}</legend>
-                <button
-                  type="button"
-                  className={role === "elder" ? "active" : ""}
-                  aria-pressed={role === "elder"}
-                  onClick={() => setRole("elder")}
-                >
-                  <UserRound size={24} aria-hidden="true" />
-                  <span>
-                    <strong>{tr("我是老人")}</strong>
-                    <small>{tr("管理自己的用药档案")}</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={role === "family" ? "active" : ""}
-                  aria-pressed={role === "family"}
-                  onClick={() => setRole("family")}
-                >
-                  <UsersRound size={24} aria-hidden="true" />
-                  <span>
-                    <strong>{tr("我是家属")}</strong>
-                    <small>{tr("凭家庭码查看摘要")}</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={role === "admin" ? "active" : ""}
-                  aria-pressed={role === "admin"}
-                  onClick={() => setRole("admin")}
-                >
-                  <Settings2 size={24} aria-hidden="true" />
-                  <span>
-                    <strong>{tr("后台管理员")}</strong>
-                    <small>{tr("管理账号、效果与质量评估")}</small>
-                  </span>
-                </button>
-              </fieldset>
               <label className="auth-field">
                 <span>{tr("称呼")}</span>
                 <input
@@ -1674,6 +1883,8 @@ export function AuthGate() {
         <p className="auth-footnote">
           账号由云端安全保存，可在手机、平板和电脑登录。家庭连接码请只告诉可信任的家人。
         </p>
+          </>
+        )}
       </section>
       {loginAssistantOpen ? (
         <aside
@@ -1725,6 +1936,43 @@ export function AuthGate() {
                   onClick={beginNewAccountRegistration}
                 >
                   {tr("没有账号")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {assistantAccountGate ===
+          "choose-login-role" ? (
+            <div className="login-assistant-choice">
+              <strong>
+                {tr("请先选择登录身份")}
+              </strong>
+              <div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    selectLoginRole("elder")
+                  }
+                >
+                  {tr("我是老人")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    selectLoginRole("family")
+                  }
+                >
+                  {tr("我是家属")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    selectLoginRole("admin")
+                  }
+                >
+                  {tr("后台管理员登录")}
                 </button>
               </div>
             </div>
@@ -1852,30 +2100,9 @@ export function AuthGate() {
               </div>
               {assistantCredentialMode === "register" ? (
                 <>
-                  <div
-                    className="login-assistant-role-picks"
-                    role="group"
-                    aria-label={tr("选择注册身份")}
-                  >
-                    {(
-                      [
-                        ["elder", "老人"],
-                        ["family", "家属"],
-                        ["admin", "后台管理员"]
-                      ] as Array<[UserRole, string]>
-                    ).map(([value, label]) => (
-                      <button
-                        type="button"
-                        className={
-                          role === value ? "active" : ""
-                        }
-                        aria-pressed={role === value}
-                        key={value}
-                        onClick={() => setRole(value)}
-                      >
-                        {tr(label)}
-                      </button>
-                    ))}
+                  <div className="login-assistant-identity">
+                    <span>{tr("当前身份")}</span>
+                    <strong>{selectedRoleLabel}</strong>
                   </div>
                   <label>
                     <span>{tr("称呼")}</span>

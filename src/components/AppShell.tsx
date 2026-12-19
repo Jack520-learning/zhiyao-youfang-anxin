@@ -503,19 +503,24 @@ export function AppShell() {
                 aria-hidden="true"
               />
             </div>
-            <button
-              className="role-switch"
-              type="button"
-              onClick={() => setAccountSwitcherOpen(true)}
-              aria-label={tr("切换登录账号")}
-            >
-              <span>
-                <strong>{roleName}</strong>
-                <br />
-                {displayAccountName} · {tr("点击切换")}
-              </span>
-              <ArrowLeftRight size={20} aria-hidden="true" />
-            </button>
+            {role !== "admin" ? (
+              <button
+                className="role-switch"
+                type="button"
+                onClick={() => setAccountSwitcherOpen(true)}
+                aria-label={tr("切换登录账号")}
+              >
+                <span>
+                  <strong>{roleName}</strong>
+                  <br />
+                  {displayAccountName} · {tr("点击切换")}
+                </span>
+                <ArrowLeftRight
+                  size={20}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
             </div>
           </div>
         </aside>
@@ -596,18 +601,22 @@ export function AppShell() {
                 )}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={tr("切换登录账号")}
-              onClick={() => setAccountSwitcherOpen(true)}
-            >
-              {role === "elder" ? (
-                <UserRound size={21} />
-              ) : (
-                <UsersRound size={21} />
-              )}
-            </button>
+            {role !== "admin" ? (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr("切换登录账号")}
+                onClick={() =>
+                  setAccountSwitcherOpen(true)
+                }
+              >
+                {role === "elder" ? (
+                  <UserRound size={21} />
+                ) : (
+                  <UsersRound size={21} />
+                )}
+              </button>
+            ) : null}
             <button
               type="button"
               className="icon-btn"
@@ -669,10 +678,14 @@ export function AppShell() {
       {role === "elder" ? (
         <SosModal open={sosOpen} onClose={() => setSosOpen(false)} />
       ) : null}
-      <AccountSwitcher
-        open={accountSwitcherOpen}
-        onClose={() => setAccountSwitcherOpen(false)}
-      />
+      {role !== "admin" ? (
+        <AccountSwitcher
+          open={accountSwitcherOpen}
+          onClose={() =>
+            setAccountSwitcherOpen(false)
+          }
+        />
+      ) : null}
       {role !== "admin" ? <ReminderOverlay /> : null}
     </div>
   );

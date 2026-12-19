@@ -1256,3 +1256,82 @@ describe("grouped conversations", () => {
     ).toEqual(["manage"]);
   });
 });
+
+describe("family-scoped account switching", () => {
+  const makeAccount = (
+    overrides: Partial<LocalAccount> &
+      Pick<LocalAccount, "id" | "username" | "role">
+  ): LocalAccount => ({
+    displayName: overrides.username,
+    familyCode: "HOME88",
+    linkedFamilyCodes: ["HOME88"],
+    serverAccountId: `server-${overrides.id}`,
+    passwordHash: "",
+    passwordSalt: "",
+    createdAt: "2026-12-19T00:00:00.000Z",
+    ...overrides
+  });
+
+  it("only switches between linked family accounts and rejects administrator switches", async () => {
+    const current = makeAccount({
+      id: "elder-home",
+      username: "elder_home",
+      role: "elder"
+    });
+    const linkedFamily = makeAccount({
+      id: "family-home",
+      username: "family_home",
+      role: "family"
+    });
+    const otherFamily = makeAccount({
+      id: "elder-other",
+      username: "elder_other",
+      role: "elder",
+      familyCode: "OTHER9",
+      linkedFamilyCodes: ["OTHER9"]
+    });
+    const admin = makeAccount({
+      id: "admin-account",
+      username: "admin_account",
+      role: "admin",
+      familyCode: "",
+      linkedFamilyCodes: []
+    });
+    useAppStore.setState({
+      ...createInitialState({
+        role: "elder",
+        familyCode: "HOME88"
+      }),
+      hydrated: true,
+      accounts: [
+        current,
+        linkedFamily,
+        otherFamily,
+        admin
+      ],
+      sessionAccountId: current.id,
+      workspaces: {}
+    });
+
+    const otherResult = await useAppStore
+      .getState()
+      .switchAccount(otherFamily.id);
+    expect(otherResult.ok).toBe(false);
+    expect(otherResult.error).toContain("当前家庭");
+
+    const adminResult = await useAppStore
+      .getState()
+      .switchAccount(admin.id);
+    expect(adminResult.ok).toBe(false);
+    expect(adminResult.error).toContain("单独登录");
+
+    const familyResult = await useAppStore
+      .getState()
+      .switchAccount(linkedFamily.id);
+    expect(familyResult.ok).toBe(true);
+    expect(useAppStore.getState().role).toBe("family");
+    expect(useAppStore.getState().sessionAccountId).toBe(
+      linkedFamily.id
+    );
+  });
+});
