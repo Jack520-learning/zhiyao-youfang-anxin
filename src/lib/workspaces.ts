@@ -70,7 +70,10 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
       customVoices: [...state.preferences.customVoices],
       learnedDialects: [
         ...(state.preferences.learnedDialects ?? [])
-      ]
+      ],
+      assistantMemories: (
+        state.preferences.assistantMemories ?? []
+      ).map((item) => ({ ...item }))
     },
     lastLocalSaveAt: state.lastLocalSaveAt,
     conversationDeletedAt: state.conversationDeletedAt,

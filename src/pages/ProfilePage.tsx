@@ -1,6 +1,7 @@
 import {
   BellOff,
   BellRing,
+  Brain,
   Camera,
   Check,
   Cloud,
@@ -13,6 +14,7 @@ import {
   LoaderCircle,
   LogOut,
   Pause,
+  Pencil,
   Play,
   Phone,
   Plus,
@@ -22,7 +24,8 @@ import {
   Type,
   UserRound,
   Volume2,
-  UsersRound
+  UsersRound,
+  X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -52,6 +55,13 @@ import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { formatTimeZoneLabel } from "../lib/time";
 import { DEFAULT_VOICE_MODE } from "../lib/voiceDefaults";
+import {
+  handleLongTermMemoryRequest,
+  nextLongTermMemoryTimestamp,
+  normalizeLongTermMemories,
+  removeLongTermMemoryItem,
+  updateLongTermMemoryItem
+} from "../lib/longTermMemory";
 import { deviceLanguageLabel } from "../lib/deviceLocale";
 import {
   CHINESE_DIALECTS,
@@ -76,6 +86,8 @@ import {
 } from "../lib/learnedDialects";
 import type {
   AlcoholUseStatus,
+  AppPreferences,
+  AssistantMemoryItem,
   ElderSex,
   EmergencyContact,
   KidneyFunctionStatus,
@@ -155,6 +167,10 @@ export function ProfilePage() {
   const [speechPlayback, setSpeechPlayback] =
     useState<SpeechStatus>("idle");
   const [speechLoading, setSpeechLoading] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState("");
+  const [editingMemoryId, setEditingMemoryId] = useState("");
+  const [editingMemoryText, setEditingMemoryText] =
+    useState("");
   const voicePreviewVersionRef = useRef(0);
   const voicePreviewTimerRef = useRef<number | undefined>(undefined);
   const [notificationState, setNotificationState] = useState<
@@ -699,6 +715,100 @@ export function ProfilePage() {
         preferences.customVoiceId
       );
     }
+  }
+
+  function saveAssistantMemories(
+    items: NonNullable<AppPreferences["assistantMemories"]>,
+    message: string
+  ) {
+    updatePreferences({
+      assistantMemories: normalizeLongTermMemories(items),
+      assistantMemoryUpdatedAt:
+        nextLongTermMemoryTimestamp(
+          preferences.assistantMemoryUpdatedAt
+        )
+    });
+    setToast(message);
+  }
+
+  function addAssistantMemory() {
+    const content = memoryDraft.trim();
+    if (!content) return;
+    const reply = handleLongTermMemoryRequest(
+      preferences.assistantMemories ?? [],
+      /^(?:请记住|记住|请记一下|remember|기억해)/i.test(
+        content
+      )
+        ? content
+        : `请记住，${content}`,
+      profile.name,
+      getAppLocale()
+    );
+    if (reply?.changed && reply.items) {
+      saveAssistantMemories(
+        reply.items,
+        "已添加长期记忆"
+      );
+      setMemoryDraft("");
+      return;
+    }
+    if (reply?.message) setToast(reply.message);
+  }
+
+  function beginAssistantMemoryEdit(
+    item: AssistantMemoryItem
+  ) {
+    setEditingMemoryId(item.id);
+    setEditingMemoryText(item.content);
+  }
+
+  function saveAssistantMemoryEdit() {
+    const current = normalizeLongTermMemories(
+      preferences.assistantMemories
+    );
+    const next = updateLongTermMemoryItem(
+      current,
+      editingMemoryId,
+      editingMemoryText
+    );
+    if (
+      JSON.stringify(next) === JSON.stringify(current)
+    ) {
+      setToast(
+        "这条内容不能保存，请避免密码、验证码或健康隐私信息"
+      );
+      return;
+    }
+    saveAssistantMemories(next, "已修改长期记忆");
+    setEditingMemoryId("");
+    setEditingMemoryText("");
+  }
+
+  function deleteAssistantMemory(id: string) {
+    saveAssistantMemories(
+      removeLongTermMemoryItem(
+        preferences.assistantMemories ?? [],
+        id
+      ),
+      "已删除这条长期记忆"
+    );
+    if (editingMemoryId === id) {
+      setEditingMemoryId("");
+      setEditingMemoryText("");
+    }
+  }
+
+  function clearAssistantMemories() {
+    if (
+      !window.confirm(
+        tr("确定清空全部长期记忆吗？清空后小智不会再参考这些内容。")
+      )
+    ) {
+      return;
+    }
+    saveAssistantMemories([], "已清空长期记忆");
+    setEditingMemoryId("");
+    setEditingMemoryText("");
   }
 
   async function previewVoice(
@@ -1246,6 +1356,9 @@ export function ProfilePage() {
   );
 
   if (role === "elder") {
+    const assistantMemories = normalizeLongTermMemories(
+      preferences.assistantMemories
+    );
     return (
       <div className="page profile-page">
         <header className="page-header">
@@ -1898,6 +2011,163 @@ export function ProfilePage() {
                 </button>
               </>
             )}
+          </details>
+
+          <details className="card card-pad elder-detail-panel">
+            <summary>
+              <Brain size={24} aria-hidden="true" />
+              {tr("小智长期记忆")}
+              <span>
+                {tr("{count} 条", {
+                  count: assistantMemories.length
+                })}
+              </span>
+            </summary>
+            <p className="field-hint">
+              {tr(
+                "这里只保存称呼、喜好、日常习惯和家人称呼，换对话或换设备后会继续参考。"
+              )}
+            </p>
+            <form
+              className="assistant-memory-add"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addAssistantMemory();
+              }}
+            >
+              <label className="field">
+                <span className="field-label">
+                  {tr("添加一条记忆")}
+                </span>
+                <input
+                  className="input"
+                  value={memoryDraft}
+                  maxLength={120}
+                  placeholder={tr(
+                    "例如：我喜欢早上散步"
+                  )}
+                  onChange={(event) =>
+                    setMemoryDraft(event.target.value)
+                  }
+                />
+              </label>
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={!memoryDraft.trim()}
+              >
+                {tr("添加记忆")}
+              </button>
+            </form>
+            {assistantMemories.length ? (
+              <div className="assistant-memory-list">
+                {assistantMemories.map((item) => (
+                  <article
+                    className="assistant-memory-row"
+                    key={item.id}
+                  >
+                    {editingMemoryId === item.id ? (
+                      <>
+                        <input
+                          className="input"
+                          value={editingMemoryText}
+                          maxLength={120}
+                          aria-label={tr("修改记忆内容")}
+                          onChange={(event) =>
+                            setEditingMemoryText(
+                              event.target.value
+                            )
+                          }
+                        />
+                        <div className="assistant-memory-actions">
+                          <button
+                            className="btn btn-primary"
+                            type="button"
+                            onClick={saveAssistantMemoryEdit}
+                          >
+                            <Check
+                              size={16}
+                              aria-hidden="true"
+                            />
+                            {tr("保存")}
+                          </button>
+                          <button
+                            className="btn"
+                            type="button"
+                            onClick={() => {
+                              setEditingMemoryId("");
+                              setEditingMemoryText("");
+                            }}
+                          >
+                            <X
+                              size={16}
+                              aria-hidden="true"
+                            />
+                            {tr("取消")}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <span>{item.content}</span>
+                        <div className="assistant-memory-actions">
+                          <button
+                            className="btn"
+                            type="button"
+                            aria-label={tr(
+                              "修改记忆：{content}",
+                              { content: item.content }
+                            )}
+                            onClick={() =>
+                              beginAssistantMemoryEdit(item)
+                            }
+                          >
+                            <Pencil
+                              size={16}
+                              aria-hidden="true"
+                            />
+                            {tr("修改")}
+                          </button>
+                          <button
+                            className="btn"
+                            type="button"
+                            aria-label={tr(
+                              "删除记忆：{content}",
+                              { content: item.content }
+                            )}
+                            onClick={() =>
+                              deleteAssistantMemory(item.id)
+                            }
+                          >
+                            <Trash2
+                              size={16}
+                              aria-hidden="true"
+                            />
+                            {tr("删除")}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="field-hint">
+                {tr(
+                  "还没有长期记忆。您可以直接告诉小智“请记住……”"
+                )}
+              </p>
+            )}
+            {assistantMemories.length ? (
+              <button
+                className="btn assistant-memory-clear"
+                type="button"
+                onClick={clearAssistantMemories}
+              >
+                <Trash2 size={17} aria-hidden="true" />
+                {tr("清空全部")}
+              </button>
+            ) : null}
           </details>
 
         </div>

@@ -45,6 +45,18 @@ describe("assistant capability replies", () => {
     expect(chat).toContain("长期记忆");
   });
 
+  it("matches natural page names without requiring the word 页面", () => {
+    expect(
+      buildAssistantHelpReply("首页有什么功能？", "李阿姨")
+    ).toContain("当天的吃药安排");
+    expect(
+      buildAssistantHelpReply("药品百科有什么功能？", "李阿姨")
+    ).toContain("药品百科页面");
+    expect(
+      buildAssistantHelpReply("用药有什么功能？", "李阿姨")
+    ).toContain("拍照或手动加药");
+  });
+
   it("provides short task-specific explanations for page controls", () => {
     expect(
       buildAssistantHelpReply("转文字和不转文字有什么区别？")
@@ -55,5 +67,39 @@ describe("assistant capability replies", () => {
     expect(
       buildAssistantHelpReply("左边对话记录怎么用？")
     ).toContain("双击名称");
+  });
+
+  it("answers whole-site and named-page questions in English and Korean", () => {
+    const englishWhole = buildAssistantHelpReply(
+      "What can this page do?",
+      "Li",
+      "en-US"
+    );
+    expect(englishWhole).toContain("The Zhiyao Youfang");
+    expect(englishWhole).toContain("1. Today");
+    expect(englishWhole).not.toMatch(/[\u4e00-\u9fff]/);
+
+    const englishToday = buildAssistantHelpReply(
+      "What can I do on the Today page?",
+      "Li",
+      "en-US"
+    );
+    expect(englishToday).toContain("today's medication tasks");
+
+    const koreanWhole = buildAssistantHelpReply(
+      "이 페이지 기능은 뭐야?",
+      "김",
+      "ko-KR"
+    );
+    expect(koreanWhole).toContain("오늘");
+    expect(koreanWhole).toContain("가족·관리자");
+    expect(koreanWhole).not.toMatch(/[\u4e00-\u9fff]/);
+
+    const koreanToday = buildAssistantHelpReply(
+      "오늘 페이지 기능 알려줘",
+      "김",
+      "ko-KR"
+    );
+    expect(koreanToday).toContain("오늘 페이지");
   });
 });

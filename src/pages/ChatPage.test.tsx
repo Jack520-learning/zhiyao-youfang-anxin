@@ -2926,6 +2926,11 @@ describe("ChatPage guided page commands", () => {
           "med-aspirin-alcohol",
           "阿司匹林肠溶片",
           "阿司匹林"
+        ),
+        medicationFixture(
+          "med-amlodipine-alcohol",
+          "苯磺酸氨氯地平片",
+          "氨氯地平"
         )
       ]
     });
@@ -3020,6 +3025,13 @@ describe("ChatPage guided page commands", () => {
         .filter((message) => message.role === "user")
         .slice(-1)[0]?.content
     ).toBe("现在能喝酒吗？");
+
+    await send("我老伴能喝酒吗？");
+    expect(lastAssistant()).toContain("老伴");
+    expect(lastAssistant()).not.toContain("您当前在用");
+    expect(lastAssistant()).not.toContain(
+      "苯磺酸氨氯地平片"
+    );
 
     const openedSos = vi.fn();
     window.addEventListener("zhiyao-open-sos", openedSos);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildContextualQuestion,
+  buildDialogueState,
   buildRecentConversationQuestion,
   shouldUseConversationContext
 } from "./conversationMemory";
@@ -85,6 +86,34 @@ describe("conversation memory", () => {
     );
     expect(contextual).toContain(
       "这一轮接着问：现在能喝酒吗？"
+    );
+  });
+
+  it("builds a structured state for subject, medicine and the previous conclusion", () => {
+    const state = buildDialogueState({
+      query: "那能喝酒吗？",
+      currentMedicationNames: ["阿司匹林肠溶片", "氨氯地平片"],
+      recentMessages: [
+        {
+          role: "user",
+          content: "我老伴现在在吃阿司匹林"
+        },
+        {
+          role: "assistant",
+          content: "请核对阿司匹林肠溶片的具体剂量。"
+        }
+      ]
+    });
+    expect(state).toMatchObject({
+      subject: "other",
+      subjectLabel: "老伴",
+      followUp: true
+    });
+    expect(state.activeMedicineNames).toContain(
+      "阿司匹林肠溶片"
+    );
+    expect(state.lastAssistantConclusion).toContain(
+      "请核对阿司匹林肠溶片"
     );
   });
 });

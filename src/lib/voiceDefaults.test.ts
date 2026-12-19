@@ -246,4 +246,48 @@ describe("voice preference behavior", () => {
     expect(merged.highContrast).toBe(false);
     expect(merged.notificationsEnabled).toBe(true);
   });
+
+  it("syncs long-term memories independently with the newest memory timestamp", () => {
+    const base = createInitialState().preferences;
+    const local = {
+      ...base,
+      assistantMemoryUpdatedAt:
+        "2026-12-19T08:00:00.000Z",
+      assistantMemories: [
+        {
+          id: "memory-local",
+          kind: "preference" as const,
+          content: "我喜欢早上散步",
+          language: "zh-CN" as const,
+          createdAt: "2026-12-19T08:00:00.000Z",
+          updatedAt: "2026-12-19T08:00:00.000Z"
+        }
+      ]
+    };
+    const remote = {
+      ...local,
+      assistantMemoryUpdatedAt:
+        "2026-12-19T08:05:00.000Z",
+      assistantMemories: [
+        {
+          id: "memory-remote",
+          kind: "preference" as const,
+          content: "I like morning walks",
+          language: "en-US" as const,
+          createdAt: "2026-12-19T08:05:00.000Z",
+          updatedAt: "2026-12-19T08:05:00.000Z"
+        }
+      ]
+    };
+    const merged = mergeSharedSpeechPreferencesFromCloud(
+      local,
+      remote
+    );
+    expect(merged.assistantMemories?.[0]?.id).toBe(
+      "memory-remote"
+    );
+    expect(merged.assistantMemoryUpdatedAt).toBe(
+      "2026-12-19T08:05:00.000Z"
+    );
+  });
 });

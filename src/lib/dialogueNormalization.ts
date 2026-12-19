@@ -1,6 +1,39 @@
+const LEADING_REPEATABLE_PHRASES = [
+  "现在",
+  "今日",
+  "今天",
+  "那个",
+  "这个",
+  "就是",
+  "请问",
+  "麻烦",
+  "帮我",
+  "我想",
+  "我要",
+  "你好",
+  "谢谢",
+  "吃药",
+  "服药",
+  "用药"
+];
+
+const INLINE_REPEATABLE_PHRASES = [
+  "现在",
+  "那个",
+  "这个",
+  "就是"
+];
+
+const STUTTERED_SINGLE_CHARACTERS =
+  /([我你他她它这那能可要去来吃喝是在有就还的])(?:[\s，,、]*)\1+/gu;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
- * 语音识别和连续对话常会把开头词重复转写，例如“现在现在能喝酒吗”。
- * 只合并紧挨着的完整重复短语和少量常见单字，不处理正常的叠词。
+ * 语音识别常把句首词重复转写。这里只清理高确定性的口头重复，
+ * 不处理正常叠词，避免把“一步一步走”错误缩成“一步走”。
  */
 export function normalizeDialogueInput(value: string): string {
   let text = String(value || "")
@@ -9,18 +42,40 @@ export function normalizeDialogueInput(value: string): string {
     .trim();
   if (!text) return "";
 
-  for (let round = 0; round < 4; round += 1) {
-    const next = text
-      .replace(
-        /([\u4e00-\u9fa5A-Za-z]{2,8})(?:[\s，,、]*)\1+/gu,
-        "$1"
-      )
-      .replace(
-        /([我你他她它这那能可要去来吃喝是在有就还的])(?:[\s，,、]*)\1+/gu,
-        "$1"
-      );
-    if (next === text) break;
-    text = next;
+  for (const phrase of LEADING_REPEATABLE_PHRASES) {
+    const escaped = escapeRegExp(phrase);
+    text = text.replace(
+      new RegExp(
+        `^(${escaped})(?:[\\s，,、]*\\1)+`,
+        "iu"
+      ),
+      "$1"
+    );
+  }
+
+  // 较长词连续重复两次，或任意两字词连续重复三次以上，基本可确认
+  // 属于口吃/识别重复；两字词只重复两次时保留，保护“一步一步”等表达。
+  text = text.replace(
+    /^([\u4e00-\u9fa5A-Za-z]{3,8})(?:[\s，,、]*)\1+/u,
+    "$1"
+  );
+  text = text.replace(
+    /^([\u4e00-\u9fa5A-Za-z]{2,8}?)(?:[\s，,、]*)\1{2,}/u,
+    "$1"
+  );
+
+  for (const phrase of INLINE_REPEATABLE_PHRASES) {
+    const escaped = escapeRegExp(phrase);
+    text = text.replace(
+      new RegExp(`(${escaped})(?:[\\s，,、]*\\1)+`, "giu"),
+      "$1"
+    );
+  }
+
+  let previous = "";
+  while (previous !== text) {
+    previous = text;
+    text = text.replace(STUTTERED_SINGLE_CHARACTERS, "$1");
   }
 
   return text

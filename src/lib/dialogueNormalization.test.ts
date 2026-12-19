@@ -21,6 +21,21 @@ describe("dialogue input normalization", () => {
     );
   });
 
+  it("preserves legitimate reduplicated measure words and descriptions", () => {
+    expect(normalizeDialogueInput("一步一步走")).toBe("一步一步走");
+    expect(normalizeDialogueInput("一天一天过")).toBe("一天一天过");
+    expect(normalizeDialogueInput("一口一口吃")).toBe("一口一口吃");
+    expect(normalizeDialogueInput("常常散步，慢慢走")).toBe(
+      "常常散步，慢慢走"
+    );
+  });
+
+  it("still removes obvious repeated drug names at the beginning", () => {
+    expect(
+      normalizeDialogueInput("阿司匹林阿司匹林能喝酒吗？")
+    ).toBe("阿司匹林能喝酒吗？");
+  });
+
   it("keeps ordinary questions unchanged", () => {
     expect(
       normalizeDialogueInput("阿司匹林和氨氯地平能一起吃吗？")

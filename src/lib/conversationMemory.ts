@@ -1,5 +1,18 @@
 import { findBestMedicine } from "../catalog/retrieval";
 import { normalizeDialogueInput } from "./dialogueNormalization";
+import {
+  detectDialogueSubject,
+  type DialogueSubjectContext
+} from "./dialogueSubject";
+
+export interface DialogueStateSnapshot {
+  subject: DialogueSubjectContext["kind"];
+  subjectLabel?: string;
+  activeMedicineNames: string[];
+  lastUserQuestion: string;
+  lastAssistantConclusion: string;
+  followUp: boolean;
+}
 
 export function shouldUseConversationContext(query: string): boolean {
   const normalized = normalizeDialogueInput(query)
@@ -54,4 +67,76 @@ export function buildRecentConversationQuestion(input: {
   return previousUserQuestion
     ? buildContextualQuestion(resolvedQuery, previousUserQuestion)
     : resolvedQuery;
+}
+
+function conciseConclusion(value: string): string {
+  return value
+    .replace(/[*_#>`~]/g, "")
+    .replace(/\r?\n+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 180);
+}
+
+export function buildDialogueState(input: {
+  query: string;
+  subject?: DialogueSubjectContext;
+  medicineName?: string;
+  currentMedicationNames?: string[];
+  recentMessages?: Array<{
+    role: "user" | "assistant";
+    content: string;
+  }>;
+}): DialogueStateSnapshot {
+  const query = normalizeDialogueInput(input.query);
+  const recentMessages = input.recentMessages || [];
+  const previousUserQuestion =
+    [...recentMessages]
+      .reverse()
+      .find((message) => message.role === "user")
+      ?.content.trim() || "";
+  const lastAssistantConclusion = conciseConclusion(
+    [...recentMessages]
+      .reverse()
+      .find((message) => message.role === "assistant")
+      ?.content || ""
+  );
+  let subject =
+    input.subject || detectDialogueSubject(query);
+  if (
+    subject.kind === "unknown" &&
+    previousUserQuestion
+  ) {
+    const inherited = detectDialogueSubject(
+      previousUserQuestion
+    );
+    if (inherited.kind !== "unknown") {
+      subject = inherited;
+    }
+  }
+
+  const contextText = `${query} ${previousUserQuestion} ${lastAssistantConclusion}`;
+  const activeMedicineNames = Array.from(
+    new Set(
+      [
+        input.medicineName || "",
+        ...(input.currentMedicationNames || []).filter(
+          (name) =>
+            name.length >= 2 &&
+            contextText.includes(name)
+        )
+      ].filter(Boolean)
+    )
+  ).slice(0, 8);
+
+  return {
+    subject: subject.kind,
+    ...(subject.label
+      ? { subjectLabel: subject.label }
+      : {}),
+    activeMedicineNames,
+    lastUserQuestion: previousUserQuestion.slice(0, 220),
+    lastAssistantConclusion,
+    followUp: shouldUseConversationContext(query)
+  };
 }

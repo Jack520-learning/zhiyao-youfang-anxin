@@ -273,6 +273,24 @@ export interface AppPreferences {
   customDialectName?: string;
   learnedDialects?: LearnedDialect[];
   activeLearnedDialectId?: string;
+  assistantMemories?: AssistantMemoryItem[];
+  assistantMemoryUpdatedAt?: string;
+}
+
+export type AssistantMemoryKind =
+  | "identity"
+  | "preference"
+  | "routine"
+  | "family"
+  | "note";
+
+export interface AssistantMemoryItem {
+  id: string;
+  kind: AssistantMemoryKind;
+  content: string;
+  language?: AppLocale;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LearnedDialect {

@@ -1,5 +1,6 @@
 import type { AppPreferences, LearnedDialect } from "../types";
 import { isAppLocale, isChineseDialect } from "./i18n";
+import { normalizeLongTermMemories } from "./longTermMemory";
 
 export const DEFAULT_VOICE_MODE: AppPreferences["voiceMode"] = "warm";
 export const CUSTOM_VOICE_NAME_MAX_LENGTH = 24;
@@ -16,7 +17,9 @@ export const SHARED_SPEECH_PREFERENCE_KEYS = [
   "learnedDialects",
   "activeLearnedDialectId",
   "fontScale",
-  "highContrast"
+  "highContrast",
+  "assistantMemories",
+  "assistantMemoryUpdatedAt"
 ] as const;
 
 export function normalizeCustomVoiceName(
@@ -154,7 +157,10 @@ export function sanitizeVoicePreferences(
       ? preferences.customVoiceName ||
         customVoices.find((voice) => voice.id === customVoiceId)?.name
       : undefined,
-    voiceMode
+    voiceMode,
+    assistantMemories: normalizeLongTermMemories(
+      preferences.assistantMemories
+    )
   };
 }
 
@@ -200,7 +206,12 @@ export function sharedSpeechPreferences(
     activeLearnedDialectId:
       preferences.activeLearnedDialectId || "",
     fontScale: preferences.fontScale,
-    highContrast: preferences.highContrast
+    highContrast: preferences.highContrast,
+    assistantMemories: normalizeLongTermMemories(
+      preferences.assistantMemories
+    ).map((item) => ({ ...item })),
+    assistantMemoryUpdatedAt:
+      preferences.assistantMemoryUpdatedAt || ""
   };
 }
 
@@ -220,7 +231,10 @@ export function sharedSpeechFingerprint(
     learnedDialects: shared.learnedDialects,
     activeLearnedDialectId: shared.activeLearnedDialectId,
     fontScale: shared.fontScale,
-    highContrast: shared.highContrast
+    highContrast: shared.highContrast,
+    assistantMemories: shared.assistantMemories,
+    assistantMemoryUpdatedAt:
+      shared.assistantMemoryUpdatedAt
   });
 }
 
@@ -238,6 +252,11 @@ export function mergeSharedSpeechPreferencesFromCloud(
     local.speechUpdatedAt
   );
   const source = keepLocal ? local : remote;
+  const keepLocalMemory = isLocalSpeechSettingNewer(
+    remote.assistantMemoryUpdatedAt,
+    local.assistantMemoryUpdatedAt
+  );
+  const memorySource = keepLocalMemory ? local : remote;
   return sanitizeVoicePreferences({
     ...local,
     remindersEnabled:
@@ -259,6 +278,13 @@ export function mergeSharedSpeechPreferencesFromCloud(
     notificationsEnabled: local.notificationsEnabled,
     fontScale: source.fontScale ?? local.fontScale,
     highContrast: source.highContrast ?? local.highContrast,
+    assistantMemories: normalizeLongTermMemories(
+      memorySource.assistantMemories ??
+        local.assistantMemories
+    ),
+    assistantMemoryUpdatedAt:
+      memorySource.assistantMemoryUpdatedAt ??
+      local.assistantMemoryUpdatedAt,
     locale: local.locale
   });
 }

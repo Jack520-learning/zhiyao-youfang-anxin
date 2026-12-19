@@ -107,6 +107,18 @@ describe("riskEngine", () => {
     );
   });
 
+  it("does not apply the older adult's own medicines to a spouse's drinking question", () => {
+    const result = answerWithRules(
+      "我老伴吃阿司匹林能喝酒吗？",
+      [amlodipine, aspirin],
+      profile
+    );
+    expect(result.riskCheck.title).toContain("老伴");
+    expect(result.message).toContain("不能套用老人本人档案");
+    expect(result.message).not.toContain("您当前在用");
+    expect(result.riskCheck.involvedMedicationIds).toEqual([]);
+  });
+
   it("detects duplicate ingredients as medium risk", () => {
     const result = checkNewMedication(
       medication("氨氯地平口腔崩解片", "氨氯地平", ["氨氯地平"]),

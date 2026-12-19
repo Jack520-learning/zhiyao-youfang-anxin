@@ -3278,6 +3278,70 @@ button.medication-card {
   margin-bottom: 12px;
 }
 
+.assistant-memory-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.assistant-memory-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.assistant-memory-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+}
+
+.assistant-memory-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: calc(15px * var(--font-scale));
+}
+
+.assistant-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.assistant-memory-actions .btn {
+  min-height: 40px;
+  padding: 0 11px;
+}
+
+.assistant-memory-clear {
+  margin-top: 12px;
+  border-color: color-mix(in srgb, var(--red) 28%, var(--line));
+  color: var(--red);
+}
+
+@media (max-width: 620px) {
+  .assistant-memory-add,
+  .assistant-memory-row {
+    grid-template-columns: 1fr;
+  }
+
+  .assistant-memory-actions {
+    justify-content: stretch;
+  }
+
+  .assistant-memory-actions .btn {
+    flex: 1;
+  }
+}
+
 .health-facts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

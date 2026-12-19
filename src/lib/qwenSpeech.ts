@@ -45,6 +45,7 @@ export function useQwenSpeechRecognition(
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef(0);
   const holdingRef = useRef(false);
+  const sessionVersionRef = useRef(0);
   const silenceCleanupRef = useRef<(() => void) | undefined>(
     undefined
   );
@@ -88,6 +89,8 @@ export function useQwenSpeechRecognition(
 
   async function start() {
     if (!supported || holdingRef.current) return;
+    const sessionVersion = sessionVersionRef.current + 1;
+    sessionVersionRef.current = sessionVersion;
     setError("");
     holdingRef.current = true;
     try {
@@ -99,6 +102,10 @@ export function useQwenSpeechRecognition(
         video: false
       });
       if (!holdingRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      if (sessionVersion !== sessionVersionRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -123,6 +130,11 @@ export function useQwenSpeechRecognition(
         silenceCleanupRef.current?.();
         silenceCleanupRef.current = undefined;
         releaseStream();
+        if (sessionVersion !== sessionVersionRef.current) {
+          setProcessing(false);
+          setInterim("");
+          return;
+        }
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || mimeType || "audio/webm"
         });
@@ -179,6 +191,9 @@ export function useQwenSpeechRecognition(
             throw new Error(
               payload.error || tr("语音识别服务没有返回文字")
             );
+          }
+          if (sessionVersion !== sessionVersionRef.current) {
+            return;
           }
           callbackRef.current(payload.text, {
             detectedDialect: payload.detectedDialect,
@@ -283,6 +298,21 @@ export function useQwenSpeechRecognition(
     setListening(false);
   }
 
+  function cancel() {
+    sessionVersionRef.current += 1;
+    holdingRef.current = false;
+    silenceCleanupRef.current?.();
+    silenceCleanupRef.current = undefined;
+    if (recorderRef.current?.state === "recording") {
+      recorderRef.current.stop();
+    } else {
+      releaseStream();
+    }
+    setListening(false);
+    setProcessing(false);
+    setInterim("");
+  }
+
   return {
     supported,
     listening,
@@ -291,6 +321,7 @@ export function useQwenSpeechRecognition(
     error,
     clearError: () => setError(""),
     start,
-    stop
+    stop,
+    cancel
   };
 }

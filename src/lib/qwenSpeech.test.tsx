@@ -61,6 +61,9 @@ function Harness({
       <button type="button" onClick={speech.stop}>
         stop
       </button>
+      <button type="button" onClick={speech.cancel}>
+        cancel
+      </button>
       <output>{speech.listening ? "held" : "released"}</output>
     </>
   );
@@ -246,6 +249,70 @@ describe("useQwenSpeechRecognition hold behavior", () => {
       audioMimeType: "audio/webm"
     });
     expect(results.at(-1)?.audioDurationMs).toBeLessThan(300);
+    await act(async () => root.unmount());
+  });
+
+  it("drops a pending transcription after cancellation and accepts the next recording", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const results: string[] = [];
+    let resolveRequest: ((response: Response) => void) | undefined;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRequest = resolve;
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <Harness
+          detectDialect
+          onResult={(text) => results.push(text)}
+        />
+      );
+    });
+    const buttons = document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 360));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      buttons[2].click();
+      resolveRequest?.(
+        new Response(JSON.stringify({ text: "不应返回的旧话" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(results).toEqual([]);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ text: "下一句正常语音" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        })
+      )
+    );
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 360));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    expect(results).toEqual(["下一句正常语音"]);
     await act(async () => root.unmount());
   });
 });

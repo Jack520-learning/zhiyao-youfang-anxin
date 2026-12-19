@@ -892,6 +892,56 @@ Object.assign(translations, {
     en: "Original medicine photo saved when adding it by camera",
     ko: "사진으로 약을 추가할 때 저장한 원본 사진"
   },
+  "小智长期记忆": { en: "Xiaozhi Long-Term Memory", ko: "샤오즈 장기 기억" },
+  "这里只保存称呼、喜好、日常习惯和家人称呼，换对话或换设备后会继续参考。": {
+    en: "Only preferred names, likes, routines, and family terms are saved for use across conversations and devices.",
+    ko: "호칭, 좋아하는 것, 생활 습관, 가족 호칭만 저장하며 다른 대화나 기기에서도 참고합니다."
+  },
+  "添加一条记忆": { en: "Add a Memory", ko: "기억 추가" },
+  "例如：我喜欢早上散步": {
+    en: "For example: I like morning walks",
+    ko: "예: 아침 산책을 좋아해요"
+  },
+  "添加记忆": { en: "Add Memory", ko: "기억 추가" },
+  "保存": { en: "Save", ko: "저장" },
+  "修改记忆内容": { en: "Edit memory", ko: "기억 내용 수정" },
+  "修改记忆：{content}": {
+    en: "Edit memory: {content}",
+    ko: "기억 수정: {content}"
+  },
+  "删除记忆：{content}": {
+    en: "Delete memory: {content}",
+    ko: "기억 삭제: {content}"
+  },
+  "还没有长期记忆。您可以直接告诉小智“请记住……”": {
+    en: "There are no long-term memories yet. You can tell Xiaozhi, “Please remember…”",
+    ko: "아직 장기 기억이 없습니다. 샤오즈에게 ‘기억해 주세요…’라고 말할 수 있습니다."
+  },
+  "清空全部": { en: "Clear All", ko: "모두 지우기" },
+  "确定清空全部长期记忆吗？清空后小智不会再参考这些内容。": {
+    en: "Clear all long-term memories? Xiaozhi will stop using them.",
+    ko: "모든 장기 기억을 지울까요? 지우면 샤오즈가 더 이상 참고하지 않습니다."
+  },
+  "已添加长期记忆": {
+    en: "Long-term memory added",
+    ko: "장기 기억을 추가했습니다"
+  },
+  "已修改长期记忆": {
+    en: "Long-term memory updated",
+    ko: "장기 기억을 수정했습니다"
+  },
+  "已删除这条长期记忆": {
+    en: "Long-term memory deleted",
+    ko: "이 장기 기억을 삭제했습니다"
+  },
+  "已清空长期记忆": {
+    en: "Long-term memories cleared",
+    ko: "장기 기억을 모두 지웠습니다"
+  },
+  "这条内容不能保存，请避免密码、验证码或健康隐私信息": {
+    en: "This item cannot be saved here. Do not include passwords, verification codes, or health privacy details.",
+    ko: "이 내용은 저장할 수 없습니다. 비밀번호, 인증 번호, 건강 개인정보는 입력하지 마세요."
+  },
   "如果正在胸痛、呼吸困难、意识不清或严重过敏，请立即拨打 120。": {
     en: "If you have chest pain, difficulty breathing, reduced consciousness, or a severe allergic reaction, call 120 immediately.",
     ko: "흉통, 호흡 곤란, 의식 저하 또는 심한 알레르기 반응이 있으면 즉시 120에 전화하세요."
@@ -2953,7 +3003,7 @@ Object.assign(translations, {
   "删除药物": { en: "Medicine deleted", ko: "약 삭제" },
   "修改：{fields}": { en: "Changed: {fields}", ko: "수정: {fields}" },
   "修改药物信息": { en: "Medicine information changed", ko: "약 정보 수정" },
-  "修改": { en: "Changed", ko: "수정" },
+  "修改": { en: "Edit", ko: "수정" },
   "家人已收到": { en: "Family Received It", ko: "가족이 확인함" },
   "家人正在联系": { en: "Family Is Contacting You", ko: "가족이 연락 중" },
   "家人已联系老人": { en: "Family Contacted the Older Adult", ko: "가족이 어르신에게 연락함" },

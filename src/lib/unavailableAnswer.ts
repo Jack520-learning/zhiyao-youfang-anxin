@@ -343,54 +343,50 @@ function generalAnalysis(
 ): UnavailableQuestionAnalysis {
   const checkedPublic = context.sourceChecked === "public";
   const conclusion = checkedPublic
-    ? `本地知识库没有与“${excerpt(query)}”直接对应的条目，公开资料检索也没有得到足够可靠、可追溯的来源，因此不能直接下结论。`
-    : `“${excerpt(query)}”既不是能匹配到的用药问题或应用操作，本地也没有保存足以直接回答它的一般知识资料。`;
+    ? `公开资料检索暂时没有找到能可靠回答“${excerpt(query)}”的依据。`
+    : `我暂时还不能准确回答“${excerpt(query)}”。`;
   let missing: string[];
   let nextStep: string;
   if (/(为什么|原因|原理|为啥)/.test(normalized)) {
     missing = [
-      "具体发生了什么现象",
-      "出现时间和相关环境或条件",
-      "您希望解释的是直接原因还是处理办法"
+      "发生了什么现象",
+      "出现时间",
+      "您想解释原因还是处理办法"
     ];
-    nextStep =
-      "请补充具体现象、发生时间和相关条件，再说明您最想判断的原因。";
+    nextStep = "请补充现象、出现时间和想问的原因。";
   } else if (/(是什么|什么意思|区别|含义)/.test(normalized)) {
     missing = [
-      "需要解释的完整名称",
-      "所属领域或使用场景",
-      "如果要比较，请给出两个完整对象"
+      "完整名称",
+      "使用场景",
+      "要比较的两个对象"
     ];
-    nextStep =
-      "请补充完整名称和所属领域，或写出需要比较的两个对象。";
+    nextStep = "请说出完整名称和场景；比较时请给出两个对象。";
   } else if (/(怎么|如何|怎样|怎么办)/.test(normalized)) {
     missing = [
-      "要处理的具体对象",
-      "当前已经发生的情况",
-      "希望达到的目标结果"
+      "要处理的对象",
+      "现在的情况",
+      "希望达到的结果"
     ];
-    nextStep =
-      "请说明对象、当前情况和希望达到的结果，我再按这个场景回答。";
+    nextStep = "请说明对象、现在的情况和希望得到的结果。";
   } else {
     missing = [
-      "问题涉及的具体对象",
-      "发生或使用的背景和时间",
-      "希望我重点判断的内容"
+      "具体对象",
+      "发生背景和时间",
+      "希望我判断的内容"
     ];
-    nextStep =
-      "请补充具体对象、背景和希望重点判断的内容后再问。";
+    nextStep = "请补充具体对象、时间和想让我判断的内容。";
   }
   return {
     domain: "general",
     heading: checkedPublic
       ? "公开资料暂时没有找到足够依据"
       : "需要补充关键信息才能回答",
-    understood: `我把“${excerpt(query)}”理解为需要核实资料或背景的一般问题。`,
+    understood: `您问的是“${excerpt(query)}”。`,
     conclusion,
     missing,
     boundary: checkedPublic
-      ? "问题里的关键对象、名称或限定条件不够完整，现有检索结果不足以支持确定答案。"
-      : "现有本地资料没有覆盖这句话指向的具体内容，直接给出结论会变成猜测。",
+      ? "现有检索结果不足以支持确定答案。"
+      : "缺少具体对象、时间和目标时，直接回答容易变成猜测。",
     nextStep
   };
 }

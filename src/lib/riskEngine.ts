@@ -26,6 +26,7 @@ import {
   buildSafetyModeAnswer,
   type AnswerMode
 } from "./assistantAnswer";
+import { detectDialogueSubject } from "./dialogueSubject";
 
 export const knowledge = knowledgeData as SharedKnowledgeBase;
 
@@ -418,6 +419,7 @@ export function answerWithRules(
   }
 
   const normalizedQuery = normalize(query);
+  const dialogueSubject = detectDialogueSubject(query);
   const isEmergency = knowledge.emergencyKeywords.some((keyword) =>
     normalizedQuery.includes(normalize(keyword))
   );
@@ -520,6 +522,35 @@ export function answerWithRules(
     };
   }
 
+  if (asksAboutAlcohol && dialogueSubject.kind === "other") {
+    const subjectLabel = dialogueSubject.label || "家人";
+    const check = makeCheck(
+      {
+        level: "medium",
+        title: `${subjectLabel}的饮酒问题不能套用老人本人档案`,
+        summary: `您问的是${subjectLabel}能否饮酒。这不能套用老人本人档案，也不能把老人正在使用的药直接当成${subjectLabel}的药。服药期间仍不建议自行饮酒。`,
+        nextStep: `请核对${subjectLabel}实际服用的完整药名、剂量和说明书；如果已经饮酒并出现明显头晕、呕吐、意识异常、呼吸困难或晕厥，立即拨打 120。`,
+        reasons: [
+          `识别到问题对象是${subjectLabel}`,
+          "第三人称问题不套用老人本人的当前用药和慢病资料"
+        ],
+        sourceIds: ["src-safety-rule"],
+        involvedMedicationIds: []
+      },
+      []
+    );
+    return {
+      message: buildRulesMessage(check, mode, query),
+      riskCheck: check,
+      stages: [
+        { id: "subject", label: `识别人物对象：${subjectLabel}`, status: "done" },
+        { id: "boundary", label: "隔离老人本人的用药档案", status: "done" },
+        { id: "risk", label: "核对饮酒安全边界", status: "done" }
+      ],
+      mode: "rules"
+    };
+  }
+
   if (asksAboutAlcohol && currentMedications.length) {
     const medicationNames = currentMedications
       .map((medication) => medication.name)
@@ -579,7 +610,10 @@ export function answerWithRules(
     )
     .find(Boolean);
 
-  if (currentInteraction) {
+  if (
+    currentInteraction &&
+    dialogueSubject.kind !== "other"
+  ) {
     const involved = currentMedications.filter((medication) =>
       currentInteraction.terms.some((term) =>
         medicationText(medication).includes(normalize(term))
@@ -613,7 +647,12 @@ export function answerWithRules(
     };
   }
 
-  const conditionMatch = findConditionGuidance(query, profile.conditions);
+  const conditionMatch = findConditionGuidance(
+    query,
+    dialogueSubject.kind === "other"
+      ? []
+      : profile.conditions
+  );
   if (conditionMatch) {
     const condition = conditionMatch.condition;
     const check = makeCheck(

@@ -3086,6 +3086,49 @@ function buildAssistantRequest(payload) {
           .slice(0, 12)
           .map((item) => item.trim().slice(0, 160))
       : [],
+    subjectContext:
+      payload.subjectContext &&
+      ["self", "other", "mixed", "unknown"].includes(
+        payload.subjectContext.kind
+      )
+        ? {
+            kind: payload.subjectContext.kind,
+            label: String(
+              payload.subjectContext.label || ""
+            )
+              .trim()
+              .slice(0, 20)
+          }
+        : { kind: "unknown", label: "" },
+    dialogueState:
+      payload.dialogueState &&
+      typeof payload.dialogueState === "object"
+        ? {
+            subject: String(
+              payload.dialogueState.subject || "unknown"
+            ),
+            subjectLabel: String(
+              payload.dialogueState.subjectLabel || ""
+            )
+              .trim()
+              .slice(0, 20),
+            activeMedicineNames: Array.isArray(
+              payload.dialogueState.activeMedicineNames
+            )
+              ? payload.dialogueState.activeMedicineNames
+                  .filter((item) => typeof item === "string")
+                  .slice(0, 8)
+                  .map((item) => item.slice(0, 80))
+              : [],
+            lastUserQuestion: String(
+              payload.dialogueState.lastUserQuestion || ""
+            ).slice(0, 220),
+            lastAssistantConclusion: String(
+              payload.dialogueState.lastAssistantConclusion || ""
+            ).slice(0, 180),
+            followUp: payload.dialogueState.followUp === true
+          }
+        : undefined,
     conversationHistory: Array.isArray(payload.history)
       ? payload.history
           .filter(
@@ -3121,6 +3164,21 @@ function buildAssistantRequest(payload) {
     payload.longTermMemory.length
       ? "安全上下文中的 longTermMemory 是老人明确允许长期记住的称呼、喜好、日常习惯或家人称呼。只在和当前问题相关时自然参考，不要逐条复述，不要把它当成疾病、过敏或用药事实，更不要因为记忆中的内容擅自改变医疗安全判断。"
       : "";
+  const subjectContextInstruction =
+    payload.subjectContext?.kind === "other"
+      ? `当前问题询问的是${String(
+          payload.subjectContext.label || "另一位家人"
+        )}，不是老人本人。不得把老人本人的当前用药、疾病、过敏或饮酒习惯套用到对方；对方资料不足时，应先简短说明边界并询问对方自己的药名、剂量或情况。`
+      : payload.subjectContext?.kind === "mixed"
+        ? `当前问题同时涉及老人本人和${String(
+            payload.subjectContext.label || "另一位家人"
+          )}。必须分别说明两人的资料，不能把两人的药物、疾病或过敏混在一起。`
+        : "";
+  const dialogueStateInstruction =
+    payload.dialogueState?.followUp ||
+    payload.dialogueState?.lastUserQuestion
+      ? "安全上下文中的 dialogueState 是当前会话的结构化摘要。当前用户问题始终优先于旧话题；只在确有追问关系时延续上一主题，不得把旧话题或旧人物对象强加到当前问题。"
+      : "";
   const variationSeed = Number(payload.variationSeed);
   const regenerationInstruction =
     Number.isFinite(variationSeed) && variationSeed > 0
@@ -3133,6 +3191,8 @@ function buildAssistantRequest(payload) {
     profileInstruction,
     companionStyleInstruction,
     longTermMemoryInstruction,
+    subjectContextInstruction,
+    dialogueStateInstruction,
     regenerationInstruction
   ]
     .filter(Boolean)

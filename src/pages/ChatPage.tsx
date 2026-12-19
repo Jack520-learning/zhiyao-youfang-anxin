@@ -124,8 +124,12 @@ import {
 import { buildAssistantHelpReply } from "../lib/assistantCapabilities";
 import {
   captureLongTermMemories,
+  clearLegacyLongTermMemories,
   getLongTermMemoryPromptLines,
-  handleLongTermMemoryRequest
+  handleLongTermMemoryRequest,
+  loadLegacyLongTermMemories,
+  nextLongTermMemoryTimestamp,
+  normalizeLongTermMemories
 } from "../lib/longTermMemory";
 import {
   applyHealthProfileContext,
@@ -137,7 +141,14 @@ import {
   useWakeWord
 } from "../lib/useWakeWord";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
-import { buildRecentConversationQuestion } from "../lib/conversationMemory";
+import {
+  detectDialogueSubject,
+  subjectAwareProfile
+} from "../lib/dialogueSubject";
+import {
+  buildDialogueState,
+  buildRecentConversationQuestion
+} from "../lib/conversationMemory";
 import { buildHerbChatResponse } from "../lib/herbAnswers";
 import {
   buildPublicKnowledgeResponse,
@@ -633,7 +644,7 @@ export function ChatPage() {
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
   const continuousBusyRef = useRef(false);
   const continuousRestartTimerRef = useRef(0);
-  const ignoreNextSpeechRef = useRef(false);
+  const legacyMemoryMigratedRef = useRef("");
   const sendingRef = useRef(sending);
   const speechBusyRef = useRef(false);
   const pendingHighRiskRef = useRef<{
@@ -705,12 +716,36 @@ export function ChatPage() {
     }
   }, [hydrated]);
 
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !familyCode ||
+      legacyMemoryMigratedRef.current === familyCode
+    ) {
+      return;
+    }
+    legacyMemoryMigratedRef.current = familyCode;
+    const legacy = loadLegacyLongTermMemories(familyCode);
+    clearLegacyLongTermMemories(familyCode);
+    if (!legacy.length) return;
+    const current =
+      useAppStore.getState().preferences.assistantMemories ?? [];
+    const items = normalizeLongTermMemories([
+      ...current,
+      ...legacy
+    ]);
+    updatePreferences({
+      assistantMemories: items,
+      assistantMemoryUpdatedAt:
+        nextLongTermMemoryTimestamp(
+          useAppStore.getState().preferences
+            .assistantMemoryUpdatedAt
+        )
+    });
+  }, [familyCode, hydrated, updatePreferences]);
+
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
-      if (ignoreNextSpeechRef.current) {
-        ignoreNextSpeechRef.current = false;
-        return;
-      }
       if (continuousVoiceRef.current) {
         continuousBusyRef.current = true;
         void submitVoiceOnlyInput(
@@ -1196,10 +1231,7 @@ export function ChatPage() {
     if (!next) {
       window.clearTimeout(continuousRestartTimerRef.current);
       continuousBusyRef.current = false;
-      if (speech.listening || speech.processing) {
-        ignoreNextSpeechRef.current = true;
-      }
-      speech.stop();
+      speech.cancel();
       stopSpeaking();
       setSpeechNotice("已结束连续语音对话。");
     }
@@ -1320,10 +1352,7 @@ export function ChatPage() {
       if (continuousVoiceRef.current) {
         toggleContinuousVoice();
       } else {
-        if (speech.listening || speech.processing) {
-          ignoreNextSpeechRef.current = true;
-        }
-        speech.stop();
+        speech.cancel();
         stopSpeaking();
       }
       if (chatModeEnabled) {
@@ -1813,6 +1842,7 @@ export function ChatPage() {
       normalizeDialogueInput(
         stripWakePhrase(spokenQuestion) || spokenQuestion
       ) || spokenQuestion;
+    const dialogueSubject = detectDialogueSubject(clean);
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
       responseLanguage === "zh-CN"
@@ -1940,47 +1970,75 @@ export function ChatPage() {
       return regenerateMessageId;
     };
 
-    if (responseLanguage === "zh-CN") {
-      const memoryReply = handleLongTermMemoryRequest(
-        familyCode,
-        clean,
-        profile.name
-      );
-      if (memoryReply) {
-        pendingHighRiskRef.current = null;
-        pendingGuidedOperationRef.current = null;
-        const memoryId = commitAssistantMessage(
-          {
-            id: isRegeneration
-              ? regenerateMessageId!
-              : createId("chat"),
-            role: "assistant",
-            content: memoryReply.message,
-            createdAt: nowIso(),
-            language: responseLanguage,
-            dialect: responseDialect,
-            dialectName:
-              responseCustomDialectName || undefined,
-            answerMode: "quick",
-            followUpContext: "page-command"
-          },
-          targetConversationId
-        );
-        setStages([]);
-        setSending(false);
-        autoScrollRef.current = autoScroll;
-        autoSpeakAnswer(
-          memoryId,
-          memoryReply.message,
-          responseLanguage,
-          responseDialect,
-          responseCustomDialectName,
-          voiceOnly
-        );
-        return;
+    const currentMemories =
+      useAppStore.getState().preferences.assistantMemories ?? [];
+    const memoryReply = handleLongTermMemoryRequest(
+      currentMemories,
+      clean,
+      profile.name,
+      responseLanguage
+    );
+    if (memoryReply) {
+      if (
+        memoryReply.changed &&
+        memoryReply.items
+      ) {
+        updatePreferences({
+          assistantMemories: memoryReply.items,
+          assistantMemoryUpdatedAt:
+            nextLongTermMemoryTimestamp(
+              useAppStore.getState().preferences
+                .assistantMemoryUpdatedAt
+            )
+        });
       }
-      if (!isRegeneration) {
-        captureLongTermMemories(familyCode, clean);
+      pendingHighRiskRef.current = null;
+      pendingGuidedOperationRef.current = null;
+      const memoryId = commitAssistantMessage(
+        {
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
+          role: "assistant",
+          content: memoryReply.message,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName:
+            responseCustomDialectName || undefined,
+          answerMode: "quick",
+          followUpContext: "page-command"
+        },
+        targetConversationId
+      );
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      autoSpeakAnswer(
+        memoryId,
+        memoryReply.message,
+        responseLanguage,
+        responseDialect,
+        responseCustomDialectName,
+        voiceOnly
+      );
+      return;
+    }
+    if (!isRegeneration) {
+      const captured = captureLongTermMemories(
+        currentMemories,
+        clean,
+        responseLanguage
+      );
+      if (captured.added.length) {
+        updatePreferences({
+          assistantMemories: captured.items,
+          assistantMemoryUpdatedAt:
+            nextLongTermMemoryTimestamp(
+              useAppStore.getState().preferences
+                .assistantMemoryUpdatedAt
+            )
+        });
       }
     }
 
@@ -2321,45 +2379,48 @@ export function ChatPage() {
       return;
     }
 
-    if (responseLanguage === "zh-CN") {
-      const capabilityReply = buildAssistantHelpReply(
-        clean,
-        profile.name
+    const capabilityReply = buildAssistantHelpReply(
+      clean,
+      profile.name,
+      responseLanguage
+    );
+    if (capabilityReply) {
+      const capabilityId = commitAssistantMessage(
+        {
+          id: isRegeneration
+            ? regenerateMessageId!
+            : createId("chat"),
+          role: "assistant",
+          content: capabilityReply,
+          createdAt: nowIso(),
+          language: responseLanguage,
+          dialect: responseDialect,
+          dialectName:
+            responseCustomDialectName || undefined,
+          answerMode: "quick",
+          followUpContext: "page-command"
+        },
+        targetConversationId
       );
-      if (capabilityReply) {
-        const capabilityId = commitAssistantMessage(
-          {
-            id: isRegeneration
-              ? regenerateMessageId!
-              : createId("chat"),
-            role: "assistant",
-            content: capabilityReply,
-            createdAt: nowIso(),
-            language: responseLanguage,
-            dialect: responseDialect,
-            dialectName:
-              responseCustomDialectName || undefined,
-            answerMode: "quick",
-            followUpContext: "page-command"
-          },
-          targetConversationId
-        );
-        setStages([]);
-        setSending(false);
-        autoScrollRef.current = autoScroll;
-        autoSpeakAnswer(
-          capabilityId,
-          capabilityReply,
-          responseLanguage,
-          responseDialect,
-          responseCustomDialectName,
-          voiceOnly
-        );
-        return;
-      }
+      setStages([]);
+      setSending(false);
+      autoScrollRef.current = autoScroll;
+      autoSpeakAnswer(
+        capabilityId,
+        capabilityReply,
+        responseLanguage,
+        responseDialect,
+        responseCustomDialectName,
+        voiceOnly
+      );
+      return;
     }
 
-    if (responseLanguage === "zh-CN" && isHealthProfileQuery(clean)) {
+    if (
+      responseLanguage === "zh-CN" &&
+      dialogueSubject.kind !== "other" &&
+      isHealthProfileQuery(clean)
+    ) {
       const profileAnswer = buildHealthProfileAnswer(profile);
       const profileReplyId = commitAssistantMessage(
         {
@@ -2399,6 +2460,15 @@ export function ChatPage() {
 
     const activeMedications = medications.filter(
       (medication) => medication.status === "active"
+    );
+    const isOtherPersonQuestion =
+      dialogueSubject.kind === "other";
+    const safetyMedications = isOtherPersonQuestion
+      ? []
+      : activeMedications;
+    const safetyProfile = subjectAwareProfile(
+      profile,
+      dialogueSubject
     );
     const stateAfterMessage = useAppStore.getState();
     const currentConversation = stateAfterMessage.conversations.find(
@@ -2448,7 +2518,9 @@ export function ChatPage() {
         ? clean
         : buildRecentConversationQuestion({
             query: clean,
-            medicineName: currentConversationDraft?.name,
+            medicineName: isOtherPersonQuestion
+              ? undefined
+              : currentConversationDraft?.name,
             recentMessages: previousMessages.slice(-8).map((message) => ({
               role: message.role,
               content:
@@ -2459,11 +2531,26 @@ export function ChatPage() {
       contextualQuestion,
       responseLanguage
     );
+    const dialogueState = buildDialogueState({
+      query: clean,
+      subject: dialogueSubject,
+      medicineName: isOtherPersonQuestion
+        ? undefined
+        : currentConversationDraft?.name,
+      currentMedicationNames: safetyMedications.map(
+        (medication) => medication.name
+      ),
+      recentMessages: previousMessages.slice(-8).map((message) => ({
+        role: message.role,
+        content: message.voiceTranscript || message.content
+      }))
+    });
     const responseHerb = conversationOnlyTurn
       ? undefined
       : findHerbsInText(ruleContextualQuestion)[0];
     const medicationActivityQuery =
       !conversationOnlyTurn &&
+      !isOtherPersonQuestion &&
       isMedicationActivityQuery(ruleContextualQuestion);
     const generalKnowledgeQuery =
       !conversationOnlyTurn &&
@@ -2499,12 +2586,15 @@ export function ChatPage() {
       ? []
       : planAgentTools(
           ruleContextualQuestion,
-          Boolean(currentConversationDraft?.name)
+          Boolean(
+            currentConversationDraft?.name &&
+              !isOtherPersonQuestion
+          )
         );
     const agentRuns = runAgentPlan(plannedTools, {
       query: ruleContextualQuestion,
-      profile,
-      medications: activeMedications,
+      profile: safetyProfile,
+      medications: safetyMedications,
       answerMode: effectiveAnswerMode
     });
     const agentTrace = agentRuns.map((run) => ({
@@ -2517,29 +2607,29 @@ export function ChatPage() {
       ? buildHerbChatResponse(
           responseHerb,
           ruleContextualQuestion,
-          activeMedications,
-          profile,
+          safetyMedications,
+          safetyProfile,
           effectiveAnswerMode
         )
       : medicationActivityQuery
       ? buildMedicationActivityResponse(
           ruleContextualQuestion,
-          activeMedications,
+          safetyMedications,
           doseEvents,
-          profile,
+          safetyProfile,
           new Date(),
           effectiveAnswerMode
         )
       : dailyConversation
       ? buildDailyConversationResponse(
           ruleContextualQuestion,
-          profile,
+          safetyProfile,
           previousAssistantMessage?.content
         )
       : standardConversation
         ? buildStandardAssistantResponse(
             ruleContextualQuestion,
-            profile,
+            safetyProfile,
             responseLanguage
           )
       : generalKnowledgeQuery
@@ -2548,16 +2638,21 @@ export function ChatPage() {
             effectiveAnswerMode
           )
       : safetyResponseFromRuns(agentRuns) ??
-        answerWithRules(ruleContextualQuestion, activeMedications, profile, {
+        answerWithRules(
+          ruleContextualQuestion,
+          safetyMedications,
+          safetyProfile,
+          {
           answerMode: effectiveAnswerMode
-        });
+          }
+        );
     const explicitSkillResponse = buildSkillResponse(
       activeSkill,
       ruleContextualQuestion,
       {
-        profile,
-        medications: activeMedications,
-        currentMedicationNames: activeMedications.map(
+        profile: safetyProfile,
+        medications: safetyMedications,
+        currentMedicationNames: safetyMedications.map(
           (medication) => medication.name
         ),
         answerMode: effectiveAnswerMode
@@ -2573,8 +2668,8 @@ export function ChatPage() {
       : catalogResponseFromRuns(agentRuns) ??
         answerFromDrugCatalog(
           ruleContextualQuestion,
-          profile,
-          activeMedications.map((medication) => medication.name),
+          safetyProfile,
+          safetyMedications.map((medication) => medication.name),
           undefined,
           effectiveAnswerMode
         );
@@ -2605,31 +2700,31 @@ export function ChatPage() {
         const publicKnowledge = await lookupPublicKnowledge(
           contextualQuestion,
           {
-            age: profile.age,
-            conditions: profile.conditions,
-            allergies: profile.allergies,
-            medicationNames: activeMedications.map(
+            age: safetyProfile.age,
+            conditions: safetyProfile.conditions,
+            allergies: safetyProfile.allergies,
+            medicationNames: safetyMedications.map(
               (medication) => medication.name
             )
           }
         );
         localResponse = buildPublicKnowledgeResponse(publicKnowledge, {
-          age: profile.age,
-          conditions: profile.conditions,
-          allergies: profile.allergies,
-          medicationNames: activeMedications.map(
+          age: safetyProfile.age,
+          conditions: safetyProfile.conditions,
+          allergies: safetyProfile.allergies,
+          medicationNames: safetyMedications.map(
             (medication) => medication.name
           ),
           answerMode: effectiveAnswerMode
         });
       } catch {
         const gapContext = {
-          currentMedicationNames: activeMedications.map(
+          currentMedicationNames: safetyMedications.map(
             (medication) => medication.name
           ),
-          age: profile.age,
-          conditions: profile.conditions,
-          allergies: profile.allergies,
+          age: safetyProfile.age,
+          conditions: safetyProfile.conditions,
+          allergies: safetyProfile.allergies,
           sourceChecked: "public" as const
         };
         const analysis = analyzeUnavailableQuestion(
@@ -2660,7 +2755,7 @@ export function ChatPage() {
         };
       }
     }
-    localResponse = applyHealthProfileContext(localResponse, profile, {
+    localResponse = applyHealthProfileContext(localResponse, safetyProfile, {
       query: contextualQuestion,
       dailyConversation: conversationOnlyTurn,
       generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
@@ -2676,7 +2771,7 @@ export function ChatPage() {
         localResponse,
         {
           query: contextualQuestion,
-          medications: activeMedications.map((medication) =>
+          medications: safetyMedications.map((medication) =>
             localizeMedicationForModel(medication, responseLanguage)
           ),
           generalKnowledge: generalKnowledgeQuery,
@@ -2860,13 +2955,18 @@ export function ChatPage() {
           streamAssistantAnswer(
           {
             query: clean,
-            profile,
-            medications: medications.map((medication) =>
+            profile: safetyProfile,
+            medications: safetyMedications.map((medication) =>
               localizeMedicationForModel(
                 medication,
                 responseLanguage
               )
             ),
+            subjectContext: {
+              kind: dialogueSubject.kind,
+              label: dialogueSubject.label
+            },
+            dialogueState,
             evidence: localResponse.riskCheck.sourceIds,
             riskLevel: localResponse.riskCheck.level,
             groundingText: generalKnowledgeQuery
@@ -2904,10 +3004,10 @@ export function ChatPage() {
                   message.voiceTranscript || message.content
                 ).slice(0, 1000)
               })),
-            longTermMemory:
-              responseLanguage === "zh-CN"
-                ? getLongTermMemoryPromptLines(familyCode)
-                : []
+            longTermMemory: getLongTermMemoryPromptLines(
+              useAppStore.getState().preferences
+                .assistantMemories ?? []
+            )
           },
           {
             onDelta: (_delta, nextFullText) => {
@@ -3155,7 +3255,7 @@ export function ChatPage() {
     if (responseLanguage === "zh-CN") {
       // 模型已经读过完整健康资料；这里再兜底补一次，确保每条用药回答都能看到
       // 本次结合了性别、身高体重、肝肾功能、吞咽、饮酒、慢病和过敏等全部已填内容。
-      response = applyHealthProfileContext(response, profile, {
+      response = applyHealthProfileContext(response, safetyProfile, {
         query: contextualQuestion,
         dailyConversation: conversationOnlyTurn,
         generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
@@ -3681,7 +3781,7 @@ export function ChatPage() {
   }
 
   function startCameraScan() {
-    speech.stop();
+    speech.cancel();
     setView("conversation");
     setCameraOpen(true);
   }
@@ -3894,7 +3994,7 @@ export function ChatPage() {
   }
 
   function startNewConversation(groupId?: string) {
-    speech.stop();
+    speech.cancel();
     const explicitGroupId =
       groupId && groupId !== UNGROUPED
         ? ensureConversationGroup(groupId)
@@ -6228,10 +6328,7 @@ export function ChatPage() {
                         : "transcribe";
                     continuousVoiceRef.current = false;
                     setContinuousVoiceEnabled(false);
-                    if (speech.listening || speech.processing) {
-                      ignoreNextSpeechRef.current = true;
-                      speech.stop();
-                    }
+                    speech.cancel();
                     setVoiceInputMode(next);
                     speech.clearError();
                   }}

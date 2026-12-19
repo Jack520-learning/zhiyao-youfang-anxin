@@ -1,3 +1,5 @@
+import type { DialogueStateSnapshot } from "./conversationMemory";
+
 export interface AssistantStreamPayload {
   query: string;
   profile: {
@@ -40,6 +42,11 @@ export interface AssistantStreamPayload {
   }>;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   longTermMemory?: string[];
+  subjectContext?: {
+    kind: "self" | "other" | "mixed" | "unknown";
+    label?: string;
+  };
+  dialogueState?: DialogueStateSnapshot;
 }
 
 export interface AssistantStreamHandlers {
