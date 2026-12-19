@@ -2532,6 +2532,19 @@ button.medication-card {
   top: 24px;
 }
 
+/* 漏服页是单栏长表单，粘连反而会让矮窗口里的内容跳到底部。 */
+.missed-dose-layout .progress-panel {
+  position: static;
+  top: auto;
+}
+
+@media (max-height: 720px) {
+  .progress-panel {
+    position: static;
+    top: auto;
+  }
+}
+
 .family-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

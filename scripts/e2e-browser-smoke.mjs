@@ -1050,6 +1050,48 @@ async function main() {
     "location.pathname.startsWith('/reminder/')",
     5000
   );
+  await client.send("Emulation.setDeviceMetricsOverride", {
+    width: 1200,
+    height: 400,
+    deviceScaleFactor: 1,
+    mobile: false
+  });
+  await sleep(250);
+  const shortViewportScroll = await client.evaluate(`(() => {
+    const panel = document.querySelector(".missed-dose-layout .progress-panel");
+    if (!panel) return null;
+    window.scrollTo(0, 0);
+    const before = panel.getBoundingClientRect().top;
+    const position = getComputedStyle(panel).position;
+    const scrollHeight = document.documentElement.scrollHeight;
+    const target = Math.min(220, scrollHeight - window.innerHeight);
+    window.scrollTo(0, target);
+    const after = panel.getBoundingClientRect().top;
+    return {
+      position,
+      before,
+      after,
+      actualScroll: window.scrollY,
+      scrollHeight,
+      viewportHeight: window.innerHeight
+    };
+  })()`);
+  assert(
+    shortViewportScroll &&
+      shortViewportScroll.position === "static" &&
+      shortViewportScroll.scrollHeight >
+        shortViewportScroll.viewportHeight + 120 &&
+      shortViewportScroll.actualScroll > 80 &&
+      shortViewportScroll.before - shortViewportScroll.after >=
+        shortViewportScroll.actualScroll - 4,
+    `漏服处理页在矮窗口中应正常随页面滚动：${JSON.stringify(
+      shortViewportScroll
+    )}`
+  );
+  await client.send("Emulation.clearDeviceMetricsOverride");
+  await client.evaluate("window.scrollTo(0, 0)");
+  await sleep(200);
+  record("漏服处理页在矮窗口下滚动连续不跳动", true);
   await clickText("药吃完了");
   await clickText("我确定这次没有服用");
   await waitFor(
