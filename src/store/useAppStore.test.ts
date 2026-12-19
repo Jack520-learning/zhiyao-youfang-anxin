@@ -163,6 +163,61 @@ describe("device accessibility preferences", () => {
       "广州话"
     );
   });
+
+  it("keeps the original medicine photo when a cloud summary omits image data", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "IMG888"
+    });
+    const originalPhoto =
+      "data:image/png;base64,bWVkaWNpbmUtcGhvdG8=";
+    const medication: Medication = {
+      id: "med-photo-sync",
+      name: "立普妥 阿托伐他汀钙片",
+      genericName: "阿托伐他汀钙",
+      ingredients: ["阿托伐他汀"],
+      dosage: "1片",
+      frequency: "每日 1 次",
+      times: ["08:00"],
+      relation: "饭后",
+      instructions: "按说明书",
+      startDate: "2026-12-19",
+      status: "active",
+      reminderEnabled: true,
+      source: {
+        type: "medicine-label",
+        title: "用户拍摄并确认的药品或中药材",
+        capturedAt: "2026-12-19T00:00:00.000Z",
+        imageDataUrl: originalPhoto,
+        confirmed: true
+      },
+      confidence: 0.95,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z"
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [medication],
+      lastLocalSaveAt: "2026-12-19T00:00:00.000Z"
+    });
+    const snapshot =
+      useAppStore.getState().getCloudSnapshot();
+    expect(
+      snapshot.medications[0].source.imageDataUrl
+    ).toBeUndefined();
+    useAppStore.getState().mergeFamilySummary({
+      ...snapshot,
+      updatedAt: "2026-12-19T00:10:00.000Z"
+    });
+    expect(
+      useAppStore
+        .getState()
+        .medications.find(
+          (item) => item.id === medication.id
+        )?.source.imageDataUrl
+    ).toBe(originalPhoto);
+  });
 });
 
 describe("real-time health profile synchronization", () => {

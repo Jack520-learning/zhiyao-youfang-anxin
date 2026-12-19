@@ -350,6 +350,65 @@ describe("add medication supply updates", () => {
     await act(async () => root.unmount());
   });
 
+  it("recovers the original photo from the saved photo conversation when cloud sync omitted it", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const originalPhoto =
+      "data:image/png;base64,Y29udmVyc2F0aW9uLXBob3Rv";
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDRECOVER"
+    });
+    const photoConversation = {
+      ...initial.conversations[0],
+      id: "conversation-photo",
+      medicineContext: completeDraft({
+        imageDataUrl: originalPhoto
+      })
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [
+        existingMedication({
+          source: {
+            type: "medicine-label",
+            title: "用户拍摄并确认的药品或中药材",
+            capturedAt: "2026-12-18T08:00:00.000Z",
+            confirmed: true
+          }
+        })
+      ],
+      conversations: [photoConversation],
+      activeConversationId: photoConversation.id
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            "/medications/med-amlodipine"
+          ]}
+        >
+          <Routes>
+            <Route
+              path="/medications/:id"
+              element={<MedicationDetailPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const recoveredImage =
+      document.querySelector<HTMLImageElement>(
+        ".medication-source-photo"
+      );
+    expect(recoveredImage?.src).toBe(originalPhoto);
+    expect(
+      document.querySelector(".progress-panel .medication-icon")
+    ).toBeNull();
+    await act(async () => root.unmount());
+  });
+
   it("lets the older adult update an existing medicine supply with one tap", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

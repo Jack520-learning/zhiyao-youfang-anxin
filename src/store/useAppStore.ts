@@ -45,6 +45,7 @@ import {
   preserveLocalConversationImages,
   preserveLocalDraftImage
 } from "../lib/cloudSnapshot";
+import { preserveLocalMedicationImages } from "../lib/medicationImages";
 import {
   mergeDiscomfortRecords,
   normalizeDiscomfortRecords
@@ -2937,6 +2938,24 @@ export const useAppStore = create<AppStore>()(
           )
             ? state.activeConversationId
             : conversations[0]?.id ?? "";
+          const medicationImageOptions = {
+            intakeDraft: state.intakeDraft,
+            conversations: state.conversations
+          };
+          const localMedicationsWithImages =
+            preserveLocalMedicationImages(
+              state.medications,
+              state.medications,
+              medicationImageOptions
+            ) ?? state.medications;
+          const syncedMedicationsWithImages =
+            hasPendingLocalElderChanges
+              ? localMedicationsWithImages
+              : preserveLocalMedicationImages(
+                  snapshot.medications,
+                  state.medications,
+                  medicationImageOptions
+                ) ?? snapshot.medications;
           const keepLocalSpeechSetting = isLocalSpeechSettingNewer(
             snapshot.preferences?.speechUpdatedAt,
             state.preferences.speechUpdatedAt
@@ -3021,9 +3040,7 @@ export const useAppStore = create<AppStore>()(
                 ? state.profile.voiceEnabled
                 : snapshot.profile.voiceEnabled ?? state.profile.voiceEnabled
           },
-          medications: hasPendingLocalElderChanges
-            ? state.medications
-            : snapshot.medications,
+          medications: syncedMedicationsWithImages,
           doseEvents: hasPendingLocalElderChanges
             ? state.doseEvents
             : snapshot.doseEvents,
@@ -3194,6 +3211,30 @@ export const useAppStore = create<AppStore>()(
             legacyMemories[0].updatedAt;
           clearLegacyLongTermMemories(legacyFamilyCode);
         }
+        const persistedMedications = (
+          saved.medications ?? current.medications
+        )
+          .filter(
+            (medication) =>
+              medication.source?.title !==
+              legacyDefaultMedicationSource
+          )
+          .map((medication) => ({
+            ...medication,
+            reminderEnabled: medication.reminderEnabled !== false
+          }));
+        const medicationsWithRecoveredImages =
+          preserveLocalMedicationImages(
+            persistedMedications,
+            [
+              ...(saved.medications ?? []),
+              ...current.medications
+            ],
+            {
+              intakeDraft: saved.intakeDraft ?? current.intakeDraft,
+              conversations
+            }
+          ) ?? persistedMedications;
         return {
           ...current,
           ...saved,
@@ -3203,15 +3244,7 @@ export const useAppStore = create<AppStore>()(
           accounts: (saved.accounts ?? current.accounts).map(normalizeAccount),
           workspaces,
           preferences,
-          medications: (saved.medications ?? current.medications)
-            .filter(
-              (medication) =>
-                medication.source?.title !== legacyDefaultMedicationSource
-            )
-            .map((medication) => ({
-              ...medication,
-              reminderEnabled: medication.reminderEnabled !== false
-            })),
+          medications: medicationsWithRecoveredImages,
           profile: {
             ...current.profile,
             ...saved.profile,

@@ -46,6 +46,7 @@ import {
   useLocalizedDrugNames
 } from "../lib/nameLocalization";
 import { healthProfileSignature } from "../lib/healthProfileContext";
+import { resolveMedicationSourceImage } from "../lib/medicationImages";
 
 const doseStatusLabels = {
   taken: "已服用",
@@ -64,6 +65,8 @@ export function MedicationDetailPage() {
   const profile = useAppStore((state) => state.profile);
   const riskChecks = useAppStore((state) => state.riskChecks);
   const doseEvents = useAppStore((state) => state.doseEvents);
+  const conversations = useAppStore((state) => state.conversations);
+  const intakeDraft = useAppStore((state) => state.intakeDraft);
   const addRiskCheck = useAppStore((state) => state.addRiskCheck);
   const updateMedication = useAppStore((state) => state.updateMedication);
   const deleteMedication = useAppStore((state) => state.deleteMedication);
@@ -168,6 +171,13 @@ export function MedicationDetailPage() {
     ? localizeRiskCheckForScenario(checkedRisk, medications)
     : undefined;
   const supplyStatus = getMedicationSupplyStatus(medication);
+  const medicationSourceImage = resolveMedicationSourceImage(
+    medication,
+    {
+      intakeDraft,
+      conversations
+    }
+  );
   const asNeededSupply = isAsNeededFrequency(
     medication.frequency
   );
@@ -394,10 +404,10 @@ export function MedicationDetailPage() {
 
       <div className="intake-layout">
         <aside className="card card-pad progress-panel">
-          {medication.source.imageDataUrl ? (
+          {medicationSourceImage ? (
             <img
               className="medication-source-photo"
-              src={medication.source.imageDataUrl}
+              src={medicationSourceImage}
               alt={tr("拍照加药时保存的药品原图")}
             />
           ) : (
