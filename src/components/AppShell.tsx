@@ -365,6 +365,104 @@ export function AppShell() {
         {tr(label)}
       </NavLink>
     ));
+  const sidebarAssist =
+    role !== "admin" ? (
+      <section
+        className="sidebar-assist-group"
+        aria-label={tr("辅助功能")}
+      >
+        <p className="sidebar-assist-title">
+          {tr("辅助功能")}
+        </p>
+        <button
+          type="button"
+          className={`sidebar-assist-button ${
+            tapToReadActive ? "active" : ""
+          }`}
+          data-tap-read-toggle
+          aria-pressed={tapToReadActive}
+          aria-label={tr(
+            tapToReadActive ? "关闭点读" : "开启点读"
+          )}
+          title={tr(
+            tapToReadActive
+              ? "点文字即可朗读"
+              : "点击开启文字朗读"
+          )}
+          onClick={toggleTapToRead}
+        >
+          <span
+            className="sidebar-assist-icon"
+            aria-hidden="true"
+          >
+            {tapToReadActive ? (
+              <Volume2 size={17} />
+            ) : (
+              <VolumeX size={17} />
+            )}
+          </span>
+          <span className="sidebar-assist-copy">
+            <strong>{tr("点读")}</strong>
+          </span>
+          <span
+            className="sidebar-assist-state"
+            aria-hidden="true"
+          >
+            {tr(
+              tapToReadActive ? "已开启" : "已关闭"
+            )}
+          </span>
+        </button>
+        {role === "elder" &&
+        location.pathname !== "/chat" ? (
+          <button
+            type="button"
+            className={`sidebar-assist-button ${
+              wakeArmed && wake.listening
+                ? "active"
+                : ""
+            }`}
+            aria-pressed={wakeArmed}
+            aria-label={tr("语音唤醒“小智小智”")}
+            title={
+              !wake.supported
+                ? tr("当前浏览器不支持语音唤醒")
+                : wakeArmed
+                  ? wake.listening
+                    ? tr("正在等待“小智小智”")
+                    : tr("打开页面后自动监听")
+                  : tr("已暂停自动化唤醒，点击恢复")
+            }
+            disabled={!wake.supported}
+            onClick={toggleWakeArmed}
+          >
+            <span
+              className="sidebar-assist-icon"
+              aria-hidden="true"
+            >
+              <Mic size={17} />
+            </span>
+            <span className="sidebar-assist-copy">
+              <strong>
+                {tr("语音唤醒“小智小智”")}
+              </strong>
+            </span>
+            <span
+              className="sidebar-assist-state"
+              aria-hidden="true"
+            >
+              {tr(
+                !wake.supported
+                  ? "停用"
+                  : wakeArmed
+                    ? "已开启"
+                    : "已关闭"
+              )}
+            </span>
+          </button>
+        ) : null}
+      </section>
+    ) : null;
 
   return (
     <div className="app-frame">
@@ -384,76 +482,6 @@ export function AppShell() {
               </div>
             </div>
           </div>
-          {role !== "admin" ? (
-            <section
-              className="sidebar-assist-group"
-              aria-label={tr("辅助功能")}
-            >
-              <p className="sidebar-assist-title">
-                {tr("辅助功能")}
-              </p>
-              <button
-                type="button"
-                className={`sidebar-assist-button ${
-                  tapToReadActive ? "active" : ""
-                }`}
-                data-tap-read-toggle
-                aria-pressed={tapToReadActive}
-                aria-label={tr(
-                  tapToReadActive ? "关闭点读" : "开启点读"
-                )}
-                onClick={toggleTapToRead}
-              >
-                <span className="sidebar-assist-icon" aria-hidden="true">
-                  {tapToReadActive ? (
-                    <Volume2 size={18} />
-                  ) : (
-                    <VolumeX size={18} />
-                  )}
-                </span>
-                <span className="sidebar-assist-copy">
-                  <strong>{tr("点读")}</strong>
-                  <small>
-                    {tr(
-                      tapToReadActive
-                        ? "点文字即可朗读"
-                        : "点击开启文字朗读"
-                    )}
-                  </small>
-                </span>
-              </button>
-              {role === "elder" &&
-              location.pathname !== "/chat" ? (
-                <button
-                  type="button"
-                  className={`sidebar-assist-button ${
-                    wakeArmed && wake.listening ? "active" : ""
-                  }`}
-                  aria-pressed={wakeArmed}
-                  disabled={!wake.supported}
-                  onClick={toggleWakeArmed}
-                >
-                  <span className="sidebar-assist-icon" aria-hidden="true">
-                    <Mic size={18} />
-                  </span>
-                  <span className="sidebar-assist-copy">
-                    <strong>
-                      {tr("语音唤醒“小智小智”")}
-                    </strong>
-                    <small>
-                      {!wake.supported
-                        ? tr("当前浏览器不支持语音唤醒")
-                        : wakeArmed
-                          ? wake.listening
-                            ? tr("正在等待“小智小智”")
-                            : tr("打开页面后自动监听")
-                          : tr("已暂停自动化唤醒，点击恢复")}
-                    </small>
-                  </span>
-                </button>
-              ) : null}
-            </section>
-          ) : null}
           <nav className="side-nav">
             {renderSideNavItems(sideNavItems)}
             {role === "elder" ? (
@@ -469,7 +497,9 @@ export function AppShell() {
             ) : null}
             {renderSideNavItems(trailingSideNavItems)}
           </nav>
-          <div className="side-bottom">
+          <div className="side-footer">
+            {sidebarAssist}
+            <div className="side-bottom">
             <div className="sync-pill" aria-live="polite">
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 {syncStatus === "offline" || syncStatus === "error" ? (
@@ -499,6 +529,7 @@ export function AppShell() {
               </span>
               <ArrowLeftRight size={20} aria-hidden="true" />
             </button>
+            </div>
           </div>
         </aside>
 

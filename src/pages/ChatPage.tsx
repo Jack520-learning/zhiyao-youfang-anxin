@@ -6449,50 +6449,6 @@ export function ChatPage() {
           <div className="ai-composer">
             <div className="ai-search-field">
               <span className="sr-only">{tr("输入您想问的用药问题")}</span>
-              <div
-                className="ai-composer-mode-dock"
-                role="group"
-                aria-label={tr("连续语音与聊天模式")}
-              >
-                <button
-                  type="button"
-                  className={`ai-mode-dock-button continuous ${
-                    continuousVoiceEnabled ? "active" : ""
-                  }`}
-                  aria-pressed={continuousVoiceEnabled}
-                  onClick={toggleContinuousVoice}
-                >
-                  {continuousVoiceEnabled ? (
-                    <Square size={16} aria-hidden="true" />
-                  ) : (
-                    <MessageCircleHeart
-                      size={17}
-                      aria-hidden="true"
-                    />
-                  )}
-                  {continuousVoiceEnabled
-                    ? tr("结束连续对话")
-                    : tr("连续语音对话")}
-                </button>
-                <button
-                  type="button"
-                  className={`ai-mode-dock-button chat ${
-                    chatModeEnabled ? "active" : ""
-                  }`}
-                  aria-pressed={chatModeEnabled}
-                  onClick={() =>
-                    setCompanionChatMode(!chatModeEnabled)
-                  }
-                >
-                  <MessageCircleHeart
-                    size={17}
-                    aria-hidden="true"
-                  />
-                  {chatModeEnabled
-                    ? tr("退出聊天")
-                    : tr("聊天模式")}
-                </button>
-              </div>
               <textarea
                 ref={composerInputRef}
                 rows={1}
@@ -6611,6 +6567,59 @@ export function ChatPage() {
                     ? tr("不转文字")
                     : tr("转文字")}
                 </button>
+                <div
+                  className="ai-composer-mode-dock"
+                  role="group"
+                  aria-label={tr("连续语音与聊天模式")}
+                >
+                  <button
+                    type="button"
+                    className={`ai-mode-dock-button continuous ${
+                      continuousVoiceEnabled
+                        ? "active"
+                        : ""
+                    }`}
+                    aria-pressed={
+                      continuousVoiceEnabled
+                    }
+                    onClick={toggleContinuousVoice}
+                  >
+                    {continuousVoiceEnabled ? (
+                      <Square
+                        size={16}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <MessageCircleHeart
+                        size={17}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {continuousVoiceEnabled
+                      ? tr("结束连续对话")
+                      : tr("连续语音对话")}
+                  </button>
+                  <button
+                    type="button"
+                    className={`ai-mode-dock-button chat ${
+                      chatModeEnabled ? "active" : ""
+                    }`}
+                    aria-pressed={chatModeEnabled}
+                    onClick={() =>
+                      setCompanionChatMode(
+                        !chatModeEnabled
+                      )
+                    }
+                  >
+                    <MessageCircleHeart
+                      size={17}
+                      aria-hidden="true"
+                    />
+                    {chatModeEnabled
+                      ? tr("退出聊天")
+                      : tr("聊天模式")}
+                  </button>
+                </div>
                 <span className="sr-only ai-voice-mode-hint">
                   {tr(
                     voiceInputMode === "voiceOnly"

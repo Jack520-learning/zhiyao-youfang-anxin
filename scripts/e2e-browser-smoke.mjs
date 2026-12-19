@@ -657,6 +657,31 @@ async function main() {
     5000
   );
   record("老人端首次健康资料弹窗可真实保存", true);
+  const sidebarLayout = await client.evaluate(`(() => {
+    const nav = document.querySelector(".side-nav");
+    const assist = document.querySelector(".sidebar-assist-group");
+    const panel = document.querySelector(".side-panel");
+    if (!nav || !assist || !panel) return null;
+    return {
+      navBottom: nav.getBoundingClientRect().bottom,
+      assistTop: assist.getBoundingClientRect().top,
+      afterNavigation: Boolean(
+        nav.compareDocumentPosition(assist) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      ),
+      overflow: panel.scrollHeight > panel.clientHeight + 2
+    };
+  })()`);
+  assert(
+    sidebarLayout?.afterNavigation &&
+      sidebarLayout.assistTop >=
+        sidebarLayout.navBottom - 1 &&
+      !sidebarLayout.overflow,
+    `侧栏辅助工具应位于导航之后且不挤压主导航：${JSON.stringify(
+      sidebarLayout
+    )}`
+  );
+  record("侧栏主导航与底部辅助工具分区清晰", true);
 
   await clickHref("/medications");
   await waitFor(
@@ -1094,6 +1119,36 @@ async function main() {
     "document.querySelector('.ai-search-field textarea') !== null",
     8000
   );
+  const composerLayout = await client.evaluate(`(() => {
+    const field = document.querySelector(".ai-search-field");
+    const textarea = document.querySelector(".ai-search-field textarea");
+    const dock = document.querySelector(".ai-composer-mode-dock");
+    if (!field || !textarea || !dock) return null;
+    return {
+      fieldTop: field.getBoundingClientRect().top,
+      textareaTop: textarea.getBoundingClientRect().top,
+      textareaBottom: textarea.getBoundingClientRect().bottom,
+      dockTop: dock.getBoundingClientRect().top,
+      directChild: dock.parentElement === field,
+      horizontalOverflow:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1
+    };
+  })()`);
+  assert(
+    composerLayout &&
+      !composerLayout.directChild &&
+      composerLayout.textareaTop -
+        composerLayout.fieldTop <=
+        24 &&
+      composerLayout.dockTop >=
+        composerLayout.textareaBottom - 2 &&
+      !composerLayout.horizontalOverflow,
+    `对话模式开关应位于操作栏且不挤压输入区：${JSON.stringify(
+      composerLayout
+    )}`
+  );
+  record("聊天模式开关移入操作栏，输入框顶部无额外空白", true);
   await fillSelector(".ai-search-field textarea", "今天这些药怎么吃？");
   await clickSelector("button[aria-label='发送']");
   await waitFor(
@@ -1163,6 +1218,43 @@ async function main() {
     3000
   );
   record("聊天模式可开启、真实回答并退出", true);
+
+  await client.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true
+  });
+  await sleep(350);
+  const mobileComposerLayout = await client.evaluate(`(() => {
+    const dock = document.querySelector(".ai-composer-mode-dock");
+    const field = document.querySelector(".ai-search-field");
+    if (!dock || !field) return null;
+    const dockRect = dock.getBoundingClientRect();
+    return {
+      left: dockRect.left,
+      right: dockRect.right,
+      viewport: window.innerWidth,
+      horizontalOverflow:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1
+    };
+  })()`);
+  assert(
+    mobileComposerLayout &&
+      mobileComposerLayout.left >= 0 &&
+      mobileComposerLayout.right <=
+        mobileComposerLayout.viewport + 1 &&
+      !mobileComposerLayout.horizontalOverflow,
+    `手机宽度下聊天模式开关不应溢出：${JSON.stringify(
+      mobileComposerLayout
+    )}`
+  );
+  await client.send(
+    "Emulation.clearDeviceMetricsOverride"
+  );
+  await sleep(250);
+  record("手机宽度下输入区与模式开关无横向溢出", true);
 
   const fontBeforeCommand = await client.evaluate(
     "document.body.dataset.fontSize"

@@ -2143,6 +2143,22 @@ describe("ChatPage guided page commands", () => {
       )
     ).toHaveLength(2);
     expect(document.querySelector(".ai-composer-mode-group")).toBeNull();
+    const composerInput =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const modeDock = document.querySelector(
+      ".ai-composer-mode-dock"
+    )!;
+    expect(
+      document.querySelector(
+        ".ai-search-field > .ai-composer-mode-dock"
+      )
+    ).toBeNull();
+    expect(
+      composerInput.compareDocumentPosition(modeDock) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     await act(async () => chatModeButton!.click());
     expect(localStorage.getItem("zhiyao-chat-mode")).toBe("1");
 
