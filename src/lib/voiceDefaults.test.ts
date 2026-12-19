@@ -286,6 +286,14 @@ describe("voice preference behavior", () => {
     expect(merged.assistantMemories?.[0]?.id).toBe(
       "memory-remote"
     );
+    expect(
+      merged.assistantMemories?.map((item) => item.id)
+    ).toEqual(
+      expect.arrayContaining([
+        "memory-local",
+        "memory-remote"
+      ])
+    );
     expect(merged.assistantMemoryUpdatedAt).toBe(
       "2026-12-19T08:05:00.000Z"
     );

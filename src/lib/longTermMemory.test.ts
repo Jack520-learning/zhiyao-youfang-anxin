@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   captureLongTermMemories,
   handleLongTermMemoryRequest,
+  mergeLongTermMemoryState,
   removeLongTermMemoryItem,
   updateLongTermMemoryItem
 } from "./longTermMemory";
@@ -58,7 +59,8 @@ describe("assistant long-term memory", () => {
     const edited = updateLongTermMemoryItem(
       items,
       items[0].id,
-      "以后叫我李奶奶"
+      "以后叫我李奶奶",
+      "zh-CN"
     );
     expect(edited[0]?.content).toBe("以后叫我李奶奶");
     expect(
@@ -147,5 +149,65 @@ describe("assistant long-term memory", () => {
         "ko-KR"
       )?.message
     ).toContain("아침 산책");
+  });
+
+  it("merges concurrent additions by item id and lets a newer tombstone remove an item", () => {
+    const localItem = {
+      id: "memory-local",
+      kind: "preference" as const,
+      content: "我喜欢早上散步",
+      language: "zh-CN" as const,
+      createdAt: "2026-12-19T08:00:00.000Z",
+      updatedAt: "2026-12-19T08:00:00.000Z"
+    };
+    const remoteItem = {
+      id: "memory-remote",
+      kind: "preference" as const,
+      content: "I like listening to music",
+      language: "en-US" as const,
+      createdAt: "2026-12-19T08:01:00.000Z",
+      updatedAt: "2026-12-19T08:01:00.000Z"
+    };
+    const merged = mergeLongTermMemoryState({
+      localItems: [localItem],
+      remoteItems: [remoteItem]
+    });
+    expect(merged.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining(["memory-local", "memory-remote"])
+    );
+
+    const afterDelete = mergeLongTermMemoryState({
+      localItems: merged.items,
+      localTombstones: {
+        "memory-local": "2026-12-19T08:02:00.000Z"
+      },
+      remoteItems: [localItem, remoteItem]
+    });
+    expect(
+      afterDelete.items.some((item) => item.id === "memory-local")
+    ).toBe(false);
+    expect(
+      afterDelete.tombstones["memory-local"]
+    ).toBe("2026-12-19T08:02:00.000Z");
+  });
+
+  it("updates the language tag when an existing memory is edited", () => {
+    const existing = handleLongTermMemoryRequest(
+      [],
+      "请记住，我喜欢早上散步",
+      "",
+      "zh-CN"
+    );
+    const edited = updateLongTermMemoryItem(
+      existing?.items ?? [],
+      existing!.items![0].id,
+      "I like morning walks",
+      "en-US"
+    );
+    expect(edited[0]).toMatchObject({
+      content: "I like morning walks",
+      language: "en-US",
+      kind: "preference"
+    });
   });
 });

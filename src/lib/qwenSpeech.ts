@@ -17,6 +17,16 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+interface ActiveSpeechSession {
+  version: number;
+  stream: MediaStream;
+  recorder: MediaRecorder;
+  chunks: Blob[];
+  startedAt: number;
+  abortController?: AbortController;
+  cleanup?: () => void;
+}
+
 export interface QwenSpeechMetadata {
   detectedDialect?: string;
   audioDataUrl?: string;
@@ -40,15 +50,10 @@ export function useQwenSpeechRecognition(
 ) {
   const callbackRef = useRef(onFinalTranscript);
   const optionsRef = useRef(options);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const startedAtRef = useRef(0);
+  const activeSessionRef =
+    useRef<ActiveSpeechSession | null>(null);
   const holdingRef = useRef(false);
   const sessionVersionRef = useRef(0);
-  const silenceCleanupRef = useRef<(() => void) | undefined>(
-    undefined
-  );
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [interim, setInterim] = useState("");
@@ -70,22 +75,38 @@ export function useQwenSpeechRecognition(
     options.silenceStopMs
   ]);
 
+  function cleanupSession(session: ActiveSpeechSession) {
+    const cleanup = session.cleanup;
+    session.cleanup = undefined;
+    cleanup?.();
+    session.stream.getTracks().forEach((track) => track.stop());
+    if (activeSessionRef.current === session) {
+      activeSessionRef.current = null;
+    }
+  }
+
   useEffect(() => {
     return () => {
+      sessionVersionRef.current += 1;
       holdingRef.current = false;
-      silenceCleanupRef.current?.();
-      silenceCleanupRef.current = undefined;
-      if (recorderRef.current?.state === "recording") {
-        recorderRef.current.stop();
+      const session = activeSessionRef.current;
+      activeSessionRef.current = null;
+      if (!session) return;
+      session.abortController?.abort();
+      session.cleanup?.();
+      session.cleanup = undefined;
+      try {
+        if (session.recorder.state === "recording") {
+          session.recorder.stop();
+        }
+      } catch {
+        // The recorder may already have stopped during unmount.
       }
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      session.stream
+        .getTracks()
+        .forEach((track) => track.stop());
     };
   }, []);
-
-  function releaseStream() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-  }
 
   async function start() {
     if (!supported || holdingRef.current) return;
@@ -101,15 +122,13 @@ export function useQwenSpeechRecognition(
         },
         video: false
       });
-      if (!holdingRef.current) {
+      if (
+        !holdingRef.current ||
+        sessionVersion !== sessionVersionRef.current
+      ) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      if (sessionVersion !== sessionVersionRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
       const preferredTypes = [
         "audio/webm;codecs=opus",
         "audio/webm",
@@ -122,28 +141,33 @@ export function useQwenSpeechRecognition(
         stream,
         mimeType ? { mimeType } : undefined
       );
-      chunksRef.current = [];
+      const session: ActiveSpeechSession = {
+        version: sessionVersion,
+        stream,
+        recorder,
+        chunks: [],
+        startedAt: Date.now()
+      };
+      activeSessionRef.current = session;
+
       recorder.ondataavailable = (event) => {
-        if (event.data.size) chunksRef.current.push(event.data);
+        if (event.data.size) session.chunks.push(event.data);
       };
       recorder.onstop = async () => {
-        silenceCleanupRef.current?.();
-        silenceCleanupRef.current = undefined;
-        releaseStream();
+        cleanupSession(session);
         if (sessionVersion !== sessionVersionRef.current) {
-          setProcessing(false);
-          setInterim("");
           return;
         }
-        const blob = new Blob(chunksRef.current, {
+        const blob = new Blob(session.chunks, {
           type: recorder.mimeType || mimeType || "audio/webm"
         });
         const audioDurationMs = Math.max(
           0,
-          Date.now() - startedAtRef.current
+          Date.now() - session.startedAt
         );
         const emptyAudio =
-          !blob.size || isTooShortVoiceCapture(audioDurationMs);
+          !blob.size ||
+          isTooShortVoiceCapture(audioDurationMs);
         if (emptyAudio) {
           let audioDataUrl: string | undefined;
           if (blob.size) {
@@ -153,9 +177,14 @@ export function useQwenSpeechRecognition(
               audioDataUrl = undefined;
             }
           }
+          if (sessionVersion !== sessionVersionRef.current) {
+            return;
+          }
           callbackRef.current("", {
             audioDataUrl,
-            audioMimeType: blob.size ? blob.type : undefined,
+            audioMimeType: blob.size
+              ? blob.type
+              : undefined,
             audioDurationMs,
             emptyAudio: true
           });
@@ -164,10 +193,19 @@ export function useQwenSpeechRecognition(
           );
           return;
         }
+
         setProcessing(true);
         setInterim(`${tr("正在识别语音")}…`);
+        const abortController = new AbortController();
+        session.abortController = abortController;
         try {
           const audioDataUrl = await blobToDataUrl(blob);
+          if (
+            sessionVersion !== sessionVersionRef.current ||
+            abortController.signal.aborted
+          ) {
+            return;
+          }
           const response = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -180,7 +218,8 @@ export function useQwenSpeechRecognition(
               autoLanguage: true,
               detectDialect:
                 optionsRef.current.detectDialect === true
-            })
+            }),
+            signal: abortController.signal
           });
           const payload = (await response.json()) as {
             text?: string;
@@ -192,7 +231,10 @@ export function useQwenSpeechRecognition(
               payload.error || tr("语音识别服务没有返回文字")
             );
           }
-          if (sessionVersion !== sessionVersionRef.current) {
+          if (
+            sessionVersion !== sessionVersionRef.current ||
+            abortController.signal.aborted
+          ) {
             return;
           }
           callbackRef.current(payload.text, {
@@ -202,6 +244,12 @@ export function useQwenSpeechRecognition(
             audioDurationMs
           });
         } catch (transcriptionError) {
+          if (
+            sessionVersion !== sessionVersionRef.current ||
+            abortController.signal.aborted
+          ) {
+            return;
+          }
           setError(
             toChineseErrorMessage(
               transcriptionError,
@@ -209,17 +257,39 @@ export function useQwenSpeechRecognition(
             )
           );
         } finally {
-          setProcessing(false);
-          setInterim("");
+          if (session.abortController === abortController) {
+            session.abortController = undefined;
+          }
+          if (sessionVersion === sessionVersionRef.current) {
+            setProcessing(false);
+            setInterim("");
+          }
         }
       };
-      recorderRef.current = recorder;
-      startedAtRef.current = Date.now();
+
       recorder.start(180);
       const silenceStopMs =
         optionsRef.current.silenceStopMs;
       const maxDurationMs =
         optionsRef.current.maxDurationMs;
+      if (
+        typeof maxDurationMs === "number" &&
+        maxDurationMs > 0
+      ) {
+        const maxTimer = window.setTimeout(() => {
+          if (
+            activeSessionRef.current === session &&
+            sessionVersion === sessionVersionRef.current
+          ) {
+            stop();
+          }
+        }, maxDurationMs);
+        const previousCleanup = session.cleanup;
+        session.cleanup = () => {
+          window.clearTimeout(maxTimer);
+          previousCleanup?.();
+        };
+      }
       if (
         typeof silenceStopMs === "number" &&
         silenceStopMs > 0 &&
@@ -234,25 +304,36 @@ export function useQwenSpeechRecognition(
           ).webkitAudioContext;
         if (AudioContextConstructor) {
           try {
-            const audioContext = new AudioContextConstructor();
+            const audioContext =
+              new AudioContextConstructor();
             const source =
               audioContext.createMediaStreamSource(stream);
-            const analyser = audioContext.createAnalyser();
+            const analyser =
+              audioContext.createAnalyser();
             analyser.fftSize = 1024;
             source.connect(analyser);
-            const samples = new Uint8Array(analyser.fftSize);
+            const samples = new Uint8Array(
+              analyser.fftSize
+            );
             let speechStarted = false;
             let lastVoiceAt = Date.now();
             const detectionStartedAt = Date.now();
             const timer = window.setInterval(() => {
-              if (!holdingRef.current) return;
+              if (
+                !holdingRef.current ||
+                sessionVersion !== sessionVersionRef.current
+              ) {
+                return;
+              }
               analyser.getByteTimeDomainData(samples);
               let energy = 0;
               for (const sample of samples) {
                 const normalized = (sample - 128) / 128;
                 energy += normalized * normalized;
               }
-              const rms = Math.sqrt(energy / samples.length);
+              const rms = Math.sqrt(
+                energy / samples.length
+              );
               const now = Date.now();
               if (rms >= 0.025) {
                 speechStarted = true;
@@ -263,18 +344,20 @@ export function useQwenSpeechRecognition(
                   now - lastVoiceAt >= silenceStopMs) ||
                 (typeof maxDurationMs === "number" &&
                   maxDurationMs > 0 &&
-                  now - detectionStartedAt >= maxDurationMs)
+                  now - detectionStartedAt >=
+                    maxDurationMs)
               ) {
-                window.clearInterval(timer);
                 stop();
               }
             }, 100);
-            silenceCleanupRef.current = () => {
+            const previousCleanup = session.cleanup;
+            session.cleanup = () => {
               window.clearInterval(timer);
+              previousCleanup?.();
               void audioContext.close().catch(() => undefined);
             };
           } catch {
-            silenceCleanupRef.current = undefined;
+            // Keep the simple max-duration timer when audio analysis is unavailable.
           }
         }
       }
@@ -288,12 +371,16 @@ export function useQwenSpeechRecognition(
 
   function stop() {
     holdingRef.current = false;
-    silenceCleanupRef.current?.();
-    silenceCleanupRef.current = undefined;
-    if (recorderRef.current?.state === "recording") {
-      recorderRef.current.stop();
-    } else {
-      releaseStream();
+    const session = activeSessionRef.current;
+    if (session) {
+      const cleanup = session.cleanup;
+      session.cleanup = undefined;
+      cleanup?.();
+      if (session.recorder.state === "recording") {
+        session.recorder.stop();
+      } else {
+        cleanupSession(session);
+      }
     }
     setListening(false);
   }
@@ -301,12 +388,23 @@ export function useQwenSpeechRecognition(
   function cancel() {
     sessionVersionRef.current += 1;
     holdingRef.current = false;
-    silenceCleanupRef.current?.();
-    silenceCleanupRef.current = undefined;
-    if (recorderRef.current?.state === "recording") {
-      recorderRef.current.stop();
-    } else {
-      releaseStream();
+    const session = activeSessionRef.current;
+    activeSessionRef.current = null;
+    if (session) {
+      session.abortController?.abort();
+      session.abortController = undefined;
+      session.cleanup?.();
+      session.cleanup = undefined;
+      try {
+        if (session.recorder.state === "recording") {
+          session.recorder.stop();
+        }
+      } catch {
+        // Recorder shutdown errors do not need to interrupt the next recording.
+      }
+      session.stream
+        .getTracks()
+        .forEach((track) => track.stop());
     }
     setListening(false);
     setProcessing(false);

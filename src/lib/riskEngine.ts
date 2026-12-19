@@ -488,6 +488,41 @@ export function answerWithRules(
     };
   }
 
+  const asksOtherPrivateMedicationData =
+    /(吃药了吗|服药了吗|吃没吃药|吃过药了吗|吃了吗|吃没吃|吃了没|按时吃|漏服记录|服药记录|余量|剩多少|还剩|提醒设置|当前吃的什么药|当前用药|健康资料|过敏史)|has.*taken|did.*take|missed(?:a)?(?:dose|record)|remaining(?:supply|doses)|currentmedications|healthprofile|allerg(?:y|ies)|먹었는지|먹었어|복용했는지|복약기록|미복용기록|남은약|남은수량|현재복용약|건강정보|알레르기/.test(
+      normalizedQuery
+    );
+  if (
+    dialogueSubject.kind === "other" &&
+    asksOtherPrivateMedicationData
+  ) {
+    const subjectLabel = dialogueSubject.label || "家人";
+    const check = makeCheck(
+      {
+        level: "unknown",
+        title: `${subjectLabel}的独立用药记录不能代查`,
+        summary: `我目前只能读取老人本人的用药档案，不能读取${subjectLabel}今天吃没吃、是否漏服、剩余药量、提醒设置或健康资料。`,
+        nextStep: `请让${subjectLabel}在自己的账号查看；如果是问某种药的一般服用原则，请补充完整药名、剂量和当前情况。`,
+        reasons: [
+          `识别到问题对象是${subjectLabel}`,
+          "不同家庭成员的用药记录必须分开"
+        ],
+        sourceIds: ["src-safety-rule"],
+        involvedMedicationIds: []
+      },
+      []
+    );
+    return {
+      message: buildRulesMessage(check, mode, query),
+      riskCheck: check,
+      stages: [
+        { id: "subject", label: "识别第三人称用药对象", status: "done" },
+        { id: "boundary", label: "隔离独立的个人用药记录", status: "done" }
+      ],
+      mode: "rules"
+    };
+  }
+
   const mentionsCephalosporin = /头孢/.test(normalizedQuery);
   const asksAboutAlcohol = /酒|酒精|饮酒/.test(normalizedQuery);
   if (mentionsCephalosporin && asksAboutAlcohol) {

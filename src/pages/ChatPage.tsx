@@ -124,12 +124,10 @@ import {
 import { buildAssistantHelpReply } from "../lib/assistantCapabilities";
 import {
   captureLongTermMemories,
-  clearLegacyLongTermMemories,
   getLongTermMemoryPromptLines,
   handleLongTermMemoryRequest,
-  loadLegacyLongTermMemories,
   nextLongTermMemoryTimestamp,
-  normalizeLongTermMemories
+  normalizeLongTermMemoryTombstones
 } from "../lib/longTermMemory";
 import {
   applyHealthProfileContext,
@@ -171,6 +169,7 @@ import {
 } from "../lib/skillResponses";
 import {
   buildGeneralKnowledgeResponse,
+  isHealthAdjacentQuestion,
   isGeneralKnowledgeQuestion,
   withGeneralKnowledgeNotice
 } from "../lib/generalKnowledge";
@@ -644,7 +643,6 @@ export function ChatPage() {
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
   const continuousBusyRef = useRef(false);
   const continuousRestartTimerRef = useRef(0);
-  const legacyMemoryMigratedRef = useRef("");
   const sendingRef = useRef(sending);
   const speechBusyRef = useRef(false);
   const pendingHighRiskRef = useRef<{
@@ -715,34 +713,6 @@ export function ChatPage() {
       }
     }
   }, [hydrated]);
-
-  useEffect(() => {
-    if (
-      !hydrated ||
-      !familyCode ||
-      legacyMemoryMigratedRef.current === familyCode
-    ) {
-      return;
-    }
-    legacyMemoryMigratedRef.current = familyCode;
-    const legacy = loadLegacyLongTermMemories(familyCode);
-    clearLegacyLongTermMemories(familyCode);
-    if (!legacy.length) return;
-    const current =
-      useAppStore.getState().preferences.assistantMemories ?? [];
-    const items = normalizeLongTermMemories([
-      ...current,
-      ...legacy
-    ]);
-    updatePreferences({
-      assistantMemories: items,
-      assistantMemoryUpdatedAt:
-        nextLongTermMemoryTimestamp(
-          useAppStore.getState().preferences
-            .assistantMemoryUpdatedAt
-        )
-    });
-  }, [familyCode, hydrated, updatePreferences]);
 
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {
@@ -1983,13 +1953,24 @@ export function ChatPage() {
         memoryReply.changed &&
         memoryReply.items
       ) {
+        const timestamp =
+          nextLongTermMemoryTimestamp(
+            useAppStore.getState().preferences
+              .assistantMemoryUpdatedAt
+          );
+        const tombstones = {
+          ...normalizeLongTermMemoryTombstones(
+            useAppStore.getState().preferences
+              .assistantMemoryTombstones
+          )
+        };
+        for (const id of memoryReply.removedIds || []) {
+          tombstones[id] = timestamp;
+        }
         updatePreferences({
           assistantMemories: memoryReply.items,
-          assistantMemoryUpdatedAt:
-            nextLongTermMemoryTimestamp(
-              useAppStore.getState().preferences
-                .assistantMemoryUpdatedAt
-            )
+          assistantMemoryUpdatedAt: timestamp,
+          assistantMemoryTombstones: tombstones
         });
       }
       pendingHighRiskRef.current = null;
@@ -2559,6 +2540,15 @@ export function ChatPage() {
         ruleContextualQuestion,
         Boolean(activeSkill)
       );
+    const healthAdjacentGeneralQuery =
+      generalKnowledgeQuery &&
+      isHealthAdjacentQuestion(clean);
+    const formatGeneralKnowledgeAnswer = (
+      text: string
+    ) =>
+      needsLocalizedTurn || healthAdjacentGeneralQuery
+        ? text
+        : withGeneralKnowledgeNotice(text);
     const effectiveAnswerMode =
       conversationOnlyTurn
         ? "quick"
@@ -2970,7 +2960,9 @@ export function ChatPage() {
             evidence: localResponse.riskCheck.sourceIds,
             riskLevel: localResponse.riskCheck.level,
             groundingText: generalKnowledgeQuery
-              ? "这是与健康用药无关的一般常识问题，请直接、可靠地回答当前问题。"
+              ? healthAdjacentGeneralQuery
+                ? "这是与健康、生活习惯相关的问题，请直接、可靠地回答；如果涉及用药安全，应说明需要结合具体药名、剂量和个人情况。"
+                : "这是与健康用药无关的一般常识问题，请直接、可靠地回答当前问题。"
               : groundingMessageForModel,
             skill: generalKnowledgeQuery
               ? "general-knowledge"
@@ -3127,9 +3119,7 @@ export function ChatPage() {
         response = localizeResponseFor({
           ...localResponse,
           message: generalKnowledgeQuery
-            ? needsLocalizedTurn
-              ? variedStream
-              : withGeneralKnowledgeNotice(variedStream)
+            ? formatGeneralKnowledgeAnswer(variedStream)
             : variedStream,
           mode: "llm"
         }, responseLanguage, responseDialect);
@@ -3158,8 +3148,8 @@ export function ChatPage() {
             responseDialect
           );
           const formattedFallback =
-            generalKnowledgeQuery && !needsLocalizedTurn
-              ? withGeneralKnowledgeNotice(fallbackMessage)
+            generalKnowledgeQuery
+              ? formatGeneralKnowledgeAnswer(fallbackMessage)
               : fallbackMessage;
           const finalContent = timedOut
             ? formattedFallback
@@ -3208,11 +3198,11 @@ export function ChatPage() {
             ...streamedMessage,
             content: cleanAnswerForChat(
               generalKnowledgeQuery
-                ? needsLocalizedTurn
-                  ? response.message
-                  : withGeneralKnowledgeNotice(
-                      toElderVoice(response.message)
-                    )
+                ? formatGeneralKnowledgeAnswer(
+                    needsLocalizedTurn
+                      ? response.message
+                      : toElderVoice(response.message)
+                  )
                 : localizeAnswerFor(
                     response.message,
                     responseLanguage,
@@ -3264,9 +3254,11 @@ export function ChatPage() {
     setMode(response.mode);
     const finalMessageContent = cleanAnswerForChat(
       generalKnowledgeQuery
-        ? needsLocalizedTurn
-          ? response.message
-          : withGeneralKnowledgeNotice(toElderVoice(response.message))
+        ? formatGeneralKnowledgeAnswer(
+            needsLocalizedTurn
+              ? response.message
+              : toElderVoice(response.message)
+          )
         : localizeAnswerFor(
             response.message,
             responseLanguage,

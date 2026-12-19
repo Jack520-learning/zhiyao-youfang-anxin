@@ -28,6 +28,12 @@ describe("dialogue input normalization", () => {
     expect(normalizeDialogueInput("常常散步，慢慢走")).toBe(
       "常常散步，慢慢走"
     );
+    expect(normalizeDialogueInput("的的确确需要按时吃药")).toBe(
+      "的的确确需要按时吃药"
+    );
+    expect(normalizeDialogueInput("一点儿一点儿喝")).toBe(
+      "一点儿一点儿喝"
+    );
   });
 
   it("still removes obvious repeated drug names at the beginning", () => {

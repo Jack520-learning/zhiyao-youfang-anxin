@@ -11,6 +11,7 @@ export interface LongTermMemoryReply {
   message: string;
   changed?: boolean;
   items?: LongTermMemoryItem[];
+  removedIds?: string[];
 }
 
 export const LONG_TERM_MEMORY_LIMIT = 30;
@@ -90,6 +91,112 @@ export function normalizeLongTermMemories(
     if (items.length >= LONG_TERM_MEMORY_LIMIT) break;
   }
   return items;
+}
+
+export function normalizeLongTermMemoryTombstones(
+  value: unknown
+): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const entries = Object.entries(
+    value as Record<string, unknown>
+  )
+    .filter(
+      (entry): entry is [string, string] =>
+        Boolean(entry[0]) &&
+        typeof entry[1] === "string" &&
+        Number.isFinite(Date.parse(entry[1]))
+    )
+    .sort(
+      (left, right) =>
+        Date.parse(right[1]) - Date.parse(left[1])
+    )
+    .slice(0, 120);
+  return Object.fromEntries(entries);
+}
+
+export function filterDeletedLongTermMemories(
+  items: LongTermMemoryItem[],
+  tombstones: Record<string, string>
+): LongTermMemoryItem[] {
+  return normalizeLongTermMemories(items).filter((item) => {
+    const deletedAt = Date.parse(tombstones[item.id] || "");
+    return (
+      !Number.isFinite(deletedAt) ||
+      deletedAt < Date.parse(item.updatedAt)
+    );
+  });
+}
+
+export function mergeLongTermMemoryState(input: {
+  localItems: LongTermMemoryItem[];
+  localTombstones?: Record<string, string>;
+  remoteItems: LongTermMemoryItem[];
+  remoteTombstones?: Record<string, string>;
+}): {
+  items: LongTermMemoryItem[];
+  tombstones: Record<string, string>;
+} {
+  const tombstones = {
+    ...normalizeLongTermMemoryTombstones(
+      input.remoteTombstones
+    )
+  };
+  for (const [id, timestamp] of Object.entries(
+    normalizeLongTermMemoryTombstones(
+      input.localTombstones
+    )
+  )) {
+    if (
+      !tombstones[id] ||
+      Date.parse(timestamp) > Date.parse(tombstones[id])
+    ) {
+      tombstones[id] = timestamp;
+    }
+  }
+
+  const byId = new Map<string, LongTermMemoryItem>();
+  for (const item of normalizeLongTermMemories(
+    input.remoteItems
+  )) {
+    byId.set(item.id, item);
+  }
+  for (const item of normalizeLongTermMemories(
+    input.localItems
+  )) {
+    const remote = byId.get(item.id);
+    if (
+      !remote ||
+      Date.parse(item.updatedAt) >=
+        Date.parse(remote.updatedAt)
+    ) {
+      byId.set(item.id, item);
+    }
+  }
+
+  const items = Array.from(byId.values())
+    .filter((item) => {
+      const deletedAt = Date.parse(
+        tombstones[item.id] || ""
+      );
+      return (
+        !Number.isFinite(deletedAt) ||
+        deletedAt < Date.parse(item.updatedAt)
+      );
+    })
+    .sort(
+      (left, right) =>
+        Date.parse(right.updatedAt) -
+        Date.parse(left.updatedAt)
+    )
+    .slice(0, LONG_TERM_MEMORY_LIMIT);
+  return {
+    items,
+    tombstones: normalizeLongTermMemoryTombstones(
+      tombstones
+    )
+  };
 }
 
 function classifyMemory(content: string): LongTermMemoryKind {
@@ -308,7 +415,8 @@ export function addLongTermMemoryItem(
 export function updateLongTermMemoryItem(
   currentItems: LongTermMemoryItem[],
   id: string,
-  content: string
+  content: string,
+  language?: AppLocale
 ): LongTermMemoryItem[] {
   const clean = cleanContent(content);
   if (
@@ -324,6 +432,7 @@ export function updateLongTermMemoryItem(
           ...item,
           content: clean,
           kind: classifyMemory(clean),
+          ...(language ? { language } : {}),
           updatedAt: new Date().toISOString()
         }
       : item
@@ -384,7 +493,8 @@ function recallReply(
           ? "좋아요. 장기 기억을 모두 지웠습니다."
           : "好的，我已经清空了长期记住的内容。",
       changed: true,
-      items: []
+      items: [],
+      removedIds: items.map((item) => item.id)
     };
   }
 
@@ -446,7 +556,15 @@ function recallReply(
           ? "좋아요. 그 기억은 지웠고 앞으로 사용하지 않겠습니다."
           : "好的，已经忘掉这条内容，以后不会再拿它回答您。",
       changed: true,
-      items: remaining
+      items: remaining,
+      removedIds: items
+        .filter(
+          (item) =>
+            !remaining.some(
+              (kept) => kept.id === item.id
+            )
+        )
+        .map((item) => item.id)
     };
   }
 

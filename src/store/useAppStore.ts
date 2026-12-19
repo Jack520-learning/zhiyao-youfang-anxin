@@ -36,6 +36,11 @@ import {
 } from "../lib/voiceDefaults";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import {
+  clearLegacyLongTermMemories,
+  loadLegacyLongTermMemories,
+  mergeLongTermMemoryState
+} from "../lib/longTermMemory";
+import {
   preserveLocalConversationImages,
   preserveLocalDraftImage
 } from "../lib/cloudSnapshot";
@@ -3014,6 +3019,50 @@ export const useAppStore = create<AppStore>()(
             }
           )
         );
+        const preferences = sanitizeVoicePreferences({
+          ...current.preferences,
+          ...saved.preferences,
+          customVoices:
+            saved.preferences?.customVoices ??
+            (saved.preferences?.customVoiceId
+              ? [
+                  {
+                    id: saved.preferences.customVoiceId,
+                    name:
+                      saved.preferences.customVoiceName ||
+                      "我的专属音色",
+                    createdAt: nowIso()
+                  }
+                ]
+              : current.preferences.customVoices),
+          fontScale:
+            saved.preferences?.fontScale ??
+            current.preferences.fontScale,
+          remindersEnabled:
+            saved.preferences?.remindersEnabled ??
+            current.preferences.remindersEnabled
+        });
+        const legacyFamilyCode =
+          saved.familyCode || current.familyCode;
+        const legacyMemories =
+          loadLegacyLongTermMemories(legacyFamilyCode);
+        if (legacyMemories.length) {
+          const mergedMemory = mergeLongTermMemoryState({
+            localItems:
+              preferences.assistantMemories ?? [],
+            localTombstones:
+              preferences.assistantMemoryTombstones,
+            remoteItems: legacyMemories
+          });
+          preferences.assistantMemories =
+            mergedMemory.items;
+          preferences.assistantMemoryTombstones =
+            mergedMemory.tombstones;
+          preferences.assistantMemoryUpdatedAt =
+            preferences.assistantMemoryUpdatedAt ||
+            legacyMemories[0].updatedAt;
+          clearLegacyLongTermMemories(legacyFamilyCode);
+        }
         return {
           ...current,
           ...saved,
@@ -3022,28 +3071,7 @@ export const useAppStore = create<AppStore>()(
           activeConversationId,
           accounts: (saved.accounts ?? current.accounts).map(normalizeAccount),
           workspaces,
-          preferences: sanitizeVoicePreferences({
-            ...current.preferences,
-            ...saved.preferences,
-            customVoices: (
-              saved.preferences?.customVoices ??
-              (saved.preferences?.customVoiceId
-                ? [
-                    {
-                      id: saved.preferences.customVoiceId,
-                      name:
-                        saved.preferences.customVoiceName || "我的专属音色",
-                      createdAt: nowIso()
-                    }
-                  ]
-                : current.preferences.customVoices)
-            ),
-            fontScale:
-              saved.preferences?.fontScale ?? current.preferences.fontScale,
-            remindersEnabled:
-              saved.preferences?.remindersEnabled ??
-              current.preferences.remindersEnabled
-          }),
+          preferences,
           medications: (saved.medications ?? current.medications)
             .filter(
               (medication) =>

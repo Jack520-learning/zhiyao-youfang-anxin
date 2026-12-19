@@ -23,6 +23,17 @@ export function shouldUseConversationContext(query: string): boolean {
     (findBestMedicine(query)?.score || 0) >= 0.68 &&
     !/这个|这种|它|这盒药|刚才|上面/.test(normalized);
   if (explicitMedicine) return false;
+  const subject = detectDialogueSubject(query);
+  const introducesIndependentTopic =
+    subject.kind === "other" ||
+    subject.kind === "mixed" ||
+    /(高血压|糖尿病|心衰|房颤|肾病|肝病|哮喘|慢阻肺|痴呆|帕金森|癫痫|甲状腺|癌症|失眠|感冒|发烧|咳嗽|腹泻|腹痛|头痛|胸痛|胸闷|过敏)/.test(
+      normalized
+    ) ||
+    /(天气|新闻|孩子|孙子|孙女|散步|电视|音乐|戏曲)/.test(
+      normalized
+    );
+  if (introducesIndependentTopic) return false;
   return (
     (normalized.length <= 32 &&
       /^(那|那么|还有|另外|如果|那如果|这个|这种|它|这盒药|刚才|上面|可以|能不能|要不要|该不该|怎么|为什么|然后呢|还有呢)/.test(
@@ -30,11 +41,7 @@ export function shouldUseConversationContext(query: string): boolean {
       )) ||
     /漏服|忘记吃|联系谁|找谁|提醒.*设置|高危.*漏服|副作用|不良反应|相互作用|一起吃|同服|喝酒|饮酒|酒精|饭前|饭后|空腹|停药|换药|补服|剂量|用量/.test(
       normalized
-    ) ||
-    (normalized.length <= 26 &&
-      /(吗|么|呢|怎么办|能不能|可以|要不要|该不该|多少)/.test(
-        normalized
-      ))
+    )
   );
 }
 

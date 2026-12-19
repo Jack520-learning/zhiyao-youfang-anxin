@@ -55,6 +55,18 @@ describe("assistant capability replies", () => {
     expect(
       buildAssistantHelpReply("用药有什么功能？", "李阿姨")
     ).toContain("拍照或手动加药");
+    expect(
+      buildAssistantHelpReply("安全风险页面有什么功能？", "李阿姨")
+    ).toContain("高风险用药");
+    expect(
+      buildAssistantHelpReply("提醒页面有什么功能？", "李阿姨")
+    ).toContain("某一次具体用药");
+    expect(
+      buildAssistantHelpReply("质量评估页面有什么功能？", "李阿姨")
+    ).toContain("安全场景回归结果");
+    expect(
+      buildAssistantHelpReply("效果评估有什么功能？", "李阿姨")
+    ).toContain("实际价值");
   });
 
   it("provides short task-specific explanations for page controls", () => {

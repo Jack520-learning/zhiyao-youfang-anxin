@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGeneralKnowledgeResponse,
   GENERAL_KNOWLEDGE_NOTICE,
+  isHealthAdjacentQuestion,
   isGeneralKnowledgeQuestion,
   withGeneralKnowledgeNotice
 } from "./generalKnowledge";
@@ -56,6 +57,21 @@ describe("general knowledge questions", () => {
     expect(withGeneralKnowledgeNotice("天空呈现蓝色与光散射有关。")).toBe(
       `> ${GENERAL_KNOWLEDGE_NOTICE}\n\n天空呈现蓝色与光散射有关。`
     );
+  });
+
+  it("recognizes health-adjacent questions without treating them as unrelated", () => {
+    expect(
+      isHealthAdjacentQuestion("晚上喝茶会影响睡眠吗？")
+    ).toBe(true);
+    expect(
+      isHealthAdjacentQuestion("Do coffee and sleep affect my health?")
+    ).toBe(true);
+    expect(
+      isHealthAdjacentQuestion("커피가 수면에 영향을 주나요?")
+    ).toBe(true);
+    expect(
+      isHealthAdjacentQuestion("一公里等于多少米？")
+    ).toBe(false);
   });
 
   it("builds distinct fallback shapes for all three answer modes", () => {

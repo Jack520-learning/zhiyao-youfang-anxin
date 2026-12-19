@@ -44,4 +44,33 @@ describe("dialogue subject detection", () => {
       hasOtherReference: false
     });
   });
+
+  it("recognizes English and Korean family subjects", () => {
+    expect(
+      detectDialogueSubject(
+        "Can my wife drink alcohol while taking aspirin?"
+      )
+    ).toMatchObject({
+      kind: "other",
+      label: "wife",
+      hasOtherReference: true
+    });
+    expect(
+      detectDialogueSubject(
+        "제 아내가 아스피린을 먹는데 술을 마셔도 되나요?"
+      )
+    ).toMatchObject({
+      kind: "other",
+      label: "아내",
+      hasOtherReference: true
+    });
+    expect(
+      detectDialogueSubject(
+        "I am taking aspirin. Can I drink alcohol?"
+      )
+    ).toMatchObject({
+      kind: "self",
+      hasSelfReference: true
+    });
+  });
 });

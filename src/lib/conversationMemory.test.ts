@@ -21,6 +21,15 @@ describe("conversation memory", () => {
     expect(
       shouldUseConversationContext("现在现在能喝酒吗？")
     ).toBe(true);
+    expect(
+      shouldUseConversationContext("高血压能喝酒吗？")
+    ).toBe(false);
+    expect(
+      shouldUseConversationContext("我老伴能喝酒吗？")
+    ).toBe(false);
+    expect(
+      shouldUseConversationContext("今天天气怎么样？")
+    ).toBe(false);
   });
 
   it("adds the previous medical question without replacing the new one", () => {

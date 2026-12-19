@@ -1,6 +1,11 @@
 import type { AppPreferences, LearnedDialect } from "../types";
 import { isAppLocale, isChineseDialect } from "./i18n";
-import { normalizeLongTermMemories } from "./longTermMemory";
+import {
+  filterDeletedLongTermMemories,
+  mergeLongTermMemoryState,
+  normalizeLongTermMemories,
+  normalizeLongTermMemoryTombstones
+} from "./longTermMemory";
 
 export const DEFAULT_VOICE_MODE: AppPreferences["voiceMode"] = "warm";
 export const CUSTOM_VOICE_NAME_MAX_LENGTH = 24;
@@ -19,7 +24,8 @@ export const SHARED_SPEECH_PREFERENCE_KEYS = [
   "fontScale",
   "highContrast",
   "assistantMemories",
-  "assistantMemoryUpdatedAt"
+  "assistantMemoryUpdatedAt",
+  "assistantMemoryTombstones"
 ] as const;
 
 export function normalizeCustomVoiceName(
@@ -139,6 +145,10 @@ export function sanitizeVoicePreferences(
     (isChineseDialect(preferences.chineseDialect)
       ? preferences.chineseDialect
       : "mandarin");
+  const assistantMemoryTombstones =
+    normalizeLongTermMemoryTombstones(
+      preferences.assistantMemoryTombstones
+    );
   return {
     ...preferences,
     locale: isAppLocale(preferences.locale) ? preferences.locale : "zh-CN",
@@ -158,9 +168,13 @@ export function sanitizeVoicePreferences(
         customVoices.find((voice) => voice.id === customVoiceId)?.name
       : undefined,
     voiceMode,
-    assistantMemories: normalizeLongTermMemories(
-      preferences.assistantMemories
-    )
+    assistantMemories: filterDeletedLongTermMemories(
+      normalizeLongTermMemories(
+        preferences.assistantMemories
+      ),
+      assistantMemoryTombstones
+    ),
+    assistantMemoryTombstones
   };
 }
 
@@ -211,7 +225,12 @@ export function sharedSpeechPreferences(
       preferences.assistantMemories
     ).map((item) => ({ ...item })),
     assistantMemoryUpdatedAt:
-      preferences.assistantMemoryUpdatedAt || ""
+      preferences.assistantMemoryUpdatedAt || "",
+    assistantMemoryTombstones: {
+      ...normalizeLongTermMemoryTombstones(
+        preferences.assistantMemoryTombstones
+      )
+    }
   };
 }
 
@@ -234,7 +253,9 @@ export function sharedSpeechFingerprint(
     highContrast: shared.highContrast,
     assistantMemories: shared.assistantMemories,
     assistantMemoryUpdatedAt:
-      shared.assistantMemoryUpdatedAt
+      shared.assistantMemoryUpdatedAt,
+    assistantMemoryTombstones:
+      shared.assistantMemoryTombstones
   });
 }
 
@@ -257,6 +278,14 @@ export function mergeSharedSpeechPreferencesFromCloud(
     local.assistantMemoryUpdatedAt
   );
   const memorySource = keepLocalMemory ? local : remote;
+  const mergedMemory = mergeLongTermMemoryState({
+    localItems: local.assistantMemories ?? [],
+    localTombstones:
+      local.assistantMemoryTombstones,
+    remoteItems: remote.assistantMemories ?? [],
+    remoteTombstones:
+      remote.assistantMemoryTombstones
+  });
   return sanitizeVoicePreferences({
     ...local,
     remindersEnabled:
@@ -278,13 +307,11 @@ export function mergeSharedSpeechPreferencesFromCloud(
     notificationsEnabled: local.notificationsEnabled,
     fontScale: source.fontScale ?? local.fontScale,
     highContrast: source.highContrast ?? local.highContrast,
-    assistantMemories: normalizeLongTermMemories(
-      memorySource.assistantMemories ??
-        local.assistantMemories
-    ),
+    assistantMemories: mergedMemory.items,
     assistantMemoryUpdatedAt:
       memorySource.assistantMemoryUpdatedAt ??
       local.assistantMemoryUpdatedAt,
+    assistantMemoryTombstones: mergedMemory.tombstones,
     locale: local.locale
   });
 }

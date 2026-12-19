@@ -26,6 +26,11 @@ const INLINE_REPEATABLE_PHRASES = [
 
 const STUTTERED_SINGLE_CHARACTERS =
   /([我你他她它这那能可要去来吃喝是在有就还的])(?:[\s，,、]*)\1+/gu;
+const PROTECTED_REPEATED_EXPRESSIONS = [
+  "的的确确",
+  "是是非非",
+  "一点儿一点儿"
+];
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -41,6 +46,19 @@ export function normalizeDialogueInput(value: string): string {
     .replace(/[ \t]+/g, " ")
     .trim();
   if (!text) return "";
+  const protectedTokens = PROTECTED_REPEATED_EXPRESSIONS.map(
+    (expression, index) => ({
+      expression,
+      token: `\uE000${index}\uE001`
+    })
+  );
+  for (const entry of protectedTokens) {
+    text = text.replaceAll(entry.token, "");
+    text = text.replaceAll(
+      entry.expression,
+      entry.token
+    );
+  }
 
   for (const phrase of LEADING_REPEATABLE_PHRASES) {
     const escaped = escapeRegExp(phrase);
@@ -76,6 +94,9 @@ export function normalizeDialogueInput(value: string): string {
   while (previous !== text) {
     previous = text;
     text = text.replace(STUTTERED_SINGLE_CHARACTERS, "$1");
+  }
+  for (const entry of protectedTokens) {
+    text = text.replaceAll(entry.token, entry.expression);
   }
 
   return text

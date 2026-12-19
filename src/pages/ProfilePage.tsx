@@ -59,6 +59,7 @@ import {
   handleLongTermMemoryRequest,
   nextLongTermMemoryTimestamp,
   normalizeLongTermMemories,
+  normalizeLongTermMemoryTombstones,
   removeLongTermMemoryItem,
   updateLongTermMemoryItem
 } from "../lib/longTermMemory";
@@ -719,14 +720,24 @@ export function ProfilePage() {
 
   function saveAssistantMemories(
     items: NonNullable<AppPreferences["assistantMemories"]>,
-    message: string
+    message: string,
+    removedIds: string[] = []
   ) {
+    const timestamp = nextLongTermMemoryTimestamp(
+      preferences.assistantMemoryUpdatedAt
+    );
+    const tombstones = {
+      ...normalizeLongTermMemoryTombstones(
+        preferences.assistantMemoryTombstones
+      )
+    };
+    for (const id of removedIds) {
+      tombstones[id] = timestamp;
+    }
     updatePreferences({
       assistantMemories: normalizeLongTermMemories(items),
-      assistantMemoryUpdatedAt:
-        nextLongTermMemoryTimestamp(
-          preferences.assistantMemoryUpdatedAt
-        )
+      assistantMemoryUpdatedAt: timestamp,
+      assistantMemoryTombstones: tombstones
     });
     setToast(message);
   }
@@ -769,7 +780,8 @@ export function ProfilePage() {
     const next = updateLongTermMemoryItem(
       current,
       editingMemoryId,
-      editingMemoryText
+      editingMemoryText,
+      getAppLocale()
     );
     if (
       JSON.stringify(next) === JSON.stringify(current)
@@ -790,7 +802,8 @@ export function ProfilePage() {
         preferences.assistantMemories ?? [],
         id
       ),
-      "已删除这条长期记忆"
+      "已删除这条长期记忆",
+      [id]
     );
     if (editingMemoryId === id) {
       setEditingMemoryId("");
@@ -806,7 +819,13 @@ export function ProfilePage() {
     ) {
       return;
     }
-    saveAssistantMemories([], "已清空长期记忆");
+    saveAssistantMemories(
+      [],
+      "已清空长期记忆",
+      normalizeLongTermMemories(
+        preferences.assistantMemories
+      ).map((item) => item.id)
+    );
     setEditingMemoryId("");
     setEditingMemoryText("");
   }

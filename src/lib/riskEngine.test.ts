@@ -119,6 +119,24 @@ describe("riskEngine", () => {
     expect(result.riskCheck.involvedMedicationIds).toEqual([]);
   });
 
+  it("refuses to read another family member's private medication records", () => {
+    const chinese = answerWithRules(
+      "我老伴今天吃药了吗？",
+      [amlodipine, aspirin],
+      profile
+    );
+    expect(chinese.riskCheck.title).toContain("不能代查");
+    expect(chinese.message).not.toContain("苯磺酸氨氯地平片");
+
+    const english = answerWithRules(
+      "Has my wife taken her medicine today?",
+      [amlodipine, aspirin],
+      profile
+    );
+    expect(english.riskCheck.title).toContain("wife");
+    expect(english.riskCheck.involvedMedicationIds).toEqual([]);
+  });
+
   it("detects duplicate ingredients as medium risk", () => {
     const result = checkNewMedication(
       medication("氨氯地平口腔崩解片", "氨氯地平", ["氨氯地平"]),

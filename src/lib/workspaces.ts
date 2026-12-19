@@ -73,7 +73,10 @@ export function captureWorkspace(state: AppState): AccountWorkspace {
       ],
       assistantMemories: (
         state.preferences.assistantMemories ?? []
-      ).map((item) => ({ ...item }))
+      ).map((item) => ({ ...item })),
+      assistantMemoryTombstones: {
+        ...(state.preferences.assistantMemoryTombstones ?? {})
+      }
     },
     lastLocalSaveAt: state.lastLocalSaveAt,
     conversationDeletedAt: state.conversationDeletedAt,

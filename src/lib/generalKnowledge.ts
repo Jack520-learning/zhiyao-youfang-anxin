@@ -54,6 +54,21 @@ export function withGeneralKnowledgeNotice(text: string): string {
   return addGeneralKnowledgeNotice(text);
 }
 
+export function isHealthAdjacentQuestion(query: string): boolean {
+  const normalized = query
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  return /(睡眠|睡得好|睡不着|饮食|吃饭|空腹|喝茶|咖啡|喝水|运动|锻炼|减肥|体重|吸烟|戒烟|喝酒|饮酒|老人|孩子|孕妇|健康|身体|保健|养生|情绪|心情)/.test(
+    normalized
+  ) ||
+    /(sleep|diet|food|coffee|tea|exercise|weight|smok|alcohol|pregnan|elder|health|wellbeing)/.test(
+      normalized
+    ) ||
+    /(수면|잠|음식|커피|차|운동|체중|흡연|술|건강|임신|노인)/.test(
+      normalized
+    );
+}
+
 export function buildGeneralKnowledgeResponse(
   query: string,
   answerMode: "quick" | "safety" | "detailed" = "quick"

@@ -8,6 +8,23 @@ export interface DialogueSubjectContext {
 }
 
 const RELATION_LABELS: Array<[RegExp, string]> = [
+  [/\b(?:my\s+)?wife\b/i, "wife"],
+  [/\b(?:my\s+)?husband\b/i, "husband"],
+  [/\b(?:my\s+)?daughter\b/i, "daughter"],
+  [/\b(?:my\s+)?son\b/i, "son"],
+  [/\b(?:my\s+)?(?:mother|mum|mom)\b/i, "mother"],
+  [/\b(?:my\s+)?(?:father|dad)\b/i, "father"],
+  [/\b(?:my\s+)?(?:grandchild|grandson|granddaughter)\b/i, "grandchild"],
+  [/\b(?:my\s+)?family\s+member\b/i, "family member"],
+  [/\b(?:my\s+)?partner\b/i, "partner"],
+  [/(?:제|우리)\s*아내|아내(?:가|는|의)?/, "아내"],
+  [/(?:제|우리)\s*남편|남편(?:이|은|의)?/, "남편"],
+  [/(?:제|우리)\s*딸|딸(?:이|은|의)?/, "딸"],
+  [/(?:제|우리)\s*아들|아들(?:이|은|의)?/, "아들"],
+  [/(?:제|우리)\s*(?:어머니|엄마)|(?:어머니|엄마)(?:가|는|의)?/, "어머니"],
+  [/(?:제|우리)\s*(?:아버지|아빠)|(?:아버지|아빠)(?:가|는|의)?/, "아버지"],
+  [/(?:제|우리)\s*(?:손자|손녀)|(?:손자|손녀)(?:가|는|의)?/, "손주"],
+  [/(?:제|우리)\s*가족|가족(?:이|은|의)?/, "가족"],
   [/(?:我(?:的)?)?老伴(?:儿)?/, "老伴"],
   [/(?:我(?:的)?)?爱人/, "爱人"],
   [/(?:我(?:的)?)?丈夫/, "丈夫"],
@@ -26,11 +43,19 @@ const RELATION_LABELS: Array<[RegExp, string]> = [
 ];
 
 const SELF_REFERENCE =
-  /(?:我自己|本人|我现在|我目前|我也在|我的药|我的用药|给我自己|我自己的|我平时吃|我正在吃|我当前)/;
+  /(?:我自己|本人|我现在|我目前|我也在|我的药|我的用药|给我自己|我自己的|我平时吃|我正在吃|我当前|\bI\s+(?:am\s+currently|currently|take|also\s+take|usually\s+take|myself)\b|\bmy\s+(?:own|medicine|medication)\b|(?:저는|제가|내가)\s*(?:현재|지금|복용|먹)|제\s*약)/i;
 
 function hasOtherPronoun(text: string): boolean {
-  return /(?:^|[，,。！？\s])(?:他|她)(?:现在|最近|今天|平时|目前|吃|在吃|能不能|可以|有|的|身体|怎么|能|该|是|也|还|需要)/.test(
-    text
+  return (
+    /(?:^|[，,。！？\s])(?:他|她)(?:现在|最近|今天|平时|目前|吃|在吃|能不能|可以|有|的|身体|怎么|能|该|是|也|还|需要)/.test(
+      text
+    ) ||
+    /\b(?:he|she)\s+(?:is|has|takes|can|could|should|usually|currently|also|needs|wants|feels)\b/i.test(
+      text
+    ) ||
+    /(?:그|그녀|그분|그\s*사람)(?:가|는|이|은|도)?\s*(?:지금|현재|먹|복용|마실|할|있|없|어떻)/.test(
+      text
+    )
   );
 }
 
@@ -73,7 +98,11 @@ export function detectDialogueSubject(
       hasOtherReference: true
     };
   }
-  if (hasSelfReference || /(?:^|[，,。！？\s])我/.test(text)) {
+  if (
+    hasSelfReference ||
+    /(?:^|[，,。！？\s])我/.test(text) ||
+    /^(?:i|i'm|i am)\b/i.test(text)
+  ) {
     return {
       kind: "self",
       hasSelfReference: true,

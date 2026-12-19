@@ -205,6 +205,12 @@ describe("multilingual rule analysis", () => {
     expect(normalized).toContain("华法林");
     expect(normalized).toContain("阿司匹林");
     expect(normalized).toContain("一起吃");
+    expect(
+      localizeQueryForRuleAnalysis(
+        "Can my wife drink alcohol?",
+        "en-US"
+      )
+    ).toContain("喝酒");
   });
 
   it("maps Korean symptom and dose questions", () => {
@@ -220,5 +226,11 @@ describe("multilingual rule analysis", () => {
     );
     expect(dose).toContain("氨氯地平");
     expect(dose).toContain("怎么吃");
+    expect(
+      localizeQueryForRuleAnalysis(
+        "제 아내가 술을 마셔도 되나요?",
+        "ko-KR"
+      )
+    ).toContain("喝酒");
   });
 });

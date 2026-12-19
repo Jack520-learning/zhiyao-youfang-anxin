@@ -275,6 +275,7 @@ export interface AppPreferences {
   activeLearnedDialectId?: string;
   assistantMemories?: AssistantMemoryItem[];
   assistantMemoryUpdatedAt?: string;
+  assistantMemoryTombstones?: Record<string, string>;
 }
 
 export type AssistantMemoryKind =

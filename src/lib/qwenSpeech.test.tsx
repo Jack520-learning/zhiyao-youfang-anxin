@@ -315,4 +315,69 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     expect(results).toEqual(["下一句正常语音"]);
     await act(async () => root.unmount());
   });
+
+  it("does not let a delayed old recorder callback stop the next recording stream", async () => {
+    class DelayedMediaRecorder extends FakeMediaRecorder {
+      stop() {
+        this.state = "inactive";
+      }
+    }
+    Object.assign(window, {
+      MediaRecorder: DelayedMediaRecorder
+    });
+    const streams = [
+      { stopped: false },
+      { stopped: false }
+    ];
+    let streamIndex = 0;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          const index = streamIndex;
+          streamIndex += 1;
+          return {
+            getTracks: () => [
+              {
+                stop: () => {
+                  streams[index].stopped = true;
+                }
+              }
+            ]
+          };
+        }
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<Harness />));
+    const buttons = document.querySelectorAll("button");
+
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const oldRecorder =
+      FakeMediaRecorder.instances[0];
+    await act(async () => buttons[2].click());
+    expect(streams[0].stopped).toBe(true);
+
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(FakeMediaRecorder.instances).toHaveLength(2);
+    expect(document.querySelector("output")?.textContent).toBe(
+      "held"
+    );
+
+    await act(async () => {
+      oldRecorder.onstop?.();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(streams[1].stopped).toBe(false);
+    expect(document.querySelector("output")?.textContent).toBe(
+      "held"
+    );
+    await act(async () => root.unmount());
+  });
 });

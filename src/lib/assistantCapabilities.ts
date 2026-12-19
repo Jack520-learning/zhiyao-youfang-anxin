@@ -12,7 +12,11 @@ type CapabilityKey =
   | "emergencyCard"
   | "profile"
   | "family"
+  | "safety"
+  | "reminders"
   | "admin"
+  | "evaluation"
+  | "impact"
   | "voice"
   | "photo"
   | "chatMode"
@@ -110,6 +114,16 @@ function pageKeyFor(
       ["profilepage", "settingspage", "healthprofile", "myprofile"]
     ],
     [
+      "safety",
+      ["安全风险页面", "风险页面", "安全核对页面"],
+      ["safetypage", "riskpage", "safetyreview"]
+    ],
+    [
+      "reminders",
+      ["提醒页面", "漏服原因页面", "未服药页面"],
+      ["reminderpage", "misseddosepage", "doseconfirmationpage"]
+    ],
+    [
       "family",
       ["家属端", "家属页面"],
       ["familypage", "familyportal", "familyview"]
@@ -118,6 +132,16 @@ function pageKeyFor(
       "admin",
       ["后台管理端", "后台页面", "管理端", "后台管理"],
       ["adminpage", "adminportal", "managementpage"]
+    ],
+    [
+      "evaluation",
+      ["质量评估", "安全评估", "知识复核"],
+      ["evaluationpage", "qualityevaluation", "safetyevaluation"]
+    ],
+    [
+      "impact",
+      ["效果评估", "社会价值", "项目影响"],
+      ["impactpage", "impactevaluation", "outcomeevaluation"]
     ]
   ];
   for (const [key, chinese, latin] of pairs) {
@@ -140,7 +164,11 @@ function pageKeyFor(
     ["emergencyCard", ["응급카드", "복약응급카드"]],
     ["profile", ["내정보", "설정페이지", "건강정보", "건강기록"]],
     ["family", ["가족페이지", "가족화면"]],
-    ["admin", ["관리자페이지", "백오피스", "관리페이지"]]
+    ["safety", ["안전페이지", "위험페이지"]],
+    ["reminders", ["알림페이지", "미복용사유"]],
+    ["admin", ["관리자페이지", "백오피스", "관리페이지"]],
+    ["evaluation", ["품질평가", "안전평가"]],
+    ["impact", ["효과평가", "영향평가"]]
   ];
   for (const [key, needles] of koreanPairs) {
     if (includesAny(normalized, needles)) return key;
@@ -228,10 +256,30 @@ const COPY: Record<
     "en-US": "The Family Portal shows today's medication activity, missed-dose and high-risk alerts, discomfort and help requests, and visit summaries. Family members can reply, record handling results, and manage medicines, sharing scope, emergency contacts and permissions.",
     "ko-KR": "가족 페이지에서는 오늘 복약 동향, 미복용·고위험 알림, 불편과 도움 요청, 진료 요약을 확인합니다. 가족은 답장과 처리 결과를 기록하고 복약, 공유 범위, 긴급 연락처, 가족 권한을 관리할 수 있습니다."
   },
+  safety: {
+    "zh-CN": "安全风险页面集中显示需要家属核实的高风险用药、风险说明、核查依据和处置进度，可以标记已查看、正在联系或已处理。",
+    "en-US": "The Safety and Risk page collects high-risk medication checks that need family review, including reasons, evidence and handling status, with options to mark viewed, contacting or handled.",
+    "ko-KR": "안전·위험 페이지에서는 가족이 확인해야 하는 고위험 복약 점검, 사유, 근거, 처리 상태를 모아 보여주며 확인함, 연락 중, 처리 완료로 표시할 수 있습니다."
+  },
+  reminders: {
+    "zh-CN": "提醒页面用于确认某一次具体用药：可以选择已经服用、稍后提醒或没有服用，并记录忘记、药吃完、不适、医生要求暂停等原因。",
+    "en-US": "The Reminder page confirms one specific dose: mark it taken, remind later or not taken, and record reasons such as forgetting, running out, discomfort or a clinician's instruction to pause.",
+    "ko-KR": "알림 페이지에서는 특정 복약을 복용 완료, 나중에 알림, 미복용으로 확인하고 잊음, 약 소진, 불편, 의사가 중단하도록 한 경우 등의 사유를 기록합니다."
+  },
   admin: {
     "zh-CN": "后台管理端可以查看网站内容与运行状态、安全提醒、管理员审计和问题反馈，管理后台账号，并进入质量评估与效果评估页面。",
     "en-US": "The Admin Portal shows site content and runtime status, safety alerts, administrator audit logs and user feedback. It manages admin accounts and provides access to quality and impact evaluation.",
     "ko-KR": "관리자 페이지에서는 사이트 내용과 운영 상태, 안전 알림, 관리자 감사 기록, 사용자 의견을 확인합니다. 관리자 계정을 관리하고 품질 평가와 효과 평가로 이동할 수 있습니다."
+  },
+  evaluation: {
+    "zh-CN": "质量评估页面用于查看固定安全场景回归结果、模型对照实验、老人首次任务测试和知识库专业复核队列，帮助发现规则或回答中的问题。",
+    "en-US": "The Quality Evaluation page shows fixed safety-scenario regression results, model comparisons, older-adult first-task tests and the professional knowledge-review queue so rule or answer problems can be found.",
+    "ko-KR": "품질 평가 페이지에서는 고정 안전 시나리오 회귀 결과, 모델 비교 실험, 어르신 첫 과제 테스트, 지식 검토 대기열을 확인해 규칙이나 답변 문제를 찾습니다."
+  },
+  impact: {
+    "zh-CN": "效果评估页面说明项目解决的真实问题、解决方式、评估指标、服务模式和适用边界，用于判断实际价值而不夸大效果。",
+    "en-US": "The Impact Evaluation page explains the real problems addressed, solutions, evaluation measures, service model and limits so practical value can be reviewed without exaggeration.",
+    "ko-KR": "효과 평가 페이지에서는 해결한 실제 문제, 해결 방식, 평가 지표, 서비스 모델, 적용 한계를 설명해 실제 가치를 과장 없이 검토합니다."
   },
   voice: {
     "zh-CN": "点“转文字”说话，会把话变成文字放进输入框；点“不转文字”，会按您说的方言回答并朗读。点“连续语音对话”后可以一直说，停顿约 3 秒会自动发送；点“结束连续对话”就停止。",
