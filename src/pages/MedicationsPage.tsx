@@ -315,11 +315,7 @@ export function MedicationsPage() {
                   supplyStatus.remainingDoses === undefined) ? (
                   <button
                     type="button"
-                    className={`btn ${
-                      supplyStatus.level === "urgent"
-                        ? "btn-primary"
-                        : ""
-                    }`}
+                    className="btn btn-primary"
                     onClick={() =>
                       navigate(
                         `/medications/${medication.id}#update-supply`
