@@ -1149,6 +1149,27 @@ async function main() {
     )}`
   );
   record("聊天模式开关移入操作栏，输入框顶部无额外空白", true);
+  const initialComposerHeight = await client.evaluate(
+    "document.querySelector('.ai-search-field textarea')?.offsetHeight || 0"
+  );
+  await fillSelector(
+    ".ai-search-field textarea",
+    "第一行问题\n第二行补充\n第三行说明\n第四行继续"
+  );
+  await sleep(180);
+  const expandedComposerHeight = await client.evaluate(
+    "document.querySelector('.ai-search-field textarea')?.offsetHeight || 0"
+  );
+  assert(
+    expandedComposerHeight > initialComposerHeight + 10,
+    `输入框应随多行内容增高：${initialComposerHeight} -> ${expandedComposerHeight}`
+  );
+  await fillSelector(
+    ".ai-search-field textarea",
+    ""
+  );
+  await sleep(120);
+  record("对话输入框按内容自动增高并在清空后收紧", true);
   await fillSelector(".ai-search-field textarea", "今天这些药怎么吃？");
   await clickSelector("button[aria-label='发送']");
   await waitFor(

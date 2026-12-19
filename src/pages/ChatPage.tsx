@@ -938,6 +938,17 @@ export function ChatPage() {
   }, [view, activeConversationId]);
 
   useEffect(() => {
+    const inputElement = composerInputRef.current;
+    if (!inputElement) return;
+    inputElement.style.height = "auto";
+    const nextHeight = Math.min(
+      Math.max(inputElement.scrollHeight + 2, 48),
+      160
+    );
+    inputElement.style.height = `${nextHeight}px`;
+  }, [input, view, composerSkill, chatModeEnabled]);
+
+  useEffect(() => {
     if (
       activeConversationId &&
       (messages.length > 0 || activeConversation?.medicineContext) &&
