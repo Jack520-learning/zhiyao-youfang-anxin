@@ -2824,10 +2824,26 @@ export const useAppStore = create<AppStore>()(
             state.medicationChanges,
             snapshot.medicationChanges
           );
-          const familyReplies = mergeFamilyReplies(
+          const mergedFamilyReplies = mergeFamilyReplies(
             state.familyReplies,
             snapshot.familyReplies
           );
+          const currentFamilyAccount =
+            state.accounts.find(
+              (account) =>
+                account.id === state.sessionAccountId
+            );
+          const familyReplies =
+            state.role === "family"
+              ? mergedFamilyReplies.filter(
+                  (reply) =>
+                    reply.direction !==
+                      "elder-to-family" ||
+                    !reply.recipientAccountId ||
+                    reply.recipientAccountId ===
+                      currentFamilyAccount?.serverAccountId
+                )
+              : mergedFamilyReplies;
           const hasPendingLocalConversationChanges = Boolean(
             (state.conversationDeletedAt &&
               Date.parse(state.conversationDeletedAt) >=

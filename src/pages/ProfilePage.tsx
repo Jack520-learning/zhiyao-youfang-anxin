@@ -64,6 +64,7 @@ import {
   updateLongTermMemoryItem
 } from "../lib/longTermMemory";
 import { deviceLanguageLabel } from "../lib/deviceLocale";
+import { getLinkedFamilyCodes } from "../lib/workspaces";
 import {
   CHINESE_DIALECTS,
   dialectDisplayLabel,
@@ -134,6 +135,7 @@ export function ProfilePage() {
   const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
   const familyCode = useAppStore((state) => state.familyCode);
+  const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const profile = useAppStore((state) => state.profile);
   const preferences = useAppStore((state) => state.preferences);
@@ -184,6 +186,13 @@ export function ProfilePage() {
   const [medicalRecordProgress, setMedicalRecordProgress] = useState("");
   const [editingContacts, setEditingContacts] = useState(false);
   const [contactDraft, setContactDraft] = useState<EmergencyContact[]>(contacts);
+  const linkedFamilyAccounts = accounts.filter(
+    (account) =>
+      account.role === "family" &&
+      getLinkedFamilyCodes(account).includes(
+        familyCode.toUpperCase()
+      )
+  );
   const [healthDraft, setHealthDraft] = useState({
     name: profile.name,
     age: String(profile.age),
@@ -557,7 +566,15 @@ export function ProfilePage() {
     if (role === "admin") return;
     setNotificationState("loading");
     try {
-      const granted = await subscribeToPush(familyCode, role);
+      const currentAccount = accounts.find(
+        (account) =>
+          account.id === sessionAccountId
+      );
+      const granted = await subscribeToPush(
+        familyCode,
+        role,
+        currentAccount?.sessionToken
+      );
       updatePreferences({ notificationsEnabled: granted });
       setNotificationState(granted ? "granted" : "denied");
       setToast(
@@ -1253,6 +1270,47 @@ export function ProfilePage() {
                 <option value="caregiver">照护者</option>
                 <option value="emergency">紧急联系人</option>
               </select>
+              {contact.kind === "family" ? (
+                <select
+                  className="select"
+                  value={contact.linkedAccountId || ""}
+                  aria-label={tr(
+                    "绑定家属账号 {index}",
+                    { index: index + 1 }
+                  )}
+                  onChange={(event) =>
+                    setContactDraft((current) =>
+                      current.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? {
+                              ...item,
+                              linkedAccountId:
+                                event.target.value ||
+                                undefined
+                            }
+                          : item
+                      )
+                    )
+                  }
+                >
+                  <option value="">
+                    {tr("不绑定具体家属账号")}
+                  </option>
+                  {linkedFamilyAccounts.map((account) => (
+                    <option
+                      key={account.id}
+                      value={
+                        account.serverAccountId ||
+                        account.id
+                      }
+                    >
+                      {account.displayName || account.username}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span aria-hidden="true" />
+              )}
               <button
                 type="button"
                 className="icon-btn"

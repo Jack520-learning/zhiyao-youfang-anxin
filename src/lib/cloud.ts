@@ -144,10 +144,18 @@ export async function fetchFamilySnapshot(
 }
 
 export async function fetchFamilySnapshotState(
-  familyCode: string
+  familyCode: string,
+  token?: string
 ): Promise<FamilySnapshotState | null> {
   const response = await fetch(
-    `/api/family/${encodeURIComponent(familyCode.toUpperCase())}`
+    `/api/family/${encodeURIComponent(familyCode.toUpperCase())}`,
+    token
+      ? {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      : undefined
   );
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`读取失败：${response.status}`);
@@ -184,6 +192,7 @@ export async function updateFamilyEmergencyContacts(
 
 export async function sendFamilyMessageToElder(input: {
   familyCode: string;
+  token: string;
   senderName: string;
   message: string;
   kind?: "message" | "callback" | "refill-request";
@@ -197,7 +206,10 @@ export async function sendFamilyMessageToElder(input: {
     )}/messages`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${input.token}`
+      },
       body: JSON.stringify({
         senderName: input.senderName,
         message: input.message,
@@ -222,9 +234,12 @@ export async function sendFamilyMessageToElder(input: {
 
 export async function sendElderMessageToFamily(input: {
   familyCode: string;
+  token: string;
   id: string;
   senderName: string;
   recipientName: string;
+  recipientAccountId?: string;
+  recipientAccountName?: string;
   message: string;
   kind?: "message" | "callback" | "refill-request";
 }): Promise<FamilyReply> {
@@ -234,11 +249,16 @@ export async function sendElderMessageToFamily(input: {
     )}/messages`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${input.token}`
+      },
       body: JSON.stringify({
         id: input.id,
         senderName: input.senderName,
         recipientName: input.recipientName,
+        recipientAccountId: input.recipientAccountId,
+        recipientAccountName: input.recipientAccountName,
         message: input.message,
         kind: input.kind,
         direction: "elder-to-family"
@@ -257,7 +277,8 @@ export async function sendElderMessageToFamily(input: {
 
 export async function markFamilyMessagesReadRemote(
   familyCode: string,
-  ids: string[]
+  ids: string[],
+  token: string
 ): Promise<FamilyReply[]> {
   const response = await fetch(
     `/api/family/${encodeURIComponent(
@@ -265,7 +286,10 @@ export async function markFamilyMessagesReadRemote(
     )}/messages/read`,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
       body: JSON.stringify({ ids })
     }
   );
@@ -357,7 +381,8 @@ function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
 
 export async function subscribeToPush(
   familyCode: string,
-  role: "elder" | "family"
+  role: "elder" | "family",
+  token?: string
 ): Promise<boolean> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
   const permission = await Notification.requestPermission();
@@ -375,7 +400,12 @@ export async function subscribeToPush(
     }));
   const response = await fetch("/api/push/subscribe", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token
+        ? { Authorization: `Bearer ${token}` }
+        : {})
+    },
     body: JSON.stringify({
       familyCode: familyCode.toUpperCase(),
       role,

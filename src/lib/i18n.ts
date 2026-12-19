@@ -1062,6 +1062,42 @@ Object.assign(translations, {
     en: "Okay. The message was sent to {recipient}. They can reply from the family portal.",
     ko: "좋아요. {recipient}에게 메시지를 보냈습니다. 상대는 가족 페이지에서 답장할 수 있습니다."
   },
+  "绑定家属账号 {index}": {
+    en: "Linked family account {index}",
+    ko: "연결할 가족 계정 {index}"
+  },
+  "不绑定具体家属账号": {
+    en: "No specific family account",
+    ko: "특정 가족 계정 연결 안 함"
+  },
+  "这位家人还没有绑定家属账号，暂时不能定向发送。请先在家属端账号管理中完成绑定。": {
+    en: "This family member is not linked to a family account, so a private message cannot be sent yet. Link the account first.",
+    ko: "이 가족에게 연결된 가족 계정이 없어 비공개 메시지를 보낼 수 없습니다. 먼저 계정을 연결해 주세요."
+  },
+  "没有找到与{recipient}绑定的家属账号，暂时不能定向发送。请先在家属账号管理中完成绑定。": {
+    en: "No family account is linked to {recipient}, so a private message cannot be sent yet. Link the account first.",
+    ko: "{recipient}에게 연결된 가족 계정을 찾을 수 없어 비공개 메시지를 보낼 수 없습니다. 먼저 계정을 연결해 주세요."
+  },
+  "消息已保存在本机，联网并登录后会自动同步给{recipient}。": {
+    en: "The message is saved on this device and will sync to {recipient} after network and sign-in are available.",
+    ko: "메시지를 이 기기에 저장했습니다. 네트워크와 로그인이 가능해지면 {recipient}에게 자동으로 동기화됩니다."
+  },
+  "消息已保存在本机，网络恢复后会自动同步。": {
+    en: "The message is saved on this device and will sync when the network returns.",
+    ko: "메시지를 이 기기에 저장했습니다. 네트워크가 복구되면 자동으로 동기화됩니다."
+  },
+  "正在发送给{recipient}…": {
+    en: "Sending to {recipient}…",
+    ko: "{recipient}에게 보내는 중…"
+  },
+  "当前账号尚未登录，无法发送回复。": {
+    en: "This account is not signed in, so a reply cannot be sent.",
+    ko: "현재 계정이 로그인되지 않아 답장을 보낼 수 없습니다."
+  },
+  "当前账号尚未登录，无法同步已读状态。": {
+    en: "This account is not signed in, so read status cannot be synced.",
+    ko: "현재 계정이 로그인되지 않아 읽음 상태를 동기화할 수 없습니다."
+  },
   "如果正在胸痛、呼吸困难、意识不清或严重过敏，请立即拨打 120。": {
     en: "If you have chest pain, difficulty breathing, reduced consciousness, or a severe allergic reaction, call 120 immediately.",
     ko: "흉통, 호흡 곤란, 의식 저하 또는 심한 알레르기 반응이 있으면 즉시 120에 전화하세요."

@@ -15,6 +15,7 @@ import {
 import { createId } from "../lib/ids";
 import { tr } from "../lib/i18n";
 import { nowIso } from "../lib/time";
+import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type {
   FamilyReply
@@ -66,7 +67,51 @@ export function FamilyMessagesPanel() {
   const currentAccount = accounts.find(
     (account) => account.id === sessionAccountId
   );
-  const visibleReplies = replies.slice(0, 12);
+  const sessionToken = currentAccount?.sessionToken || "";
+  const linkedFamilyAccounts = accounts.filter(
+    (account) =>
+      account.role === "family" &&
+      getLinkedFamilyCodes(account).includes(
+        familyCode.toUpperCase()
+      )
+  );
+  const selectedContactAccount =
+    linkedFamilyAccounts.find((account) => {
+      if (
+        selectedContact?.linkedAccountId &&
+        (account.serverAccountId ===
+          selectedContact.linkedAccountId ||
+          account.id ===
+            selectedContact.linkedAccountId)
+      ) {
+        return true;
+      }
+      const contactName =
+        selectedContact?.name.trim().toLowerCase() || "";
+      return Boolean(
+        contactName &&
+          (account.displayName.trim().toLowerCase() ===
+            contactName ||
+            account.username.trim().toLowerCase() ===
+              contactName)
+      );
+    });
+  const visibleReplies = replies
+    .filter((reply) => {
+      if (
+        role !== "family" ||
+        reply.direction !== "elder-to-family" ||
+        !reply.recipientAccountId
+      ) {
+        return true;
+      }
+      return (
+        reply.recipientAccountId ===
+        (currentAccount?.serverAccountId ||
+          currentAccount?.id)
+      );
+    })
+    .slice(0, 12);
 
   useEffect(() => {
     if (
@@ -86,6 +131,17 @@ export function FamilyMessagesPanel() {
       setError(tr("还没有可联系的家人，请先让家属添加紧急联系人。"));
       return;
     }
+    if (
+      sessionToken &&
+      !selectedContactAccount
+    ) {
+      setError(
+        tr(
+          "这位家人还没有绑定家属账号，暂时不能定向发送。请先在家属端账号管理中完成绑定。"
+        )
+      );
+      return;
+    }
     const message = content.trim().slice(0, 500);
     if (!message) return;
     const replyId = createId("family-reply");
@@ -98,19 +154,44 @@ export function FamilyMessagesPanel() {
       sentBy: profile.name || tr("老人"),
       direction: "elder-to-family",
       recipientName: recipientLabel,
+      recipientAccountId:
+        selectedContactAccount?.serverAccountId ||
+        selectedContactAccount?.id,
+      recipientAccountName: selectedContact.name,
       kind: kind || "message"
     } as FamilyReply;
     addFamilyReply(reply);
-    void sendElderMessageToFamily({
-      familyCode,
-      id: reply.id,
-      senderName: reply.sentBy,
-      recipientName: recipientLabel,
-      message: reply.message,
-      kind: reply.kind
-    })
-      .then((saved) => addFamilyReply(saved))
-      .catch(() => undefined);
+    if (sessionToken) {
+      void sendElderMessageToFamily({
+        familyCode,
+        token: sessionToken,
+        id: reply.id,
+        senderName: reply.sentBy,
+        recipientName: recipientLabel,
+        recipientAccountId:
+          selectedContactAccount?.serverAccountId ||
+          selectedContactAccount?.id,
+        recipientAccountName: selectedContact.name,
+        message: reply.message,
+        kind: reply.kind
+      })
+        .then((saved) => {
+          addFamilyReply(saved);
+          setNotice(
+            tr(
+              "已发送给{recipient}，家属端会实时收到。",
+              { recipient: recipientLabel }
+            )
+          );
+        })
+        .catch(() => {
+          setNotice(
+            tr(
+              "消息已保存在本机，网络恢复后会自动同步。"
+            )
+          );
+        });
+    }
     if (kind === "callback" || kind === "refill-request") {
       const alert = {
         id: createId("family-request"),
@@ -137,21 +218,32 @@ export function FamilyMessagesPanel() {
     setDraft("");
     setError("");
     setNotice(
-      tr("已发送给{recipient}，家属端会实时收到。", {
-        recipient: recipientLabel
-      })
+      sessionToken
+        ? tr("正在发送给{recipient}…", {
+            recipient: recipientLabel
+          })
+        : tr(
+            "消息已保存在本机，网络恢复后会自动同步。"
+          )
     );
   }
 
   async function sendFamilyReply(content: string) {
     const message = content.trim().slice(0, 500);
     if (!message || busy) return;
+    if (!sessionToken) {
+      setError(
+        tr("当前账号尚未登录，无法发送回复。")
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const reply = await sendFamilyMessageToElder({
         familyCode,
+        token: sessionToken,
         senderName:
           currentAccount?.displayName || tr("家属"),
         message,
@@ -180,11 +272,18 @@ export function FamilyMessagesPanel() {
     if (!incoming.length) return;
     const ids = incoming.map((reply) => reply.id);
     if (!isElder) {
+      if (!sessionToken) {
+        setError(
+          tr("当前账号尚未登录，无法同步已读状态。")
+        );
+        return;
+      }
       setBusy(true);
       try {
         await markFamilyMessagesReadRemote(
           familyCode,
-          ids
+          ids,
+          sessionToken
         );
       } catch {
         setError(

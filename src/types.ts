@@ -201,6 +201,7 @@ export interface EmergencyContact {
   relation: string;
   phone: string;
   kind: "family" | "caregiver" | "emergency";
+  linkedAccountId?: string;
 }
 
 export interface ConsentSettings {
@@ -376,6 +377,8 @@ export interface FamilyReply {
   sentBy: string;
   direction?: "family-to-elder" | "elder-to-family";
   recipientName?: string;
+  recipientAccountId?: string;
+  recipientAccountName?: string;
   kind?: "message" | "callback" | "refill-request";
   replyToId?: string;
   readAt?: string;

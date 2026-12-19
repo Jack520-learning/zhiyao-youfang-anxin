@@ -91,6 +91,9 @@ function messageOperation(
     recipientName: contact.name,
     recipientLabel:
       contact.relation || contact.name,
+    ...(contact.linkedAccountId
+      ? { recipientAccountId: contact.linkedAccountId }
+      : {}),
     message,
     kind,
     stage: "confirm"

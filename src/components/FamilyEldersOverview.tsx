@@ -66,7 +66,10 @@ export function FamilyEldersOverview() {
       )
     );
     for (const code of codes) {
-      void fetchFamilySnapshotState(code)
+      void fetchFamilySnapshotState(
+        code,
+        account?.sessionToken
+      )
         .then((result) => {
           if (cancelled) return;
           const snapshot = result?.snapshot;

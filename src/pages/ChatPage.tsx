@@ -1626,21 +1626,44 @@ export function ChatPage() {
         sentBy: state.profile.name || "老人",
         direction: "elder-to-family",
         recipientName: operation.recipientLabel,
+        recipientAccountId:
+          operation.recipientAccountId,
+        recipientAccountName:
+          operation.recipientName,
         kind: operation.kind
       });
-      void sendElderMessageToFamily({
-        familyCode: state.familyCode,
-        id: replyId,
-        senderName:
-          state.profile.name || "老人",
-        recipientName: operation.recipientLabel,
-        message: outboundMessage,
-        kind: operation.kind
-      })
-        .then((saved) =>
-          state.addFamilyReply(saved)
-        )
-        .catch(() => undefined);
+      const currentAccount = state.accounts.find(
+        (account) =>
+          account.id === state.sessionAccountId
+      );
+      const canSendRealtime = Boolean(
+        currentAccount?.sessionToken &&
+          operation.recipientAccountId &&
+          navigator.onLine
+      );
+      if (
+        currentAccount?.sessionToken &&
+        operation.recipientAccountId
+      ) {
+        void sendElderMessageToFamily({
+          familyCode: state.familyCode,
+          token: currentAccount.sessionToken,
+          id: replyId,
+          senderName:
+            state.profile.name || "老人",
+          recipientName: operation.recipientLabel,
+          recipientAccountId:
+            operation.recipientAccountId,
+          recipientAccountName:
+            operation.recipientName,
+          message: outboundMessage,
+          kind: operation.kind
+        })
+          .then((saved) =>
+            state.addFamilyReply(saved)
+          )
+          .catch(() => undefined);
+      }
       if (
         operation.kind === "callback" ||
         operation.kind === "refill-request"
@@ -1672,11 +1695,13 @@ export function ChatPage() {
       }
       return {
         responseKey:
-          operation.kind === "callback"
-            ? "好的，已经请{recipient}尽快给您回电话，家属端会马上收到。"
-            : operation.kind === "refill-request"
-              ? "好的，已经把开药或取药请求发给{recipient}，家属端会马上收到。"
-              : "好的，已经给{recipient}发送留言。对方看到后可以在家属端回复您。",
+          !canSendRealtime
+            ? "消息已保存在本机，联网并登录后会自动同步给{recipient}。"
+            : operation.kind === "callback"
+              ? "好的，已经请{recipient}尽快给您回电话，家属端会马上收到。"
+              : operation.kind === "refill-request"
+                ? "好的，已经把开药或取药请求发给{recipient}，家属端会马上收到。"
+                : "好的，已经给{recipient}发送留言。对方看到后可以在家属端回复您。",
         values: {
           recipient: operation.recipientLabel
         }
@@ -2373,11 +2398,61 @@ export function ChatPage() {
           responseKey: familyCommand.responseKey
         };
       } else if (familyCommand?.kind === "operation") {
-        pendingGuidedOperationRef.current =
-          familyCommand.operation;
-        guidedReply = guidedOperationPrompt(
-          familyCommand.operation
+        const familyState = useAppStore.getState();
+        const senderAccount = familyState.accounts.find(
+          (account) =>
+            account.id === familyState.sessionAccountId
         );
+        let operation = familyCommand.operation;
+        if (senderAccount?.sessionToken) {
+          const targetAccount =
+            familyState.accounts.find(
+              (account) =>
+                account.role === "family" &&
+                account.linkedFamilyCodes.includes(
+                  familyState.familyCode.toUpperCase()
+                ) &&
+                (account.serverAccountId ===
+                  operation.recipientAccountId ||
+                  account.id ===
+                    operation.recipientAccountId ||
+                  account.displayName
+                    .trim()
+                    .toLowerCase() ===
+                    operation.recipientName
+                      .trim()
+                      .toLowerCase() ||
+                  account.username
+                    .trim()
+                    .toLowerCase() ===
+                    operation.recipientName
+                      .trim()
+                      .toLowerCase())
+            );
+          if (!targetAccount) {
+            guidedReply = {
+              responseKey:
+                "没有找到与{recipient}绑定的家属账号，暂时不能定向发送。请先在家属账号管理中完成绑定。",
+              values: {
+                recipient: operation.recipientLabel
+              }
+            };
+          } else {
+            operation = {
+              ...operation,
+              recipientAccountId:
+                targetAccount.serverAccountId ||
+                targetAccount.id
+            };
+          }
+        }
+        if (!guidedReply) {
+          pendingGuidedOperationRef.current =
+            operation;
+          guidedReply = guidedOperationPrompt(
+            operation
+          );
+        }
       } else {
         const guidedOperation = parseGuidedOperation(clean);
         if (guidedOperation) {

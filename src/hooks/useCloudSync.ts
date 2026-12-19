@@ -182,6 +182,7 @@ export function useCloudSync() {
     if (
       !hydrated ||
       !sessionAccountId ||
+      !sessionToken ||
       !familyCode ||
       role === "admin"
     ) {
@@ -192,7 +193,10 @@ export function useCloudSync() {
 
     async function bootstrapSync() {
       try {
-        const existing = await fetchFamilySnapshotState(familyCode);
+        const existing = await fetchFamilySnapshotState(
+          familyCode,
+          sessionToken
+        );
         if (existing) {
           const remoteFingerprint = cloudSnapshotFingerprint(
             existing.snapshot
@@ -221,12 +225,25 @@ export function useCloudSync() {
       }
     }
     void bootstrapSync();
-  }, [hydrated, sessionAccountId, familyCode, role, connectionTick]);
+  }, [
+    hydrated,
+    sessionAccountId,
+    sessionToken,
+    familyCode,
+    role,
+    connectionTick
+  ]);
 
   // The elder device is the writer. Debouncing prevents one request for every
   // keystroke or short-lived status change.
   useEffect(() => {
-    if (!hydrated || !sessionAccountId || !familyCode || role !== "elder") {
+    if (
+      !hydrated ||
+      !sessionAccountId ||
+      !sessionToken ||
+      !familyCode ||
+      role !== "elder"
+    ) {
       return;
     }
     if (isChatGenerationActive()) return;
@@ -394,7 +411,10 @@ export function useCloudSync() {
     async function loadElderSnapshot() {
       if (isChatGenerationActive()) return;
       try {
-        const remote = await fetchFamilySnapshotState(familyCode);
+        const remote = await fetchFamilySnapshotState(
+          familyCode,
+          sessionToken
+        );
         const snapshot = remote?.snapshot;
         if (
           cancelled ||
@@ -453,13 +473,26 @@ export function useCloudSync() {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [hydrated, sessionAccountId, role, familyCode, connectionTick]);
+  }, [
+    hydrated,
+    sessionAccountId,
+    sessionToken,
+    role,
+    familyCode,
+    connectionTick
+  ]);
 
   // The family device is a reader. Polling depends only on the connection and
   // family code; merging snapshots must not restart the interval or make the
   // sync labels alternate on every poll.
   useEffect(() => {
-    if (!hydrated || !sessionAccountId || !familyCode || role !== "family") {
+    if (
+      !hydrated ||
+      !sessionAccountId ||
+      !sessionToken ||
+      !familyCode ||
+      role !== "family"
+    ) {
       lastFamilyUpdateRef.current = "";
       return;
     }
@@ -474,7 +507,10 @@ export function useCloudSync() {
         return;
       }
       try {
-        const remote = await fetchFamilySnapshotState(familyCode);
+        const remote = await fetchFamilySnapshotState(
+          familyCode,
+          sessionToken
+        );
         const snapshot = remote?.snapshot;
         if (cancelled) return;
         if (!remote || !snapshot) {
@@ -521,7 +557,14 @@ export function useCloudSync() {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [hydrated, sessionAccountId, role, familyCode, connectionTick]);
+  }, [
+    hydrated,
+    sessionAccountId,
+    sessionToken,
+    role,
+    familyCode,
+    connectionTick
+  ]);
 
   return status;
 }

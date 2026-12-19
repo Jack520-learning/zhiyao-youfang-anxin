@@ -247,9 +247,14 @@ export function AuthGate() {
           const permission = await Notification.requestPermission();
           if (permission === "granted") {
             const state = useAppStore.getState();
+            const currentAccount = state.accounts.find(
+              (account) =>
+                account.id === state.sessionAccountId
+            );
             const enabled = await subscribeToPush(
               state.familyCode,
-              role
+              role,
+              currentAccount?.sessionToken
             );
             state.updatePreferences({
               notificationsEnabled: enabled

@@ -28,6 +28,7 @@ export type GuidedOperation =
       type: "send-family-message";
       recipientName: string;
       recipientLabel: string;
+      recipientAccountId?: string;
       message: string;
       kind: "message" | "callback" | "refill-request";
       stage: "confirm";

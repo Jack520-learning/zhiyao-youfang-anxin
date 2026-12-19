@@ -52,6 +52,9 @@ export function useQwenSpeechRecognition(
   const optionsRef = useRef(options);
   const activeSessionRef =
     useRef<ActiveSpeechSession | null>(null);
+  const processingSessionsRef = useRef<
+    Set<ActiveSpeechSession>
+  >(new Set());
   const holdingRef = useRef(false);
   const sessionVersionRef = useRef(0);
   const [listening, setListening] = useState(false);
@@ -91,20 +94,26 @@ export function useQwenSpeechRecognition(
       holdingRef.current = false;
       const session = activeSessionRef.current;
       activeSessionRef.current = null;
-      if (!session) return;
-      session.abortController?.abort();
-      session.cleanup?.();
-      session.cleanup = undefined;
-      try {
-        if (session.recorder.state === "recording") {
-          session.recorder.stop();
+      const sessions = new Set<
+        ActiveSpeechSession
+      >(processingSessionsRef.current);
+      if (session) sessions.add(session);
+      processingSessionsRef.current.clear();
+      for (const active of sessions) {
+        active.abortController?.abort();
+        active.cleanup?.();
+        active.cleanup = undefined;
+        try {
+          if (active.recorder.state === "recording") {
+            active.recorder.stop();
+          }
+        } catch {
+          // The recorder may already have stopped during unmount.
         }
-      } catch {
-        // The recorder may already have stopped during unmount.
+        active.stream
+          .getTracks()
+          .forEach((track) => track.stop());
       }
-      session.stream
-        .getTracks()
-        .forEach((track) => track.stop());
     };
   }, []);
 
@@ -198,6 +207,7 @@ export function useQwenSpeechRecognition(
         setInterim(`${tr("正在识别语音")}…`);
         const abortController = new AbortController();
         session.abortController = abortController;
+        processingSessionsRef.current.add(session);
         try {
           const audioDataUrl = await blobToDataUrl(blob);
           if (
@@ -260,6 +270,7 @@ export function useQwenSpeechRecognition(
           if (session.abortController === abortController) {
             session.abortController = undefined;
           }
+          processingSessionsRef.current.delete(session);
           if (sessionVersion === sessionVersionRef.current) {
             setProcessing(false);
             setInterim("");
@@ -390,19 +401,24 @@ export function useQwenSpeechRecognition(
     holdingRef.current = false;
     const session = activeSessionRef.current;
     activeSessionRef.current = null;
-    if (session) {
-      session.abortController?.abort();
-      session.abortController = undefined;
-      session.cleanup?.();
-      session.cleanup = undefined;
+    const sessions = new Set<ActiveSpeechSession>(
+      processingSessionsRef.current
+    );
+    if (session) sessions.add(session);
+    processingSessionsRef.current.clear();
+    for (const active of sessions) {
+      active.abortController?.abort();
+      active.abortController = undefined;
+      active.cleanup?.();
+      active.cleanup = undefined;
       try {
-        if (session.recorder.state === "recording") {
-          session.recorder.stop();
+        if (active.recorder.state === "recording") {
+          active.recorder.stop();
         }
       } catch {
         // Recorder shutdown errors do not need to interrupt the next recording.
       }
-      session.stream
+      active.stream
         .getTracks()
         .forEach((track) => track.stop());
     }

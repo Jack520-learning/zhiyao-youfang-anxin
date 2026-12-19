@@ -5414,6 +5414,7 @@ const server = createServer(async (request, response) => {
 
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       const body = await readJson(request);
+      const { account } = authenticatedAccount(request);
       const familyCode = sanitizeFamilyCode(body.familyCode);
       if (!familyCode || !body.subscription?.endpoint) {
         return json(response, 400, { error: "缺少家庭码或推送订阅" });
@@ -5427,6 +5428,7 @@ const server = createServer(async (request, response) => {
       );
       family.subscriptions.push({
         role: body.role === "family" ? "family" : "elder",
+        accountId: account?.id,
         subscription: body.subscription,
         locale: normalizeSpeechLocale(body.locale),
         chineseDialect: normalizeSpeechDialect(body.chineseDialect),
@@ -5620,6 +5622,11 @@ const server = createServer(async (request, response) => {
         type: "update",
         revision: family.revision || 0,
         familyCode
+      });
+      broadcastAdmin({
+        type: "family-interaction-updated",
+        familyCode,
+        revision: family.revision || 0
       });
       return json(response, 200, { ok: true, alert });
     }
@@ -5940,6 +5947,25 @@ const server = createServer(async (request, response) => {
         });
       }
       if (isMessageCreate) {
+        const { account } = authenticatedAccount(request);
+        if (!account) {
+          return json(response, 401, {
+            error: "请先登录后再发送家庭消息"
+          });
+        }
+        if (!accountCodes(account).includes(familyCode)) {
+          return json(response, 403, {
+            error: "当前账号未绑定这个家庭"
+          });
+        }
+        if (
+          account.role !== "elder" &&
+          account.role !== "family"
+        ) {
+          return json(response, 403, {
+            error: "当前账号不能发送家庭消息"
+          });
+        }
         if (!family?.snapshot) {
           return json(response, 404, { error: "未找到家庭" });
         }
@@ -5954,9 +5980,49 @@ const server = createServer(async (request, response) => {
         }
         const now = new Date().toISOString();
         const direction =
-          body.direction === "elder-to-family"
+          account.role === "elder"
             ? "elder-to-family"
             : "family-to-elder";
+        let recipientAccount;
+        if (direction === "elder-to-family") {
+          const linkedFamilyAccounts = Object.values(
+            database.accounts
+          ).filter(
+            (candidate) =>
+              candidate.role === "family" &&
+              accountsShareFamily(account, candidate)
+          );
+          const requestedAccountId = String(
+            body.recipientAccountId || ""
+          );
+          const requestedAccountName = String(
+            body.recipientAccountName || ""
+          )
+            .trim()
+            .toLowerCase();
+          recipientAccount = linkedFamilyAccounts.find(
+            (candidate) =>
+              (requestedAccountId &&
+                candidate.id === requestedAccountId) ||
+              (requestedAccountName &&
+                [
+                  candidate.displayName,
+                  candidate.username
+                ].some(
+                  (name) =>
+                    String(name || "")
+                      .trim()
+                      .toLowerCase() ===
+                    requestedAccountName
+                ))
+          );
+          if (!recipientAccount) {
+            return json(response, 400, {
+              error:
+                "未找到已绑定并可定向发送的家属账号"
+            });
+          }
+        }
         const requestedId = String(body.id || "");
         const replyId = /^[a-zA-Z0-9_-]{8,80}$/.test(requestedId)
           ? requestedId
@@ -5980,21 +6046,22 @@ const server = createServer(async (request, response) => {
           message,
           createdAt: now,
           sentBy: String(
-            body.senderName ||
-              (direction === "elder-to-family"
-                ? family.snapshot.elderName
-                : "家属")
-          )
-            .trim()
-            .slice(0, 30),
+            account.displayName ||
+              account.username ||
+              "用户"
+          ).slice(0, 30),
           direction,
           recipientName:
-            typeof body.recipientName === "string" &&
-            body.recipientName.trim()
-              ? body.recipientName.trim().slice(0, 30)
-              : direction === "elder-to-family"
-                ? "家属"
-                : "老人",
+            direction === "elder-to-family"
+              ? recipientAccount?.displayName ||
+                recipientAccount?.username ||
+                "家属"
+              : "老人",
+          recipientAccountId:
+            recipientAccount?.id,
+          recipientAccountName:
+            recipientAccount?.displayName ||
+            recipientAccount?.username,
           kind: ["message", "callback", "refill-request"].includes(
             body.kind
           )
@@ -6020,7 +6087,13 @@ const server = createServer(async (request, response) => {
             : "elder";
         const subscriptions = family.subscriptions || [];
         for (const record of subscriptions.filter(
-          (item) => item.role === targetRole
+          (item) =>
+            item.role === targetRole &&
+            (direction !== "elder-to-family" ||
+              !reply.recipientAccountId ||
+              !item.accountId ||
+              item.accountId ===
+                reply.recipientAccountId)
         )) {
           const copy =
             direction === "elder-to-family"
@@ -6068,6 +6141,11 @@ const server = createServer(async (request, response) => {
           revision: family.revision,
           familyCode
         });
+        broadcastAdmin({
+          type: "family-interaction-updated",
+          familyCode,
+          revision: family.revision
+        });
         return json(response, 200, {
           ok: true,
           reply,
@@ -6075,6 +6153,20 @@ const server = createServer(async (request, response) => {
         });
       }
       if (isMessagesRead) {
+        const { account } = authenticatedAccount(request);
+        if (!account) {
+          return json(response, 401, {
+            error: "请先登录后再同步已读状态"
+          });
+        }
+        if (
+          !accountCodes(account).includes(familyCode) ||
+          account.role !== "family"
+        ) {
+          return json(response, 403, {
+            error: "当前账号不能更新家庭消息已读状态"
+          });
+        }
         if (!family?.snapshot) {
           return json(response, 404, { error: "未找到家庭" });
         }
@@ -6094,6 +6186,8 @@ const server = createServer(async (request, response) => {
           if (
             reply.direction !== "elder-to-family" ||
             reply.readAt ||
+            (reply.recipientAccountId &&
+              reply.recipientAccountId !== account.id) ||
             (ids.size && !ids.has(reply.id))
           ) {
             return reply;
@@ -6110,11 +6204,23 @@ const server = createServer(async (request, response) => {
             revision: family.revision,
             familyCode
           });
+          broadcastAdmin({
+            type: "family-interaction-updated",
+            familyCode,
+            revision: family.revision
+          });
         }
         return json(response, 200, {
           ok: true,
           changed,
-          familyReplies: family.snapshot.familyReplies,
+          familyReplies: (
+            family.snapshot.familyReplies || []
+          ).filter(
+            (reply) =>
+              reply.direction !== "elder-to-family" ||
+              !reply.recipientAccountId ||
+              reply.recipientAccountId === account.id
+          ),
           revision: family.revision || 0
         });
       }
@@ -6243,7 +6349,12 @@ const server = createServer(async (request, response) => {
             phone: String(item.phone || "").slice(0, 30),
             kind: ["family", "caregiver", "emergency"].includes(item.kind)
               ? item.kind
-              : "family"
+              : "family",
+            linkedAccountId:
+              typeof item.linkedAccountId === "string" &&
+              item.linkedAccountId.trim()
+                ? item.linkedAccountId.trim().slice(0, 80)
+                : undefined
           }))
           .filter((item) => item.name && item.phone);
         family.snapshot.updatedAt = new Date().toISOString();
@@ -6262,12 +6373,35 @@ const server = createServer(async (request, response) => {
       }
       if (request.method === "GET") {
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
+        const { account } = authenticatedAccount(request);
+        const canSeeAllReplies =
+          Boolean(account) &&
+          account.role === "elder" &&
+          accountCodes(account).includes(familyCode);
+        const familyReplies = (
+          family.snapshot.familyReplies || []
+        ).filter((reply) => {
+          if (
+            reply.direction !== "elder-to-family" ||
+            canSeeAllReplies ||
+            !reply.recipientAccountId
+          ) {
+            return true;
+          }
+          return (
+            Boolean(account) &&
+            account.role === "family" &&
+            accountCodes(account).includes(familyCode) &&
+            reply.recipientAccountId === account.id
+          );
+        });
         response.setHeader(
           "X-Cloud-Revision",
           String(family.revision || 0)
         );
         return json(response, 200, {
           ...family.snapshot,
+          familyReplies,
           riskChecks: mergeRiskChecks(
             family.snapshot.riskChecks || [],
             riskChecksFromSnapshot(family.snapshot)

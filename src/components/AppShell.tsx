@@ -264,7 +264,11 @@ export function AppShell() {
       return;
     }
     const timer = window.setTimeout(() => {
-      void subscribeToPush(familyCode, role).catch(() => undefined);
+      void subscribeToPush(
+        familyCode,
+        role,
+        account?.sessionToken
+      ).catch(() => undefined);
     }, 500);
     return () => window.clearTimeout(timer);
   }, [
@@ -274,7 +278,8 @@ export function AppShell() {
     preferences.notificationsEnabled,
     preferences.locale,
     preferences.chineseDialect,
-    preferences.customDialectName
+    preferences.customDialectName,
+    account?.sessionToken
   ]);
 
   if (!hydrated) {

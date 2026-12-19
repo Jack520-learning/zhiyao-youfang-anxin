@@ -256,11 +256,16 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     FakeMediaRecorder.emitAudio = true;
     const results: string[] = [];
     let resolveRequest: ((response: Response) => void) | undefined;
+    let requestSignal: AbortSignal | undefined;
     const fetchMock = vi.fn(
-      () =>
+      (_url: string, init?: RequestInit) => {
+        requestSignal = init?.signal || undefined;
+        return (
         new Promise<Response>((resolve) => {
           resolveRequest = resolve;
         })
+        );
+      }
     );
     vi.stubGlobal("fetch", fetchMock);
     const root = createRoot(document.getElementById("root")!);
@@ -294,6 +299,7 @@ describe("useQwenSpeechRecognition hold behavior", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(results).toEqual([]);
+    expect(requestSignal?.aborted).toBe(true);
 
     vi.stubGlobal(
       "fetch",

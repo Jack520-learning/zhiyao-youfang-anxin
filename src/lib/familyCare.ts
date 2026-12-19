@@ -66,6 +66,14 @@ export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
       recipientName: reply.recipientName
         ? String(reply.recipientName).trim().slice(0, 30)
         : undefined,
+      recipientAccountId: reply.recipientAccountId
+        ? String(reply.recipientAccountId).slice(0, 80)
+        : undefined,
+      recipientAccountName: reply.recipientAccountName
+        ? String(reply.recipientAccountName)
+            .trim()
+            .slice(0, 30)
+        : undefined,
       kind:
         reply.kind === "callback" ||
         reply.kind === "refill-request"

@@ -27,6 +27,34 @@ function setTextarea(
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const createdAt = "2026-12-19T08:00:00.000Z";
+const elderAccount = {
+  id: "elder-local",
+  username: "elder",
+  displayName: "李阿姨",
+  role: "elder" as const,
+  familyCode: "FAMILY1",
+  linkedFamilyCodes: ["FAMILY1"],
+  serverAccountId: "elder-server",
+  sessionToken: "elder-token",
+  passwordHash: "",
+  passwordSalt: "",
+  createdAt
+};
+const daughterAccount = {
+  id: "daughter-local",
+  username: "daughter",
+  displayName: "小梅",
+  role: "family" as const,
+  familyCode: "FAMILY1",
+  linkedFamilyCodes: ["FAMILY1"],
+  serverAccountId: "daughter-server",
+  sessionToken: "daughter-token",
+  passwordHash: "",
+  passwordSalt: "",
+  createdAt
+};
+
 describe("FamilyMessagesPanel", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -43,16 +71,51 @@ describe("FamilyMessagesPanel", () => {
     useAppStore.setState({
       ...initial,
       hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: elderAccount.id,
       emergencyContacts: [
         {
           id: "contact-daughter",
           name: "小梅",
           relation: "女儿",
           phone: "13800000001",
-          kind: "family"
+          kind: "family",
+          linkedAccountId: "daughter-server"
         }
       ]
     });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(
+          String(init?.body || "{}")
+        ) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            reply: {
+              id: body.id,
+              message: body.message,
+              createdAt,
+              sentBy: body.senderName,
+              direction: body.direction,
+              recipientName: body.recipientName,
+              recipientAccountId:
+                body.recipientAccountId,
+              recipientAccountName:
+                body.recipientAccountName,
+              kind: body.kind
+            }
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json"
+            }
+          }
+        );
+      })
+    );
     const root = createRoot(document.getElementById("root")!);
     await act(async () => root.render(<FamilyMessagesPanel />));
     const textarea =
@@ -67,6 +130,7 @@ describe("FamilyMessagesPanel", () => {
     ).find((button) => button.textContent?.includes("发送消息"));
     await act(async () => {
       sendButton?.click();
+      await Promise.resolve();
       await Promise.resolve();
     });
 
@@ -91,13 +155,16 @@ describe("FamilyMessagesPanel", () => {
     useAppStore.setState({
       ...initial,
       hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: elderAccount.id,
       emergencyContacts: [
         {
           id: "contact-daughter",
           name: "小梅",
           relation: "女儿",
           phone: "13800000001",
-          kind: "family"
+          kind: "family",
+          linkedAccountId: "daughter-server"
         }
       ]
     });
@@ -142,7 +209,9 @@ describe("FamilyMessagesPanel", () => {
     });
     useAppStore.setState({
       ...initial,
-      hydrated: true
+      hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: daughterAccount.id
     });
     const reply = {
       id: "family-reply-server",
