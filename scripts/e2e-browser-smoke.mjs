@@ -472,7 +472,7 @@ async function sendChat(text, timeout = 30000) {
   );
   return client.evaluate(`(() => {
     const messages = [...document.querySelectorAll(".message.assistant:not(.streaming)")];
-    return messages[messages.length - 1]?.innerText || "";
+    return messages[messages.length - 1]?.querySelector(".message-bubble")?.innerText || "";
   })()`);
 }
 
@@ -1259,6 +1259,60 @@ async function main() {
   );
   await sleep(120);
   record("对话输入框按内容自动增高并在清空后收紧", true);
+  const chooseAnswerMode = async (label) => {
+    await clickSelector(".ai-skill-trigger");
+    await waitFor(
+      "document.querySelector('.ai-skill-menu') !== null",
+      3000
+    );
+    await clickText(
+      label,
+      ".ai-skill-menu button"
+    );
+    await waitFor(
+      `document.querySelector('.ai-skill-trigger')?.innerText.includes(${JSON.stringify(
+        label
+      )})`,
+      4000
+    );
+  };
+  const modeQuestion =
+    "漏服了一次苯磺酸氨氯地平片怎么办";
+  await chooseAnswerMode("快速回答");
+  const quickModeAnswer = await sendChat(modeQuestion);
+  await chooseAnswerMode("详细解释");
+  const detailedModeAnswer = await sendChat(modeQuestion);
+  await chooseAnswerMode("安全问药");
+  const safetyModeAnswer = await sendChat(modeQuestion);
+  assert(
+    quickModeAnswer.length > 8 &&
+      !quickModeAnswer.includes("###") &&
+      !quickModeAnswer.includes("原因与判断依据"),
+    `快速回答应保持一段简短结论：${quickModeAnswer}`
+  );
+  assert(
+    detailedModeAnswer.length > 180 &&
+      detailedModeAnswer.length >
+        quickModeAnswer.length + 60 &&
+      /(医生|药师|120)/.test(
+        detailedModeAnswer
+      ),
+    `详细解释应包含原因与求助条件：${detailedModeAnswer}`
+  );
+  assert(
+    /(注意|不要|核对|风险|医生|120)/.test(
+      safetyModeAnswer
+    ) &&
+      safetyModeAnswer.length >
+        quickModeAnswer.length &&
+      new Set([
+        quickModeAnswer,
+        safetyModeAnswer,
+        detailedModeAnswer
+      ]).size === 3,
+    `安全问药应突出风险边界与行动：${safetyModeAnswer}`
+  );
+  record("安全问药、快速回答、详细解释三种模式均准确生效", true);
   await fillSelector(".ai-search-field textarea", "今天这些药怎么吃？");
   await clickSelector("button[aria-label='发送']");
   await waitFor(
@@ -1279,8 +1333,11 @@ async function main() {
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
   assert(
     thirdPartyFollowUp.includes("老伴") &&
-      thirdPartyFollowUp.includes("不能套用"),
-    "继承的老伴主体必须继续进入安全隔离"
+      /(不建议|不要|不宜|避免).{0,10}(饮酒|喝酒)|不能.{0,8}饮酒/.test(
+        thirdPartyFollowUp
+      ) &&
+      !thirdPartyFollowUp.includes("苯磺酸氨氯地平片"),
+    `继承的老伴主体必须继续进入安全隔离：${thirdPartyFollowUp}`
   );
   record("问药识药继承人物主体并隔离老人本人档案", true);
 

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../data/seed";
+import type { ServerAccount } from "../lib/accountApi";
 import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
 import { createBlankWorkspace } from "../lib/workspaces";
+import type { LocalAccount } from "../types";
 import { useAppStore } from "./useAppStore";
 
 vi.mock("idb-keyval", () => ({
@@ -922,5 +924,53 @@ describe("grouped conversations", () => {
           conversation.id === "ungrouped-untouched"
       )?.groupId
     ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
+  });
+
+  it("removes stale server-backed admin accounts after syncing with the server", () => {
+    const createdAt = "2026-12-19T08:00:00.000Z";
+    const current: LocalAccount = {
+      id: "local-manage",
+      username: "manage",
+      displayName: "管理员",
+      role: "admin",
+      familyCode: "",
+      linkedFamilyCodes: [],
+      serverAccountId: "server-manage",
+      passwordHash: "",
+      passwordSalt: "",
+      createdAt
+    };
+    const staleTestAdmin: LocalAccount = {
+      ...current,
+      id: "local-e2e-admin",
+      username: "e2e_admin_123456",
+      displayName: "测试管理员",
+      serverAccountId: "server-e2e-admin"
+    };
+    useAppStore.setState({
+      ...createInitialState({ role: "admin" }),
+      hydrated: true,
+      accounts: [current, staleTestAdmin],
+      sessionAccountId: current.id
+    });
+    const serverAccounts: ServerAccount[] = [
+      {
+        id: "server-manage",
+        username: "manage",
+        displayName: "管理员",
+        role: "admin",
+        familyCode: "",
+        linkedFamilyCodes: [],
+        createdAt
+      }
+    ];
+    useAppStore
+      .getState()
+      .syncServerAccounts(serverAccounts, "admin-session");
+    expect(
+      useAppStore
+        .getState()
+        .accounts.map((account) => account.username)
+    ).toEqual(["manage"]);
   });
 });

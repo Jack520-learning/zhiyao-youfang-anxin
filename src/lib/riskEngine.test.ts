@@ -383,4 +383,40 @@ describe("riskEngine", () => {
     expect(result.message).toContain("不能套用老人本人档案");
     expect(result.message).not.toContain("您当前在用");
   });
+
+  it("implements distinct quick, safety and detailed answer modes", () => {
+    const query = "漏服了一次阿司匹林怎么办";
+    const quick = answerWithRules(
+      query,
+      [aspirin],
+      profile,
+      { answerMode: "quick" }
+    );
+    const safety = answerWithRules(
+      query,
+      [aspirin],
+      profile,
+      { answerMode: "safety" }
+    );
+    const detailed = answerWithRules(
+      query,
+      [aspirin],
+      profile,
+      { answerMode: "detailed" }
+    );
+    expect(quick.message).not.toContain("###");
+    expect(safety.message).toContain("风险边界");
+    expect(safety.message).toContain("现在先做");
+    expect(detailed.message).toContain("原因与判断依据");
+    expect(detailed.message).toContain(
+      "何时联系医生或药师"
+    );
+    expect(
+      new Set([
+        quick.message,
+        safety.message,
+        detailed.message
+      ]).size
+    ).toBe(3);
+  });
 });

@@ -92,7 +92,7 @@ export function useCloudSync() {
   );
 
   useEffect(() => {
-    if (!hydrated || !sessionToken || role === "admin") return;
+    if (!hydrated || !sessionToken) return;
     let cancelled = false;
 
     async function refreshAccounts() {

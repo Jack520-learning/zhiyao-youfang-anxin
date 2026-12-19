@@ -239,7 +239,6 @@ function mergeServerAccounts(
     .map(normalizeAccount)
     .filter(
       (account) =>
-        account.role === "admin" ||
         !account.serverAccountId ||
         serverIds.has(account.serverAccountId)
     );
