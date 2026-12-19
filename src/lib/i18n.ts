@@ -801,7 +801,7 @@ const translations: Record<string, TranslationEntry> = {
     en: "Everyday settings are shown first. Use large text or voice if reading or hearing is difficult.",
     ko: "자주 쓰는 설정을 먼저 표시합니다. 보기나 듣기가 어려우면 큰 글씨와 음성을 사용하세요."
   },
-  "常用设置都在这里；账号、专属音色和多药对账由家人在家属端协助设置。": {
+  "常用设置都在这里；账号和专属音色等设置由家人在家属端协助完成。": {
     en: "Everyday settings are here. A family member can manage accounts, custom voices, and medication reconciliation in the family view.",
     ko: "자주 쓰는 설정은 여기에 있습니다. 계정, 전용 음성, 다약 대조는 가족이 가족 모드에서 설정할 수 있습니다."
   },
@@ -1694,10 +1694,8 @@ Object.assign(translations, {
   "识中药材": { en: "Identify Herbs", ko: "한약재 식별" },
   "进入中药材图谱": { en: "Open the Herb Atlas", ko: "한약재 도감 열기" },
   "多药对账": { en: "Medication Reconciliation", ko: "다약 대조" },
-  "打开完整多药对账": { en: "Open Full Medication Reconciliation", ko: "전체 다약 대조 열기" },
   "输入药名，实时询问用法、禁忌、副作用和同服风险…": { en: "Enter a medicine name to ask about directions, contraindications, side effects, and interactions…", ko: "약 이름을 입력해 용법, 금기, 부작용, 병용 위험을 물어보세요…" },
   "输入中药材名，实时询问辨识、用法和搭配风险…": { en: "Enter a herb name to ask about identification, use, and combination risks…", ko: "한약재 이름을 입력해 식별, 용법, 배합 위험을 물어보세요…" },
-  "描述多种药或保健品，实时核对重复成分和相互作用…": { en: "Describe multiple medicines or supplements to check duplicate ingredients and interactions…", ko: "여러 약이나 건강보조식품을 입력해 중복 성분과 상호작용을 확인하세요…" },
   "确定删除这条消息吗？": { en: "Delete this message?", ko: "이 메시지를 삭제할까요?" },
   "照片识别未完成，可以继续手动输入药名。": { en: "Photo recognition did not finish; you can continue entering medicine names manually.", ko: "사진 인식을 완료하지 못했습니다. 계속 약 이름을 직접 입력할 수 있습니다." },
   "正在识别照片中的多个药品…": { en: "Recognizing multiple medicines in the photo…", ko: "사진 속 여러 약을 인식하는 중…" },
@@ -2723,6 +2721,26 @@ Object.assign(translations, {
   "当前设备语言：{language}": {
     en: "Current device language: {language}",
     ko: "현재 기기 언어: {language}"
+  },
+  "当前方言会用于中文语音输入、中文回答和朗读。": {
+    en: "The current dialect is used for Chinese speech input, Chinese answers and read-aloud.",
+    ko: "현재 방언은 중국어 음성 입력, 중국어 답변과 읽어주기에 사용됩니다."
+  },
+  "自定义方言": {
+    en: "Custom dialect",
+    ko: "사용자 지정 방언"
+  },
+  "语音输入设置": {
+    en: "Voice Input Settings",
+    ko: "음성 입력 설정"
+  },
+  "语音输入转文字方式": {
+    en: "Speech Input Mode",
+    ko: "음성 입력 변환 방식"
+  },
+  "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。": {
+    en: "Okay. The dialect is now {dialect}. Later Chinese answers and read-aloud will use this dialect.",
+    ko: "좋아요. 방언을 {dialect}(으)로 바꿨습니다. 이후 중국어 답변과 읽어주기에 이 방언을 사용합니다."
   },
   "方言设置": {
     en: "Dialect Settings",

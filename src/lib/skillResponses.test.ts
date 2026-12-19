@@ -141,7 +141,8 @@ describe("skill-specific responses", () => {
       "阿司匹林肠溶片能不能和华法林一起吃",
       context
     );
-    expect(response?.message).toContain("多药对账");
+    expect(response?.message).toContain("当前用药");
+    expect(response?.message).not.toContain("多药对账");
     expect(response?.message).toContain("阿司匹林肠溶片");
     expect(response?.message).toContain("华法林钠片");
     expect(response?.riskCheck.level).toBe("high");
@@ -183,7 +184,7 @@ describe("skill-specific responses", () => {
       isSkillAnswerCompliant(
         "multi-drug",
         "## 日常注意事项的安全要点\n\n请多休息。",
-        "多药对账结果"
+        "当前用药安全核对结果"
       )
     ).toBe(false);
   });

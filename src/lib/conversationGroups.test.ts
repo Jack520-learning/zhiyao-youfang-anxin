@@ -39,7 +39,6 @@ describe("conversation grouping and retention", () => {
       "medications",
       "catalog",
       "herbs",
-      "multi-drug",
       "safety"
     ]);
     expect(groups.every((group) => group.system)).toBe(true);
@@ -49,7 +48,9 @@ describe("conversation grouping and retention", () => {
     expect(conversationGroupForPath("/today")).toBe("home");
     expect(conversationGroupForPath("/catalog/aspirin")).toBe("catalog");
     expect(conversationGroupForPath("/herbs")).toBe("herbs");
-    expect(conversationGroupForPath("/multi-drug")).toBe("multi-drug");
+    expect(conversationGroupForPath("/multi-drug")).not.toBe(
+      "multi-drug"
+    );
     expect(conversationGroupForPath("/reminder/med-1")).toBe("medications");
     expect(conversationGroupForPath("/safety")).toBe("safety");
     expect(conversationGroupForPath("/chat")).toBe("assistant");
@@ -59,6 +60,46 @@ describe("conversation grouping and retention", () => {
         new URLSearchParams("group=herbs")
       )
     ).toBe("herbs");
+  });
+
+  it("migrates away the removed multi-drug group without resurrecting it", () => {
+    const legacyGroups = [
+      ...createDefaultConversationGroups(),
+      {
+        id: "multi-drug",
+        name: "多药对账",
+        system: true,
+        createdAt: "2026-12-15T08:00:00.000Z"
+      }
+    ];
+    const normalizedGroups =
+      normalizeConversationGroups(legacyGroups);
+    expect(
+      normalizedGroups.some(
+        (group) => group.id === "multi-drug"
+      )
+    ).toBe(false);
+    const merged = mergeConversationGroups(
+      normalizedGroups,
+      legacyGroups
+    );
+    expect(
+      merged.some(
+        (group) => group.id === "multi-drug"
+      )
+    ).toBe(false);
+    const normalizedConversations = normalizeConversations(
+      [
+        {
+          ...conversation(1),
+          groupId: "multi-drug"
+        }
+      ],
+      normalizedGroups
+    );
+    expect(
+      normalizedConversations[0].groupId
+    ).toBe(UNGROUPED_CONVERSATION_GROUP_ID);
   });
 
   it("keeps only the latest 20 conversation records", () => {

@@ -274,6 +274,20 @@ export function ProfilePage() {
     )
       ? preferences.activeLearnedDialectId
       : preferences.chineseDialect ?? "mandarin";
+  const selectedLearnedDialect = learnedDialects.find(
+    (entry) => entry.id === selectedDialectValue
+  );
+  const selectedDialectDefinition = CHINESE_DIALECTS.find(
+    (dialect) => dialect.id === selectedDialectValue
+  );
+  const currentDialectLabel =
+    selectedLearnedDialect?.name ||
+    (selectedDialectValue === "custom"
+      ? preferences.customDialectName?.trim() ||
+        tr("自定义方言")
+      : selectedDialectDefinition
+        ? dialectDisplayLabel(selectedDialectDefinition)
+        : tr("普通话"));
 
   function selectDialect(value: string) {
     if (value.startsWith("learned:")) {
@@ -335,16 +349,8 @@ export function ProfilePage() {
     });
   }
 
-  const dialectSettingsPanel = (
-    <details className="elder-more advanced-dialect-panel">
-      <summary>
-        <Languages
-          size={18}
-          aria-hidden="true"
-          style={{ verticalAlign: "middle", marginRight: 8 }}
-        />
-        {tr("方言设置")}
-      </summary>
+  const dialectEditor = (
+    <div className="dialect-editor">
       <p className="field-hint" style={{ marginTop: "var(--space-compact)" }}>
         {tr(
           "方言只影响中文语音输入和中文朗读；界面语言跟随设备，对话语言跟随每次输入。"
@@ -461,6 +467,20 @@ export function ProfilePage() {
           { count: CHINESE_DIALECTS.length - 1 }
         )}
       </p>
+    </div>
+  );
+
+  const dialectSettingsPanel = (
+    <details className="elder-more advanced-dialect-panel">
+      <summary>
+        <Languages
+          size={18}
+          aria-hidden="true"
+          style={{ verticalAlign: "middle", marginRight: 8 }}
+        />
+        {tr("方言设置")}
+      </summary>
+      {dialectEditor}
     </details>
   );
 
@@ -1445,7 +1465,7 @@ export function ProfilePage() {
               {displayProfileName} · {tr("这里只有常用设置")}
             </h1>
             <p className="page-description">
-              常用设置都在这里；账号、专属音色和多药对账由家人在家属端协助设置。
+              常用设置都在这里；账号和专属音色等设置由家人在家属端协助完成。
             </p>
           </div>
         </header>
@@ -1454,7 +1474,7 @@ export function ProfilePage() {
           <section className="card card-pad language-settings-card">
             <div className="section-heading">
               <div>
-                <h2>{tr("语言与语音")}</h2>
+                <h2>{tr("界面语言")}</h2>
                 <p>
                   {tr(
                     "界面语言会自动跟随手机或浏览器设置，不需要手动切换。"
@@ -1482,6 +1502,39 @@ export function ProfilePage() {
                 </p>
               </div>
             </div>
+          </section>
+          <section className="card card-pad dialect-settings-card">
+            <div className="section-heading">
+              <div>
+                <h2>{tr("方言设置")}</h2>
+                <p>
+                  {tr(
+                    "当前方言会用于中文语音输入、中文回答和朗读。"
+                  )}
+                </p>
+              </div>
+              <Languages
+                size={24}
+                color="var(--primary)"
+                aria-hidden="true"
+              />
+            </div>
+            <div
+              className="dialect-current-summary"
+              aria-live="polite"
+            >
+              <span className="dialect-current-icon">
+                <Languages
+                  size={21}
+                  aria-hidden="true"
+                />
+              </span>
+              <span>
+                <small>{tr("当前方言")}</small>
+                <strong>{currentDialectLabel}</strong>
+              </span>
+            </div>
+            {dialectEditor}
           </section>
           <section className="card card-pad">
             <div className="elder-setting-row" style={{ padding: 0 }}>

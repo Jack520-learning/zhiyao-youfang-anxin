@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleHelp,
-  ClipboardList,
   Copy,
   ExternalLink,
   FileText,
@@ -207,6 +206,8 @@ import {
 } from "../lib/conversationGroups";
 import { varyRegeneratedAnswer } from "../lib/answerVariation";
 import {
+  CHINESE_DIALECTS,
+  dialectDisplayLabel,
   getAppLocale,
   getChineseDialect,
   getCustomDialectName,
@@ -266,7 +267,7 @@ function isLocalizedDailyConversationQuery(
   );
 }
 
-type ComposerSkill = ChatSkill;
+type ComposerSkill = Exclude<ChatSkill, "multi-drug">;
 type AnswerMode = "quick" | "safety" | "detailed";
 type VoiceInputMode = "transcribe" | "voiceOnly";
 interface SubmitQuestionOptions {
@@ -301,19 +302,15 @@ const composerSkills: Array<{
     placeholder: "输入中药材名，实时询问辨识、用法和搭配风险…",
     researchPath: "/herbs",
     researchLabel: "进入中药材图谱"
-  },
-  {
-    id: "multi-drug",
-    label: "多药对账",
-    icon: ClipboardList,
-    placeholder: "描述多种药或保健品，实时核对重复成分和相互作用…",
-    researchPath: "/multi-drug",
-    researchLabel: "打开完整多药对账"
   }
 ];
 
-function needsMedicationReview(question: string, skill?: ComposerSkill): boolean {
-  if (skill === "photo" || skill === "catalog" || skill === "multi-drug") {
+function needsMedicationReview(question: string, skill?: ChatSkill): boolean {
+  if (
+    skill === "photo" ||
+    skill === "catalog" ||
+    skill === "multi-drug"
+  ) {
     return true;
   }
   const medicineMatch = findBestMedicine(question);
@@ -781,6 +778,65 @@ export function ChatPage() {
   });
   const activeLocale = getAppLocale();
   const activeDialect = getChineseDialect();
+  const learnedDialects = preferences.learnedDialects ?? [];
+  const selectedDialectValue =
+    preferences.activeLearnedDialectId &&
+    learnedDialects.some(
+      (entry) =>
+        entry.id === preferences.activeLearnedDialectId
+    )
+      ? preferences.activeLearnedDialectId
+      : preferences.chineseDialect ?? "mandarin";
+  const selectedLearnedDialect = learnedDialects.find(
+    (entry) => entry.id === selectedDialectValue
+  );
+  const selectedDialectDefinition = CHINESE_DIALECTS.find(
+    (dialect) => dialect.id === selectedDialectValue
+  );
+  const selectedDialectLabel =
+    selectedLearnedDialect?.name ||
+    (selectedDialectValue === "custom"
+      ? preferences.customDialectName?.trim() ||
+        tr("自定义方言")
+      : selectedDialectDefinition
+        ? dialectDisplayLabel(selectedDialectDefinition)
+        : tr("普通话"));
+
+  function selectComposerDialect(value: string) {
+    if (value.startsWith("learned:")) {
+      const entry = learnedDialects.find(
+        (item) => item.id === value
+      );
+      if (!entry) return;
+      updatePreferences({
+        chineseDialect: entry.baseDialect,
+        activeLearnedDialectId: entry.id,
+        customDialectName:
+          entry.baseDialect === "custom"
+            ? entry.name
+            : undefined
+      });
+      return;
+    }
+    updatePreferences({
+      chineseDialect: value as ChineseDialect,
+      activeLearnedDialectId: undefined,
+      ...(value === "custom"
+        ? {}
+        : { customDialectName: undefined })
+    });
+  }
+
+  function selectVoiceInputMode(
+    next: VoiceInputMode
+  ) {
+    continuousVoiceRef.current = false;
+    setContinuousVoiceEnabled(false);
+    speech.cancel();
+    setVoiceInputMode(next);
+    speech.clearError();
+  }
+
   const drugLookupNames = Array.from(
     new Set(
       medications
@@ -1240,6 +1296,8 @@ export function ChatPage() {
   function executePageCommand(command: ElderPageCommand): {
     responseKey: string;
     values?: Record<string, string>;
+    dialect?: ChineseDialect;
+    dialectName?: string;
   } {
     const state = useAppStore.getState();
     if (command.type === "font-size") {
@@ -1359,6 +1417,53 @@ export function ChatPage() {
         responseKey: command.enabled
           ? "好的，我们慢慢聊。我在听，您想说什么都可以。"
           : "好的，已退出聊天模式。"
+      };
+    }
+    if (command.type === "dialect") {
+      if (command.learnedDialectId) {
+        const learned = (
+          state.preferences.learnedDialects ?? []
+        ).find(
+          (entry) =>
+            entry.id === command.learnedDialectId
+        );
+        if (learned) {
+          updatePreferences({
+            chineseDialect: learned.baseDialect,
+            activeLearnedDialectId: learned.id,
+            customDialectName:
+              learned.baseDialect === "custom"
+                ? learned.name
+                : undefined
+          });
+          return {
+            responseKey:
+              "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+            values: { dialect: learned.name },
+            dialect: learned.baseDialect,
+            dialectName: learned.name
+          };
+        }
+      }
+      updatePreferences({
+        chineseDialect: command.dialect,
+        activeLearnedDialectId: undefined,
+        ...(command.dialect === "custom"
+          ? {}
+          : { customDialectName: undefined })
+      });
+      const definition =
+        CHINESE_DIALECTS.find(
+          (dialect) =>
+            dialect.id === command.dialect
+        ) ?? CHINESE_DIALECTS[0];
+      const dialectLabel = dialectDisplayLabel(definition);
+      return {
+        responseKey:
+          "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+        values: { dialect: dialectLabel },
+        dialect: command.dialect,
+        dialectName: ""
       };
     }
     if (command.type === "photo-scan") {
@@ -2006,7 +2111,7 @@ export function ChatPage() {
     const automaticMultiDrugSkill =
       !composerSkill &&
       shouldUseMultiDrugReviewAutomatically(ruleQuestion);
-    const activeSkill: ComposerSkill | undefined =
+    const activeSkill: ChatSkill | undefined =
       composerSkill ?? (automaticMultiDrugSkill ? "multi-drug" : undefined);
     if (!clean || sending) return;
     const regenerateMessageId = options?.regenerateMessageId;
@@ -2323,7 +2428,10 @@ export function ChatPage() {
 
     // 吃药提醒开关与“停止/不需要了”属于即时设置，不等二次确认，
     // 也不应先被引导流程拦住；说话里带了“小智小智”前缀也能识别。
-    const immediatePageCommand = parseElderPageCommand(clean);
+    const immediatePageCommand = parseElderPageCommand(
+      clean,
+      { learnedDialects }
+    );
     if (
       immediatePageCommand &&
       (immediatePageCommand.type === "reminders" ||
@@ -2538,9 +2646,20 @@ export function ChatPage() {
       return;
     }
 
-    const pageCommand = parseElderPageCommand(clean);
+    const pageCommand = parseElderPageCommand(clean, {
+      learnedDialects
+    });
     if (pageCommand) {
       const commandResult = executePageCommand(pageCommand);
+      const commandDialect =
+        responseLanguage === "zh-CN"
+          ? commandResult.dialect ?? responseDialect
+          : "mandarin";
+      const commandDialectName =
+        responseLanguage === "zh-CN"
+          ? commandResult.dialectName ??
+            responseCustomDialectName
+          : "";
       const commandValues =
         pageCommand.type === "navigate" &&
         commandResult.values?.page
@@ -2566,9 +2685,9 @@ export function ChatPage() {
           content: commandReply,
           createdAt: nowIso(),
           language: responseLanguage,
-          dialect: responseDialect,
+          dialect: commandDialect,
           dialectName:
-            responseCustomDialectName || undefined,
+            commandDialectName || undefined,
           answerMode: "quick",
           followUpContext:
             pageCommand.type === "chat-mode" &&
@@ -2589,8 +2708,8 @@ export function ChatPage() {
           commandMessageId,
           commandReply,
           responseLanguage,
-          responseDialect,
-          responseCustomDialectName,
+          commandDialect,
+          commandDialectName,
           voiceOnly
         );
       }
@@ -6503,81 +6622,175 @@ export function ChatPage() {
                 >
                   <Camera size={21} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className={`ai-mic-button ${speech.listening ? "listening" : ""}`}
-                  aria-label={tr(
-                    voiceInputMode === "voiceOnly"
-                      ? "按住说方言，不转文字"
-                      : "按住说话，松开后转文字"
-                  )}
-                  title={tr(
-                    voiceInputMode === "voiceOnly"
-                      ? "不转文字，按输入方言回答和朗读"
-                      : "语音转成文字后发送"
-                  )}
-                  disabled={
-                    !speech.supported ||
-                    speech.processing ||
-                    continuousVoiceEnabled
-                  }
-                  onContextMenu={(event) => event.preventDefault()}
-                  onPointerDown={(event) => {
-                    if (
-                      event.button !== 0 ||
-                      speech.listening ||
+                <div
+                  className="ai-voice-input-group"
+                  role="group"
+                  aria-label={tr("语音输入设置")}
+                >
+                  <button
+                    type="button"
+                    className={`ai-mic-button ${
+                      speech.listening
+                        ? "listening"
+                        : ""
+                    }`}
+                    aria-label={tr(
+                      voiceInputMode === "voiceOnly"
+                        ? "按住说方言，不转文字"
+                        : "按住说话，松开后转文字"
+                    )}
+                    title={tr(
+                      voiceInputMode === "voiceOnly"
+                        ? "不转文字，按输入方言回答和朗读"
+                        : "语音转成文字后发送"
+                    )}
+                    disabled={
+                      !speech.supported ||
+                      speech.processing ||
                       continuousVoiceEnabled
-                    ) {
-                      return;
                     }
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    stopSpeaking();
-                    speech.start();
-                  }}
-                  onPointerUp={speech.stop}
-                  onPointerCancel={speech.stop}
-                >
-                  {speech.processing ? (
-                    <LoaderCircle size={20} className="spin" aria-hidden="true" />
-                  ) : (
-                    <Mic size={21} aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={`ai-voice-transcript-toggle ${
-                    voiceInputMode === "voiceOnly"
-                      ? "voice-only"
-                      : ""
-                  }`}
-                  aria-pressed={voiceInputMode === "voiceOnly"}
-                  title={tr(
-                    voiceInputMode === "voiceOnly"
-                      ? "当前不转文字，点击切换为转文字"
-                      : "当前转文字，点击切换为不转文字"
-                  )}
-                  onClick={() => {
-                    const next =
-                      voiceInputMode === "transcribe"
-                        ? "voiceOnly"
-                        : "transcribe";
-                    continuousVoiceRef.current = false;
-                    setContinuousVoiceEnabled(false);
-                    speech.cancel();
-                    setVoiceInputMode(next);
-                    speech.clearError();
-                  }}
-                >
-                  {voiceInputMode === "voiceOnly" ? (
-                    <Volume2 size={17} aria-hidden="true" />
-                  ) : (
-                    <FileText size={17} aria-hidden="true" />
-                  )}
-                  {voiceInputMode === "voiceOnly"
-                    ? tr("不转文字")
-                    : tr("转文字")}
-                </button>
+                    onContextMenu={(event) =>
+                      event.preventDefault()
+                    }
+                    onPointerDown={(event) => {
+                      if (
+                        event.button !== 0 ||
+                        speech.listening ||
+                        continuousVoiceEnabled
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      event.currentTarget.setPointerCapture(
+                        event.pointerId
+                      );
+                      stopSpeaking();
+                      speech.start();
+                    }}
+                    onPointerUp={speech.stop}
+                    onPointerCancel={speech.stop}
+                  >
+                    {speech.processing ? (
+                      <LoaderCircle
+                        size={20}
+                        className="spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Mic
+                        size={21}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                  <div className="ai-voice-input-options">
+                    <label
+                      className="ai-dialect-picker"
+                      title={`${tr("当前方言")}: ${selectedDialectLabel}`}
+                    >
+                      <span className="sr-only">
+                        {tr("当前方言")}
+                      </span>
+                      <select
+                        className="ai-dialect-select"
+                        aria-label={`${tr("当前方言")}: ${selectedDialectLabel}`}
+                        value={selectedDialectValue}
+                        onChange={(event) =>
+                          selectComposerDialect(
+                            event.target.value
+                          )
+                        }
+                      >
+                        <optgroup
+                          label={tr("已收录方言")}
+                        >
+                          {CHINESE_DIALECTS.map(
+                            (dialect) => (
+                              <option
+                                value={dialect.id}
+                                key={dialect.id}
+                              >
+                                {dialectDisplayLabel(
+                                  dialect
+                                )}
+                              </option>
+                            )
+                          )}
+                        </optgroup>
+                        {learnedDialects.length ? (
+                          <optgroup
+                            label={tr("我的方言")}
+                          >
+                            {learnedDialects.map(
+                              (entry) => (
+                                <option
+                                  value={entry.id}
+                                  key={entry.id}
+                                >
+                                  {entry.name}
+                                </option>
+                              )
+                            )}
+                          </optgroup>
+                        ) : null}
+                      </select>
+                    </label>
+                    <div
+                      className="ai-voice-mode-switch"
+                      role="group"
+                      aria-label={tr(
+                        "语音输入转文字方式"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className={
+                          voiceInputMode === "transcribe"
+                            ? "active"
+                            : ""
+                        }
+                        aria-pressed={
+                          voiceInputMode ===
+                          "transcribe"
+                        }
+                        onClick={() =>
+                          selectVoiceInputMode(
+                            "transcribe"
+                          )
+                        }
+                      >
+                        <FileText
+                          size={15}
+                          aria-hidden="true"
+                        />
+                        {tr("转文字")}
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          voiceInputMode === "voiceOnly"
+                            ? "active"
+                            : ""
+                        }
+                        aria-pressed={
+                          voiceInputMode ===
+                          "voiceOnly"
+                        }
+                        onClick={() =>
+                          selectVoiceInputMode(
+                            "voiceOnly"
+                          )
+                        }
+                      >
+                        <Volume2
+                          size={15}
+                          aria-hidden="true"
+                        />
+                        {tr("不转文字")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
                 <div
                   className="ai-composer-mode-dock"
                   role="group"

@@ -275,19 +275,47 @@ describe("ChatPage new conversation", () => {
       );
     });
 
-    const voiceModeToggle =
-      document.querySelector<HTMLButtonElement>(
-        ".ai-voice-transcript-toggle"
-      );
-    expect(voiceModeToggle).toBeTruthy();
-    expect(voiceModeToggle?.textContent?.trim()).toBe("转文字");
-    expect(voiceModeToggle?.closest(".ai-composer-leading")).not.toBeNull();
+    const voiceGroup = document.querySelector(
+      ".ai-voice-input-group"
+    );
+    const voiceModeButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".ai-voice-mode-switch button"
+      )
+    );
+    const transcribeButton = voiceModeButtons[0];
+    const voiceOnlyButton = voiceModeButtons[1];
+    expect(voiceGroup).not.toBeNull();
+    expect(
+      voiceGroup?.querySelector(".ai-mic-button")
+    ).not.toBeNull();
+    expect(
+      voiceGroup?.querySelector(".ai-dialect-select")
+    ).not.toBeNull();
+    expect(transcribeButton.textContent?.trim()).toBe(
+      "转文字"
+    );
+    expect(voiceOnlyButton.textContent?.trim()).toBe(
+      "不转文字"
+    );
+    expect(
+      voiceGroup?.closest(".ai-composer-leading")
+    ).not.toBeNull();
     expect(document.querySelector(".ai-voice-mode-row")).toBeNull();
-    expect(voiceModeToggle?.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      transcribeButton.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(
+      voiceOnlyButton.getAttribute("aria-pressed")
+    ).toBe("false");
 
-    await act(async () => voiceModeToggle!.click());
-    expect(voiceModeToggle?.textContent?.trim()).toBe("不转文字");
-    expect(voiceModeToggle?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => voiceOnlyButton.click());
+    expect(
+      transcribeButton.getAttribute("aria-pressed")
+    ).toBe("false");
+    expect(
+      voiceOnlyButton.getAttribute("aria-pressed")
+    ).toBe("true");
     expect(localStorage.getItem("chat-voice-input-mode")).toBe(
       "voiceOnly"
     );
@@ -295,6 +323,85 @@ describe("ChatPage new conversation", () => {
       document.querySelector(".ai-voice-mode-hint")?.textContent
     ).toContain("自动识别方言");
 
+    await act(async () => root.unmount());
+  });
+
+  it("shows the current dialect and switches it manually or by conversation", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DIALEC1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        chineseDialect: "mandarin",
+        activeLearnedDialectId: undefined
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const dialectSelect =
+      document.querySelector<HTMLSelectElement>(
+        ".ai-dialect-select"
+      )!;
+    expect(dialectSelect.value).toBe("mandarin");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value"
+      )?.set;
+      setter?.call(dialectSelect, "sichuan");
+      dialectSelect.dispatchEvent(
+        new Event("change", { bubbles: true })
+      );
+    });
+    expect(
+      useAppStore.getState().preferences.chineseDialect
+    ).toBe("sichuan");
+
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setTextarea?.call(textarea, "切换到粤语");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+    const assistant = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      )
+      .filter((message) => message.role === "assistant")
+      .at(-1);
+    expect(assistant?.content).toContain("粤语");
+    expect(assistant?.dialect).toBe("cantonese");
+    expect(
+      useAppStore.getState().preferences.chineseDialect
+    ).toBe("cantonese");
     await act(async () => root.unmount());
   });
 
@@ -2207,6 +2314,44 @@ describe("ChatPage guided page commands", () => {
         text.includes("开心的事怎么和家人分享")
       )
     ).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  it("keeps family-only multi-drug review out of the elder skill menu and default groups", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "SKILLS1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const skillTrigger =
+      document.querySelector<HTMLButtonElement>(
+        ".ai-skill-trigger"
+      )!;
+    await act(async () => skillTrigger.click());
+    const skillMenu = document.querySelector(
+      ".ai-skill-menu"
+    );
+    expect(skillMenu?.textContent).toContain("药品百科");
+    expect(skillMenu?.textContent).toContain("识中药材");
+    expect(skillMenu?.textContent).not.toContain("多药对账");
+    expect(
+      useAppStore
+        .getState()
+        .conversationGroups.some(
+          (group) => group.id === "multi-drug"
+        )
+    ).toBe(false);
     await act(async () => root.unmount());
   });
 

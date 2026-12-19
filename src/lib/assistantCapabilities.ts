@@ -184,27 +184,27 @@ const COPY: Record<
     "zh-CN": `整个“智药有方·安心药伴”网页包括：
 1. 今日：查看下一次用药，确认已吃、稍后提醒或未服用，记录漏服原因和服药后不适，查看全天安排、按时比例、余药提醒、风险提示与家属回复，还能搜索药品和听今日用药。
 2. 用药：拍照或手动加药，修改药名、剂量、时间和提醒，更新余量，查看拍照原图、药品详情和服药记录。
-3. 问药识药：文字、语音、方言、连续对话、聊天模式、拍照识药、药品百科、中药材、多药对账、页面语音操作和长期记忆。
+3. 问药识药：文字、语音、方言、连续对话、聊天模式、拍照识药、药品查询、中药材查询、页面语音操作和长期记忆。
 4. 药品与风险：查用法、副作用、禁忌、相互作用、重复成分以及中西药合用风险。
 5. 健康与求助：健康资料、病例拍照识别、复诊摘要、个人急救卡、紧急联系人、紧急求助和拨号。
 6. 我的：字号、高对比、点读、朗读音色、吃药提醒、长期记忆、家人共享、家庭连接码和健康资料。
-7. 家属端与后台：家属查看用药动态、风险、提醒、回复和授权；后台管理账号、问题反馈、操作审计、安全质量与效果评估。`,
+7. 家属端与后台：家属查看用药动态、风险、提醒、回复、授权和多药对账；后台管理账号、问题反馈、操作审计、安全质量与效果评估。`,
     "en-US": `The Zhiyao Youfang · Anxin Yaopan website includes:
 1. Today: check the next dose, confirm taken, remind later, mark not taken, record missed-dose reasons and discomfort, view the daily schedule, adherence, refill alerts, risks and family replies, search medicines and hear the daily medication summary.
 2. Medications: add a medicine by photo or manually, edit its name, dose, time and reminder, update remaining supply, and view the original photo, details and dose history.
-3. Ask & Identify: text, voice, dialects, continuous voice, chat mode, photo identification, drug catalog, Chinese herbs, multi-drug review, voice page control and long-term memory.
+3. Ask & Identify: text, voice, dialects, continuous voice, chat mode, photo identification, medicine lookup, Chinese herb lookup, voice page control and long-term memory.
 4. Drug and risk information: uses, side effects, contraindications, interactions, duplicate ingredients and herb-drug risks.
 5. Health and help: Health Profile, photographed medical-record recognition, visit summary, emergency medication card, emergency contacts and emergency help.
 6. Profile: text size, high contrast, tap-to-read, read-aloud voice, medication reminders, long-term memory, family sharing, connection code and Health Profile.
-7. Family and admin: family members view medication activity, risks, alerts, replies and permissions; administrators manage accounts, feedback, audit logs, safety quality and impact evaluation.`,
+7. Family and admin: family members view medication activity, risks, alerts, replies and permissions and use multi-drug review; administrators manage accounts, feedback, audit logs, safety quality and impact evaluation.`,
     "ko-KR": `지야오유팡·안심약반 웹사이트에는 다음 기능이 있습니다.
 1. 오늘: 다음 복약 확인, 복용 완료·나중에 알림·미복용 기록, 미복용 사유와 불편 기록, 하루 일정, 복약률, 남은 약 알림, 위험과 가족 답장 확인, 약 검색과 오늘 복약 듣기.
 2. 복약: 사진 또는 직접 약 추가, 약 이름·용량·시간·알림 수정, 남은 약 업데이트, 원본 사진·약 상세·복약 기록 확인.
-3. 약 문의·식별: 문자, 음성, 방언, 연속 음성 대화, 대화 모드, 사진 약 인식, 약 백과, 중약재, 다약 대조, 음성 페이지 조작, 장기 기억.
+3. 약 문의·식별: 문자, 음성, 방언, 연속 음성 대화, 대화 모드, 사진 약 인식, 약 조회, 중약재 조회, 음성 페이지 조작, 장기 기억.
 4. 약과 위험: 용법, 부작용, 금기, 상호작용, 중복 성분, 한약·양약 병용 위험 확인.
 5. 건강과 도움: 건강 정보, 병력·검사지 사진 인식, 진료 요약, 개인 복약 응급 카드, 긴급 연락처, 긴급 도움과 전화.
 6. 내 정보: 글자 크기, 고대비, 탭 읽기, 읽어주기 음성, 복약 알림, 장기 기억, 가족 공유, 가족 연결 코드, 건강 정보.
-7. 가족·관리자: 가족은 복약 동향, 위험, 알림, 답장, 권한을 확인하고 관리자는 계정, 의견, 감사 기록, 안전 품질과 효과 평가를 관리합니다.`
+7. 가족·관리자: 가족은 복약 동향, 위험, 알림, 답장, 권한과 다약 대조를 확인하고 관리자는 계정, 의견, 감사 기록, 안전 품질과 효과 평가를 관리합니다.`
   },
   today: {
     "zh-CN": "今日页面用来处理当天的吃药安排：查看下一次该吃什么，点“已经吃啦”“等会儿提醒”或“没有服用”，查看全天时间表、按时比例和漏服原因；还能记录哪里不舒服、查看余药不足提醒和风险、接收家属回复，并听今日用药。",
@@ -217,9 +217,9 @@ const COPY: Record<
     "ko-KR": "복약 페이지에서는 사진이나 직접 입력으로 약을 추가하고 복용 중, 중단, 확인 대기 약을 관리합니다. 약 상세에서 용량과 시간을 수정하고 알림을 켜거나 끄며 남은 약을 업데이트하고 원본 사진과 복약 기록을 확인하며 안전 확인을 다시 실행할 수 있습니다."
   },
   chat: {
-    "zh-CN": "问药识药页面可以打字、按住说话，切换“转文字/不转文字”和方言；能拍照识药，使用药品百科、中药材、多药对账，问用法、副作用和能否一起用；上方有连续语音对话和聊天模式；左侧能新建、改名、移动、分组和删除对话。还能让我调设置、打开页面、拍照加药、打开求助并使用长期记忆。",
-    "en-US": "The Ask & Identify page supports typing, hold-to-talk voice, transcription/voice-only and dialects; medicine photos; drug catalog, Chinese herbs and multi-drug review; questions about dosage, side effects and interactions; continuous voice and chat mode; and conversation creation, renaming, moving, grouping and deletion. It also changes settings, opens pages, starts photo add-medication or emergency help, and uses long-term memory.",
-    "ko-KR": "약 문의·식별 페이지에서는 입력과 음성, 받아쓰기/음성만 사용, 방언을 지원하고 약 사진 인식, 약 백과·중약재·다약 대조, 용법·부작용·병용 질문을 할 수 있습니다. 연속 음성과 대화 모드, 대화 생성·이름 변경·이동·그룹·삭제도 지원하며 설정 변경, 페이지 열기, 사진 약 추가, 긴급 도움, 장기 기억 사용이 가능합니다."
+    "zh-CN": "问药识药页面可以打字、按住说话，并在同一组语音输入设置里查看当前方言、手动切换方言和选择“转文字/不转文字”；也可以在对话中说“切换到四川话”或“用普通话回答”。页面还能拍照识药、查询药品和中药材、回答用法、副作用和能否一起用；输入框下方有连续语音对话和聊天模式；左侧能新建、改名、移动、分组和删除对话。还能让我调设置、打开页面、拍照加药、打开求助并使用长期记忆。",
+    "en-US": "The Ask & Identify page supports typing, hold-to-talk voice, seeing and manually changing the current dialect, and choosing transcription or voice-only mode in one voice-input group. You can also say “switch to Sichuanese” or “answer in Mandarin”. It supports medicine photos, medicine and herb lookup, questions about dosage, side effects and interactions, continuous voice and chat mode below the input box, and conversation creation, renaming, moving, grouping and deletion. It also changes settings, opens pages, starts photo add-medication or emergency help, and uses long-term memory.",
+    "ko-KR": "약 문의·식별 페이지에서는 입력, 음성, 현재 방언 확인과 수동 변경, 받아쓰기/음성만 사용을 하나의 음성 입력 영역에서 선택할 수 있으며 ‘쓰촨어로 바꿔’ 또는 ‘표준 중국어로 대답해’라고 말할 수도 있습니다. 약 사진 인식, 약·중약재 조회, 용법·부작용·병용 질문, 입력란 아래의 연속 음성과 대화 모드, 대화 생성·이름 변경·이동·그룹·삭제를 지원합니다. 설정 변경, 페이지 열기, 사진 약 추가, 긴급 도움, 장기 기억 사용도 가능합니다."
   },
   catalog: {
     "zh-CN": "药品百科页面可以按药名或通用名查询药品，了解用法用量、适用情况、副作用、禁忌、注意事项、储存要求以及和食物、酒精、其他药物的相互作用。",
@@ -232,9 +232,9 @@ const COPY: Record<
     "ko-KR": "중약재 페이지에서는 성미, 전통 효능, 용법, 안전 주의를 확인하고 양약, 다른 한약재, 건강보조식품과 함께 사용할 때의 위험을 볼 수 있습니다."
   },
   multiDrug: {
-    "zh-CN": "多药对账页面把处方药、非处方药、中药材和保健品放在一起核对，重点发现相同成分、同类药重复、已知相互作用和需要错开服用的药；可以输入、从清单选择或拍照添加药物。",
-    "en-US": "The Multi-Drug Review page checks prescription medicines, OTC products, Chinese herbs and supplements together for duplicate ingredients, repeated drug classes, known interactions and medicines that should be separated in time. You can type, select or photograph medicines.",
-    "ko-KR": "다약 대조 페이지는 처방약, 일반약, 중약재, 건강보조식품을 함께 확인해 중복 성분, 같은 계열 약의 중복, 알려진 상호작용, 시간을 나눠야 하는 약을 찾습니다. 직접 입력, 목록 선택, 사진 추가가 가능합니다."
+    "zh-CN": "多药对账是家属端功能，用来集中核对处方药、非处方药、中药材和保健品。老人端不显示这个功能入口和对应对话分组；老人端仍可在问药识药中询问当前用药的相互作用，我会给出安全核查。",
+    "en-US": "Multi-drug review is a family-portal feature for checking prescription medicines, OTC products, Chinese herbs and supplements together. It is not shown in the older-adult portal or its conversation groups; the older adult can still ask about interactions in Ask & Identify and receive a safety check.",
+    "ko-KR": "다약 대조는 가족 화면에서 처방약, 일반약, 중약재, 건강보조식품을 함께 확인하는 기능입니다. 어르신 화면과 대화 그룹에는 표시되지 않으며, 어르신은 약 문의·식별에서 현재 복용약의 상호작용을 물어 안전 확인을 받을 수 있습니다."
   },
   visitSummary: {
     "zh-CN": "复诊摘要页面汇总健康资料、当前用药、近七天按时率、漏服原因、近期换药记录和服药后不适，可以打印或保存为 PDF 给医生看。",
@@ -247,8 +247,8 @@ const COPY: Record<
     "ko-KR": "개인 복약 응급 카드는 현재 약, 알레르기, 주요 만성질환, 긴급 연락처, 특별히 주의할 약을 정리하며 인쇄해 지갑이나 집에 둘 수 있습니다."
   },
   profile: {
-    "zh-CN": "“我的”页面可以调整字号、高对比、点读、自动朗读、音色和吃药提醒；查看或修改健康资料、长期记忆、家庭连接码、共享授权和紧急联系人。健康资料中还支持拍照识别病例并核对保存。",
-    "en-US": "The Profile page controls text size, high contrast, tap-to-read, automatic speech, voice and medication reminders; it also shows Health Profile, long-term memory, family connection code, sharing permissions and emergency contacts. Health Profile supports photographed medical-record recognition and confirmation.",
+    "zh-CN": "“我的”页面可以查看当前方言并手动切换，还可以调整字号、高对比、点读、自动朗读、音色和吃药提醒；查看或修改健康资料、长期记忆、家庭连接码、共享授权和紧急联系人。健康资料中还支持拍照识别病例并核对保存。",
+    "en-US": "The Profile page shows the current dialect and lets you change it manually, and controls text size, high contrast, tap-to-read, automatic speech, voice and medication reminders. It also shows Health Profile, long-term memory, family connection code, sharing permissions and emergency contacts. Health Profile supports photographed medical-record recognition and confirmation.",
     "ko-KR": "내 정보 페이지에서는 글자 크기, 고대비, 탭 읽기, 자동 읽어주기, 음성, 복약 알림을 조정하고 건강 정보, 장기 기억, 가족 연결 코드, 공유 권한, 긴급 연락처를 확인·수정할 수 있습니다. 건강 정보에서 병력·검사지 사진 인식과 확인 저장도 지원합니다."
   },
   family: {
@@ -282,9 +282,9 @@ const COPY: Record<
     "ko-KR": "효과 평가 페이지에서는 해결한 실제 문제, 해결 방식, 평가 지표, 서비스 모델, 적용 한계를 설명해 실제 가치를 과장 없이 검토합니다."
   },
   voice: {
-    "zh-CN": "点“转文字”说话，会把话变成文字放进输入框；点“不转文字”，会按您说的方言回答并朗读。点“连续语音对话”后可以一直说，停顿约 3 秒会自动发送；点“结束连续对话”就停止。",
-    "en-US": "Tap “Transcribe” to turn speech into text in the input box. Tap “Voice only” to answer and read back in the spoken language or dialect. “Continuous Voice Chat” keeps listening and sends after about three seconds of silence; tap “End Continuous Chat” to stop.",
-    "ko-KR": "‘받아쓰기’를 누르면 말한 내용이 입력란의 문자로 바뀝니다. ‘음성만 사용’을 누르면 말한 언어나 방언에 맞춰 답하고 읽어줍니다. ‘연속 음성 대화’는 계속 듣다가 약 3초 조용하면 자동 전송하며 ‘연속 대화 종료’를 누르면 멈춥니다."
+    "zh-CN": "在输入框下方，麦克风、当前方言以及“转文字/不转文字”现在放在同一组语音输入设置里。“转文字”会把话变成文字放进输入框；“不转文字”会按您说的方言回答并朗读。旁边单独的“连续语音对话”用于长时间连续说话，停顿约 3 秒会自动发送。",
+    "en-US": "Below the input box, the microphone, current dialect and “Transcribe / Voice only” are grouped together. “Transcribe” puts speech into the text field; “Voice only” answers and reads back in the spoken dialect. The separate “Continuous Voice Chat” control keeps listening and sends after about three seconds of silence.",
+    "ko-KR": "입력란 아래에서 마이크, 현재 방언, ‘받아쓰기/음성만 사용’이 하나의 음성 입력 설정으로 묶여 있습니다. ‘받아쓰기’는 말한 내용을 입력란에 넣고, ‘음성만 사용’은 말한 방언에 맞춰 답하고 읽어줍니다. 옆의 ‘연속 음성 대화’는 계속 듣다가 약 3초 조용하면 자동 전송합니다."
   },
   photo: {
     "zh-CN": "点输入框旁的相机就能拍照识药。想加药时直接说“拍照加药”，我会先问您是否确认，再打开拍照加药页面；看不清药盒时，可以在核对页补拍说明书。",
@@ -292,9 +292,9 @@ const COPY: Record<
     "ko-KR": "입력란 옆 카메라를 누르면 약 사진을 인식합니다. ‘사진으로 약 추가’라고 말하면 확인 후 촬영·추가 화면을 엽니다. 상자가 흐리면 확인 화면에서 설명서 사진을 추가할 수 있습니다."
   },
   chatMode: {
-    "zh-CN": "“聊天模式”在输入框上方、“连续语音对话”旁边。开启后会像陪您说话一样回答；关闭后仍然可以正常问药和查用药安全。",
-    "en-US": "Chat Mode is above the input box, next to Continuous Voice Chat. It gives warmer conversational replies. When off, medication questions and safety checks still work normally.",
-    "ko-KR": "‘대화 모드’는 입력란 위, ‘연속 음성 대화’ 옆에 있습니다. 켜면 더 따뜻한 대화 방식으로 답하고 꺼도 약 질문과 안전 확인은 정상적으로 사용할 수 있습니다."
+    "zh-CN": "“聊天模式”在输入框下方的操作栏，和“连续语音对话”放在一起。开启后会像陪您说话一样回答；关闭后仍然可以正常问药和查用药安全。",
+    "en-US": "Chat Mode is in the action bar below the input box, together with Continuous Voice Chat. It gives warmer conversational replies. When off, medication questions and safety checks still work normally.",
+    "ko-KR": "‘대화 모드’는 입력란 아래 작업 표시줄에서 ‘연속 음성 대화’와 함께 있습니다. 켜면 더 따뜻한 대화 방식으로 답하고 꺼도 약 질문과 안전 확인은 정상적으로 사용할 수 있습니다."
   },
   history: {
     "zh-CN": "左侧的对话可以单击打开、双击名称修改名称、长按拖动位置；点加号新建对话，垃圾桶删除，也可以新建、收起或删除分组。",
@@ -302,9 +302,9 @@ const COPY: Record<
     "ko-KR": "왼쪽에서 대화를 클릭해 열고 이름을 두 번 클릭해 바꾸며 길게 눌러 이동할 수 있습니다. 더하기로 새 대화를 만들고 휴지통으로 삭제하며 그룹 생성, 접기, 삭제도 할 수 있습니다."
   },
   operations: {
-    "zh-CN": "您可以直接说“把字体调大”“开启高对比”“打开用药清单”“拍照加药”或“打开求助页面”。会改用药记录的操作，我会先再确认一次；没做到的事也不会说已经完成。",
-    "en-US": "You can say “make the text larger”, “turn on high contrast”, “open my medication list”, “add medication by photo” or “open emergency help”. I will confirm before changing medication records and will never claim an action succeeded when it did not.",
-    "ko-KR": "‘글씨를 크게 해 줘’, ‘고대비 켜 줘’, ‘복약 목록 열어 줘’, ‘사진으로 약 추가’, ‘긴급 도움 열어 줘’라고 말할 수 있습니다. 복약 기록을 바꾸는 작업은 다시 확인하며 실행하지 못한 일을 완료했다고 말하지 않습니다."
+    "zh-CN": "您可以直接说“把字体调大”“切换到四川话”“用普通话回答”“开启高对比”“打开用药清单”“拍照加药”或“打开求助页面”。会改用药记录的操作，我会先再确认一次；没做到的事也不会说已经完成。",
+    "en-US": "You can say “make the text larger”, “switch to Sichuanese”, “answer in Mandarin”, “turn on high contrast”, “open my medication list”, “add medication by photo” or “open emergency help”. I will confirm before changing medication records and will never claim an action succeeded when it did not.",
+    "ko-KR": "‘글씨를 크게 해 줘’, ‘쓰촨어로 바꿔’, ‘표준 중국어로 대답해’, ‘고대비 켜 줘’, ‘복약 목록 열어 줘’, ‘사진으로 약 추가’, ‘긴급 도움 열어 줘’라고 말할 수 있습니다. 복약 기록을 바꾸는 작업은 다시 확인하며 실행하지 못한 일을 완료했다고 말하지 않습니다."
   }
 };
 

@@ -25,7 +25,6 @@ import {
 import { reconcileMedicationList } from "../catalog/multiDrug";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
-import { chatPathForGroup } from "../lib/conversationGroups";
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import {
   localizeDrugNameFromDictionary,
@@ -35,6 +34,7 @@ import { useLocalizedDrugNames } from "../lib/nameLocalization";
 
 export function MultiDrugPage() {
   const navigate = useNavigate();
+  const role = useAppStore((state) => state.role);
   const activeLocale = getAppLocale();
   const examplePlaceholder =
     activeLocale === "zh-CN"
@@ -239,10 +239,20 @@ export function MultiDrugPage() {
       <button
         className="btn btn-ghost page-back"
         type="button"
-        onClick={() => navigate(chatPathForGroup("multi-drug"))}
+        onClick={() =>
+          navigate(
+            role === "family"
+              ? "/family"
+              : "/medications"
+          )
+        }
       >
         <ArrowLeft size={19} aria-hidden="true" />
-        返回问药识药
+        {tr(
+          role === "family"
+            ? "返回家人概览"
+            : "返回用药清单"
+        )}
       </button>
       <header className="page-header">
         <div>

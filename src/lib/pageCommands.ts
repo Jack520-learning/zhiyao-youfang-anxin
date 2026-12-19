@@ -1,3 +1,10 @@
+import type { LearnedDialect } from "../types";
+import {
+  CHINESE_DIALECTS,
+  type ChineseDialect
+} from "./i18n";
+import { stripWakePhrase } from "./useWakeWord";
+
 export type ElderPageCommand =
   | {
       type: "font-size";
@@ -43,7 +50,18 @@ export type ElderPageCommand =
     }
   | {
       type: "open-sos";
+    }
+  | {
+      type: "dialect";
+      dialect: ChineseDialect;
+      label: string;
+      learnedDialectId?: string;
+      customDialectName?: string;
     };
+
+export interface ElderPageCommandOptions {
+  learnedDialects?: LearnedDialect[];
+}
 
 const MEDICATION_WORDS =
   /(药|片|粒|胶囊|颗粒|剂量|用量|服用|吃药|服药|停药|换药|副作用|不良反应|血压|血糖)/;
@@ -195,11 +213,6 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
       pageLabel: "识中药材"
     },
     {
-      pattern: /(多药对账|用药对账|medication reconciliation|복약 대조)/,
-      path: "/multi-drug",
-      pageLabel: "多药对账"
-    },
-    {
       pattern: /(个人中心|我的页面|我的|设置|授权|profile|settings|마이|설정)/,
       path: "/profile",
       pageLabel: "我的"
@@ -220,10 +233,94 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
     : undefined;
 }
 
-import { stripWakePhrase } from "./useWakeWord";
+function dialectCommand(
+  text: string,
+  options?: ElderPageCommandOptions
+): ElderPageCommand | undefined {
+  const infoQuestion =
+    /(是什么|什么意思|怎么说|怎么讲|有哪些|有什么区别|什么意思|能听懂|听懂吗|会不会说|能说吗|为什么要|为什么用)/.test(
+      text
+    ) || /(吗|么)$/.test(text);
+  if (infoQuestion) return undefined;
+  const switching =
+    /^(切换到?|换成|改成|改用|换用|设置成|设为|调成|调整成|用|说|讲|以后|从现在|开始)/.test(
+      text
+    ) ||
+    /^(关闭|取消|不用|不要用|去掉)/.test(text) ||
+    /^(?:please)?(?:switch|change|use|speak|set)(?:to|dialect)?/.test(
+      text
+    ) ||
+    /(바꿔|변경|사용|말해|전환)/.test(text) ||
+    /(切换|换成|改成|改用|换用|设为|调成)(?:为|成|到|一下)?/.test(
+      text
+    ) ||
+    /(把|将)?方言.{0,6}(切换|换|改|调|设)/.test(
+      text
+    );
+  if (!switching) return undefined;
+
+  if (
+    /(关闭|取消|不用|不要用|去掉).{0,4}方言/.test(
+      text
+    )
+  ) {
+    return {
+      type: "dialect",
+      dialect: "mandarin",
+      label: "普通话"
+    };
+  }
+
+  const learned = [...(options?.learnedDialects || [])]
+    .map((entry) => ({
+      entry,
+      key: normalize(entry.name)
+    }))
+    .filter((item) => item.key.length >= 2)
+    .sort((left, right) => right.key.length - left.key.length)
+    .find((item) => text.includes(item.key));
+  if (learned) {
+    return {
+      type: "dialect",
+      dialect: learned.entry.baseDialect,
+      label: learned.entry.name,
+      learnedDialectId: learned.entry.id,
+      ...(learned.entry.baseDialect === "custom"
+        ? { customDialectName: learned.entry.name }
+        : {})
+    };
+  }
+
+  const candidates = CHINESE_DIALECTS.flatMap((dialect) => {
+    const terms = [
+      dialect.labelZh,
+      dialect.labelEn,
+      dialect.labelKo,
+      ...dialect.keywords
+    ]
+      .map(normalize)
+      .filter((term) => term.length >= 2);
+    return terms.map((term) => ({
+      dialect,
+      term
+    }));
+  })
+    .sort(
+      (left, right) =>
+        right.term.length - left.term.length
+    )
+    .find((item) => text.includes(item.term));
+  if (!candidates) return undefined;
+  return {
+    type: "dialect",
+    dialect: candidates.dialect.id,
+    label: candidates.dialect.labelZh
+  };
+}
 
 export function parseElderPageCommand(
-  input: string
+  input: string,
+  options?: ElderPageCommandOptions
 ): ElderPageCommand | undefined {
   const text = normalize(stripWakePhrase(input));
   if (!text) return undefined;
@@ -234,6 +331,9 @@ export function parseElderPageCommand(
   ) {
     return undefined;
   }
+
+  const dialect = dialectCommand(text, options);
+  if (dialect) return dialect;
 
   if (
     /(求助页面|紧急求助|急救求助|sos|emergencyhelp)/.test(text) &&

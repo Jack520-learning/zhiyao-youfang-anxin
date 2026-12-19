@@ -43,6 +43,7 @@ describe("assistant capability replies", () => {
     expect(chat).toContain("连续语音对话");
     expect(chat).toContain("左侧能新建、改名、移动、分组和删除对话");
     expect(chat).toContain("长期记忆");
+    expect(chat).not.toContain("多药对账");
   });
 
   it("matches natural page names without requiring the word 页面", () => {
@@ -75,7 +76,7 @@ describe("assistant capability replies", () => {
     ).toContain("停顿约 3 秒");
     expect(
       buildAssistantHelpReply("聊天模式是什么？")
-    ).toContain("输入框上方");
+    ).toContain("输入框下方");
     expect(
       buildAssistantHelpReply("左边对话记录怎么用？")
     ).toContain("双击名称");
@@ -113,5 +114,15 @@ describe("assistant capability replies", () => {
       "ko-KR"
     );
     expect(koreanToday).toContain("오늘 페이지");
+  });
+
+  it("explains that multi-drug review belongs to the family portal", () => {
+    const reply = buildAssistantHelpReply(
+      "多药对账在哪里？",
+      "李阿姨"
+    );
+    expect(reply).toContain("家属端功能");
+    expect(reply).toContain("老人端不显示");
+    expect(reply).not.toContain("老人端可以打开");
   });
 });

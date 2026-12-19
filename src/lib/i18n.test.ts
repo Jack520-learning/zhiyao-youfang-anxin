@@ -262,6 +262,28 @@ describe("localized wake instructions", () => {
     );
     expect(korean).toContain("샤오즈샤오즈");
     expect(korean).not.toMatch(/\p{Script=Han}/u);
+
+    configureLanguage("en-US", "mandarin");
+    expect(
+      tr("语音输入设置")
+    ).toBe("Voice Input Settings");
+    expect(
+      tr(
+        "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+        { dialect: "Sichuanese" }
+      )
+    ).toContain("Sichuanese");
+    expect(
+      tr("语音输入设置")
+    ).not.toMatch(/\p{Script=Han}/u);
+
+    configureLanguage("ko-KR", "mandarin");
+    expect(
+      tr("语音输入设置")
+    ).toBe("음성 입력 설정");
+    expect(
+      tr("语音输入设置")
+    ).not.toMatch(/\p{Script=Han}/u);
   });
 });
 

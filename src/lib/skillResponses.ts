@@ -159,14 +159,14 @@ function buildMultiDrugMessage(
 
   if (answerMode === "quick") {
     return buildQuickModeAnswer(
-      `多药对账已核对 ${names.length} 项，${conclusion}`,
+      `当前用药已核对 ${names.length} 项，${conclusion}`,
       action
     );
   }
 
   if (answerMode === "detailed") {
     return buildDetailedModeAnswer({
-      heading: "多药对账",
+      heading: "当前用药安全核对",
       levelLabel: riskLabel(level),
       conclusion,
       reasons: [
@@ -179,7 +179,7 @@ function buildMultiDrugMessage(
       management: [
         ...spacingLines,
         action,
-        "以上对账只依据当前知识库和您提供的名称，未匹配项不会被猜测成安全。"
+        "以上核对只依据当前知识库和您提供的名称，未匹配项不会被猜测成安全。"
       ].join("\n"),
       seekHelp:
         "新增、停用或调整任何药物前，请先让医生或药师核对；若出现出血、严重头晕、胸闷或呼吸困难，请及时就医。"
@@ -195,7 +195,7 @@ function buildMultiDrugMessage(
     .join(" ") ||
     "当前资料未命中已知冲突，但不代表绝对安全；新增或调整药物前仍需医生或药师核对。";
   return buildSafetyModeAnswer({
-    heading: "多药对账结果",
+    heading: "当前用药安全核对结果",
     levelLabel: riskLabel(level),
     conclusion: `已逐项核对 ${names.length} 项：${names.join("、")}。${conclusion}`,
     riskBoundary,
@@ -215,12 +215,12 @@ function buildMultiDrugResponse(
   const level = names.length < 2 ? "unknown" : riskLevelForReconciliation(result);
   const title =
     names.length < 2
-      ? "多药对账至少需要两项用药信息"
+      ? "当前用药核对至少需要两项用药信息"
       : level === "high"
-        ? "多药对账发现高风险联合用药"
+        ? "当前用药核对发现高风险联合用药"
         : level === "medium"
-          ? "多药对账发现需要专业核对的问题"
-          : "多药对账未发现当前资料中的已知冲突";
+          ? "当前用药核对发现需要专业核对的问题"
+          : "当前用药核对未发现当前资料中的已知冲突";
   const summary =
     names.length < 2
       ? "请补充至少两种正在使用或准备一起使用的药、中药材或保健品名称。"
@@ -246,17 +246,17 @@ function buildMultiDrugResponse(
       names.length < 2
         ? context.answerMode === "quick"
           ? buildQuickModeAnswer(
-              "还不能完成多药对账：需要至少两种具体用药名称。",
+              "还不能完成当前用药核对：需要至少两种具体用药名称。",
               "请逐项写出药、中药材或保健品名称；也可以拍照添加多个药盒后再核对。"
             )
           : context.answerMode === "detailed"
             ? buildDetailedModeAnswer({
-                heading: "多药对账还缺用药信息",
+                heading: "当前用药核对还缺用药信息",
                 levelLabel: "未明确",
                 conclusion:
                   "只写“这些药”而没有具体名称时，我不能猜测成分或给出安全结论。",
                 reasons: [
-                  "多药对账需要至少两种可识别的药物、中药材或保健品名称。",
+                  "当前用药核对需要至少两种可识别的药物、中药材或保健品名称。",
                   "名称不足时无法核对重复成分、同类药重复或相互作用。"
                 ],
                 management:
@@ -265,7 +265,7 @@ function buildMultiDrugResponse(
                   "如果正在同时服用多种处方药、抗凝药、降糖药或中药，请让医生或药师核对完整清单。"
               })
             : buildSafetyModeAnswer({
-                heading: "多药对账还缺用药信息",
+                heading: "当前用药核对还缺用药信息",
                 levelLabel: "未明确",
                 conclusion:
                   "只写“这些药”而没有具体名称时，我不能猜测成分或给出安全结论。",

@@ -788,10 +788,37 @@ async function main() {
 
   await navigate("/profile");
   await waitFor(
-    "location.pathname === '/profile' && document.body.innerText.includes('语言与语音')",
+    "location.pathname === '/profile' && document.body.innerText.includes('界面语言') && document.body.innerText.includes('方言设置')",
     8000
   );
   await ensureHealthyRoute();
+  const profileDialectBefore = await client.evaluate(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim()"
+  );
+  const dialectCardsSeparate = await client.evaluate(`(() => {
+    const languageCard = document.querySelector(".language-settings-card");
+    const dialectCard = document.querySelector(".dialect-settings-card");
+    return Boolean(
+      languageCard &&
+      dialectCard &&
+      languageCard !== dialectCard &&
+      !languageCard.contains(dialectCard)
+    );
+  })()`);
+  assert(
+    dialectCardsSeparate &&
+      profileDialectBefore === "普通话",
+    `老人端应独立显示当前方言，实际为：${profileDialectBefore}`
+  );
+  await fillSelector(
+    ".dialect-settings-card select",
+    "sichuan"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '四川话'",
+    4000
+  );
+  record("老人端独立显示并可手动切换当前方言", true);
   await clickText("大字", ".font-scale-options button");
   await waitFor(
     "document.body.dataset.fontSize === 'large'",
@@ -1149,6 +1176,68 @@ async function main() {
     )}`
   );
   record("聊天模式开关移入操作栏，输入框顶部无额外空白", true);
+  const voiceGroupLayout = await client.evaluate(`(() => {
+    const group = document.querySelector(".ai-voice-input-group");
+    const modeDock = document.querySelector(".ai-composer-mode-dock");
+    if (!group || !modeDock) return null;
+    return {
+      hasMic: Boolean(group.querySelector(".ai-mic-button")),
+      hasDialect: Boolean(group.querySelector(".ai-dialect-select")),
+      hasTranscriptModes: Boolean(group.querySelector(".ai-voice-mode-switch")),
+      modeDockOutsideVoiceGroup: !group.contains(modeDock),
+      modeButtons: modeDock.querySelectorAll(".ai-mode-dock-button").length
+    };
+  })()`);
+  assert(
+    voiceGroupLayout?.hasMic &&
+      voiceGroupLayout.hasDialect &&
+      voiceGroupLayout.hasTranscriptModes &&
+      voiceGroupLayout.modeDockOutsideVoiceGroup &&
+      voiceGroupLayout.modeButtons === 2,
+    `语音输入组与对话模式应分层显示：${JSON.stringify(
+      voiceGroupLayout
+    )}`
+  );
+  record("语音输入、转文字方式与对话模式分组清晰", true);
+  const chatDialectBefore = await client.evaluate(
+    "document.querySelector('.ai-dialect-select')?.value"
+  );
+  assert(
+    chatDialectBefore === "sichuan",
+    `对话输入区应同步显示当前方言，实际为：${chatDialectBefore}`
+  );
+  await fillSelector(
+    ".ai-dialect-select",
+    "mandarin"
+  );
+  await waitFor(
+    "document.querySelector('.ai-dialect-select')?.value === 'mandarin'",
+    3000
+  );
+  record("对话输入区显示当前方言并支持手动切换", true);
+  await clickSelector(".ai-skill-trigger");
+  await waitFor(
+    "document.querySelector('.ai-skill-menu') !== null",
+    3000
+  );
+  const chatSkillMenuText = await client.evaluate(
+    "document.querySelector('.ai-skill-menu')?.innerText || ''"
+  );
+  assert(
+    chatSkillMenuText.includes("药品百科") &&
+      chatSkillMenuText.includes("识中药材") &&
+      !chatSkillMenuText.includes("多药对账"),
+    `老人端技能菜单不应包含多药对账：${chatSkillMenuText}`
+  );
+  const groupHeadings = await client.evaluate(
+    "[...document.querySelectorAll('.ai-conversation-group-heading strong')].map((item) => item.textContent || '')"
+  );
+  assert(
+    !groupHeadings.includes("多药对账"),
+    `默认对话分组不应残留多药对账：${groupHeadings.join('、')}`
+  );
+  await clickSelector(".ai-skill-trigger");
+  record("老人端技能与对话分组已清理多药对账残留", true);
   const initialComposerHeight = await client.evaluate(
     "document.querySelector('.ai-search-field textarea')?.offsetHeight || 0"
   );
@@ -1195,6 +1284,24 @@ async function main() {
   );
   record("问药识药继承人物主体并隔离老人本人档案", true);
 
+  const dialectCommandReply = await sendChat(
+    "切换到粤语"
+  );
+  await waitFor(
+    "document.querySelector('.ai-dialect-select')?.value === 'cantonese'",
+    4000
+  );
+  assert(
+    dialectCommandReply.includes("粤语"),
+    `对话切换方言应返回明确确认：${dialectCommandReply}`
+  );
+  await sendChat("用普通话回答");
+  await waitFor(
+    "document.querySelector('.ai-dialect-select')?.value === 'mandarin'",
+    4000
+  );
+  record("对话中可直接切换方言并恢复普通话", true);
+
   const assistantCountBeforeRegenerate =
     await client.evaluate(
       "document.querySelectorAll('.message.assistant:not(.streaming)').length"
@@ -1211,18 +1318,20 @@ async function main() {
   );
   record("重新生成在原位置更新而不新增消息", true);
 
-  await clickSelector(
-    ".ai-voice-transcript-toggle"
+  await clickText(
+    "不转文字",
+    ".ai-voice-mode-switch button"
   );
   await waitFor(
-    "document.querySelector('.ai-voice-transcript-toggle')?.textContent?.includes('不转文字')",
+    "document.querySelector('.ai-voice-mode-switch button:nth-child(2)')?.getAttribute('aria-pressed') === 'true'",
     3000
   );
-  await clickSelector(
-    ".ai-voice-transcript-toggle"
+  await clickText(
+    "转文字",
+    ".ai-voice-mode-switch button"
   );
   await waitFor(
-    "document.querySelector('.ai-voice-transcript-toggle')?.textContent?.includes('转文字')",
+    "document.querySelector('.ai-voice-mode-switch button:nth-child(1)')?.getAttribute('aria-pressed') === 'true'",
     3000
   );
   record("转文字与不转文字语音模式可切换", true);
@@ -1250,11 +1359,15 @@ async function main() {
   const mobileComposerLayout = await client.evaluate(`(() => {
     const dock = document.querySelector(".ai-composer-mode-dock");
     const field = document.querySelector(".ai-search-field");
-    if (!dock || !field) return null;
+    const voiceGroup = document.querySelector(".ai-voice-input-group");
+    if (!dock || !field || !voiceGroup) return null;
     const dockRect = dock.getBoundingClientRect();
+    const voiceRect = voiceGroup.getBoundingClientRect();
     return {
       left: dockRect.left,
       right: dockRect.right,
+      voiceLeft: voiceRect.left,
+      voiceRight: voiceRect.right,
       viewport: window.innerWidth,
       horizontalOverflow:
         document.documentElement.scrollWidth >
@@ -1266,6 +1379,9 @@ async function main() {
       mobileComposerLayout.left >= 0 &&
       mobileComposerLayout.right <=
         mobileComposerLayout.viewport + 1 &&
+      mobileComposerLayout.voiceLeft >= 0 &&
+      mobileComposerLayout.voiceRight <=
+        mobileComposerLayout.viewport + 1 &&
       !mobileComposerLayout.horizontalOverflow,
     `手机宽度下聊天模式开关不应溢出：${JSON.stringify(
       mobileComposerLayout
@@ -1275,7 +1391,7 @@ async function main() {
     "Emulation.clearDeviceMetricsOverride"
   );
   await sleep(250);
-  record("手机宽度下输入区与模式开关无横向溢出", true);
+  record("手机宽度下语音输入组与模式开关无横向溢出", true);
 
   const fontBeforeCommand = await client.evaluate(
     "document.body.dataset.fontSize"
@@ -1522,9 +1638,12 @@ async function main() {
     (await client.evaluate("window.__printCount")) === 1,
     "多药对账打印按钮应调用打印流程"
   );
-  record("多药对账能识别相互作用并支持打印", true);
-
-  await navigate("/family");
+  await clickText("返回家人概览");
+  await waitFor(
+    "location.pathname === '/family'",
+    5000
+  );
+  record("多药对账可识别相互作用、打印并正确返回家属端", true);
   await waitFor(
     "document.body.innerText.includes('打印复诊摘要')",
     10000

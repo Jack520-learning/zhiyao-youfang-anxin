@@ -55,6 +55,66 @@ describe("elder page commands", () => {
     });
   });
 
+  it("switches the current dialect from conversation and recognizes learned dialects", () => {
+    expect(parseElderPageCommand("切换到四川话")).toEqual({
+      type: "dialect",
+      dialect: "sichuan",
+      label: "四川话"
+    });
+    expect(
+      parseElderPageCommand("以后都用四川话回答")
+    ).toEqual({
+      type: "dialect",
+      dialect: "sichuan",
+      label: "四川话"
+    });
+    expect(parseElderPageCommand("用普通话回答")).toEqual({
+      type: "dialect",
+      dialect: "mandarin",
+      label: "普通话"
+    });
+    expect(
+      parseElderPageCommand("Switch to Sichuanese")
+    ).toEqual({
+      type: "dialect",
+      dialect: "sichuan",
+      label: "四川话"
+    });
+    expect(
+      parseElderPageCommand("쓰촨어로 바꿔")
+    ).toEqual({
+      type: "dialect",
+      dialect: "sichuan",
+      label: "四川话"
+    });
+    expect(parseElderPageCommand("关闭方言")).toEqual({
+      type: "dialect",
+      dialect: "mandarin",
+      label: "普通话"
+    });
+    expect(
+      parseElderPageCommand("切换到家里人的温州话", {
+        learnedDialects: [
+          {
+            id: "learned:dialect-1",
+            name: "家里人的温州话",
+            baseDialect: "custom",
+            createdAt: "2026-12-19T08:00:00.000Z"
+          }
+        ]
+      })
+    ).toEqual({
+      type: "dialect",
+      dialect: "custom",
+      label: "家里人的温州话",
+      learnedDialectId: "learned:dialect-1",
+      customDialectName: "家里人的温州话"
+    });
+    expect(
+      parseElderPageCommand("四川话是什么？")
+    ).toBeUndefined();
+  });
+
   it("recognizes safe page navigation", () => {
     expect(parseElderPageCommand("打开我的用药清单")).toEqual({
       type: "navigate",

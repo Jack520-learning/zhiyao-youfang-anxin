@@ -14,9 +14,10 @@ const DEFAULT_GROUP_DEFINITIONS = [
   { id: "medications", name: "用药核对" },
   { id: "catalog", name: "药品百科" },
   { id: "herbs", name: "识中药材" },
-  { id: "multi-drug", name: "多药对账" },
   { id: "safety", name: "安全处理" }
 ] as const;
+const REMOVED_CONVERSATION_GROUP_IDS =
+  new Set<string>(["multi-drug"]);
 
 export function createDefaultConversationGroups(
   createdAt = new Date().toISOString()
@@ -54,7 +55,10 @@ export function normalizeConversationGroups(
         (group): group is ConversationGroup =>
           Boolean(group) &&
           typeof group.id === "string" &&
-          Boolean(group.id.trim())
+          Boolean(group.id.trim()) &&
+          !REMOVED_CONVERSATION_GROUP_IDS.has(
+            group.id.trim()
+          )
       )
     : defaults;
   const seenIds = new Set<string>();
@@ -113,6 +117,7 @@ export function mergeConversationGroups(
     const name = String(group?.name || "").trim().slice(0, 24);
     if (
       !id ||
+      REMOVED_CONVERSATION_GROUP_IDS.has(id) ||
       knownIds.has(id) ||
       knownNames.has(name) ||
       defaultIds.has(id)
@@ -204,9 +209,6 @@ export function conversationGroupForPath(
   }
   if (pathname.startsWith("/herbs")) {
     return "herbs";
-  }
-  if (pathname.startsWith("/multi-drug")) {
-    return "multi-drug";
   }
   if (pathname.startsWith("/safety")) {
     return "safety";
