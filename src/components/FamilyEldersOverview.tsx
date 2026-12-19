@@ -142,6 +142,8 @@ export function FamilyEldersOverview() {
               alert.type === "sos" ||
               alert.type === "concern" ||
               alert.type === "discomfort" ||
+              alert.type === "contact" ||
+              alert.type === "request" ||
               alert.urgent
           );
           return (

@@ -20,6 +20,7 @@ import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { FamilyAlertActions } from "../components/FamilyAlertActions";
+import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
 import { FamilyEldersOverview } from "../components/FamilyEldersOverview";
 import { FamilyHealthProfileCard } from "../components/FamilyHealthProfileCard";
 import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
@@ -433,6 +434,10 @@ export function FamilyPage() {
           老人暂未共享当前用药摘要。这里只显示已获授权的异常和提醒信息。
         </div>
       ) : null}
+
+      <div style={{ marginTop: 16 }}>
+        <FamilyMessagesPanel />
+      </div>
 
       {familyAlerts.length ? (
         <section className="card card-pad" style={{ marginTop: 16 }}>

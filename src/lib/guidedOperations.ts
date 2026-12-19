@@ -23,6 +23,14 @@ export type GuidedOperation =
       type: "select-voice";
       voiceMode: VoiceMode;
       stage: "confirm";
+    }
+  | {
+      type: "send-family-message";
+      recipientName: string;
+      recipientLabel: string;
+      message: string;
+      kind: "message" | "callback" | "refill-request";
+      stage: "confirm";
     };
 
 export type GuidedOperationReply =

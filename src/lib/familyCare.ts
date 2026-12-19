@@ -47,18 +47,33 @@ export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
       (reply): reply is Partial<FamilyReply> =>
         Boolean(reply) && typeof reply === "object"
     )
-    .map((reply) => ({
+    .map((reply): FamilyReply => ({
       id: String(reply.id || "").slice(0, 80),
       alertId: reply.alertId
         ? String(reply.alertId).slice(0, 80)
         : undefined,
-      message: String(reply.message || "").trim().slice(0, 200),
+      message: String(reply.message || "").trim().slice(0, 500),
       createdAt:
         typeof reply.createdAt === "string" &&
         Number.isFinite(new Date(reply.createdAt).getTime())
           ? reply.createdAt
           : new Date(0).toISOString(),
       sentBy: String(reply.sentBy || "").slice(0, 30),
+      direction:
+        reply.direction === "elder-to-family"
+          ? "elder-to-family"
+          : "family-to-elder",
+      recipientName: reply.recipientName
+        ? String(reply.recipientName).trim().slice(0, 30)
+        : undefined,
+      kind:
+        reply.kind === "callback" ||
+        reply.kind === "refill-request"
+          ? reply.kind
+          : "message",
+      replyToId: reply.replyToId
+        ? String(reply.replyToId).slice(0, 80)
+        : undefined,
       readAt:
         typeof reply.readAt === "string" &&
         Number.isFinite(new Date(reply.readAt).getTime())

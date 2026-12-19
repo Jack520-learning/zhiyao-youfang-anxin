@@ -912,6 +912,7 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 .home-page > .home-grid,
 .home-page > .today-medication-audio-card,
 .home-page > .family-response-panel,
+.home-page > .family-messages-panel,
 .home-page > .discomfort-record-card,
 .home-page > .home-search-lower,
 .home-page > .adherence-card,
@@ -7118,6 +7119,100 @@ button.medication-card {
 .family-response-panel {
   margin-top: 16px;
   border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
+}
+
+.family-messages-panel {
+  margin-top: 16px;
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
+}
+
+.family-message-thread {
+  display: grid;
+  gap: 10px;
+  max-height: 390px;
+  margin-top: 12px;
+  overflow-y: auto;
+  padding: 2px 4px 2px 0;
+}
+
+.family-message-item {
+  display: grid;
+  width: min(86%, 680px);
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.family-message-item.incoming {
+  justify-self: start;
+  background: var(--surface-soft);
+}
+
+.family-message-item.outgoing {
+  justify-self: end;
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
+  background: var(--primary-soft);
+}
+
+.family-message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.family-message-meta strong {
+  font-size: calc(14px * var(--font-scale));
+}
+
+.family-message-meta time,
+.family-message-item small {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.family-message-meta time {
+  margin-left: auto;
+}
+
+.family-message-item p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.family-message-composer {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.family-message-composer > .btn-primary {
+  justify-self: start;
+}
+
+.family-message-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.family-message-quick-actions .btn {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 620px) {
+  .family-message-item {
+    width: 94%;
+  }
+
+  .family-message-composer > .btn-primary {
+    width: 100%;
+  }
 }
 
 .family-reply-list,

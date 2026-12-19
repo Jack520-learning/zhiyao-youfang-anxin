@@ -27,6 +27,7 @@ import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
 import { FamilyResponsePanel } from "../components/FamilyResponsePanel";
+import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
 import { buildAdherenceReport } from "../lib/adherence";
 import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import {
@@ -402,6 +403,7 @@ export function HomePage() {
         />
         <ProactiveRiskPanel />
         <FamilyResponsePanel />
+        <FamilyMessagesPanel />
       </div>
     );
   }
@@ -727,6 +729,7 @@ export function HomePage() {
       />
       <ProactiveRiskPanel />
       <FamilyResponsePanel />
+      <FamilyMessagesPanel />
     </div>
   );
 }

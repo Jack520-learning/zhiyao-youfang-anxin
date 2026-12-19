@@ -406,6 +406,24 @@ export function AdminPage() {
               <strong>{operations?.openFeedback ?? 0}</strong>
               <span>待处理问题反馈</span>
             </div>
+            <div>
+              <strong>
+                {overview?.elderFamilyMessageRecords ?? 0}
+              </strong>
+              <span>老人发给家属的消息</span>
+            </div>
+            <div>
+              <strong>
+                {overview?.unreadElderFamilyMessages ?? 0}
+              </strong>
+              <span>家属尚未读取的消息</span>
+            </div>
+            <div>
+              <strong>
+                {overview?.familyCallbackRequestRecords ?? 0}
+              </strong>
+              <span>回电请求</span>
+            </div>
           </div>
           <p className="field-hint" style={{ marginTop: 12 }}>
             最近提醒扫描：

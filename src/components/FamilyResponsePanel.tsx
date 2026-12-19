@@ -18,7 +18,11 @@ export function FamilyResponsePanel() {
   const markRead = useAppStore(
     (state) => state.markFamilyRepliesRead
   );
-  const unread = replies.filter((reply) => !reply.readAt);
+  const unread = replies.filter(
+    (reply) =>
+      reply.direction !== "elder-to-family" &&
+      !reply.readAt
+  );
   const activeAlerts = alerts
     .filter(
       (alert) =>

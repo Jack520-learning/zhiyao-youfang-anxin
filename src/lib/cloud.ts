@@ -182,6 +182,102 @@ export async function updateFamilyEmergencyContacts(
   if (!response.ok) throw new Error(`联系人同步失败：${response.status}`);
 }
 
+export async function sendFamilyMessageToElder(input: {
+  familyCode: string;
+  senderName: string;
+  message: string;
+  kind?: "message" | "callback" | "refill-request";
+  alertId?: string;
+  replyToId?: string;
+  id?: string;
+}): Promise<FamilyReply> {
+  const response = await fetch(
+    `/api/family/${encodeURIComponent(
+      input.familyCode.toUpperCase()
+    )}/messages`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        senderName: input.senderName,
+        message: input.message,
+        kind: input.kind,
+        alertId: input.alertId,
+        replyToId: input.replyToId,
+        id: input.id,
+        direction: "family-to-elder",
+        recipientName: "老人"
+      })
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`消息发送失败：${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    reply?: FamilyReply;
+  };
+  if (!payload.reply) throw new Error("消息发送后没有返回记录");
+  return payload.reply;
+}
+
+export async function sendElderMessageToFamily(input: {
+  familyCode: string;
+  id: string;
+  senderName: string;
+  recipientName: string;
+  message: string;
+  kind?: "message" | "callback" | "refill-request";
+}): Promise<FamilyReply> {
+  const response = await fetch(
+    `/api/family/${encodeURIComponent(
+      input.familyCode.toUpperCase()
+    )}/messages`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: input.id,
+        senderName: input.senderName,
+        recipientName: input.recipientName,
+        message: input.message,
+        kind: input.kind,
+        direction: "elder-to-family"
+      })
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`消息发送失败：${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    reply?: FamilyReply;
+  };
+  if (!payload.reply) throw new Error("消息发送后没有返回记录");
+  return payload.reply;
+}
+
+export async function markFamilyMessagesReadRemote(
+  familyCode: string,
+  ids: string[]
+): Promise<FamilyReply[]> {
+  const response = await fetch(
+    `/api/family/${encodeURIComponent(
+      familyCode.toUpperCase()
+    )}/messages/read`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids })
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`已读状态同步失败：${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    familyReplies?: FamilyReply[];
+  };
+  return payload.familyReplies || [];
+}
+
 export async function updateFamilyAlertStatus(input: {
   familyCode: string;
   alertId: string;

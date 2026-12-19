@@ -3136,4 +3136,138 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
     Reflect.deleteProperty(window, "SpeechRecognition");
   });
+
+  it("sends confirmed family messages, callback requests, and refill requests in the current conversation", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILYMSG"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      emergencyContacts: [
+        {
+          id: "contact-daughter",
+          name: "小梅",
+          relation: "女儿",
+          phone: "13800000001",
+          kind: "family"
+        }
+      ],
+      familyReplies: [],
+      familyAlerts: []
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("/messages")) {
+          const body = JSON.parse(
+            String(init?.body || "{}")
+          ) as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              reply: {
+                id: body.id,
+                message: body.message,
+                createdAt: new Date().toISOString(),
+                sentBy: body.senderName,
+                direction: body.direction,
+                recipientName: body.recipientName,
+                kind: body.kind
+              }
+            }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const lastAssistant = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "assistant")
+        .slice(-1)[0]?.content || "";
+    const send = async (text: string) => {
+      await act(async () => {
+        setTextarea?.call(textarea, text);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 20)
+        );
+      });
+    };
+
+    await send("给女儿发消息，说我下午去复诊");
+    expect(lastAssistant()).toContain("确认后才会发送");
+    expect(useAppStore.getState().familyReplies).toHaveLength(0);
+    await send("确认");
+    expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
+      direction: "elder-to-family",
+      recipientName: "女儿",
+      message: "我下午去复诊"
+    });
+
+    await send("让女儿给我回电话");
+    await send("确认");
+    expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
+      direction: "elder-to-family",
+      kind: "callback"
+    });
+    expect(useAppStore.getState().familyAlerts[0]).toMatchObject({
+      type: "contact",
+      urgent: true
+    });
+
+    await send("让女儿帮我买药");
+    await send("确认");
+    expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
+      direction: "elder-to-family",
+      kind: "refill-request"
+    });
+    expect(
+      useAppStore
+        .getState()
+        .familyAlerts.some((alert) => alert.type === "request")
+    ).toBe(true);
+    await act(async () => root.unmount());
+  });
 });

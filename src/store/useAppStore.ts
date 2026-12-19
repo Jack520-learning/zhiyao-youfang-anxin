@@ -2703,6 +2703,13 @@ export const useAppStore = create<AppStore>()(
           state.riskChecks,
           state.conversations
         );
+        const syncedFamilyReplies = normalizeFamilyReplies(
+          state.familyReplies
+        ).filter(
+          (reply) =>
+            reply.direction === "elder-to-family" ||
+            state.consent.shareEmergency
+        );
         return {
           version: 1,
           familyCode: state.familyCode,
@@ -2768,12 +2775,7 @@ export const useAppStore = create<AppStore>()(
                 state.medicationChanges
               ).slice(0, 100)
             : [],
-          familyReplies: state.consent.shareEmergency
-            ? normalizeFamilyReplies(state.familyReplies).slice(
-                0,
-                100
-              )
-            : [],
+          familyReplies: syncedFamilyReplies.slice(0, 150),
           conversationGroups: state.conversationGroups,
           conversations: limitRecentConversations(
             state.conversations

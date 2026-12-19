@@ -862,6 +862,20 @@ export function localizeFamilyAlertForScenario(
           "Check the older adult's current condition and contact emergency contacts immediately."
       };
     }
+    if (alert.type === "contact") {
+      return {
+        title: "The older adult asked for a call back",
+        message:
+          "Open the family message center and call the older adult as soon as possible."
+      };
+    }
+    if (alert.type === "request") {
+      return {
+        title: "The older adult asked the family for help",
+        message:
+          "Open the family message center to review the request and record how it was handled."
+      };
+    }
     const title =
       alert.title.includes("不舒服")
         ? "The older adult reported feeling unwell"
@@ -879,6 +893,20 @@ export function localizeFamilyAlertForScenario(
         title: "긴급 도움 요청",
         message:
           "어르신의 현재 상태를 확인하고 즉시 긴급 연락처로 연락하세요."
+      };
+    }
+    if (alert.type === "contact") {
+      return {
+        title: "어르신이 전화 회신을 요청했습니다",
+        message:
+          "가족 메시지 화면을 열고 최대한 빨리 어르신에게 전화하세요."
+      };
+    }
+    if (alert.type === "request") {
+      return {
+        title: "어르신이 가족에게 도움을 요청했습니다",
+        message:
+          "가족 메시지 화면에서 요청 내용을 확인하고 처리 결과를 기록하세요."
       };
     }
     const title =

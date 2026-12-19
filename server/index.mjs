@@ -978,6 +978,106 @@ function localizedConcernPush(record, snapshot, elderName) {
   };
 }
 
+function localizedFamilyRequestPush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const elderName =
+    String(body.elderName || snapshot.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "The older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  if (body.type === "contact") {
+    if (scenario.locale === "en-US") {
+      return {
+        title: `${elderName} asked for a callback`,
+        body: "Open the family message center and call back as soon as possible."
+      };
+    }
+    if (scenario.locale === "ko-KR") {
+      return {
+        title: `${elderName}님이 전화 회신을 요청했습니다`,
+        body: "가족 메시지 화면을 열고 최대한 빨리 전화해 주세요."
+      };
+    }
+    return {
+      title: `${elderName}请您尽快回电话`,
+      body: "请打开家属端家庭消息，尽快联系老人。"
+    };
+  }
+  if (scenario.locale === "en-US") {
+    return {
+      title: `${elderName} asked the family for help`,
+      body: "Open the family message center to review the request and reply."
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: `${elderName}님이 가족에게 도움을 요청했습니다`,
+      body: "가족 메시지 화면에서 요청 내용을 확인하고 답장해 주세요."
+    };
+  }
+  return {
+    title: `${elderName}请家人协助开药或取药`,
+    body: "请打开家属端家庭消息查看请求并及时回复。"
+  };
+}
+
+function localizedElderMessagePush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const elderName =
+    String(body.senderName || snapshot.elderName || "").slice(0, 20) ||
+    (scenario.locale === "en-US"
+      ? "The older adult"
+      : scenario.locale === "ko-KR"
+        ? "어르신"
+        : "老人");
+  const preview = String(body.message || "")
+    .trim()
+    .slice(0, 120);
+  if (scenario.locale === "en-US") {
+    return {
+      title: `New message from ${elderName}`,
+      body: preview || "Open the family message center to view it."
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: `${elderName}님의 새 메시지`,
+      body: preview || "가족 메시지 화면에서 내용을 확인하세요."
+    };
+  }
+  return {
+    title: `${elderName}给您发来新消息`,
+    body: preview || "请打开家庭消息查看并回复。"
+  };
+}
+
+function localizedFamilyReplyPush(record, snapshot, body) {
+  const scenario = notificationScenario(record, snapshot);
+  const sender =
+    String(body.senderName || "家属").slice(0, 30);
+  const preview = String(body.message || "")
+    .trim()
+    .slice(0, 120);
+  if (scenario.locale === "en-US") {
+    return {
+      title: `New reply from ${sender}`,
+      body: preview || "Open the family message panel to read it."
+    };
+  }
+  if (scenario.locale === "ko-KR") {
+    return {
+      title: `${sender}님의 새 답장`,
+      body: preview || "가족 메시지에서 내용을 확인하세요."
+    };
+  }
+  return {
+    title: `${sender}回复了您`,
+    body: preview || "请打开家庭消息查看。"
+  };
+}
+
 function localizedRefillRequestPush(record, snapshot, body) {
   const scenario = notificationScenario(record, snapshot);
   const medicationName = String(body.medicationName || "").slice(0, 80);
@@ -4844,6 +4944,33 @@ const server = createServer(async (request, response) => {
               total + (snapshot.familyReplies?.length || 0),
             0
           ),
+          elderFamilyMessageRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total +
+              (snapshot.familyReplies || []).filter(
+                (reply) =>
+                  reply.direction === "elder-to-family"
+              ).length,
+            0
+          ),
+          unreadElderFamilyMessages: snapshots.reduce(
+            (total, snapshot) =>
+              total +
+              (snapshot.familyReplies || []).filter(
+                (reply) =>
+                  reply.direction === "elder-to-family" &&
+                  !reply.readAt
+              ).length,
+            0
+          ),
+          familyCallbackRequestRecords: snapshots.reduce(
+            (total, snapshot) =>
+              total +
+              (snapshot.familyReplies || []).filter(
+                (reply) => reply.kind === "callback"
+              ).length,
+            0
+          ),
           lastHealthProfileUpdateAt:
             healthProfileUpdateTimes[0] || null,
           generatedAt: new Date().toISOString()
@@ -5334,7 +5461,7 @@ const server = createServer(async (request, response) => {
         return json(response, 404, { error: "尚未找到老人同步摘要" });
       }
       const type = String(body.type || "");
-      if (type !== "refill" && type !== "discomfort") {
+      if (!["refill", "discomfort", "contact", "request"].includes(type)) {
         return json(response, 400, { error: "不支持的提醒类型" });
       }
       if (
@@ -5369,7 +5496,24 @@ const server = createServer(async (request, response) => {
         "other"
       ]);
       const alert =
-        type === "refill"
+        type === "contact" || type === "request"
+          ? {
+              id: alertId,
+              type,
+              title: String(
+                body.title ||
+                  (type === "contact"
+                    ? "老人请家人尽快回电话"
+                    : "老人请家人协助开药或取药")
+              ).slice(0, 80),
+              message: String(
+                body.message || "老人给家属发送了一条请求。"
+              ).slice(0, 500),
+              createdAt: new Date().toISOString(),
+              referenceId: String(body.referenceId || "").slice(0, 80),
+              urgent: body.urgent === true
+            }
+          : type === "refill"
           ? {
               id: alertId,
               type: "refill",
@@ -5429,7 +5573,19 @@ const server = createServer(async (request, response) => {
         (item) => item.role === "family"
       )) {
         const copy =
-          type === "refill"
+          type === "contact" || type === "request"
+            ? localizedFamilyRequestPush(
+                record,
+                family.snapshot,
+                {
+                  ...body,
+                  type,
+                  elderName:
+                    body.elderName ||
+                    family.snapshot.elderName
+                }
+              )
+            : type === "refill"
             ? localizedRefillRequestPush(
                 record,
                 family.snapshot,
@@ -5653,7 +5809,13 @@ const server = createServer(async (request, response) => {
         ])
       );
       for (const reply of nextSnapshot.familyReplies || []) {
-        if (reply?.id) previousReplies.set(reply.id, reply);
+        if (!reply?.id) continue;
+        const existing = previousReplies.get(reply.id);
+        previousReplies.set(reply.id, {
+          ...existing,
+          ...reply,
+          readAt: reply.readAt || existing?.readAt
+        });
       }
       nextSnapshot.familyReplies = Array.from(
         previousReplies.values()
@@ -5663,7 +5825,7 @@ const server = createServer(async (request, response) => {
             new Date(right.createdAt || 0).getTime() -
             new Date(left.createdAt || 0).getTime()
         )
-        .slice(0, 100);
+        .slice(0, 150);
       const updatedAt = new Date().toISOString();
       family.snapshot = {
         ...nextSnapshot,
@@ -5720,6 +5882,14 @@ const server = createServer(async (request, response) => {
         request.method === "PUT" && pathParts.at(-1) === "contacts";
       const isPreferencesUpdate =
         request.method === "PUT" && pathParts.at(-1) === "preferences";
+      const isMessageCreate =
+        request.method === "POST" &&
+        pathParts[3] === "messages" &&
+        pathParts.length === 4;
+      const isMessagesRead =
+        request.method === "PUT" &&
+        pathParts[3] === "messages" &&
+        pathParts[4] === "read";
       const isAlertUpdate =
         request.method === "PUT" && pathParts[3] === "alerts" && pathParts[4];
       const isRiskReview =
@@ -5767,6 +5937,185 @@ const server = createServer(async (request, response) => {
           applied: true,
           preferences: merged.preferences,
           revision: family.revision
+        });
+      }
+      if (isMessageCreate) {
+        if (!family?.snapshot) {
+          return json(response, 404, { error: "未找到家庭" });
+        }
+        const body = await readJson(request, 128 * 1024);
+        const message = String(body.message || "")
+          .trim()
+          .slice(0, 500);
+        if (!message) {
+          return json(response, 400, {
+            error: "消息内容不能为空"
+          });
+        }
+        const now = new Date().toISOString();
+        const direction =
+          body.direction === "elder-to-family"
+            ? "elder-to-family"
+            : "family-to-elder";
+        const requestedId = String(body.id || "");
+        const replyId = /^[a-zA-Z0-9_-]{8,80}$/.test(requestedId)
+          ? requestedId
+          : `family-reply-${Date.now()}-${randomBytes(3).toString("hex")}`;
+        const existingReply = (
+          family.snapshot.familyReplies || []
+        ).find((item) => item.id === replyId);
+        if (existingReply) {
+          return json(response, 200, {
+            ok: true,
+            reply: existingReply,
+            revision: family.revision || 0
+          });
+        }
+        const reply = {
+          id: replyId,
+          alertId:
+            typeof body.alertId === "string" && body.alertId
+              ? body.alertId.slice(0, 80)
+              : undefined,
+          message,
+          createdAt: now,
+          sentBy: String(
+            body.senderName ||
+              (direction === "elder-to-family"
+                ? family.snapshot.elderName
+                : "家属")
+          )
+            .trim()
+            .slice(0, 30),
+          direction,
+          recipientName:
+            typeof body.recipientName === "string" &&
+            body.recipientName.trim()
+              ? body.recipientName.trim().slice(0, 30)
+              : direction === "elder-to-family"
+                ? "家属"
+                : "老人",
+          kind: ["message", "callback", "refill-request"].includes(
+            body.kind
+          )
+            ? body.kind
+            : "message",
+          replyToId:
+            typeof body.replyToId === "string" &&
+            body.replyToId
+              ? body.replyToId.slice(0, 80)
+              : undefined
+        };
+        family.snapshot.familyReplies = [
+          reply,
+          ...(family.snapshot.familyReplies || []).filter(
+            (item) => item.id !== reply.id
+          )
+        ].slice(0, 150);
+        family.snapshot.updatedAt = now;
+        family.revision = (family.revision || 0) + 1;
+        const targetRole =
+          direction === "elder-to-family"
+            ? "family"
+            : "elder";
+        const subscriptions = family.subscriptions || [];
+        for (const record of subscriptions.filter(
+          (item) => item.role === targetRole
+        )) {
+          const copy =
+            direction === "elder-to-family"
+              ? localizedElderMessagePush(
+                  record,
+                  family.snapshot,
+                  {
+                    ...body,
+                    message,
+                    senderName:
+                      reply.sentBy ||
+                      family.snapshot.elderName
+                  }
+                )
+              : localizedFamilyReplyPush(
+                  record,
+                  family.snapshot,
+                  {
+                    ...body,
+                    message,
+                    senderName: reply.sentBy
+                  }
+                );
+          const valid = await sendPush(record.subscription, {
+            title: copy.title,
+            body: copy.body,
+            url:
+              direction === "elder-to-family"
+                ? "/family"
+                : "/today",
+            tag: reply.id,
+            locale: notificationScenario(
+              record,
+              family.snapshot
+            ).locale
+          });
+          if (!valid) record.invalid = true;
+        }
+        family.subscriptions = subscriptions.filter(
+          (record) => !record.invalid
+        );
+        await saveDatabase();
+        broadcastFamily(familyCode, {
+          type: "update",
+          revision: family.revision,
+          familyCode
+        });
+        return json(response, 200, {
+          ok: true,
+          reply,
+          revision: family.revision
+        });
+      }
+      if (isMessagesRead) {
+        if (!family?.snapshot) {
+          return json(response, 404, { error: "未找到家庭" });
+        }
+        const body = await readJson(request, 64 * 1024);
+        const ids = new Set(
+          Array.isArray(body.ids)
+            ? body.ids
+                .filter((id) => typeof id === "string")
+                .slice(0, 100)
+            : []
+        );
+        const now = new Date().toISOString();
+        let changed = false;
+        family.snapshot.familyReplies = (
+          family.snapshot.familyReplies || []
+        ).map((reply) => {
+          if (
+            reply.direction !== "elder-to-family" ||
+            reply.readAt ||
+            (ids.size && !ids.has(reply.id))
+          ) {
+            return reply;
+          }
+          changed = true;
+          return { ...reply, readAt: now };
+        });
+        if (changed) {
+          family.snapshot.updatedAt = now;
+          family.revision = (family.revision || 0) + 1;
+          await saveDatabase();
+          broadcastFamily(familyCode, {
+            type: "update",
+            revision: family.revision,
+            familyCode
+          });
+        }
+        return json(response, 200, {
+          ok: true,
+          changed,
+          familyReplies: family.snapshot.familyReplies,
+          revision: family.revision || 0
         });
       }
       if (isRiskReview) {
@@ -5848,7 +6197,10 @@ const server = createServer(async (request, response) => {
             alertId: alert.id,
             message: replyText,
             createdAt: now,
-            sentBy: String(body.handledBy || alert.assignedTo || "家属").slice(0, 30)
+            sentBy: String(body.handledBy || alert.assignedTo || "家属").slice(0, 30),
+            direction: "family-to-elder",
+            recipientName: "老人",
+            kind: "message"
           };
           family.snapshot.familyReplies = [
             reply,

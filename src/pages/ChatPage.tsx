@@ -49,7 +49,11 @@ import { DiscoveryNav } from "../components/DiscoveryNav";
 import { VoiceMessagePlayer } from "../components/VoiceMessagePlayer";
 import { createId } from "../lib/ids";
 import { answerWithRules, checkNewMedication } from "../lib/riskEngine";
-import { sendConcernAlert } from "../lib/cloud";
+import {
+  sendElderMessageToFamily,
+  sendConcernAlert,
+  sendFamilyAlert
+} from "../lib/cloud";
 import { streamAssistantAnswer } from "../lib/assistantStream";
 import {
   isAnswerModeCompliant,
@@ -104,6 +108,7 @@ import {
   parseGuidedOperationReply,
   type GuidedOperation
 } from "../lib/guidedOperations";
+import { parseFamilyMessageOperation } from "../lib/familyCommands";
 import {
   nowIso,
   getNextDose,
@@ -1501,6 +1506,34 @@ export function ChatPage() {
           : "您要关闭吃药提醒。确认后才会修改，可以吗？"
       };
     }
+    if (operation.type === "send-family-message") {
+      if (operation.kind === "callback") {
+        return {
+          responseKey:
+            "您要请{recipient}尽快给您回电话。确认后才会发送，可以吗？",
+          values: {
+            recipient: operation.recipientLabel
+          }
+        };
+      }
+      if (operation.kind === "refill-request") {
+        return {
+          responseKey:
+            "您要请{recipient}帮您开药或取药。确认后才会发送，可以吗？",
+          values: {
+            recipient: operation.recipientLabel
+          }
+        };
+      }
+      return {
+        responseKey:
+          "您要给{recipient}发消息：“{message}”。确认后才会发送，可以吗？",
+        values: {
+          recipient: operation.recipientLabel,
+          message: operation.message
+        }
+      };
+    }
     if (operation.stage === "choose") {
       return {
         responseKey:
@@ -1569,6 +1602,84 @@ export function ChatPage() {
         responseKey: operation.enabled
           ? "好的，已经打开吃药提醒。"
           : "好的，已经关闭吃药提醒。"
+      };
+    }
+    if (operation.type === "send-family-message") {
+      const locale = getAppLocale();
+      const outboundMessage =
+        operation.kind === "callback"
+          ? translateStaticText(
+              "请尽快给我回个电话。",
+              locale
+            )
+          : operation.kind === "refill-request"
+            ? translateStaticText(
+                "方便时请帮我开药或取药，谢谢。",
+                locale
+              )
+            : operation.message;
+      const replyId = createId("family-reply");
+      state.addFamilyReply({
+        id: replyId,
+        message: outboundMessage,
+        createdAt: nowIso(),
+        sentBy: state.profile.name || "老人",
+        direction: "elder-to-family",
+        recipientName: operation.recipientLabel,
+        kind: operation.kind
+      });
+      void sendElderMessageToFamily({
+        familyCode: state.familyCode,
+        id: replyId,
+        senderName:
+          state.profile.name || "老人",
+        recipientName: operation.recipientLabel,
+        message: outboundMessage,
+        kind: operation.kind
+      })
+        .then((saved) =>
+          state.addFamilyReply(saved)
+        )
+        .catch(() => undefined);
+      if (
+        operation.kind === "callback" ||
+        operation.kind === "refill-request"
+      ) {
+        const alertId = createId("family-request");
+        const alert = {
+          id: alertId,
+          type:
+            operation.kind === "callback"
+              ? ("contact" as const)
+              : ("request" as const),
+          title:
+            operation.kind === "callback"
+              ? "老人请家人尽快回电话"
+              : "老人请家人协助开药或取药",
+          message: `${state.profile.name || "老人"}给${
+            operation.recipientLabel
+          }发送：${outboundMessage}`,
+          createdAt: nowIso(),
+          urgent: operation.kind === "callback",
+          referenceId: replyId
+        };
+        state.addFamilyAlert(alert);
+        void sendFamilyAlert({
+          familyCode: state.familyCode,
+          elderName: state.profile.name,
+          alert
+        }).catch(() => undefined);
+      }
+      return {
+        responseKey:
+          operation.kind === "callback"
+            ? "好的，已经请{recipient}尽快给您回电话，家属端会马上收到。"
+            : operation.kind === "refill-request"
+              ? "好的，已经把开药或取药请求发给{recipient}，家属端会马上收到。"
+              : "好的，已经给{recipient}发送留言。对方看到后可以在家属端回复您。",
+        values: {
+          recipient: operation.recipientLabel
+        }
       };
     }
     if (operation.stage !== "confirm") {
@@ -2253,10 +2364,26 @@ export function ChatPage() {
     }
 
     if (!guidedReply) {
-      const guidedOperation = parseGuidedOperation(clean);
-      if (guidedOperation) {
-        pendingGuidedOperationRef.current = guidedOperation;
-        guidedReply = guidedOperationPrompt(guidedOperation);
+      const familyCommand = parseFamilyMessageOperation(
+        clean,
+        useAppStore.getState().emergencyContacts
+      );
+      if (familyCommand?.kind === "clarify") {
+        guidedReply = {
+          responseKey: familyCommand.responseKey
+        };
+      } else if (familyCommand?.kind === "operation") {
+        pendingGuidedOperationRef.current =
+          familyCommand.operation;
+        guidedReply = guidedOperationPrompt(
+          familyCommand.operation
+        );
+      } else {
+        const guidedOperation = parseGuidedOperation(clean);
+        if (guidedOperation) {
+          pendingGuidedOperationRef.current = guidedOperation;
+          guidedReply = guidedOperationPrompt(guidedOperation);
+        }
       }
     }
 

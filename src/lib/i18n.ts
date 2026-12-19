@@ -942,6 +942,126 @@ Object.assign(translations, {
     en: "This item cannot be saved here. Do not include passwords, verification codes, or health privacy details.",
     ko: "이 내용은 저장할 수 없습니다. 비밀번호, 인증 번호, 건강 개인정보는 입력하지 마세요."
   },
+  "家庭消息": { en: "Family Messages", ko: "가족 메시지" },
+  "回电请求": { en: "Callback Request", ko: "전화 회신 요청" },
+  "开药或取药请求": {
+    en: "Medicine Refill or Pickup Request",
+    ko: "약 처방·수령 요청"
+  },
+  "给家人留言、请求回电或请家人协助开药取药，消息会实时同步到家属端。": {
+    en: "Send a message, request a callback, or ask family to help with medicine. Messages sync to the family portal in real time.",
+    ko: "메시지, 전화 회신, 약 처방·수령 도움을 요청하면 가족 페이지에 실시간으로 동기화됩니다."
+  },
+  "查看老人留言并直接回复，已读状态会同步回老人端。": {
+    en: "Read the older adult's messages and reply directly. Read status syncs back to the elder device.",
+    ko: "어르신 메시지를 확인하고 직접 답장하세요. 읽음 상태는 어르신 화면에 동기화됩니다."
+  },
+  "还没有可联系的家人，请先让家属添加紧急联系人。": {
+    en: "There is no family contact yet. Ask family to add an emergency contact first.",
+    ko: "연락할 가족이 아직 없습니다. 가족이 긴급 연락처를 먼저 추가하도록 해 주세요."
+  },
+  "老人请家人尽快回电话": {
+    en: "The older adult asked for a callback",
+    ko: "어르신이 전화 회신을 요청했습니다"
+  },
+  "老人请家人协助开药或取药": {
+    en: "The older adult asked family for medicine help",
+    ko: "어르신이 약 처방·수령 도움을 요청했습니다"
+  },
+  "已发送给{recipient}，家属端会实时收到。": {
+    en: "Sent to {recipient}. The family portal will receive it in real time.",
+    ko: "{recipient}에게 전송했습니다. 가족 페이지에 실시간으로 표시됩니다."
+  },
+  "回复已发送到老人端。": {
+    en: "Reply sent to the elder device.",
+    ko: "답장을 어르신 화면으로 보냈습니다."
+  },
+  "回复尚未发送，请检查网络后重试。": {
+    en: "The reply was not sent. Check the network and try again.",
+    ko: "답장을 보내지 못했습니다. 네트워크를 확인한 뒤 다시 시도하세요."
+  },
+  "已把家属消息标记为已读。": {
+    en: "Family messages marked as read.",
+    ko: "가족 메시지를 읽음으로 표시했습니다."
+  },
+  "已把老人留言标记为已读，老人端会同步看到。": {
+    en: "The older adult's messages were marked as read and will sync to the elder device.",
+    ko: "어르신 메시지를 읽음으로 표시했으며 어르신 화면에 동기화됩니다."
+  },
+  "已读状态暂时没有同步，请稍后重试。": {
+    en: "Read status did not sync yet. Try again shortly.",
+    ko: "읽음 상태가 아직 동기화되지 않았습니다. 잠시 후 다시 시도하세요."
+  },
+  "发给哪位家人": { en: "Send to", ko: "받는 가족" },
+  "暂无家属联系人": { en: "No family contact", ko: "가족 연락처 없음" },
+  "请尽快回电话": { en: "Ask for a Call Back", ko: "전화 회신 요청" },
+  "直接拨打{recipient}的电话": {
+    en: "Call {recipient}",
+    ko: "{recipient}에게 바로 전화"
+  },
+  "请帮我开药或取药": {
+    en: "Ask for Medicine Help",
+    ko: "약 처방·수령 도움 요청"
+  },
+  "直接给家人发消息": {
+    en: "Message Family Directly",
+    ko: "가족에게 직접 메시지 보내기"
+  },
+  "回复老人": { en: "Reply to Older Adult", ko: "어르신에게 답장" },
+  "例如：我下午去复诊，回来再联系。": {
+    en: "For example: I am going to a follow-up visit this afternoon.",
+    ko: "예: 오후에 진료를 보고 다시 연락할게요."
+  },
+  "例如：收到了，我下午过去看您。": {
+    en: "For example: Got it. I will come see you this afternoon.",
+    ko: "예: 알겠어요. 오후에 찾아뵐게요."
+  },
+  "发送消息": { en: "Send Message", ko: "메시지 보내기" },
+  "已读": { en: "Read", ko: "읽음" },
+  "已发送，未读": { en: "Sent, unread", ko: "전송됨, 읽지 않음" },
+  "来自家属": { en: "From family", ko: "가족이 보냄" },
+  "发给家人": { en: "Sent to family", ko: "가족에게 보냄" },
+  "发给：{name}": { en: "Sent to: {name}", ko: "받는 사람: {name}" },
+  "把收到的消息标为已读": {
+    en: "Mark Received Messages as Read",
+    ko: "받은 메시지 읽음 처리"
+  },
+  "还没有双方消息，可以直接在下面发送。": {
+    en: "There are no messages yet. Send the first one below.",
+    ko: "아직 주고받은 메시지가 없습니다. 아래에서 보내 보세요."
+  },
+  "请尽快给我回个电话。": {
+    en: "Please call me back as soon as you can.",
+    ko: "가능하면 빨리 전화해 주세요."
+  },
+  "方便时请帮我开药或取药，谢谢。": {
+    en: "When convenient, please help me refill or collect my medicine. Thank you.",
+    ko: "괜찮을 때 약을 받거나 처방받을 수 있게 도와주세요. 감사합니다."
+  },
+  "您要请{recipient}尽快给您回电话。确认后才会发送，可以吗？": {
+    en: "You want to ask {recipient} to call you back as soon as possible. Send it after confirmation?",
+    ko: "{recipient}에게 빠른 전화 회신을 요청합니다. 확인 후 보낼까요?"
+  },
+  "您要请{recipient}帮您开药或取药。确认后才会发送，可以吗？": {
+    en: "You want to ask {recipient} to help refill or collect your medicine. Send it after confirmation?",
+    ko: "{recipient}에게 약 처방·수령 도움을 요청합니다. 확인 후 보낼까요?"
+  },
+  "您要给{recipient}发消息：“{message}”。确认后才会发送，可以吗？": {
+    en: "You want to send {recipient}: “{message}”. Send it after confirmation?",
+    ko: "{recipient}에게 “{message}” 메시지를 보냅니다. 확인 후 보낼까요?"
+  },
+  "好的，已经请{recipient}尽快给您回电话，家属端会马上收到。": {
+    en: "Okay. I asked {recipient} to call you back. The family portal has been notified.",
+    ko: "좋아요. {recipient}에게 전화 회신을 요청했으며 가족 페이지에 알렸습니다."
+  },
+  "好的，已经把开药或取药请求发给{recipient}，家属端会马上收到。": {
+    en: "Okay. The medicine request was sent to {recipient}. The family portal has been notified.",
+    ko: "좋아요. 약 처방·수령 요청을 {recipient}에게 보냈으며 가족 페이지에 알렸습니다."
+  },
+  "好的，已经给{recipient}发送留言。对方看到后可以在家属端回复您。": {
+    en: "Okay. The message was sent to {recipient}. They can reply from the family portal.",
+    ko: "좋아요. {recipient}에게 메시지를 보냈습니다. 상대는 가족 페이지에서 답장할 수 있습니다."
+  },
   "如果正在胸痛、呼吸困难、意识不清或严重过敏，请立即拨打 120。": {
     en: "If you have chest pain, difficulty breathing, reduced consciousness, or a severe allergic reaction, call 120 immediately.",
     ko: "흉통, 호흡 곤란, 의식 저하 또는 심한 알레르기 반응이 있으면 즉시 120에 전화하세요."

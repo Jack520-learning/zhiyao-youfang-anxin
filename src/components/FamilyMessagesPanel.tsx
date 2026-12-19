@@ -1,0 +1,437 @@
+import {
+  CheckCircle2,
+  LoaderCircle,
+  MessageCircleHeart,
+  PhoneCall,
+  Send
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  markFamilyMessagesReadRemote,
+  sendElderMessageToFamily,
+  sendFamilyAlert,
+  sendFamilyMessageToElder
+} from "../lib/cloud";
+import { createId } from "../lib/ids";
+import { tr } from "../lib/i18n";
+import { nowIso } from "../lib/time";
+import { useAppStore } from "../store/useAppStore";
+import type {
+  FamilyReply
+} from "../types";
+
+function messageKindLabel(kind: FamilyReply["kind"]): string {
+  if (kind === "callback") return tr("回电请求");
+  if (kind === "refill-request") return tr("开药或取药请求");
+  return tr("家庭消息");
+}
+
+export function FamilyMessagesPanel() {
+  const role = useAppStore((state) => state.role);
+  const familyCode = useAppStore((state) => state.familyCode);
+  const profile = useAppStore((state) => state.profile);
+  const contacts = useAppStore(
+    (state) => state.emergencyContacts
+  );
+  const replies = useAppStore(
+    (state) => state.familyReplies ?? []
+  );
+  const accounts = useAppStore((state) => state.accounts);
+  const sessionAccountId = useAppStore(
+    (state) => state.sessionAccountId
+  );
+  const addFamilyReply = useAppStore(
+    (state) => state.addFamilyReply
+  );
+  const addFamilyAlert = useAppStore(
+    (state) => state.addFamilyAlert
+  );
+  const markFamilyRepliesRead = useAppStore(
+    (state) => state.markFamilyRepliesRead
+  );
+  const familyContacts = contacts.filter(
+    (contact) => contact.kind === "family" || contact.kind === "caregiver"
+  );
+  const [recipientId, setRecipientId] = useState(
+    familyContacts[0]?.id || ""
+  );
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const isElder = role === "elder";
+  const selectedContact =
+    familyContacts.find((contact) => contact.id === recipientId) ||
+    familyContacts[0];
+  const currentAccount = accounts.find(
+    (account) => account.id === sessionAccountId
+  );
+  const visibleReplies = replies.slice(0, 12);
+
+  useEffect(() => {
+    if (
+      recipientId &&
+      familyContacts.some((contact) => contact.id === recipientId)
+    ) {
+      return;
+    }
+    setRecipientId(familyContacts[0]?.id || "");
+  }, [familyContacts, recipientId]);
+
+  function sendElderMessage(
+    kind: FamilyReply["kind"],
+    content: string
+  ) {
+    if (!selectedContact) {
+      setError(tr("还没有可联系的家人，请先让家属添加紧急联系人。"));
+      return;
+    }
+    const message = content.trim().slice(0, 500);
+    if (!message) return;
+    const replyId = createId("family-reply");
+    const recipientLabel =
+      selectedContact.relation || selectedContact.name;
+    const reply = {
+      id: replyId,
+      message,
+      createdAt: nowIso(),
+      sentBy: profile.name || tr("老人"),
+      direction: "elder-to-family",
+      recipientName: recipientLabel,
+      kind: kind || "message"
+    } as FamilyReply;
+    addFamilyReply(reply);
+    void sendElderMessageToFamily({
+      familyCode,
+      id: reply.id,
+      senderName: reply.sentBy,
+      recipientName: recipientLabel,
+      message: reply.message,
+      kind: reply.kind
+    })
+      .then((saved) => addFamilyReply(saved))
+      .catch(() => undefined);
+    if (kind === "callback" || kind === "refill-request") {
+      const alert = {
+        id: createId("family-request"),
+        type:
+          kind === "callback"
+            ? ("contact" as const)
+            : ("request" as const),
+        title:
+          kind === "callback"
+            ? tr("老人请家人尽快回电话")
+            : tr("老人请家人协助开药或取药"),
+        message: `${profile.name || tr("老人")}给${recipientLabel}发送：${message}`,
+        createdAt: nowIso(),
+        urgent: kind === "callback",
+        referenceId: replyId
+      };
+      addFamilyAlert(alert);
+      void sendFamilyAlert({
+        familyCode,
+        elderName: profile.name,
+        alert
+      }).catch(() => undefined);
+    }
+    setDraft("");
+    setError("");
+    setNotice(
+      tr("已发送给{recipient}，家属端会实时收到。", {
+        recipient: recipientLabel
+      })
+    );
+  }
+
+  async function sendFamilyReply(content: string) {
+    const message = content.trim().slice(0, 500);
+    if (!message || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const reply = await sendFamilyMessageToElder({
+        familyCode,
+        senderName:
+          currentAccount?.displayName || tr("家属"),
+        message,
+        kind: "message"
+      });
+      addFamilyReply(reply);
+      setDraft("");
+      setNotice(tr("回复已发送到老人端。"));
+    } catch {
+      setError(
+        tr("回复尚未发送，请检查网络后重试。")
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markIncomingRead() {
+    const incoming = replies.filter(
+      (reply) =>
+        !reply.readAt &&
+        (isElder
+          ? reply.direction !== "elder-to-family"
+          : reply.direction === "elder-to-family")
+    );
+    if (!incoming.length) return;
+    const ids = incoming.map((reply) => reply.id);
+    if (!isElder) {
+      setBusy(true);
+      try {
+        await markFamilyMessagesReadRemote(
+          familyCode,
+          ids
+        );
+      } catch {
+        setError(
+          tr("已读状态暂时没有同步，请稍后重试。")
+        );
+        setBusy(false);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    markFamilyRepliesRead(ids);
+    setNotice(
+      isElder
+        ? tr("已把家属消息标记为已读。")
+        : tr("已把老人留言标记为已读，老人端会同步看到。")
+    );
+  }
+
+  const hasUnread = replies.some(
+    (reply) =>
+      !reply.readAt &&
+      (isElder
+        ? reply.direction !== "elder-to-family"
+        : reply.direction === "elder-to-family")
+  );
+
+  return (
+    <section className="card card-pad family-messages-panel">
+      <div className="section-heading">
+        <div>
+          <h2>{tr("家庭消息")}</h2>
+          <p>
+            {isElder
+              ? tr("给家人留言、请求回电或请家人协助开药取药，消息会实时同步到家属端。")
+              : tr("查看老人留言并直接回复，已读状态会同步回老人端。")}
+          </p>
+        </div>
+        <MessageCircleHeart
+          size={23}
+          color="var(--primary)"
+          aria-hidden="true"
+        />
+      </div>
+
+      {visibleReplies.length ? (
+        <div className="family-message-thread">
+          {visibleReplies.map((message) => {
+            const outgoing = isElder
+              ? message.direction === "elder-to-family"
+              : message.direction !== "elder-to-family";
+            return (
+              <article
+                className={`family-message-item ${
+                  outgoing ? "outgoing" : "incoming"
+                }`}
+                key={message.id}
+              >
+                <div className="family-message-meta">
+                  <strong>
+                    {message.sentBy ||
+                      (outgoing
+                        ? profile.name
+                        : tr("家属"))}
+                  </strong>
+                  <span className="chip">
+                    {messageKindLabel(message.kind)}
+                  </span>
+                  <time dateTime={message.createdAt}>
+                    {new Date(
+                      message.createdAt
+                    ).toLocaleString()}
+                  </time>
+                </div>
+                <p>{message.message}</p>
+                <small>
+                  {message.direction === "elder-to-family"
+                    ? message.recipientName
+                      ? tr("发给：{name}", {
+                          name: message.recipientName
+                        })
+                      : tr("发给家人")
+                    : tr("来自家属")}
+                  {" · "}
+                  {message.readAt
+                    ? tr("已读")
+                    : tr("已发送，未读")}
+                </small>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="field-hint">
+          {tr("还没有双方消息，可以直接在下面发送。")}
+        </p>
+      )}
+
+      {hasUnread ? (
+        <div className="header-actions" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void markIncomingRead()}
+          >
+            <CheckCircle2 size={17} aria-hidden="true" />
+            {tr("把收到的消息标为已读")}
+          </button>
+        </div>
+      ) : null}
+
+      <div className="family-message-composer">
+        {isElder ? (
+          <>
+            <label className="field">
+              <span className="field-label">
+                {tr("发给哪位家人")}
+              </span>
+              <select
+                className="select"
+                value={selectedContact?.id || ""}
+                onChange={(event) =>
+                  setRecipientId(event.target.value)
+                }
+              >
+                {familyContacts.length ? (
+                  familyContacts.map((contact) => (
+                    <option
+                      key={contact.id}
+                      value={contact.id}
+                    >
+                      {contact.relation
+                        ? `${contact.relation} · ${contact.name}`
+                        : contact.name}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">
+                    {tr("暂无家属联系人")}
+                  </option>
+                )}
+              </select>
+            </label>
+            <div className="family-message-quick-actions">
+              {selectedContact ? (
+                <a
+                  className="btn btn-primary"
+                  href={`tel:${selectedContact.phone}`}
+                >
+                  <PhoneCall size={17} aria-hidden="true" />
+                  {tr("直接拨打{recipient}的电话", {
+                    recipient:
+                      selectedContact.relation ||
+                      selectedContact.name
+                  })}
+                </a>
+              ) : null}
+              <button
+                type="button"
+                className="btn"
+                disabled={!selectedContact}
+                onClick={() =>
+                  sendElderMessage(
+                    "callback",
+                    tr("请尽快给我回个电话。")
+                  )
+                }
+              >
+                <PhoneCall size={17} aria-hidden="true" />
+                {tr("请尽快回电话")}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!selectedContact}
+                onClick={() =>
+                  sendElderMessage(
+                    "refill-request",
+                    tr("方便时请帮我开药或取药，谢谢。")
+                  )
+                }
+              >
+                {tr("请帮我开药或取药")}
+              </button>
+            </div>
+          </>
+        ) : null}
+        <label className="field">
+          <span className="field-label">
+            {isElder
+              ? tr("直接给家人发消息")
+              : tr("回复老人")}
+          </span>
+          <textarea
+            className="input"
+            rows={2}
+            maxLength={500}
+            value={draft}
+            placeholder={
+              isElder
+                ? tr("例如：我下午去复诊，回来再联系。")
+                : tr("例如：收到了，我下午过去看您。")
+            }
+            onChange={(event) =>
+              setDraft(event.target.value)
+            }
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={
+            !draft.trim() ||
+            busy ||
+            (isElder && !selectedContact)
+          }
+          onClick={() =>
+            isElder
+              ? sendElderMessage("message", draft)
+              : void sendFamilyReply(draft)
+          }
+        >
+          {busy ? (
+            <LoaderCircle
+              size={18}
+              className="spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <Send size={18} aria-hidden="true" />
+          )}
+          {tr("发送消息")}
+        </button>
+      </div>
+
+      {notice ? (
+        <div className="notice" role="status">
+          <CheckCircle2 size={18} aria-hidden="true" />
+          {notice}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="notice warm" role="alert">
+          {error}
+        </div>
+      ) : null}
+    </section>
+  );
+}

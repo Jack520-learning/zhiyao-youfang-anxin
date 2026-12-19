@@ -269,6 +269,9 @@ export interface AdminOverview {
   discomfortRecords: number;
   medicationChangeRecords: number;
   familyReplyRecords: number;
+  elderFamilyMessageRecords: number;
+  unreadElderFamilyMessages: number;
+  familyCallbackRequestRecords: number;
   lastHealthProfileUpdateAt?: string | null;
   generatedAt: string;
 }

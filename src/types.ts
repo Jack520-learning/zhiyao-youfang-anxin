@@ -342,7 +342,13 @@ export type FamilyAlertAcknowledgement =
 
 export interface FamilyAlert {
   id: string;
-  type: "concern" | "sos" | "refill" | "discomfort";
+  type:
+    | "concern"
+    | "sos"
+    | "refill"
+    | "discomfort"
+    | "contact"
+    | "request";
   title: string;
   message: string;
   createdAt: string;
@@ -368,6 +374,10 @@ export interface FamilyReply {
   message: string;
   createdAt: string;
   sentBy: string;
+  direction?: "family-to-elder" | "elder-to-family";
+  recipientName?: string;
+  kind?: "message" | "callback" | "refill-request";
+  replyToId?: string;
   readAt?: string;
 }
 
