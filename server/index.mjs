@@ -3274,6 +3274,10 @@ function buildAssistantRequest(payload) {
             payload.subjectContext.label || "另一位家人"
           )}。必须分别说明两人的资料，不能把两人的药物、疾病或过敏混在一起。`
         : "";
+  const otherSubjectHistoryInstruction =
+    payload.subjectContext?.kind === "other"
+      ? "对话历史中可能出现过老人本人的药名、疾病或用药记录。这些内容只能属于老人本人，绝不能因为出现在历史里就写成另一位家人的用药或病史。"
+      : "";
   const dialogueStateInstruction =
     payload.dialogueState?.followUp ||
     payload.dialogueState?.lastUserQuestion
@@ -3292,6 +3296,7 @@ function buildAssistantRequest(payload) {
     companionStyleInstruction,
     longTermMemoryInstruction,
     subjectContextInstruction,
+    otherSubjectHistoryInstruction,
     dialogueStateInstruction,
     regenerationInstruction
   ]

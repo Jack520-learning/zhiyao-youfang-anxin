@@ -278,43 +278,44 @@ describe("ChatPage new conversation", () => {
     const voiceGroup = document.querySelector(
       ".ai-voice-input-group"
     );
-    const voiceModeButtons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".ai-voice-mode-switch button"
-      )
-    );
-    const transcribeButton = voiceModeButtons[0];
-    const voiceOnlyButton = voiceModeButtons[1];
+    const modeToggle =
+      voiceGroup?.querySelector<HTMLButtonElement>(
+        ".ai-voice-mode-toggle"
+      );
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
     expect(voiceGroup).not.toBeNull();
     expect(
       voiceGroup?.querySelector(".ai-mic-button")
     ).not.toBeNull();
     expect(
       voiceGroup?.querySelector(".ai-dialect-select")
+    ).toBeNull();
+    expect(
+      document.querySelector(
+        ".ai-chat-header .ai-dialect-select"
+      )
     ).not.toBeNull();
-    expect(transcribeButton.textContent?.trim()).toBe(
+    expect(modeToggle).not.toBeNull();
+    expect(modeToggle?.textContent?.trim()).toBe(
       "转文字"
     );
-    expect(voiceOnlyButton.textContent?.trim()).toBe(
-      "不转文字"
-    );
+    expect(document.querySelector(".ai-voice-mode-switch")).toBeNull();
     expect(
       voiceGroup?.closest(".ai-composer-leading")
     ).not.toBeNull();
     expect(document.querySelector(".ai-voice-mode-row")).toBeNull();
     expect(
-      transcribeButton.getAttribute("aria-pressed")
-    ).toBe("true");
-    expect(
-      voiceOnlyButton.getAttribute("aria-pressed")
+      modeToggle?.getAttribute("aria-pressed")
     ).toBe("false");
 
-    await act(async () => voiceOnlyButton.click());
+    await act(async () => modeToggle!.click());
+    expect(modeToggle?.textContent?.trim()).toBe(
+      "不转文字"
+    );
     expect(
-      transcribeButton.getAttribute("aria-pressed")
-    ).toBe("false");
-    expect(
-      voiceOnlyButton.getAttribute("aria-pressed")
+      modeToggle?.getAttribute("aria-pressed")
     ).toBe("true");
     expect(localStorage.getItem("chat-voice-input-mode")).toBe(
       "voiceOnly"
@@ -322,6 +323,12 @@ describe("ChatPage new conversation", () => {
     expect(
       document.querySelector(".ai-voice-mode-hint")?.textContent
     ).toContain("自动识别方言");
+    expect(
+      document.querySelector(".ai-voice-mode-guide")?.textContent
+    ).toContain("当前是不转文字");
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain("已切换为不转文字");
 
     await act(async () => root.unmount());
   });

@@ -217,9 +217,9 @@ const COPY: Record<
     "ko-KR": "복약 페이지에서는 사진이나 직접 입력으로 약을 추가하고 복용 중, 중단, 확인 대기 약을 관리합니다. 약 상세에서 용량과 시간을 수정하고 알림을 켜거나 끄며 남은 약을 업데이트하고 원본 사진과 복약 기록을 확인하며 안전 확인을 다시 실행할 수 있습니다."
   },
   chat: {
-    "zh-CN": "问药识药页面可以打字、按住说话，并在同一组语音输入设置里查看当前方言、手动切换方言和选择“转文字/不转文字”；也可以在对话中说“切换到四川话”或“用普通话回答”。页面还能拍照识药、查询药品和中药材、回答用法、副作用和能否一起用；输入框下方有连续语音对话和聊天模式；左侧能新建、改名、移动、分组和删除对话。还能让我调设置、打开页面、拍照加药、打开求助并使用长期记忆。",
-    "en-US": "The Ask & Identify page supports typing, hold-to-talk voice, seeing and manually changing the current dialect, and choosing transcription or voice-only mode in one voice-input group. You can also say “switch to Sichuanese” or “answer in Mandarin”. It supports medicine photos, medicine and herb lookup, questions about dosage, side effects and interactions, continuous voice and chat mode below the input box, and conversation creation, renaming, moving, grouping and deletion. It also changes settings, opens pages, starts photo add-medication or emergency help, and uses long-term memory.",
-    "ko-KR": "약 문의·식별 페이지에서는 입력, 음성, 현재 방언 확인과 수동 변경, 받아쓰기/음성만 사용을 하나의 음성 입력 영역에서 선택할 수 있으며 ‘쓰촨어로 바꿔’ 또는 ‘표준 중국어로 대답해’라고 말할 수도 있습니다. 약 사진 인식, 약·중약재 조회, 용법·부작용·병용 질문, 입력란 아래의 연속 음성과 대화 모드, 대화 생성·이름 변경·이동·그룹·삭제를 지원합니다. 설정 변경, 페이지 열기, 사진 약 추가, 긴급 도움, 장기 기억 사용도 가능합니다."
+    "zh-CN": "问药识药页面可以打字、按住独立麦克风说话；旁边的单个按钮可在“转文字/不转文字”之间切换，当前方言在页面顶部查看和切换，也可以在对话中说“切换到四川话”或“用普通话回答”。开始语音时会显示当前方式提示，切换方式后会朗读确认。页面还能拍照识药、查询药品和中药材、回答用法、副作用和能否一起用；输入框下方有连续语音对话和聊天模式；左侧能新建、改名、移动、分组和删除对话。还能让我调设置、打开页面、拍照加药、打开求助并使用长期记忆。",
+    "en-US": "The Ask & Identify page supports typing and hold-to-talk with a standalone microphone. A single nearby button switches between transcription and voice-only mode, while the current dialect is shown and changed at the top of the page. You can also say “switch to Sichuanese” or “answer in Mandarin”. A prompt shows the active voice mode while listening, and switching modes is read aloud. The page also supports medicine photos, medicine and herb lookup, dosage, side effects and interaction questions, continuous voice and chat mode below the input box, conversation creation, renaming, moving, grouping and deletion, settings and page operations, long-term memory, and emergency help.",
+    "ko-KR": "약 문의·식별 페이지에서는 입력과 독립된 마이크 버튼을 길게 눌러 말할 수 있습니다. 옆의 단일 버튼으로 ‘텍스트 변환/텍스트 변환 없음’을 바꾸며, 현재 방언은 페이지 상단에서 확인하고 변경합니다. ‘쓰촨어로 바꿔’, ‘표준 중국어로 대답해’라고 말할 수도 있습니다. 음성 입력 중에는 현재 방식이 안내되고 방식을 바꾸면 읽어줍니다. 약 사진 인식, 약·중약재 조회, 용법·부작용·병용 질문, 입력란 아래의 연속 음성과 대화 모드, 대화 생성·이름 변경·이동·그룹·삭제, 설정 변경, 장기 기억과 긴급 도움도 지원합니다."
   },
   catalog: {
     "zh-CN": "药品百科页面可以按药名或通用名查询药品，了解用法用量、适用情况、副作用、禁忌、注意事项、储存要求以及和食物、酒精、其他药物的相互作用。",
@@ -282,9 +282,9 @@ const COPY: Record<
     "ko-KR": "효과 평가 페이지에서는 해결한 실제 문제, 해결 방식, 평가 지표, 서비스 모델, 적용 한계를 설명해 실제 가치를 과장 없이 검토합니다."
   },
   voice: {
-    "zh-CN": "在输入框下方，麦克风、当前方言以及“转文字/不转文字”现在放在同一组语音输入设置里。“转文字”会把话变成文字放进输入框；“不转文字”会按您说的方言回答并朗读。旁边单独的“连续语音对话”用于长时间连续说话，停顿约 3 秒会自动发送。",
-    "en-US": "Below the input box, the microphone, current dialect and “Transcribe / Voice only” are grouped together. “Transcribe” puts speech into the text field; “Voice only” answers and reads back in the spoken dialect. The separate “Continuous Voice Chat” control keeps listening and sends after about three seconds of silence.",
-    "ko-KR": "입력란 아래에서 마이크, 현재 방언, ‘받아쓰기/음성만 사용’이 하나의 음성 입력 설정으로 묶여 있습니다. ‘받아쓰기’는 말한 내용을 입력란에 넣고, ‘음성만 사용’은 말한 방언에 맞춰 답하고 읽어줍니다. 옆의 ‘연속 음성 대화’는 계속 듣다가 약 3초 조용하면 자동 전송합니다."
+    "zh-CN": "输入框下方有独立圆形麦克风，旁边的单个按钮用来在“转文字”和“不转文字”之间循环切换。“转文字”会把话变成文字放进输入框；“不转文字”会按您说的方言直接回答并朗读。开始语音时会出现当前方式提示，切换方式后也会朗读确认。当前方言放在页面顶部切换；“连续语音对话”用于长时间连续说话，停顿约 3 秒会自动发送。",
+    "en-US": "Below the input box is a standalone round microphone. A separate single button toggles between “Transcribe” and “Voice only”. Transcribe puts speech into the text field; Voice only answers and reads back in the spoken dialect. A prompt appears when voice input starts, and switching modes is read aloud. The current dialect is changed at the top of the page. Continuous Voice Chat keeps listening and sends after about three seconds of silence.",
+    "ko-KR": "입력란 아래에는 독립된 둥근 마이크가 있고, 옆의 단일 버튼으로 ‘텍스트 변환’과 ‘텍스트 변환 없음’을 전환합니다. ‘텍스트 변환’은 말한 내용을 입력란에 넣고, ‘텍스트 변환 없음’은 말한 방언으로 바로 답하고 읽어줍니다. 음성 입력을 시작하면 현재 방식이 표시되고 방식을 바꾸면 읽어줍니다. 현재 방언은 페이지 상단에서 바꿉니다. ‘연속 음성 대화’는 계속 듣다가 약 3초 조용하면 자동 전송합니다."
   },
   photo: {
     "zh-CN": "点输入框旁的相机就能拍照识药。想加药时直接说“拍照加药”，我会先问您是否确认，再打开拍照加药页面；看不清药盒时，可以在核对页补拍说明书。",

@@ -1164,6 +1164,13 @@ async function main() {
       textareaBottom: textarea.getBoundingClientRect().bottom,
       actionsTop: actionsRect.top,
       dockTop: dockRect.top,
+      actionsBorderTop:
+        parseFloat(
+          getComputedStyle(actions).borderTopWidth
+        ) || 0,
+      controlsBottomGap:
+        fieldRect.bottom -
+        Math.max(dockRect.bottom, sendRect.bottom),
       dockRight: dockRect.right,
       sendLeft: sendRect.left,
       sendRight: sendRect.right,
@@ -1190,6 +1197,9 @@ async function main() {
       composerLayout.controlsInsideInput &&
       composerLayout.controlsParentIsField &&
       composerLayout.controlsBelowTextarea &&
+      composerLayout.actionsBorderTop === 0 &&
+      composerLayout.controlsBottomGap >= 0 &&
+      composerLayout.controlsBottomGap <= 10 &&
       composerLayout.dockRight <= composerLayout.sendLeft + 1 &&
       composerLayout.sendRight <=
         composerLayout.viewport + 1 &&
@@ -1205,29 +1215,43 @@ async function main() {
     if (!group || !modeDock) return null;
     return {
       hasMic: Boolean(group.querySelector(".ai-mic-button")),
-      hasDialect: Boolean(group.querySelector(".ai-dialect-select")),
-      hasTranscriptModes: Boolean(group.querySelector(".ai-voice-mode-switch")),
+      hasDialectInVoiceGroup: Boolean(
+        group.querySelector(".ai-dialect-select")
+      ),
+      hasLegacySplitSwitch: Boolean(
+        group.querySelector(".ai-voice-mode-switch")
+      ),
+      transcriptToggleCount: group.querySelectorAll(
+        ".ai-voice-mode-toggle"
+      ).length,
+      dialectInHeader: Boolean(
+        document.querySelector(
+          ".ai-chat-header .ai-dialect-select"
+        )
+      ),
       modeDockOutsideVoiceGroup: !group.contains(modeDock),
       modeButtons: modeDock.querySelectorAll(".ai-mode-dock-button").length
     };
   })()`);
   assert(
     voiceGroupLayout?.hasMic &&
-      voiceGroupLayout.hasDialect &&
-      voiceGroupLayout.hasTranscriptModes &&
+      !voiceGroupLayout.hasDialectInVoiceGroup &&
+      !voiceGroupLayout.hasLegacySplitSwitch &&
+      voiceGroupLayout.transcriptToggleCount === 1 &&
+      voiceGroupLayout.dialectInHeader &&
       voiceGroupLayout.modeDockOutsideVoiceGroup &&
       voiceGroupLayout.modeButtons === 2,
-    `语音输入组与对话模式应分层显示：${JSON.stringify(
+    `麦克风、单按钮转写切换、方言位置与对话模式分层不正确：${JSON.stringify(
       voiceGroupLayout
     )}`
   );
-  record("语音输入、转文字方式与对话模式分组清晰", true);
+  record("麦克风独立，转写方式为单按钮，方言移至顶部", true);
   const chatDialectBefore = await client.evaluate(
     "document.querySelector('.ai-dialect-select')?.value"
   );
   assert(
     chatDialectBefore === "sichuan",
-    `对话输入区应同步显示当前方言，实际为：${chatDialectBefore}`
+    `页面顶部应同步显示当前方言，实际为：${chatDialectBefore}`
   );
   await fillSelector(
     ".ai-dialect-select",
@@ -1237,7 +1261,7 @@ async function main() {
     "document.querySelector('.ai-dialect-select')?.value === 'mandarin'",
     3000
   );
-  record("对话输入区显示当前方言并支持手动切换", true);
+  record("页面顶部显示当前方言并支持手动切换", true);
   await clickSelector(".ai-skill-trigger");
   await waitFor(
     "document.querySelector('.ai-skill-menu') !== null",
@@ -1356,7 +1380,7 @@ async function main() {
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
   assert(
     thirdPartyFollowUp.includes("老伴") &&
-      /(不建议|不要|不宜|避免).{0,10}(饮酒|喝酒)|不能.{0,8}饮酒/.test(
+      /(不建议|不要|不宜|避免|先别让|别让).{0,14}(饮酒|喝酒)|不能.{0,8}(饮酒|喝酒)/.test(
         thirdPartyFollowUp
       ) &&
       !thirdPartyFollowUp.includes("苯磺酸氨氯地平片"),
@@ -1398,23 +1422,40 @@ async function main() {
   );
   record("重新生成在原位置更新而不新增消息", true);
 
-  await clickText(
-    "不转文字",
-    ".ai-voice-mode-switch button"
-  );
+  await clickSelector(".ai-voice-mode-toggle");
   await waitFor(
-    "document.querySelector('.ai-voice-mode-switch button:nth-child(2)')?.getAttribute('aria-pressed') === 'true'",
+    "document.querySelector('.ai-voice-mode-toggle')?.textContent?.trim() === '不转文字' && document.querySelector('.ai-voice-mode-toggle')?.getAttribute('aria-pressed') === 'true'",
     3000
   );
-  await clickText(
-    "转文字",
-    ".ai-voice-mode-switch button"
-  );
   await waitFor(
-    "document.querySelector('.ai-voice-mode-switch button:nth-child(1)')?.getAttribute('aria-pressed') === 'true'",
+    "document.querySelector('.ai-voice-mode-guide')?.textContent?.includes('当前是不转文字') === true && document.querySelector('.ai-voice-status')?.textContent?.includes('已切换为不转文字') === true",
     3000
   );
-  record("转文字与不转文字语音模式可切换", true);
+  const voiceGuidePlacement = await client.evaluate(`(() => {
+    const guide = document.querySelector(".ai-voice-mode-guide");
+    const field = document.querySelector(".ai-search-field");
+    if (!guide || !field) return null;
+    const guideRect = guide.getBoundingClientRect();
+    const fieldRect = field.getBoundingClientRect();
+    return {
+      guideBottom: guideRect.bottom,
+      fieldTop: fieldRect.top
+    };
+  })()`);
+  assert(
+    voiceGuidePlacement &&
+      voiceGuidePlacement.guideBottom <=
+        voiceGuidePlacement.fieldTop + 2,
+    `语音方式提示应显示在输入框外，不遮挡输入内容：${JSON.stringify(
+      voiceGuidePlacement
+    )}`
+  );
+  await clickSelector(".ai-voice-mode-toggle");
+  await waitFor(
+    "document.querySelector('.ai-voice-mode-toggle')?.textContent?.trim() === '转文字' && document.querySelector('.ai-voice-mode-toggle')?.getAttribute('aria-pressed') === 'false'",
+    3000
+  );
+  record("单个按钮切换转写方式并显示联动提示", true);
 
   await clickSelector(".ai-mode-dock-button.chat");
   await waitFor(

@@ -621,6 +621,8 @@ export function ChatPage() {
         ? "voiceOnly"
         : "transcribe"
     );
+  const [voiceInputGuideOpen, setVoiceInputGuideOpen] =
+    useState(false);
   const [continuousVoiceEnabled, setContinuousVoiceEnabled] =
     useState(() => searchParams.get("wake") === "1");
   const [chatModeEnabled, setChatModeEnabled] = useState(
@@ -649,6 +651,7 @@ export function ChatPage() {
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
   const continuousBusyRef = useRef(false);
   const continuousRestartTimerRef = useRef(0);
+  const voiceInputGuideTimerRef = useRef(0);
   const sendingRef = useRef(sending);
   const speechBusyRef = useRef(false);
   const pendingHighRiskRef = useRef<{
@@ -675,6 +678,7 @@ export function ChatPage() {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       stopSpeaking();
+      window.clearTimeout(voiceInputGuideTimerRef.current);
       dragCleanupRef.current?.();
       conversationDragCleanupRef.current?.();
       document.body.classList.remove("chat-group-dragging");
@@ -835,6 +839,55 @@ export function ChatPage() {
     speech.cancel();
     setVoiceInputMode(next);
     speech.clearError();
+  }
+
+  function announceVoiceInputMode(
+    next: VoiceInputMode
+  ) {
+    const prompt = tr(
+      next === "voiceOnly"
+        ? "已切换为不转文字。您说完后会直接回答，并按当前方言朗读。"
+        : "已切换为转文字。您说完后会先显示成文字。"
+    );
+    setSpeechNotice(prompt);
+    const latestState = useAppStore.getState();
+    if (
+      !latestState.profile.voiceEnabled ||
+      !latestState.preferences.soundEnabled
+    ) {
+      return;
+    }
+    speechRunRef.current += 1;
+    setSpeakingMessageId("");
+    void speakText(
+      prompt,
+      true,
+      latestState.preferences.voiceMode,
+      latestState.preferences.customVoiceId,
+      {
+        locale: activeLocale,
+        dialect:
+          activeLocale === "zh-CN"
+            ? activeDialect
+            : "mandarin",
+        customDialectName:
+          activeLocale === "zh-CN"
+            ? getCustomDialectName()
+            : ""
+      }
+    ).then((started) => {
+      if (!started) setSpeechNotice(prompt);
+    });
+  }
+
+  function toggleVoiceInputMode() {
+    const next: VoiceInputMode =
+      voiceInputMode === "transcribe"
+        ? "voiceOnly"
+        : "transcribe";
+    selectVoiceInputMode(next);
+    setVoiceInputGuideOpen(true);
+    announceVoiceInputMode(next);
   }
 
   const drugLookupNames = Array.from(
@@ -1204,6 +1257,31 @@ export function ChatPage() {
   useEffect(() => {
     localStorage.setItem("chat-voice-input-mode", voiceInputMode);
   }, [voiceInputMode]);
+
+  useEffect(() => {
+    window.clearTimeout(
+      voiceInputGuideTimerRef.current
+    );
+    if (speech.listening || speech.processing) {
+      setVoiceInputGuideOpen(true);
+      return;
+    }
+    if (!voiceInputGuideOpen) return;
+    voiceInputGuideTimerRef.current =
+      window.setTimeout(
+        () => setVoiceInputGuideOpen(false),
+        7000
+      );
+    return () => {
+      window.clearTimeout(
+        voiceInputGuideTimerRef.current
+      );
+    };
+  }, [
+    speech.listening,
+    speech.processing,
+    voiceInputGuideOpen
+  ]);
 
   useEffect(() => {
     localStorage.setItem(
@@ -3256,6 +3334,33 @@ export function ChatPage() {
       voiceOnly ||
       (useAppStore.getState().profile.voiceEnabled &&
         speechPreferences.soundEnabled);
+    const otherQuestionText = [
+      clean,
+      previousUserMessage?.voiceTranscript || "",
+      previousUserMessage?.content || ""
+    ]
+      .join(" ")
+      .toLowerCase();
+    const privateMedicationTermsForOther =
+      effectiveSubject.kind === "other"
+        ? Array.from(
+            new Set(
+              activeMedications.flatMap((medication) => [
+                medication.name,
+                medication.genericName,
+                ...medication.ingredients
+              ])
+            )
+          )
+            .map((term) => term.trim())
+            .filter(
+              (term) =>
+                term.length >= 2 &&
+                !otherQuestionText.includes(
+                  term.toLowerCase()
+                )
+            )
+        : [];
     if (
       (needsLocalizedTurn || !localResponse.groundingOnly) &&
       localResponse.riskCheck.level !== "emergency"
@@ -3479,6 +3584,17 @@ export function ChatPage() {
             !isResponseRelevantToQuestion(clean, streamed)
           ) {
             throw new Error("模型回答与当前问题类型不一致，已切换本地回答");
+          }
+          if (
+            privateMedicationTermsForOther.some((term) =>
+              streamed
+                .toLowerCase()
+                .includes(term.toLowerCase())
+            )
+          ) {
+            throw new Error(
+              "模型把老人本人的用药套用到另一位家人，已切换安全隔离回答"
+            );
           }
           if (
             !needsLocalizedTurn &&
@@ -5868,6 +5984,53 @@ export function ChatPage() {
                 ).length
               })}
             </span>
+            <label
+              className="ai-header-dialect"
+              title={tr(
+                "当前方言会用于中文语音输入、中文回答和朗读。"
+              )}
+            >
+              <MessageSquareText
+                size={16}
+                aria-hidden="true"
+              />
+              <span className="sr-only">
+                {tr("当前方言")}
+              </span>
+              <select
+                className="ai-dialect-select ai-header-dialect-select"
+                aria-label={`${tr("当前方言")}: ${selectedDialectLabel}`}
+                value={selectedDialectValue}
+                onChange={(event) =>
+                  selectComposerDialect(
+                    event.target.value
+                  )
+                }
+              >
+                <optgroup label={tr("已收录方言")}>
+                  {CHINESE_DIALECTS.map((dialect) => (
+                    <option
+                      value={dialect.id}
+                      key={dialect.id}
+                    >
+                      {dialectDisplayLabel(dialect)}
+                    </option>
+                  ))}
+                </optgroup>
+                {learnedDialects.length ? (
+                  <optgroup label={tr("我的方言")}>
+                    {learnedDialects.map((entry) => (
+                      <option
+                        value={entry.id}
+                        key={entry.id}
+                      >
+                        {entry.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </select>
+            </label>
             <button
               className="icon-btn"
               type="button"
@@ -6625,7 +6788,11 @@ export function ChatPage() {
                   <Camera size={21} aria-hidden="true" />
                 </button>
                 <div
-                  className="ai-voice-input-group"
+                  className={`ai-voice-input-group ${
+                    speech.listening || speech.processing
+                      ? "is-voice-active"
+                      : ""
+                  }`}
                   role="group"
                   aria-label={tr("语音输入设置")}
                 >
@@ -6666,6 +6833,8 @@ export function ChatPage() {
                       event.currentTarget.setPointerCapture(
                         event.pointerId
                       );
+                      setVoiceInputGuideOpen(true);
+                      setSpeechNotice("");
                       stopSpeaking();
                       speech.start();
                     }}
@@ -6685,121 +6854,79 @@ export function ChatPage() {
                       />
                     )}
                   </button>
-                  <div className="ai-voice-input-options">
-                    <label
-                      className="ai-dialect-picker"
-                      title={`${tr("当前方言")}: ${selectedDialectLabel}`}
-                    >
-                      <span className="sr-only">
-                        {tr("当前方言")}
-                      </span>
-                      <select
-                        className="ai-dialect-select"
-                        aria-label={`${tr("当前方言")}: ${selectedDialectLabel}`}
-                        value={selectedDialectValue}
-                        onChange={(event) =>
-                          selectComposerDialect(
-                            event.target.value
-                          )
-                        }
-                      >
-                        <optgroup
-                          label={tr("已收录方言")}
-                        >
-                          {CHINESE_DIALECTS.map(
-                            (dialect) => (
-                              <option
-                                value={dialect.id}
-                                key={dialect.id}
-                              >
-                                {dialectDisplayLabel(
-                                  dialect
-                                )}
-                              </option>
-                            )
-                          )}
-                        </optgroup>
-                        {learnedDialects.length ? (
-                          <optgroup
-                            label={tr("我的方言")}
-                          >
-                            {learnedDialects.map(
-                              (entry) => (
-                                <option
-                                  value={entry.id}
-                                  key={entry.id}
-                                >
-                                  {entry.name}
-                                </option>
-                              )
-                            )}
-                          </optgroup>
-                        ) : null}
-                      </select>
-                    </label>
-                    <div
-                      className="ai-voice-mode-switch"
-                      role="group"
-                      aria-label={tr(
-                        "语音输入转文字方式"
+                  <button
+                    type="button"
+                    className={`ai-voice-mode-toggle ${
+                      voiceInputMode === "voiceOnly"
+                        ? "is-voice-only"
+                        : "is-transcribe"
+                    }`}
+                    aria-pressed={
+                      voiceInputMode === "voiceOnly"
+                    }
+                    aria-label={tr(
+                      voiceInputMode === "voiceOnly"
+                        ? "当前不转文字，点击切换为转文字"
+                        : "当前转文字，点击切换为不转文字"
+                    )}
+                    title={tr(
+                      voiceInputMode === "voiceOnly"
+                        ? "当前不转文字，点击切换为转文字"
+                        : "当前转文字，点击切换为不转文字"
+                    )}
+                    onClick={toggleVoiceInputMode}
+                  >
+                    {voiceInputMode === "voiceOnly" ? (
+                      <Volume2
+                        size={16}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <FileText
+                        size={16}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {tr(
+                        voiceInputMode === "voiceOnly"
+                          ? "不转文字"
+                          : "转文字"
                       )}
+                    </span>
+                  </button>
+                  {voiceInputGuideOpen ||
+                  speech.listening ||
+                  speech.processing ? (
+                    <div
+                      className="ai-voice-mode-guide"
+                      role="status"
                     >
-                      <button
-                        type="button"
-                        className={
-                          voiceInputMode === "transcribe"
-                            ? "active"
-                            : ""
-                        }
-                        aria-pressed={
-                          voiceInputMode ===
-                          "transcribe"
-                        }
-                        onClick={() =>
-                          selectVoiceInputMode(
-                            "transcribe"
+                      {speech.listening
+                        ? tr(
+                            voiceInputMode === "voiceOnly"
+                              ? "正在聆听，不转文字。说完会直接回答并朗读，旁边的按钮可以切换为转文字。"
+                              : "正在聆听，松开后转成文字。旁边的按钮可以切换为不转文字。"
                           )
-                        }
-                      >
-                        <FileText
-                          size={15}
-                          aria-hidden="true"
-                        />
-                        {tr("转文字")}
-                      </button>
-                      <button
-                        type="button"
-                        className={
-                          voiceInputMode === "voiceOnly"
-                            ? "active"
-                            : ""
-                        }
-                        aria-pressed={
-                          voiceInputMode ===
-                          "voiceOnly"
-                        }
-                        onClick={() =>
-                          selectVoiceInputMode(
-                            "voiceOnly"
-                          )
-                        }
-                      >
-                        <Volume2
-                          size={15}
-                          aria-hidden="true"
-                        />
-                        {tr("不转文字")}
-                      </button>
+                        : speech.processing
+                          ? tr(
+                              "正在识别刚才的话，请稍候…"
+                            )
+                          : tr(
+                              voiceInputMode === "voiceOnly"
+                                ? "当前是不转文字：说完直接回答，并按当前方言朗读。"
+                                : "当前是转文字：说完先把话显示到输入框。"
+                            )}
                     </div>
-                  </div>
+                  ) : null}
+                  <span className="sr-only ai-voice-mode-hint">
+                    {tr(
+                      voiceInputMode === "voiceOnly"
+                        ? "不显示文字；自动识别方言并按该方言回答和朗读"
+                        : "识别后把文字填入输入框"
+                    )}
+                  </span>
                 </div>
-                <span className="sr-only ai-voice-mode-hint">
-                  {tr(
-                    voiceInputMode === "voiceOnly"
-                      ? "不显示文字；自动识别方言并按该方言回答和朗读"
-                      : "识别后把文字填入输入框"
-                  )}
-                </span>
               </div>
 
               <div
@@ -6999,7 +7126,7 @@ export function ChatPage() {
               </div>
             </div>
             </div>
-            <div className={`ai-voice-status ${speech.error || wake.error || speechNotice ? "error" : ""}`} aria-live="polite">
+            <div className={`ai-voice-status ${!speechNotice && (speech.error || wake.error) ? "error" : ""}`} aria-live="polite">
               {continuousVoiceEnabled
                 ? speech.error
                   ? speech.error
@@ -7008,17 +7135,17 @@ export function ChatPage() {
                   : speech.listening
                     ? "正在聆听，说完停顿约 3 秒会自动发送。"
                     : "连续语音对话已开启，回答朗读结束后会自动继续聆听。"
-                : wake.error
-                  ? wake.error
                 : speechNotice
                 ? speechNotice
                 : speech.error
                 ? speech.error
-                : speech.interim
-                  ? `正在听：${speech.interim}`
-                  : speech.listening
-                    ? "正在聆听，松开后结束"
-                    : ""}
+                : wake.error
+                  ? wake.error
+                  : speech.interim
+                    ? `正在听：${speech.interim}`
+                    : speech.listening
+                      ? "正在聆听，松开后结束"
+                      : ""}
             </div>
           </div>
         </div>

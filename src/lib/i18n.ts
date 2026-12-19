@@ -3571,6 +3571,30 @@ Object.assign(translations, {
   "连续语音与聊天模式": { en: "Continuous Voice and Chat Modes", ko: "연속 음성 및 대화 모드" },
   "当前不转文字，点击切换为转文字": { en: "Currently not transcribing; click to switch to transcription", ko: "현재 문자 변환 안 함, 클릭하면 문자 변환으로 전환" },
   "当前转文字，点击切换为不转文字": { en: "Currently transcribing; click to switch to no transcription", ko: "현재 문자 변환 중, 클릭하면 문자 변환 안 함으로 전환" },
+  "正在聆听，不转文字。说完会直接回答并朗读，旁边的按钮可以切换为转文字。": {
+    en: "Listening in voice-only mode. After you finish, I will answer and read aloud in your dialect; use the nearby button to switch to transcription.",
+    ko: "텍스트 변환 없이 듣고 있습니다. 말씀을 마치면 같은 방언으로 답하고 읽어드립니다. 옆 버튼으로 텍스트 변환으로 바꿀 수 있습니다."
+  },
+  "正在聆听，松开后转成文字。旁边的按钮可以切换为不转文字。": {
+    en: "Listening. Release to transcribe your speech; use the nearby button to switch to voice-only mode.",
+    ko: "듣고 있습니다. 손을 떼면 텍스트로 변환합니다. 옆 버튼으로 텍스트 변환 없이 모드로 바꿀 수 있습니다."
+  },
+  "当前是不转文字：说完直接回答，并按当前方言朗读。": {
+    en: "Voice-only is on: your speech will be answered and read aloud in the current dialect.",
+    ko: "텍스트 변환 없음: 말씀을 마치면 현재 방언으로 바로 답하고 읽어드립니다."
+  },
+  "当前是转文字：说完先把话显示到输入框。": {
+    en: "Transcription is on: your speech will first appear in the input box.",
+    ko: "텍스트 변환: 말씀을 마치면 먼저 입력란에 표시됩니다."
+  },
+  "已切换为转文字。您说完后会先显示成文字。": {
+    en: "Switched to transcription. After you finish speaking, your words will appear as text first.",
+    ko: "텍스트 변환으로 바꿨습니다. 말씀을 마치면 먼저 글로 표시됩니다."
+  },
+  "已切换为不转文字。您说完后会直接回答，并按当前方言朗读。": {
+    en: "Switched to voice-only. After you finish speaking, I will answer directly and read aloud in your current dialect.",
+    ko: "텍스트 변환 없이 모드로 바꿨습니다. 말씀을 마치면 현재 방언으로 바로 답하고 읽어드립니다."
+  },
   "确认": { en: "Confirm", ko: "확인" },
   "确认执行": { en: "Confirm Execute", ko: "최종 확인" },
   "打开今日": { en: "Open Today", ko: "오늘 열기" },
