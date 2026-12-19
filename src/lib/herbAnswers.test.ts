@@ -39,7 +39,8 @@ describe("Chinese herb chat answers", () => {
       profile
     );
     expect(response.message).not.toContain("这个问题目前无法准确回答");
-    expect(response.message).toContain("安全提醒");
+    expect(response.message).toContain("未经医生或药师核对");
+    expect(response.message).not.toContain("安全提醒：");
   });
 
   it("answers a drug-interaction follow-up instead of repeating traditional use", () => {
@@ -79,9 +80,11 @@ describe("Chinese herb chat answers", () => {
     expect(isAnswerModeCompliant(quick.message, "quick")).toBe(true);
     expect(isAnswerModeCompliant(safety.message, "safety")).toBe(true);
     expect(isAnswerModeCompliant(detailed.message, "detailed")).toBe(true);
-    expect(quick.message).not.toContain("\n## ");
-    expect(detailed.message).toContain("原因与判断依据");
-    expect(detailed.message).toContain("何时联系医生或药师");
+    expect(quick.message).not.toMatch(/^#{2,6}\s/m);
+    expect(safety.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toContain("原因与判断依据");
+    expect(detailed.message).toContain("药师");
     expect(quick.message.length).toBeLessThan(safety.message.length);
     expect(safety.message.length).toBeLessThan(detailed.message.length);
   });

@@ -175,8 +175,8 @@ describe("riskEngine", () => {
 
   it("answers an empty 'today's medicines' question without a generic risk template", () => {
     const result = answerWithRules("今天这些药要怎么吃", [], profile);
-    expect(result.message).toContain("具体服药方法");
     expect(result.message).toContain("用药档案里还没有已确认的药物");
+    expect(result.message).toContain("添加");
     expect(result.message).not.toContain("## ⚠️风险核对");
   });
 
@@ -202,8 +202,10 @@ describe("riskEngine", () => {
       [aspirin],
       profile
     );
-    expect(usage.message).toContain("具体服药方法");
-    expect(missed.message).toContain("这次漏服怎么处理");
+    expect(usage.message).toContain("阿司匹林肠溶片");
+    expect(usage.message).toContain("晚饭后");
+    expect(missed.message).toContain("漏服");
+    expect(missed.message).toContain("不能替您决定");
     expect(usage.message).not.toBe(missed.message);
   });
 
@@ -218,10 +220,11 @@ describe("riskEngine", () => {
     const detailed = answerWithRules(query, [aspirin], profile, {
       answerMode: "detailed"
     });
-    expect(quick.message).not.toContain("\n## ");
-    expect(safety.message).toContain("安全要点");
-    expect(detailed.message).toContain("详细说明");
-    expect(detailed.message).toContain("判断依据");
+    expect(quick.message).not.toMatch(/^#{2,6}\s/m);
+    expect(safety.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toContain("判断依据：");
+    expect(detailed.message).not.toContain("原因与判断依据");
     expect(quick.message.length).toBeLessThan(safety.message.length);
     expect(safety.message.length).toBeLessThan(detailed.message.length);
   });
@@ -404,13 +407,16 @@ describe("riskEngine", () => {
       profile,
       { answerMode: "detailed" }
     );
-    expect(quick.message).not.toContain("###");
-    expect(safety.message).toContain("风险边界");
-    expect(safety.message).toContain("现在先做");
-    expect(detailed.message).toContain("原因与判断依据");
-    expect(detailed.message).toContain(
-      "何时联系医生或药师"
+    expect(quick.message).not.toMatch(/^#{2,6}\s/m);
+    expect(safety.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toMatch(/^#{2,6}\s/m);
+    expect(quick.message.length).toBeLessThan(
+      safety.message.length
     );
+    expect(safety.message.length).toBeLessThan(
+      detailed.message.length
+    );
+    expect(detailed.message).toContain("120");
     expect(
       new Set([
         quick.message,
@@ -418,5 +424,35 @@ describe("riskEngine", () => {
         detailed.message
       ]).size
     ).toBe(3);
+  });
+
+  it("keeps every answer mode natural and progressively more detailed", () => {
+    for (const query of [
+      "阿司匹林忘了吃怎么办",
+      "我现在能喝酒吗",
+      "今天这些药怎么吃",
+      "我今天有点不舒服"
+    ]) {
+      const quick = answerWithRules(query, [aspirin], profile, {
+        answerMode: "quick"
+      });
+      const safety = answerWithRules(query, [aspirin], profile, {
+        answerMode: "safety"
+      });
+      const detailed = answerWithRules(query, [aspirin], profile, {
+        answerMode: "detailed"
+      });
+      expect(quick.message.length).toBeLessThan(safety.message.length);
+      expect(safety.message.length).toBeLessThan(detailed.message.length);
+      for (const answer of [quick, safety, detailed]) {
+        expect(answer.message).not.toMatch(/^#{1,6}\s/m);
+        expect(answer.message).not.toMatch(
+          /(?:结论|判断依据|风险边界|现在先做|个人风险提醒)[：:]/
+        );
+        expect(answer.message).not.toMatch(
+          /识别到|逐项读取|命中安全主题|关键词：/
+        );
+      }
+    }
   });
 });

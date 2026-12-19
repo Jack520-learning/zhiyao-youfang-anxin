@@ -140,17 +140,6 @@ export function buildPublicKnowledgeResponse(
     createdAt: nowIso(),
     trackInRiskSummary: false
   };
-  const sourceBlock = sources.length
-    ? [
-        "",
-        "### 公开资料来源",
-        ...sources.map((source) => `- ${cleanVisibleText(source.title)}：${source.url}`)
-      ]
-    : [
-        "",
-        "### 检索说明",
-        "本次回答使用了搜索增强资料；服务未返回可点击链接，内容已标记为待专业复核。"
-      ];
   const profileFactors = [
     context?.age ? `${context.age}岁` : "",
     ...(context?.conditions || []),
@@ -163,59 +152,48 @@ export function buildPublicKnowledgeResponse(
   const updateLine = result.cached
     ? "知识库中已有这一主题的动态资料，本次直接复用并更新了回答。"
     : "知识库已根据公开资料完成更新，本次回答已同步使用新增内容。";
-  const sourceLines = sources.length
-    ? [
-        `- ${cleanVisibleText(sources[0].title)}：${sources[0].url}`,
-        ...sources
-          .slice(1)
-          .map((source) => `- ${cleanVisibleText(source.title)}：${source.url}`)
-      ]
-    : ["- 本次使用了搜索增强资料，但服务未返回可点击链接。"];
+  const referenceNote = sources.length
+    ? `这次参考的公开资料是${sources
+        .slice(0, 3)
+        .map(
+          (source) =>
+            `${cleanVisibleText(source.title)}（${source.url}）`
+        )
+        .join("；")}。`
+    : "本次使用了搜索增强资料，但服务没有返回可点击链接，相关内容仍需专业复核。";
   const modeMessage =
     context?.answerMode === "quick"
       ? buildQuickModeAnswer(riskCheck.summary, riskCheck.nextStep)
       : context?.answerMode === "detailed"
-        ? [
-            buildDetailedModeAnswer({
-              heading: riskCheck.title,
-              levelLabel: "中",
-              conclusion: riskCheck.summary,
-              reasons: [...riskCheck.reasons, profileLine],
-              management: result.plainText
-                ? cleanVisibleText(result.plainText)
-                : updateLine,
-              seekHelp: riskCheck.nextStep
-            }),
-            "### 公开资料来源",
-            ...sourceLines
-          ].join("\n\n")
+        ? buildDetailedModeAnswer({
+            heading: riskCheck.title,
+            levelLabel: "中",
+            conclusion: riskCheck.summary,
+            reasons: [profileLine],
+            management: result.plainText
+              ? cleanVisibleText(result.plainText)
+              : updateLine,
+            seekHelp: `${riskCheck.nextStep} ${referenceNote}`
+          })
         : context?.answerMode === "safety"
           ? buildSafetyModeAnswer({
               heading: riskCheck.title,
               levelLabel: "中",
               conclusion: riskCheck.summary,
-              riskBoundary: `${profileLine} ${updateLine}`,
+              riskBoundary: `${profileLine} ${updateLine} ${referenceNote}`,
               nextStep: riskCheck.nextStep
             })
           : "";
   return {
     message:
       modeMessage ||
-      [
-        `## ${riskCheck.title}`,
-        cleanVisibleText(result.summary),
-        profileLine,
-        result.plainText
-          ? `### 补充说明\n${cleanVisibleText(result.plainText)}`
-          : "",
-        "### 下一步",
-        riskCheck.nextStep,
-        ...sourceBlock,
-        "",
-        updateLine
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      buildSafetyModeAnswer({
+        heading: riskCheck.title,
+        levelLabel: "中",
+        conclusion: `${cleanVisibleText(result.summary)}${profileLine}`,
+        riskBoundary: `${updateLine} ${referenceNote}`,
+        nextStep: riskCheck.nextStep
+      }),
     riskCheck,
     stages: [
       { id: "knowledge-gap", label: "发现本地知识缺口", status: "done" },

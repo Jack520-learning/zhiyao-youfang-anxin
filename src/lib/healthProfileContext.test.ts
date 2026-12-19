@@ -78,11 +78,26 @@ describe("health profile context", () => {
       baseProfile,
       { query: "阿司匹林肠溶片怎么吃" }
     );
-    expect(result.message).toContain("已结合您的健康资料");
+    expect(result.message).toContain("这次也参考了您健康资料");
     expect(result.message).toContain("肾功能重度异常");
     expect(result.message).toContain("吞咽困难");
     expect(result.message).toContain("饮酒情况偶尔饮酒");
     expect(result.riskCheck.reasons?.[0]).toContain("健康资料");
+  });
+
+  it("keeps quick answers concise while still recording the profile basis", () => {
+    const result = applyHealthProfileContext(
+      response("请按医嘱服用这个药。"),
+      baseProfile,
+      {
+        query: "阿司匹林肠溶片怎么吃",
+        answerMode: "quick"
+      }
+    );
+    expect(result.message).toBe("请按医嘱服用这个药。");
+    expect(result.riskCheck.reasons?.[0]).toContain(
+      "健康资料"
+    );
   });
 
   it("recognizes questions about the elder's own health profile", () => {

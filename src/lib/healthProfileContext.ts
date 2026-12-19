@@ -258,6 +258,7 @@ export function applyHealthProfileContext(
     query: string;
     dailyConversation?: boolean;
     generalKnowledge?: boolean;
+    answerMode?: "quick" | "safety" | "detailed";
   }
 ): AssistantResponse {
   if (options.dailyConversation || options.generalKnowledge) return response;
@@ -281,15 +282,17 @@ export function applyHealthProfileContext(
   const summary = entries
     .filter((entry) => entry.label !== "病历摘要")
     .map((entry) => `${entry.label}${entry.value}`)
-    .join("、");
+    .join("，");
   const lines = [
-    `已结合您的健康资料：${summary}。`,
+    `这次也参考了您健康资料里填写的${summary}。`,
     ...cautions
   ];
   const block = lines.join("\n");
-  const message = response.message.includes(block)
-    ? response.message
-    : `${response.message.trimEnd()}\n\n${block}`;
+  const message =
+    options.answerMode === "quick" ||
+    response.message.includes(block)
+      ? response.message
+      : `${response.message.trimEnd()}\n\n${block}`;
   return {
     ...response,
     message,

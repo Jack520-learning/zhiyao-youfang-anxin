@@ -98,12 +98,12 @@ export function buildMedicationActivityResponse(
   const riskBoundary = !active.length
     ? "当前没有已确认的在用药物，不能凭记忆猜测药物名称或剂量。"
     : taken.length
-      ? `已确认的是：${takenDetails.join("；")}。未确认的剂量不要因为记不清而自行重复服用。`
+      ? `已经确认服用了${takenDetails.join("；")}。未确认的剂量不要因为记不清而自行重复服用。`
       : "今天还没有已确认的服药记录；未记录不等于没吃，也不要直接重复服用。";
   const message =
     answerMode === "quick"
       ? buildQuickModeAnswer(
-          `${summary}${takenDetails.length ? `已确认：${takenDetails.join("；")}。` : ""}`,
+          `${summary}${takenDetails.length ? `已经确认服用了${takenDetails.join("；")}。` : ""}`,
           nextStep
         )
       : answerMode === "detailed"
@@ -114,28 +114,28 @@ export function buildMedicationActivityResponse(
             reasons,
             management: [
               takenDetails.length
-                ? `已确认服用：${takenDetails.join("；")}。`
+                ? `已经确认服用的是${takenDetails.join("；")}。`
                 : "今天还没有已确认的服药记录。",
               pendingDetails.length
-                ? `尚未确认：${pendingDetails.join("；")}。`
+                ? `还没有确认的是${pendingDetails.join("；")}。`
                 : "",
               skipped.length
-                ? `跳过：${skipped
+                ? `已经标记为跳过的是${skipped
                     .map((item) => item.medication.name)
                     .join("、")}。`
                 : "",
               unsure.length
-                ? `不确定是否服用：${unsure
+                ? `不确定是否已经服用的是${unsure
                     .map((item) => item.medication.name)
                     .join("、")}。`
                 : "",
               asNeeded.length
-                ? `按需服用：${asNeeded
-                    .map((item) => `${item.name}不产生固定提醒`)
-                    .join("；")}。`
+                ? `按需服用的药有${asNeeded
+                    .map((item) => item.name)
+                    .join("、")}，这些药不产生固定提醒。`
                 : "",
               reminderOff.length
-                ? `提醒已关闭：${reminderOff
+                ? `目前关闭提醒的是${reminderOff
                     .map((item) => item.name)
                     .join("、")}。`
                 : "",
@@ -151,7 +151,7 @@ export function buildMedicationActivityResponse(
             levelLabel: "低",
             conclusion: `${summary}${
               takenDetails.length
-                ? `今天已确认：${takenDetails.join("；")}。`
+                ? `今天已经确认服用了${takenDetails.join("；")}。`
                 : ""
             }`,
             riskBoundary,

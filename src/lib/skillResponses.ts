@@ -318,7 +318,6 @@ function buildCatalogSkillMessage(
   const personalNote =
     medicine.specialGroups?.older ||
     "老年人使用前仍需结合肝肾功能、胃溃疡风险和正在服用的其他药物核对。";
-  const matchedLine = `- 已匹配：${medicine.displayName}`;
   const usageLines = [
     medicine.howToTake,
     `每日上限：${medicine.maxDaily}`,
@@ -328,39 +327,33 @@ function buildCatalogSkillMessage(
 
   if (answerMode === "quick") {
     return buildQuickModeAnswer(
-      `${medicine.displayName}：${riskCheck.summary}`,
+      `关于${medicine.displayName}，${riskCheck.summary}`,
       riskCheck.nextStep
     );
   }
 
   if (answerMode === "detailed") {
-    return [
-      buildDetailedModeAnswer({
-        heading: `${medicine.displayName}介绍`,
-        levelLabel: riskLabel(riskCheck.level),
-        conclusion: `${introduction}${riskCheck.summary}`,
-        reasons: [
-          `已匹配：${medicine.displayName}。`,
-          ...medicine.keyWarnings,
-          ...medicine.sideEffects.map((item) => `可能的不良反应：${item}`)
-        ],
-        management: [
-          ...usageLines,
-          personalNote,
-          riskCheck.nextStep
-        ].join("\n"),
-        seekHelp:
-          "出现持续或加重的不适、疑似过敏、明显出血或其他异常时，请及时联系医生或药师。"
-      }),
-      "### 本次技能依据",
-      `${matchedLine}\n- 药品知识版本：${medicine.knowledgeVersion}（待专业复核）`
-    ].join("\n\n");
+    return buildDetailedModeAnswer({
+      conclusion: `${introduction}${riskCheck.summary}`,
+      reasons: [
+        `已匹配药品资料：${medicine.displayName}，知识版本为${medicine.knowledgeVersion}，仍待专业复核。`,
+        ...medicine.keyWarnings,
+        medicine.sideEffects.length
+          ? `可能的不良反应包括${medicine.sideEffects.join("、")}。`
+          : ""
+      ],
+      management: [
+        ...usageLines,
+        personalNote,
+        riskCheck.nextStep
+      ].join("\n"),
+      seekHelp:
+        "出现持续或加重的不适、疑似过敏、明显出血或其他异常时，请及时联系医生或药师。"
+    });
   }
 
   return buildSafetyModeAnswer({
-    heading: `${medicine.displayName}介绍与安全边界`,
-    levelLabel: riskLabel(riskCheck.level),
-    conclusion: `${introduction}${riskCheck.summary}（已匹配：${medicine.displayName}）`,
+    conclusion: `${introduction}${riskCheck.summary}`,
     riskBoundary: [
       ...medicine.keyWarnings.slice(0, 2),
       personalNote
@@ -587,41 +580,47 @@ export function buildSkillResponse(
           .join("；")}。`,
         "这些作用不能替代医生对具体疾病的诊断和治疗。"
       );
-      const herbSections = matchedHerbs.flatMap((herb) => [
-        `### ${herb.name}`,
-        `传统作用：${herb.functions.join("、")}`,
-        `性味归经：${herb.nature} · ${herb.flavor} · 归${herb.meridians.join("、")}经`,
-        `辨识要点：${herb.identification.join(" ")}`,
-        ...herb.safety.map((item) => `- ${item}`)
-      ]);
+      const herbDetailsText = matchedHerbs
+        .map(
+          (herb) =>
+            `${herb.name}的传统作用是${herb.functions.join("、")}，性味为${herb.nature}、${herb.flavor}，归${herb.meridians.join("、")}经，辨识时要注意${herb.identification.join(" ")}。${herb.safety.join("；")}。`
+        )
+        .join("");
+      const herbSummaryText = matchedHerbs
+        .map(
+          (herb) =>
+            `${herb.name}的传统作用是${herb.functions.join("、")}，${(herb.safety[0] || "使用前也要核对体质和合用风险").replace(/[。；;]+$/u, "")}`
+        )
+        .join("；");
+      const commonSafety =
+        hasAnticoagulant
+          ? "您当前有需要关注凝血风险的处方药，不要自行把上述药材加入日常服用；请先让医生或药师逐项核对。"
+          : "中药材也需要结合体质、炮制方法和正在服用的药物判断，不能仅凭“补益”或“清热”自行长期服用。";
+      const ageNote =
+        context.profile.age >= 65
+          ? "您年龄较大，更应避免自行叠加药材和保健品。"
+          : "使用前仍需核对年龄和基础疾病。";
       return {
         message:
           context.answerMode === "quick"
             ? quickAnswer
             : context.answerMode === "detailed"
-              ? [
-                  `## ${matchedHerbs.length} 种中药材的详细说明`,
-                  `**风险等级：${riskLabel(level)}**`,
-                  ...herbSections,
-                  "### 共同注意",
-                  hasAnticoagulant
-                    ? "您当前有需要关注凝血风险的处方药，不要自行把上述药材加入日常服用；请先让医生或药师逐项核对。"
-                    : "中药材也需要结合体质、炮制方法和正在服用的药物判断，不能仅凭“补益”或“清热”自行长期服用。",
-                  `老人特别说明：${context.profile.age >= 65 ? "您年龄较大，更应避免自行叠加药材和保健品。" : "使用前仍需核对年龄和基础疾病。"}`,
-                  "### 判断依据",
-                  `- 已分别匹配中药材：${herbNames}`,
-                  `- 当前基础疾病：${context.profile.conditions.join("、") || "未填写"}`,
-                  "### 下一步",
-                  `- ${nextStep}`
-                ].join("\n\n")
-              : [
-                  `## ${matchedHerbs.length} 种中药材安全问药`,
-                  `**风险等级：${riskLabel(level)}**`,
-                  `风险边界：${hasAnticoagulant ? "您当前有需要关注凝血风险的处方药，不能自行把下列药材叠加进去。" : "下列药材各有禁忌和合用风险，不能仅凭传统功用自行长期服用。"}使用前请让医生或药师核对。`,
-                  ...herbSections,
-                  "### 现在先做",
-                  `- ${nextStep}`
-                ].join("\n\n"),
+              ? buildDetailedModeAnswer({
+                  heading: `${matchedHerbs.length}种中药材`,
+                  conclusion: herbDetailsText,
+                  reasons: [
+                    `已分别核对${herbNames}。`,
+                    `当前基础疾病为${context.profile.conditions.join("、") || "未填写"}。`
+                  ],
+                  management: `${commonSafety}${ageNote}`,
+                  seekHelp: nextStep
+                })
+              : buildSafetyModeAnswer({
+                  heading: `${matchedHerbs.length}种中药材`,
+                  conclusion: herbSummaryText,
+                  riskBoundary: `${commonSafety}${ageNote}`,
+                  nextStep
+                }),
         riskCheck: {
           id: createId("skill-herbs"),
           level,
@@ -661,6 +660,7 @@ export function buildSkillResponse(
     }
 
     const herb = matchedHerbs[0];
+    const herbIntroduction = `${herb.name}的传统作用是${herb.functions.join("、")}，性味为${herb.nature}、${herb.flavor}，归${herb.meridians.join("、")}经。${herb.traditionalUse}。辨识时可以留意${herb.identification.join(" ")}。`;
     const singleHerbMessage =
       context.answerMode === "quick"
         ? buildQuickModeAnswer(
@@ -668,23 +668,16 @@ export function buildSkillResponse(
             herb.safety[0] || nextStep
           )
         : context.answerMode === "detailed"
-          ? [
-              `## ${herb.name}的详细说明`,
-              `**风险等级：${riskLabel(level)}**`,
-              "### 药材基本信息",
-              `性味归经：${herb.nature} · ${herb.flavor} · 归${herb.meridians.join("、")}经`,
-              `传统作用：${herb.functions.join("、")}`,
-              herb.traditionalUse,
-              "### 辨识要点",
-              ...herb.identification.map((item) => `- ${item}`),
-              "### 安全提醒",
-              ...herb.safety.map((item) => `- ${item}`),
-              "### 判断依据",
-              `- 已匹配中药材：${herb.name}`,
-              `- 当前基础疾病：${context.profile.conditions.join("、") || "未填写"}`,
-              "### 下一步",
-              `- ${nextStep}`
-            ].join("\n\n")
+          ? buildDetailedModeAnswer({
+              heading: herb.name,
+              conclusion: herbIntroduction,
+              reasons: [
+                `已匹配中药材：${herb.name}。`,
+                `当前基础疾病为${context.profile.conditions.join("、") || "未填写"}。`
+              ],
+              management: `${herb.safety.join("；")}。`,
+              seekHelp: nextStep
+            })
           : buildSafetyModeAnswer({
               heading: `${herb.name}安全问药`,
               levelLabel: riskLabel(level),
@@ -764,7 +757,8 @@ export function isSkillAnswerCompliant(
       : herbs.filter(
           (herb) =>
             groundingText.includes(`识别到中药材：${herb.name}`) ||
-            groundingText.includes(`### ${herb.name}`)
+            (groundingText.includes(herb.name) &&
+              groundingText.includes("中药材"))
         );
     if (!expectedHerbs.length) {
       return /(中药材|药材|性味|归经|辨识|传统用途|配伍)/.test(text);

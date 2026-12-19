@@ -96,8 +96,9 @@ describe("skill-specific responses", () => {
   it("keeps drug encyclopedia questions on the matched medicine", () => {
     const response = buildSkillResponse("catalog", "布洛芬颗粒介绍", context);
     expect(response?.message).toContain("布洛芬颗粒");
-    expect(response?.message).toContain("## 布洛芬颗粒介绍");
-    expect(response?.message).toContain("已匹配：布洛芬颗粒");
+    expect(response?.message).not.toMatch(/^#{2,6}\s/m);
+    expect(response?.message).not.toContain("已匹配：");
+    expect(response?.message).not.toContain("结论：");
     expect(response?.message).not.toContain("本次答复的安全要点");
     expect(response?.message).not.toContain("常见规格为常见");
     expect(response?.message).not.toContain("。。");
@@ -108,7 +109,8 @@ describe("skill-specific responses", () => {
 
   it("uses herb identification instead of the generic safety template", () => {
     const response = buildSkillResponse("herbs", "黄芪有什么传统用途", context);
-    expect(response?.message).toContain("## 黄芪安全问药");
+    expect(response?.message).toContain("黄芪");
+    expect(response?.message).not.toMatch(/^#{2,6}\s/m);
     expect(response?.message).toContain("传统作用");
     expect(response?.message).not.toContain("本次答复的安全要点");
   });
@@ -117,12 +119,12 @@ describe("skill-specific responses", () => {
     const question = "枸杞子、葛根、黄芪，还有菟丝子分别是什么作用？";
     const response = buildSkillResponse("herbs", question, context);
     if (!response) throw new Error("没有生成中药材回答");
-    expect(response?.message).toContain("## 4 种中药材安全问药");
+    expect(response?.message).not.toMatch(/^#{2,6}\s/m);
     for (const name of ["枸杞子", "葛根", "黄芪", "菟丝子"]) {
-      expect(response?.message).toContain(`### ${name}`);
+      expect(response?.message).toContain(name);
     }
     const positions = ["枸杞子", "葛根", "黄芪", "菟丝子"].map((name) =>
-      response.message.indexOf(`### ${name}`)
+      response.message.indexOf(name)
     );
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
     expect(response?.message).not.toContain("这个问题与健康用药无关");
@@ -141,7 +143,7 @@ describe("skill-specific responses", () => {
       "阿司匹林肠溶片能不能和华法林一起吃",
       context
     );
-    expect(response?.message).toContain("当前用药");
+    expect(response?.message).toContain("已逐项核对");
     expect(response?.message).not.toContain("多药对账");
     expect(response?.message).toContain("阿司匹林肠溶片");
     expect(response?.message).toContain("华法林钠片");

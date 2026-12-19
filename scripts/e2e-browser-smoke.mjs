@@ -1293,7 +1293,7 @@ async function main() {
   assert(
     detailedModeAnswer.length > 180 &&
       detailedModeAnswer.length >
-        quickModeAnswer.length + 60 &&
+        safetyModeAnswer.length &&
       /(医生|药师|120)/.test(
         detailedModeAnswer
       ),
@@ -1526,6 +1526,7 @@ async function main() {
   );
   record("家属端可添加并绑定紧急联系人", true);
 
+  mkdirSync(downloadDir, { recursive: true });
   const downloadsBeforeExport =
     readdirSync(downloadDir).length;
   await clickText("导出档案");
@@ -1859,6 +1860,7 @@ async function main() {
   );
   record("后台知识库复核队列可真实保存复核结果", true);
 
+  mkdirSync(downloadDir, { recursive: true });
   const downloadsBeforeQueue =
     readdirSync(downloadDir).length;
   await clickText("导出复核队列");

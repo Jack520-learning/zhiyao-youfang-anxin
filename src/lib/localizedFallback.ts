@@ -23,7 +23,9 @@ import {
   dialectProfileForId
 } from "./dialectProfiles";
 import {
+  buildDetailedModeAnswer,
   buildQuickModeAnswer,
+  buildSafetyModeAnswer,
   type AnswerMode
 } from "./assistantAnswer";
 import type { DialogueSubjectContext } from "./dialogueSubject";
@@ -521,27 +523,18 @@ function englishBodyForMode(
       ? "This needs priority attention. Do not make medication changes on your own."
       : "This information cannot replace the prescription, package label, or advice from a doctor or pharmacist.";
   if (answerMode === "detailed") {
-    return [
-      "## Detailed Explanation",
-      summary,
-      "### Why This Matters",
-      `- ${riskBoundary}`,
-      "### What to Manage",
-      `- ${core}`,
-      "### When to Seek Help",
-      `- ${action}`,
-      "### Emergency Signs",
-      "- If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately."
-    ].join("\n\n");
+    return buildDetailedModeAnswer({
+      conclusion: summary,
+      reasons: [riskBoundary],
+      management: core,
+      seekHelp: `${action} If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately.`
+    });
   }
-  return [
-    "## Safety-Focused Answer",
-    summary,
-    "### Risk Boundary",
-    `- ${riskBoundary}`,
-    "### What to Do Now",
-    `- ${action}`
-  ].join("\n\n");
+  return buildSafetyModeAnswer({
+    conclusion: summary,
+    riskBoundary,
+    nextStep: action
+  });
 }
 
 function koreanBodyForMode(
@@ -560,27 +553,18 @@ function koreanBodyForMode(
       ? "우선 안전 확인이 필요한 상황입니다. 임의로 복용량을 바꾸거나 중단하지 마세요."
       : "이 답변은 처방전, 포장 설명, 의사나 약사의 확인을 대신할 수 없습니다.";
   if (answerMode === "detailed") {
-    return [
-      "## 자세한 설명",
-      summary,
-      "### 판단 근거",
-      `- ${riskBoundary}`,
-      "### 관리 방법",
-      `- ${core}`,
-      "### 도움을 받아야 할 때",
-      `- ${action}`,
-      "### 즉시 응급 도움이 필요한 증상",
-      "- 흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요."
-    ].join("\n\n");
+    return buildDetailedModeAnswer({
+      conclusion: summary,
+      reasons: [riskBoundary],
+      management: core,
+      seekHelp: `${action} 흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요.`
+    });
   }
-  return [
-    "## 안전 중심 답변",
-    summary,
-    "### 위험 경계",
-    `- ${riskBoundary}`,
-    "### 지금 할 일",
-    `- ${action}`
-  ].join("\n\n");
+  return buildSafetyModeAnswer({
+    conclusion: summary,
+    riskBoundary,
+    nextStep: action
+  });
 }
 
 const ENGLISH_RELATION_LABELS: Record<string, string> = {
@@ -694,27 +678,20 @@ function thirdPartyBodyForMode(
     ? "Private records are separated by person, and this information cannot replace a prescription or professional advice."
     : "개인 기록은 사람별로 분리되어 있으며, 이 답변은 처방전이나 전문가의 안내를 대신할 수 없습니다.";
   if (answerMode === "detailed") {
-    return [
-      english ? "## Detailed Explanation" : "## 자세한 설명",
-      core,
-      english ? "### Why This Matters" : "### 판단 근거",
-      `- ${riskBoundary}`,
-      english ? "### What to Manage" : "### 관리 방법",
-      `- ${action}`,
-      english ? "### Emergency Signs" : "### 즉시 응급 도움이 필요한 증상",
-      english
-        ? "- If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately."
-        : "- 흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요."
-    ].join("\n\n");
+    return buildDetailedModeAnswer({
+      conclusion: core,
+      reasons: [riskBoundary],
+      management: action,
+      seekHelp: english
+        ? "If chest pain, difficulty breathing, fainting, confusion, seizure, or heavy bleeding occurs, call 120 immediately."
+        : "흉통, 호흡 곤란, 실신, 의식 혼란, 경련, 심한 출혈이 생기면 즉시 120에 전화하세요."
+    });
   }
-  return [
-    english ? "## Safety-Focused Answer" : "## 안전 중심 답변",
-    core,
-    english ? "### Risk Boundary" : "### 위험 경계",
-    `- ${riskBoundary}`,
-    english ? "### What to Do Now" : "### 지금 할 일",
-    `- ${action}`
-  ].join("\n\n");
+  return buildSafetyModeAnswer({
+    conclusion: core,
+    riskBoundary,
+    nextStep: action
+  });
 }
 
 function dialectBody(
@@ -764,28 +741,33 @@ function dialectBodyForMode(
   if (answerMode === "quick") {
     return body;
   }
+  const combine = (...parts: string[]) =>
+    parts
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .reduce(
+        (current, part) =>
+          current.includes(part)
+            ? current
+            : `${current}${part}`,
+        ""
+      );
   if (answerMode === "detailed") {
-    return [
-      `## ${profile.headings.detailed}`,
+    return combine(
       body,
-      `### ${profile.headings.reason}`,
-      `- ${profile.riskBoundary}`,
-      `### ${profile.headings.management}`,
-      `- ${profile.action}`,
-      `### ${profile.headings.help}`,
-      `- ${profile.seekHelp}`,
-      `### ${profile.headings.emergency}`,
-      `- ${profile.emergency}`
-    ].join("\n\n");
+      profile.riskBoundary,
+      profile.action,
+      profile.seekHelp,
+      profile.emergency,
+      profile.close
+    );
   }
-  return [
-    `## ${profile.headings.safety}`,
+  return combine(
     body,
-    `### ${profile.headings.management}`,
-    `- ${profile.riskBoundary}`,
-    `- ${profile.action}`,
-    `- ${profile.seekHelp}`
-  ].join("\n\n");
+    profile.riskBoundary,
+    profile.action,
+    profile.seekHelp
+  );
 }
 
 function localizedRiskCheck(

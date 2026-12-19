@@ -442,8 +442,8 @@ function formatAnalysisByMode(
       : "";
   if (answerMode === "detailed") {
     return [
-      `${analysis.understood}${analysis.conclusion}`,
-      `目前还不能直接下结论，原因是这些关键信息尚未提供：${analysis.missing.join("；")}。${analysis.boundary}`,
+      analysis.conclusion,
+      `目前还不能直接下结论，因为还缺少${analysis.missing.join("、")}。${analysis.boundary}`,
       `${analysis.nextStep}${urgent}`
     ].join("\n\n");
   }

@@ -360,7 +360,7 @@ export function buildRulesMessage(
       check.level === "emergency" || check.level === "high"
         ? "请立即联系医生或药师，并让身边的人协助；不要等待症状自行缓解。"
         : check.level === "medium"
-          ? "症状持续、加重或影响进食、行走和睡眠时，尽快联系医生或药师。"
+          ? "如果症状持续、加重，或者自己仍拿不准，请联系医生或药师；出现紧急危险信号时立即拨打 120。"
           : check.level === "low"
             ? "按说明或处方处理即可；如果出现新的不适或对用法仍有疑问，再联系医生或药师。"
             : "资料不足时不自行试药；请先向医生或药师确认药名、剂量和禁忌。";
@@ -381,7 +381,12 @@ export function buildRulesMessage(
       : check.level === "medium"
         ? "目前有需要核实的风险。未经医生或药师确认，不要自行改变剂量、停药或合用其他药物。"
         : check.level === "low"
-          ? check.reasons?.[0] ||
+          ? check.reasons?.find(
+              (reason) =>
+                !/^(?:逐项读取|当前档案药物数量为|识别到|命中)/.test(
+                  reason.trim()
+                )
+            ) ||
             "当前资料没有发现高风险，但资料未覆盖的风险不能被当成绝对安全。"
           : "当前资料不足，不能把“未发现风险”当成安全。请先核对药名、规格、剂量和正在同服的药物。";
   return buildSafetyModeAnswer({
@@ -940,7 +945,7 @@ export function answerWithRules(
           : "请先拍药盒或手动添加正在服用的药，再回来查看每种药的剂量、时间和注意事项。",
         reasons: [
           hasCurrentMedications
-            ? "逐项读取当前全部在用药物"
+            ? "这些用法是按您当前用药档案里的药名、剂量、次数和时间核对的。"
             : "当前档案药物数量为 0"
         ],
         sourceIds: ["src-user-profile"],
@@ -1392,9 +1397,9 @@ function humanizeMedicationUsage(medication: Medication): string {
           ? "吃饭时"
           : medication.relation || "按说明书或处方使用";
   const schedule = medication.times.length
-    ? `时间 ${medication.times.join("、")}`
+    ? `时间是 ${medication.times.join("、")}`
     : "不固定时间服用";
-  return `${relation}服用，每次 ${medication.dosage}，${medication.frequency}，${schedule}；参考价格：${medication.price || "暂无可靠价格数据"}`;
+  return `${relation}服用，每次 ${medication.dosage}，${medication.frequency}，${schedule}`;
 }
 
 export function summaryForFamily(

@@ -117,8 +117,12 @@ describe("dynamic public knowledge", () => {
     expect(isAnswerModeCompliant(quick.message, "quick")).toBe(true);
     expect(isAnswerModeCompliant(safety.message, "safety")).toBe(true);
     expect(isAnswerModeCompliant(detailed.message, "detailed")).toBe(true);
-    expect(detailed.message).toContain("原因与判断依据");
-    expect(detailed.message).toContain("何时联系医生或药师");
+    expect(quick.message).not.toMatch(/^#{2,6}\s/m);
+    expect(safety.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message).not.toMatch(/^#{2,6}\s/m);
+    expect(detailed.message.length).toBeGreaterThan(
+      safety.message.length
+    );
     expect(detailed.message).toContain("https://example.org");
   });
 });

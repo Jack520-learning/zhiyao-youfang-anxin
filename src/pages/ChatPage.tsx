@@ -3138,7 +3138,8 @@ export function ChatPage() {
     localResponse = applyHealthProfileContext(localResponse, safetyProfile, {
       query: contextualQuestion,
       dailyConversation: conversationOnlyTurn,
-      generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
+      generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb),
+      answerMode: effectiveAnswerMode
     });
     localResponse = localizeResponseFor(
       localResponse,
@@ -3494,7 +3495,7 @@ export function ChatPage() {
           }
           if (!isAnswerModeCompliant(streamed, effectiveAnswerMode)) {
             throw new Error(
-              "模型回答未满足所选回答方式，已切换本地结构化回答"
+              "模型回答未满足所选回答方式，已切换本地自然回答"
             );
           }
         }
@@ -3639,7 +3640,8 @@ export function ChatPage() {
       response = applyHealthProfileContext(response, safetyProfile, {
         query: contextualQuestion,
         dailyConversation: conversationOnlyTurn,
-        generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb)
+        generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb),
+        answerMode: effectiveAnswerMode
       });
     }
     setMode(response.mode);
