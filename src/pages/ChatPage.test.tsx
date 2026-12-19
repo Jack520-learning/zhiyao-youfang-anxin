@@ -2920,7 +2920,14 @@ describe("ChatPage guided page commands", () => {
     });
     useAppStore.setState({
       ...initial,
-      hydrated: true
+      hydrated: true,
+      medications: [
+        medicationFixture(
+          "med-aspirin-alcohol",
+          "阿司匹林肠溶片",
+          "阿司匹林"
+        )
+      ]
     });
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
@@ -2938,7 +2945,16 @@ describe("ChatPage guided page commands", () => {
       HTMLTextAreaElement.prototype,
       "value"
     )?.set;
+    const assistantCount = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "assistant")
+        .length;
     const send = async (text: string) => {
+      const before = assistantCount();
       await act(async () => {
         setTextarea?.call(textarea, text);
         textarea.dispatchEvent(
@@ -2954,6 +2970,17 @@ describe("ChatPage guided page commands", () => {
         );
         await Promise.resolve();
       });
+      for (
+        let attempt = 0;
+        attempt < 30 && assistantCount() === before;
+        attempt += 1
+      ) {
+        await act(async () => {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, 50)
+          );
+        });
+      }
     };
     const lastAssistant = () =>
       useAppStore
@@ -2965,12 +2992,34 @@ describe("ChatPage guided page commands", () => {
         .slice(-1)[0]?.content || "";
 
     await send("现在你能干什么？所有的功能都给我说出来。");
-    expect(lastAssistant()).toContain("拍照识药、拍照加药");
-    expect(lastAssistant()).toContain("记住");
+    expect(lastAssistant()).toContain(
+      "整个“智药有方·安心药伴”网页包括"
+    );
+    expect(lastAssistant()).toContain("3. 问药识药");
+    expect(lastAssistant()).toContain("7. 家属端与后台");
 
     await send("这个页面有什么功能？");
-    expect(lastAssistant()).toContain("“问药识药”页面");
-    expect(lastAssistant()).toContain("转文字/不转文字");
+    expect(lastAssistant()).toContain("1. 今日");
+    expect(lastAssistant()).toContain("5. 健康与求助");
+
+    await send("今日页面有什么功能？");
+    expect(lastAssistant()).toContain("当天的吃药安排");
+    expect(lastAssistant()).toContain("按时比例和漏服原因");
+    expect(lastAssistant()).not.toContain("健康用药无关");
+
+    await send("现在现在能喝酒吗？");
+    expect(lastAssistant()).toContain("阿司匹林肠溶片");
+    expect(lastAssistant()).toContain("不建议自行饮酒");
+    expect(lastAssistant()).not.toContain("健康用药无关");
+    expect(
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter((message) => message.role === "user")
+        .slice(-1)[0]?.content
+    ).toBe("现在能喝酒吗？");
 
     const openedSos = vi.fn();
     window.addEventListener("zhiyao-open-sos", openedSos);

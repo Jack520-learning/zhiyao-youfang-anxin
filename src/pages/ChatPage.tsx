@@ -136,6 +136,7 @@ import {
   stripWakePhrase,
   useWakeWord
 } from "../lib/useWakeWord";
+import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import { buildRecentConversationQuestion } from "../lib/conversationMemory";
 import { buildHerbChatResponse } from "../lib/herbAnswers";
 import {
@@ -1807,8 +1808,11 @@ export function ChatPage() {
     autoScroll = true,
     options?: SubmitQuestionOptions
   ) {
-    const spokenQuestion = question.trim();
-    const clean = stripWakePhrase(spokenQuestion) || spokenQuestion;
+    const spokenQuestion = normalizeDialogueInput(question);
+    const clean =
+      normalizeDialogueInput(
+        stripWakePhrase(spokenQuestion) || spokenQuestion
+      ) || spokenQuestion;
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
       responseLanguage === "zh-CN"

@@ -26,6 +26,15 @@ describe("general knowledge questions", () => {
     expect(isGeneralKnowledgeQuestion("阿司匹林怎么吃")).toBe(false);
     expect(isGeneralKnowledgeQuestion("高血压该注意什么")).toBe(false);
     expect(
+      isGeneralKnowledgeQuestion("现在现在能喝酒吗？")
+    ).toBe(false);
+    expect(
+      isGeneralKnowledgeQuestion("今日页面有什么功能？")
+    ).toBe(false);
+    expect(
+      isGeneralKnowledgeQuestion("这个页面有什么功能？")
+    ).toBe(false);
+    expect(
       isGeneralKnowledgeQuestion("枸杞子、葛根、黄芪，还有菟丝子分别是什么作用？")
     ).toBe(false);
   });

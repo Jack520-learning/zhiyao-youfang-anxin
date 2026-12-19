@@ -87,6 +87,26 @@ describe("riskEngine", () => {
     expect(result.message).toContain("120");
   });
 
+  it("treats alcohol questions as personalized medication safety even with repeated speech text", () => {
+    const result = answerWithRules(
+      "现在现在能喝酒吗？",
+      [amlodipine, aspirin],
+      profile
+    );
+    expect(result.riskCheck.title).toContain("饮酒");
+    expect(result.riskCheck.level).toBe("medium");
+    expect(result.message).toContain("苯磺酸氨氯地平片");
+    expect(result.message).toContain("阿司匹林肠溶片");
+    expect(result.message).toContain("不建议自行饮酒");
+    expect(result.message).not.toContain("健康用药无关");
+    expect(result.riskCheck.involvedMedicationIds).toEqual(
+      expect.arrayContaining([
+        amlodipine.id,
+        aspirin.id
+      ])
+    );
+  });
+
   it("detects duplicate ingredients as medium risk", () => {
     const result = checkNewMedication(
       medication("氨氯地平口腔崩解片", "氨氯地平", ["氨氯地平"]),

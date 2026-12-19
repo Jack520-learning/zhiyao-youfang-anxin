@@ -1,7 +1,10 @@
 import type { AssistantResponse } from "../types";
 import { findBestMedicine } from "../catalog/retrieval";
 import { herbs } from "../catalog/herbs";
-import { isDailyConversationQuery } from "./dailyConversation";
+import {
+  hasMedicationTopicIntent,
+  isDailyConversationQuery
+} from "./dailyConversation";
 import { nowIso } from "./time";
 import {
   addGeneralKnowledgeNotice,
@@ -13,7 +16,7 @@ import {
 } from "./unavailableAnswer";
 
 const medicalTerms =
-  /(药|胶囊|片剂|颗粒|剂量|服用|同服|副作用|漏服|停药|病|高血压|糖尿病|心衰|房颤|肾病|肝病|哮喘|慢阻肺|痴呆|帕金森|癫痫|甲状腺|癌症|痛|晕|咳|喘|恶心|呕吐|腹泻|发热|发烧|不舒服|心慌|胸闷|过敏|医生|药师|医院)/i;
+  /(药|胶囊|片剂|颗粒|剂量|用量|服用|服药|吃药|用药|漏服|补服|停药|换药|同服|相互作用|副作用|不良反应|喝酒|饮酒|酒精|病|高血压|糖尿病|心衰|房颤|肾病|肝病|哮喘|慢阻肺|痴呆|帕金森|癫痫|甲状腺|癌症|痛|晕|咳|喘|恶心|呕吐|腹泻|发热|发烧|不舒服|心慌|胸闷|过敏|医生|药师|医院|保健|中药|草本|饮食|忌口|空腹|饭前|饭后)/i;
 
 export { GENERAL_KNOWLEDGE_NOTICE };
 
@@ -30,10 +33,15 @@ export function isGeneralKnowledgeQuestion(
   );
   if (
     normalized.length < 3 ||
+    hasMedicationTopicIntent(query) ||
     medicalTerms.test(normalized) ||
     (findBestMedicine(query)?.score || 0) >= 0.65 ||
     mentionsKnownHerb ||
-    isDailyConversationQuery(query)
+    isDailyConversationQuery(query) ||
+    /(页面|网页|网站).*(功能|能做什么|能干什么|怎么用|有什么)/.test(
+      normalized
+    ) ||
+    /(你能做什么|你能干什么|所有功能|全部功能)/.test(normalized)
   ) {
     return false;
   }

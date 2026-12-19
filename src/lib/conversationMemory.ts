@@ -1,7 +1,11 @@
 import { findBestMedicine } from "../catalog/retrieval";
+import { normalizeDialogueInput } from "./dialogueNormalization";
 
 export function shouldUseConversationContext(query: string): boolean {
-  const normalized = query.trim().replace(/\s+/g, "");
+  const normalized = normalizeDialogueInput(query)
+    .trim()
+    .replace(/\s+/g, "");
+  if (!normalized) return false;
   const explicitMedicine =
     (findBestMedicine(query)?.score || 0) >= 0.68 &&
     !/这个|这种|它|这盒药|刚才|上面/.test(normalized);
@@ -11,9 +15,13 @@ export function shouldUseConversationContext(query: string): boolean {
       /^(那|那么|还有|另外|如果|那如果|这个|这种|它|这盒药|刚才|上面|可以|能不能|要不要|该不该|怎么|为什么|然后呢|还有呢)/.test(
         normalized
       )) ||
-    /漏服|忘记吃|联系谁|找谁|提醒.*设置|高危.*漏服|副作用|不良反应|相互作用|一起吃|同服/.test(
+    /漏服|忘记吃|联系谁|找谁|提醒.*设置|高危.*漏服|副作用|不良反应|相互作用|一起吃|同服|喝酒|饮酒|酒精|饭前|饭后|空腹|停药|换药|补服|剂量|用量/.test(
       normalized
-    )
+    ) ||
+    (normalized.length <= 26 &&
+      /(吗|么|呢|怎么办|能不能|可以|要不要|该不该|多少)/.test(
+        normalized
+      ))
   );
 }
 
@@ -32,7 +40,7 @@ export function buildRecentConversationQuestion(input: {
   medicineName?: string;
   recentMessages?: Array<{ role: "user" | "assistant"; content: string }>;
 }): string {
-  const query = input.query.trim();
+  const query = normalizeDialogueInput(input.query).trim();
   if (!shouldUseConversationContext(query)) return query;
   const medicineName = input.medicineName?.trim() || "";
   const resolvedQuery =

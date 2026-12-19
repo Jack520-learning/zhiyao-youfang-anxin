@@ -520,6 +520,56 @@ export function answerWithRules(
     };
   }
 
+  if (asksAboutAlcohol && currentMedications.length) {
+    const medicationNames = currentMedications
+      .map((medication) => medication.name)
+      .slice(0, 8);
+    const alcoholCautionPattern =
+      /头孢|甲硝唑|替硝唑|奥硝唑|唑仑|西泮|巴比妥|胰岛素|格列|磺脲|二甲双胍|华法林|阿司匹林|氯吡格雷|对乙酰氨基酚|布洛芬|复方感冒|硝苯地平|氨氯地平|普利|沙坦/;
+    const cautionMedications = currentMedications
+      .filter((medication) =>
+        alcoholCautionPattern.test(medicationText(medication))
+      )
+      .map((medication) => medication.name)
+      .slice(0, 5);
+    const check = makeCheck(
+      {
+        level: "medium",
+        title: "服药期间能否饮酒要结合当前用药判断",
+        summary: `您当前在用${medicationNames.join(
+          "、"
+        )}。服药期间不建议自行饮酒。${
+          cautionMedications.length
+            ? `其中${cautionMedications.join(
+                "、"
+              )}与酒精同用需要重点按药品说明书核对。`
+            : "酒精仍可能增加胃、肝、低血压、低血糖或嗜睡等风险。"
+        }`,
+        nextStep:
+          "今晚先不要饮酒。如果已经喝了，先停止继续饮酒并观察；出现明显头晕、呕吐、心慌、呼吸困难、意识异常或晕厥时立即拨打 120，普通情况请联系医生或药师。",
+        reasons: [
+          `已核对当前用药档案中的 ${currentMedications.length} 种药物`,
+          "饮酒问题按用药安全处理，不归为普通常识问答"
+        ],
+        sourceIds: ["src-user-profile", "src-safety-rule"],
+        involvedMedicationIds: currentMedications.map(
+          (medication) => medication.id
+        )
+      },
+      currentMedications
+    );
+    return {
+      message: buildRulesMessage(check, mode, query),
+      riskCheck: check,
+      stages: [
+        { id: "intent", label: "识别饮酒与当前用药问题", status: "done" },
+        { id: "profile", label: "读取当前全部在用药物", status: "done" },
+        { id: "risk", label: "核对酒精相关用药风险", status: "done" }
+      ],
+      mode: "rules"
+    };
+  }
+
   const currentInteraction = currentMedications
     .flatMap((left, leftIndex) =>
       currentMedications

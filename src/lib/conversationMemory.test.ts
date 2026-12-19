@@ -16,6 +16,10 @@ describe("conversation memory", () => {
     expect(shouldUseConversationContext("下一次服药提醒怎么设置？")).toBe(
       true
     );
+    expect(shouldUseConversationContext("现在能喝酒吗？")).toBe(true);
+    expect(
+      shouldUseConversationContext("现在现在能喝酒吗？")
+    ).toBe(true);
   });
 
   it("adds the previous medical question without replacing the new one", () => {
@@ -60,5 +64,27 @@ describe("conversation memory", () => {
         ]
       })
     ).toBe("蒲公英 这种中药材和我现在吃的西药有冲突吗？");
+  });
+
+  it("carries the previous medicine topic into an alcohol follow-up", () => {
+    const contextual = buildRecentConversationQuestion({
+      query: "现在现在能喝酒吗？",
+      recentMessages: [
+        {
+          role: "user",
+          content: "我现在在吃阿司匹林"
+        },
+        {
+          role: "assistant",
+          content: "请继续按处方服用。"
+        }
+      ]
+    });
+    expect(contextual).toContain(
+      "上一轮问题：我现在在吃阿司匹林"
+    );
+    expect(contextual).toContain(
+      "这一轮接着问：现在能喝酒吗？"
+    );
   });
 });
