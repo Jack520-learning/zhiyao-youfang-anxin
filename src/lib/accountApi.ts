@@ -434,6 +434,7 @@ export function fetchAdminOperations(
 }
 
 export async function updateServerAccount(input: {
+  token: string;
   accountId: string;
   currentPassword: string;
   newUsername?: string;
@@ -442,7 +443,7 @@ export async function updateServerAccount(input: {
 }): Promise<{ ok: boolean; changes?: Record<string, unknown> }> {
   return accountRequest("/api/auth/update", {
     method: "POST",
-    token: "",
+    token: input.token,
     body: {
       accountId: input.accountId,
       currentPassword: input.currentPassword,

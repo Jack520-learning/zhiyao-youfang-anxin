@@ -6,7 +6,8 @@ import {
   loginServerAccount,
   prepareServerAssistantLogin,
   resetServerAccountPassword,
-  switchServerAccount
+  switchServerAccount,
+  updateServerAccount
 } from "./accountApi";
 
 afterEach(() => {
@@ -178,6 +179,38 @@ describe("account service client", () => {
         body: JSON.stringify({
           accountId: "family-2",
           username: "family2"
+        })
+      })
+    );
+  });
+
+  it("uses the current session token when editing the signed-in account", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateServerAccount({
+      token: "own-session",
+      accountId: "own-account",
+      currentPassword: "secret123",
+      displayName: "新显示名"
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/update",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer own-session"
+        }),
+        body: JSON.stringify({
+          accountId: "own-account",
+          currentPassword: "secret123",
+          displayName: "新显示名"
         })
       })
     );

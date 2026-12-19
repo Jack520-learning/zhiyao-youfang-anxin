@@ -5856,7 +5856,8 @@ button.medication-card {
 
 .account-switch-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns:
+    minmax(0, 1fr) 44px 44px 44px;
   gap: 6px;
 }
 
@@ -5896,6 +5897,78 @@ button.medication-card {
   border-color: var(--red);
   background: var(--red-soft);
   color: var(--red);
+}
+
+.account-delete-button:disabled,
+.account-delete-button:disabled:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.account-revealed-password {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--bg);
+}
+
+.account-revealed-password span {
+  font-family: monospace;
+  font-size: calc(13px * var(--font-scale));
+  letter-spacing: 0.04em;
+}
+
+.account-inline-editor {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.account-inline-editor h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+}
+
+.account-inline-editor > label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.account-inline-editor > span {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.account-inline-editor > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-inline-editor > div .input {
+  flex: 1;
+}
+
+.account-inline-actions {
+  justify-content: flex-end;
+}
+
+.account-inline-editor .error {
+  margin: 0;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .account-switch-list strong,
@@ -5967,6 +6040,23 @@ button.medication-card {
 
 .account-delete-panel .modal-actions {
   margin-top: 0;
+}
+
+.account-password-input {
+  position: relative;
+}
+
+.account-password-input .input {
+  padding-right: 44px;
+}
+
+.account-password-input .icon-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  border: 0;
+  background: transparent;
+  transform: translateY(-50%);
 }
 
 .loading-screen {

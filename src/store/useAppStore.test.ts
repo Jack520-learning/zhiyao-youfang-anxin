@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createInitialState } from "../data/seed";
+import { createPasswordRecord } from "../lib/auth";
 import type { ServerAccount } from "../lib/accountApi";
 import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
 import { createBlankWorkspace } from "../lib/workspaces";
@@ -1333,5 +1334,104 @@ describe("family-scoped account switching", () => {
     expect(useAppStore.getState().sessionAccountId).toBe(
       linkedFamily.id
     );
+  });
+
+  it("rejects password verification and deletion for any non-current family account", async () => {
+    const current = makeAccount({
+      id: "elder-home",
+      username: "elder_home",
+      role: "elder"
+    });
+    const linkedFamily = makeAccount({
+      id: "family-home",
+      username: "family_home",
+      role: "family"
+    });
+    useAppStore.setState({
+      ...createInitialState({
+        role: "elder",
+        familyCode: "HOME88"
+      }),
+      hydrated: true,
+      accounts: [current, linkedFamily],
+      sessionAccountId: current.id,
+      workspaces: {}
+    });
+
+    await expect(
+      useAppStore
+        .getState()
+        .verifyAccountPassword(
+          linkedFamily.id,
+          "not-allowed"
+        )
+    ).resolves.toBe(false);
+    await expect(
+      useAppStore
+        .getState()
+        .deleteLinkedAccount(
+          linkedFamily.id,
+          "not-allowed"
+        )
+    ).resolves.toEqual(
+      expect.objectContaining({
+        ok: false,
+        error: expect.stringContaining(
+          "只能删除当前登录账号"
+        )
+      })
+    );
+    expect(
+      useAppStore
+        .getState()
+        .accounts.some(
+          (account) =>
+            account.id === linkedFamily.id
+        )
+    ).toBe(true);
+  });
+
+  it("deletes the current account when its own password is confirmed", async () => {
+    const passwordRecord =
+      await createPasswordRecord("secret123");
+    const current = makeAccount({
+      id: "family-self",
+      username: "family_self",
+      role: "family",
+      serverAccountId: undefined,
+      ...passwordRecord
+    });
+    const other = makeAccount({
+      id: "elder-home",
+      username: "elder_home",
+      role: "elder"
+    });
+    useAppStore.setState({
+      ...createInitialState({
+        role: "family",
+        familyCode: "HOME88"
+      }),
+      hydrated: true,
+      accounts: [current, other],
+      sessionAccountId: current.id,
+      workspaces: {}
+    });
+
+    await expect(
+      useAppStore
+        .getState()
+        .deleteLinkedAccount(
+          current.id,
+          "secret123"
+        )
+    ).resolves.toEqual({ ok: true });
+    expect(
+      useAppStore
+        .getState()
+        .accounts.map((account) => account.id)
+    ).toEqual([other.id]);
+    expect(
+      useAppStore.getState().sessionAccountId
+    ).toBeUndefined();
   });
 });

@@ -95,7 +95,7 @@ describe("AccountSwitcher", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows only existing accounts in the active family and provides switch-only actions", async () => {
+  it("keeps account actions visible but enables them only for the signed-in account", async () => {
     const root = createRoot(
       document.getElementById("root")!
     );
@@ -118,17 +118,119 @@ describe("AccountSwitcher", () => {
     expect(text).not.toContain("admin_account");
     expect(text).not.toContain("已失效账号");
     expect(text).not.toContain("后台管理端");
-    expect(text).not.toContain("编辑账号");
-    expect(text).not.toContain("查看密码");
-    expect(text).not.toContain("删除账号");
+    const rows = Array.from(
+      document.querySelectorAll(".account-switch-row")
+    );
+    expect(rows).toHaveLength(2);
     expect(
-      document.querySelector(".account-delete-button")
-    ).toBeNull();
+      document.querySelectorAll(
+        ".account-delete-button"
+      )
+    ).toHaveLength(6);
     expect(
       document.querySelectorAll(
         ".account-switch-main"
       )
     ).toHaveLength(2);
+    const activeRow = document.querySelector(
+      ".account-switch-row.active"
+    )!;
+    const otherRow = rows.find(
+      (row) => row !== activeRow
+    )!;
+    expect(
+      Array.from(
+        activeRow.querySelectorAll<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+      ).every((button) => !button.disabled)
+    ).toBe(true);
+    expect(
+      Array.from(
+        otherRow.querySelectorAll<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+      ).every((button) => button.disabled)
+    ).toBe(true);
+    expect(
+      Array.from(
+        otherRow.querySelectorAll<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+      ).every((button) =>
+        button
+          .getAttribute("aria-label")
+          ?.includes("仅当前登录账号")
+      )
+    ).toBe(true);
+
+    await act(async () => {
+      activeRow
+        .querySelector<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+        ?.click();
+    });
+    expect(document.body.textContent).toContain(
+      "编辑当前登录账号"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("moves account action permissions to the newly switched current account", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <AccountSwitcher
+            open
+            onClose={() => undefined}
+          />
+        </MemoryRouter>
+      )
+    );
+
+    const otherRow = Array.from(
+      document.querySelectorAll(".account-switch-row")
+    ).find(
+      (row) => !row.classList.contains("active")
+    )!;
+    await act(async () => {
+      otherRow
+        .querySelector<HTMLButtonElement>(
+          ".account-switch-main"
+        )
+        ?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(useAppStore.getState().sessionAccountId).toBe(
+      "family-home"
+    );
+    const activeRow = document.querySelector(
+      ".account-switch-row.active"
+    )!;
+    expect(activeRow.textContent).toContain("本家家属");
+    expect(
+      Array.from(
+        activeRow.querySelectorAll<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+      ).every((button) => !button.disabled)
+    ).toBe(true);
+    const formerActiveRow = Array.from(
+      document.querySelectorAll(".account-switch-row")
+    ).find((row) => row !== activeRow)!;
+    expect(
+      Array.from(
+        formerActiveRow.querySelectorAll<HTMLButtonElement>(
+          ".account-delete-button"
+        )
+      ).every((button) => button.disabled)
+    ).toBe(true);
     await act(async () => root.unmount());
   });
 });

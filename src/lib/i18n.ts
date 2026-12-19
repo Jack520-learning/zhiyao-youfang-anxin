@@ -1030,6 +1030,42 @@ const translations: Record<string, TranslationEntry> = {
   "请先选择登录身份，再匹配账号。": {
     en: "Choose the sign-in role before matching an account.",
     ko: "계정을 매칭하기 전에 로그인 역할을 선택하세요."
+  },
+  "仅展示当前家庭中已绑定的老人和家属账号；切换账号始终可用，编辑信息、查看密码和删除账号只对当前登录账号开放。": {
+    en: "Only linked older-adult and family accounts in the current family are shown. Switching is always available, while editing, viewing the password and deleting are available only for the currently signed-in account.",
+    ko: "현재 가족에 연결된 어르신과 가족 계정만 표시합니다. 계정 전환은 항상 가능하며 정보 편집, 비밀번호 보기, 삭제는 현재 로그인한 계정에서만 사용할 수 있습니다."
+  },
+  "仅当前登录账号可编辑账号信息": {
+    en: "Only the currently signed-in account can edit account information",
+    ko: "현재 로그인한 계정만 계정 정보를 편집할 수 있습니다"
+  },
+  "仅当前登录账号可删除账号": {
+    en: "Only the currently signed-in account can be deleted",
+    ko: "현재 로그인한 계정만 삭제할 수 있습니다"
+  },
+  "只能编辑当前登录账号的信息。": {
+    en: "You can only edit the currently signed-in account.",
+    ko: "현재 로그인한 계정의 정보만 편집할 수 있습니다."
+  },
+  "只能删除当前登录账号": {
+    en: "Only the currently signed-in account can be deleted",
+    ko: "현재 로그인한 계정만 삭제할 수 있습니다"
+  },
+  "编辑当前登录账号": {
+    en: "Edit Current Account",
+    ko: "현재 로그인 계정 편집"
+  },
+  "删除当前登录账号：{name}": {
+    en: "Delete Current Account: {name}",
+    ko: "현재 로그인 계정 삭제: {name}"
+  },
+  "请输入当前账号密码": {
+    en: "Enter the current account password",
+    ko: "현재 계정 비밀번호를 입력하세요"
+  },
+  "账号会话已失效，请重新登录后再修改": {
+    en: "The account session has expired. Sign in again before editing.",
+    ko: "계정 세션이 만료되었습니다. 다시 로그인한 후 수정하세요."
   }
 };
 

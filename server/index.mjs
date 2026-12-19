@@ -4840,9 +4840,9 @@ const server = createServer(async (request, response) => {
       // 新用户名
       const newUsername = String(body.newUsername || "").trim();
       if (newUsername && newUsername !== target.username) {
-        if (!/^[a-zA-Z0-9_]{3,20}$/.test(newUsername)) {
+        if (!usernamePattern.test(newUsername)) {
           return json(response, 400, {
-            error: "用户名 3-20 位，仅字母、数字、下划线"
+            error: "账号需为 3 到 24 位中文、字母、数字或下划线"
           });
         }
         if (database.accounts[newUsername]) {

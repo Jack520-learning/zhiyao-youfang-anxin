@@ -2046,16 +2046,23 @@ async function main() {
     await client.evaluate(`(() => {
       const modal = document.querySelector(".account-switcher");
       const text = modal?.innerText || "";
+      const rows = [
+        ...(modal?.querySelectorAll(".account-switch-row") || [])
+      ].map((row) => ({
+        active: row.classList.contains("active"),
+        actions: [
+          ...row.querySelectorAll(".account-delete-button")
+        ].map((button) => ({
+          disabled: button.disabled,
+          label: button.getAttribute("aria-label") || ""
+        }))
+      }));
       return {
         text,
-        deleteButtons:
-          modal?.querySelectorAll(".account-delete-button")
-            .length || 0,
-        managementActions: [
-          "编辑账号",
-          "查看密码",
-          "删除账号"
-        ].filter((label) => text.includes(label))
+        rows,
+        switchButtons:
+          modal?.querySelectorAll(".account-switch-main")
+            .length || 0
       };
     })()`);
   assert(
@@ -2071,12 +2078,132 @@ async function main() {
     "切换账号应仅显示当前家庭现存老人和家属账号"
   );
   assert(
-    initialSwitchState.deleteButtons === 0 &&
-      initialSwitchState.managementActions.length === 0,
-    "切换账号不应提供编辑、查看密码或删除功能"
+    initialSwitchState.rows.length === 2 &&
+      initialSwitchState.rows.every(
+        (row) => row.actions.length === 3
+      ) &&
+      initialSwitchState.rows
+        .filter((row) => row.active)
+        .every((row) =>
+          row.actions.every(
+            (action) => !action.disabled
+          )
+        ) &&
+      initialSwitchState.rows
+        .filter((row) => !row.active)
+        .every((row) =>
+          row.actions.every(
+            (action) =>
+              action.disabled &&
+              action.label.includes(
+                "仅当前登录账号"
+              )
+          )
+        ) &&
+      initialSwitchState.switchButtons === 2,
+    "编辑、查看密码和删除按钮应保留，但只允许当前登录账号使用"
   );
   record(
-    "切换账号仅显示当前家庭现存账号且不提供账号管理权限",
+    "切换账号显示家庭现存账号，账号管理按钮仅当前登录账号可用",
+    true
+  );
+  await client.evaluate(`(() => {
+    const row = document.querySelector(".account-switch-row.active");
+    row?.querySelectorAll(".account-delete-button")[0]?.click();
+  })()`);
+  await waitFor(
+    "document.querySelector('.account-inline-editor')?.innerText.includes('编辑当前登录账号') === true",
+    5000
+  );
+  const editedFamilyName = `${accounts.family.displayName}已核对`;
+  await fillLabeledField(
+    "显示名",
+    editedFamilyName
+  );
+  await fillLabeledField(
+    "当前密码",
+    accounts.family.password
+  );
+  await clickText(
+    "保存",
+    ".account-inline-actions button"
+  );
+  await waitFor(
+    `document.querySelector('.account-switcher')?.innerText.includes(${JSON.stringify(
+      editedFamilyName
+    )}) === true && document.querySelector('.account-switcher')?.innerText.includes('账号信息已更新') === true`,
+    10000
+  );
+  await client.evaluate(`(() => {
+    const row = document.querySelector(".account-switch-row.active");
+    row?.querySelectorAll(".account-delete-button")[0]?.click();
+  })()`);
+  await waitFor(
+    "document.querySelector('.account-inline-editor')?.innerText.includes('编辑当前登录账号') === true",
+    5000
+  );
+  await fillLabeledField(
+    "显示名",
+    accounts.family.displayName
+  );
+  await fillLabeledField(
+    "当前密码",
+    accounts.family.password
+  );
+  await clickText(
+    "保存",
+    ".account-inline-actions button"
+  );
+  await waitFor(
+    `document.querySelector('.account-switcher')?.innerText.includes(${JSON.stringify(
+      accounts.family.displayName
+    )}) === true && document.querySelector('.account-inline-editor') === null`,
+    10000
+  );
+  await client.evaluate(`(() => {
+    const row = document.querySelector(".account-switch-row.active");
+    row?.querySelectorAll(".account-delete-button")[1]?.click();
+  })()`);
+  const passwordSetupRequired =
+    await client.evaluate(
+      "document.querySelector('.account-inline-editor')?.innerText.includes('首次查看需输入密码验证并保存') === true"
+    );
+  if (passwordSetupRequired) {
+    await fillSelector(
+      ".account-inline-editor input[type='password']",
+      accounts.family.password
+    );
+    await clickText(
+      "确认",
+      ".account-inline-editor button"
+    );
+  }
+  await waitFor(
+    "document.querySelector('.account-revealed-password')?.innerText.trim().length > 0",
+    5000
+  );
+  await client.evaluate(`(() => {
+    const row = document.querySelector(".account-switch-row.active");
+    row?.querySelectorAll(".account-delete-button")[1]?.click();
+  })()`);
+  await waitFor(
+    "document.querySelector('.account-revealed-password') === null",
+    5000
+  );
+  await client.evaluate(`(() => {
+    const row = document.querySelector(".account-switch-row.active");
+    row?.querySelectorAll(".account-delete-button")[2]?.click();
+  })()`);
+  await waitFor(
+    "document.querySelector('.account-delete-panel')?.innerText.includes('删除当前登录账号') === true",
+    5000
+  );
+  await clickText(
+    "取消",
+    ".account-delete-panel button"
+  );
+  record(
+    "当前登录账号可编辑信息、查看密码并打开删除确认",
     true
   );
   await clickSelector(
