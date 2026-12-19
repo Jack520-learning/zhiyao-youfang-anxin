@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMedicationActivityResponse,
-  isMedicationActivityQuery
+  isMedicationActivityQuery,
+  isMedicationScheduleQuery
 } from "./medicationActivity";
 import type { DoseEvent, ElderProfile, Medication } from "../types";
 import { isAnswerModeCompliant } from "./assistantAnswer";
@@ -48,6 +49,9 @@ describe("medication activity answers", () => {
     expect(isMedicationActivityQuery("今天的用药提醒正常吗")).toBe(true);
     expect(isMedicationActivityQuery("药吃没吃")).toBe(true);
     expect(isMedicationActivityQuery("吃药了没")).toBe(true);
+    expect(isMedicationActivityQuery("今天怎么用药")).toBe(true);
+    expect(isMedicationScheduleQuery("今天怎么用药")).toBe(true);
+    expect(isMedicationScheduleQuery("今天吃了哪些药了")).toBe(false);
   });
 
   it("combines planned doses, confirmed records and medication names", () => {
@@ -66,9 +70,32 @@ describe("medication activity answers", () => {
       new Date("2026-11-16T04:00:00.000Z")
     );
     expect(response.message).toContain("阿司匹林肠溶片");
-    expect(response.message).toContain("已确认服用 1 个");
+    expect(response.message).toContain("已经确认了 1 次");
+    expect(response.message.match(/计划 08:00/g)?.length).toBe(1);
     expect(response.message).not.toContain("公开资料");
     expect(response.groundingOnly).toBe(true);
+  });
+
+  it("turns today's how-to-use question into a real medication schedule", () => {
+    const now = new Date("2026-11-16T04:00:00.000Z");
+    const response = buildMedicationActivityResponse(
+      "今天怎么用药",
+      [medication],
+      [],
+      profile,
+      now,
+      "safety"
+    );
+    expect(response.message).toContain("阿司匹林肠溶片");
+    expect(response.message).toContain("每次1片");
+    expect(response.message).toContain("每日 1 次");
+    expect(response.message).toContain("08:00");
+    expect(response.message).toContain("饭后吃");
+    expect(response.message).not.toContain("固定用药窗口");
+    expect(response.message).not.toContain("已确认服用 0 个");
+    expect(
+      isAnswerModeCompliant(response.message, "safety")
+    ).toBe(true);
   });
 
   it("uses the selected answer mode for daily medication records", () => {
@@ -109,5 +136,18 @@ describe("medication activity answers", () => {
     expect(safety.message.length).toBeLessThan(
       detailed.message.length
     );
+    for (const mode of ["quick", "safety", "detailed"] as const) {
+      const schedule = buildMedicationActivityResponse(
+        "今天怎么用药",
+        [medication],
+        [],
+        profile,
+        now,
+        mode
+      );
+      expect(
+        isAnswerModeCompliant(schedule.message, mode)
+      ).toBe(true);
+    }
   });
 });

@@ -437,7 +437,7 @@ export function isAnswerModeCompliant(
     .map((sentence) => sentence.trim())
     .filter(Boolean).length;
   const hasAction =
-    /(请|不要|应该|应当|需要|避免|及时|尽快|现在先做|请先|请补充|请说明|请选择|请直接说|请提供|请核对|请按|请让|请查看|请改|咨询|先核|先查看|先看|先确认|先瞅|先睇|不建议|不宜|不能替代|建议|拿不准|拿唔准|无清楚|不清楚|唔好|甭|嫑|莫|覅|毋通|伓通|无通|赶紧|紧问|立即|马上|拨打|联系|求助|now|first|call|contact|provide|check|confirm|do not|should|recommend|지금|먼저|전화|연락|확인|알려|추가|하지\s*마|권장|필요)/i.test(
+    /(请|不要|先别|别自行|别自己|别把|别加|别停|别重复|也别|不可以|应该|应当|需要|避免|及时|尽快|现在先做|请先|请补充|请说明|请选择|请直接说|请提供|请核对|请按|请让|请查看|请改|咨询|先核|先查看|先看|先确认|先瞅|先睇|不建议|不宜|不能替代|建议|拿不准|拿唔准|无清楚|不清楚|唔好|甭|嫑|莫|覅|毋通|伓通|无通|赶紧|紧问|立即|马上|拨打|联系|求助|now|first|call|contact|provide|check|confirm|do not|should|recommend|지금|먼저|전화|연락|확인|알려|추가|하지\s*마|권장|필요)/i.test(
       text
     );
   const hasReason =

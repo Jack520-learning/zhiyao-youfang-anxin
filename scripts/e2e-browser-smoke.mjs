@@ -1398,6 +1398,35 @@ async function main() {
   );
   record("问药识药可结合真实用药档案回答", true);
 
+  const howToReviewAnswer = await sendChat(
+    "怎么核对我现在吃的药？"
+  );
+  assert(
+    /用药.*页|完整清单/.test(howToReviewAnswer) &&
+      /(核对|看看药名|药名.*对不对)/.test(howToReviewAnswer) &&
+      !/出血风险明显增加/.test(howToReviewAnswer),
+    `“怎么核对”应说明真实入口和步骤，而不是假装已完成核对：${howToReviewAnswer}`
+  );
+  const actualReviewAnswer = await sendChat(
+    "核对我现在吃的药有没有重复成分或相互作用"
+  );
+  assert(
+    actualReviewAnswer !== howToReviewAnswer &&
+      /(重复成分|相互作用|合用冲突|暂时没发现|需要留意)/.test(
+        actualReviewAnswer
+      ),
+    `“核对重复成分或相互作用”应给出真实核对结果，且与操作指导不同：${actualReviewAnswer}`
+  );
+  const todayScheduleAnswer = await sendChat("今天怎么用药");
+  assert(
+    todayScheduleAnswer.includes("苯磺酸氨氯地平片") &&
+      /(每次|一日|每日|次)/.test(todayScheduleAnswer) &&
+      !todayScheduleAnswer.includes("固定用药窗口") &&
+      !todayScheduleAnswer.includes("已确认服用 0"),
+    `“今天怎么用药”应列出真实剂量、次数和时间，而不是只报统计：${todayScheduleAnswer}`
+  );
+  record("同类问药问题按具体意图分别回答", true);
+
   await sendChat("我老伴现在在吃阿司匹林");
   const thirdPartyFollowUp = await sendChat("那能喝酒吗？");
   const keepsAlcoholBoundary =
@@ -1431,6 +1460,9 @@ async function main() {
   );
   record("对话中可直接切换方言并恢复普通话", true);
 
+  const regenerateSourceAnswer = await sendChat(
+    "漏服了苯磺酸氨氯地平片怎么办"
+  );
   const assistantCountBeforeRegenerate =
     await client.evaluate(
       "document.querySelectorAll('.message.assistant:not(.streaming)').length"
@@ -1442,8 +1474,20 @@ async function main() {
     buttons.at(-1)?.click();
   })()`);
   await waitFor(
-    `document.querySelectorAll('.message.assistant:not(.streaming)').length === ${assistantCountBeforeRegenerate} && document.querySelector("button[aria-label='发送']") !== null`,
+    `document.querySelectorAll('.message.assistant:not(.streaming)').length === ${assistantCountBeforeRegenerate} && document.querySelector("button[aria-label='发送']") !== null && ([...document.querySelectorAll('.message.assistant:not(.streaming)')].at(-1)?.querySelector('.message-bubble')?.innerText || '') !== ${JSON.stringify(
+      regenerateSourceAnswer
+    )}`,
     30000
+  );
+  const regeneratedAnswer = await client.evaluate(
+    "[...document.querySelectorAll('.message.assistant:not(.streaming)')].at(-1)?.querySelector('.message-bubble')?.innerText || ''"
+  );
+  assert(
+    regeneratedAnswer !== regenerateSourceAnswer &&
+      /(苯磺酸氨氯地平片|漏服|医生|药师|剂量)/.test(
+        regeneratedAnswer
+      ),
+    `重新生成应改写原回答语句并保留关键事实：${regeneratedAnswer}`
   );
   record("重新生成在原位置更新而不新增消息", true);
 
@@ -1517,7 +1561,9 @@ async function main() {
     "今天这些药怎么吃？"
   );
   assert(
-    updatedProfileAnswer.includes("肾功能重度异常") &&
+    /(肾功能.{0,10}(?:重度异常|比较弱|异常|不好|弱)|肾不好)/.test(
+      updatedProfileAnswer
+    ) &&
       updatedProfileAnswer.includes("吞咽"),
     `后续用药分析应直接使用最新健康资料：${updatedProfileAnswer}`
   );

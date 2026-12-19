@@ -232,21 +232,46 @@ const HEALTH_CAUTION_HINTS: Record<
   RegExp
 > = {
   kidney:
-    /肾|尿量|透析|布洛芬|二甲双胍|造影|非甾体|止痛药|庆大霉素|万古霉素/,
+    /肾|尿量|透析|布洛芬|二甲双胍|造影|非甾体|止痛药|庆大霉素|万古霉素|利尿剂/,
   liver: /肝|对乙酰氨基酚|他汀|抗真菌|抗结核|代谢/,
-  swallowing: /吞|片|胶囊|颗粒|缓释|控释|肠溶|口崩|剂型/,
+  swallowing:
+    /吞|片|胶囊|颗粒|缓释|控释|肠溶|口崩|剂型|掰开|压碎|嚼碎|药片|药丸/,
   alcohol:
     /酒|头孢|甲硝唑|替硝唑|安眠|镇静|唑仑|西泮|降糖|胰岛素|抗凝|华法林|阿司匹林|氯吡格雷/
 };
 
-function selectRelevantHealthCautions(
+const HEALTH_CAUTION_COVERAGE: Record<
+  HealthProfileCautionKey,
+  RegExp
+> = {
+  kidney:
+    /(?:肾功能|肾不好|肾功).{0,70}(?:减量|避开|核对|医生|药师|注意|问清楚)/,
+  liver:
+    /(?:肝功能|肝不好|肝脏).{0,70}(?:减量|代谢|核对|医生|药师|注意|问清楚)/,
+  swallowing:
+    /(?:吞咽|吞药|咽药).{0,80}(?:先别|别掰|不要掰|压碎|嚼碎|剂型|医生|药师|换药)/,
+  alcohol:
+    /(?:喝酒|饮酒|酒精).{0,80}(?:先别|尽量|避免|不要|戒酒|医生|药师|暂停)/
+};
+
+function selectRelevantHealthCautionItems(
   profile: Partial<ElderProfile> | undefined | null,
   query: string,
   answerMode: "quick" | "safety" | "detailed"
-): string[] {
+): HealthProfileCautionItem[] {
   if (answerMode === "quick") return [];
   const normalizedQuery = query.replace(/\s+/g, "");
+  const asksWholeCurrentMedicationUsage =
+    /(?:这些药|这几种药|当前药|我的药)/.test(normalizedQuery) &&
+    /(?:怎么吃|怎么用|怎么安排|吃几次|什么时候吃)/.test(
+      normalizedQuery
+    );
   return healthProfileCautionItems(profile)
+    .filter(
+      (item) =>
+        asksWholeCurrentMedicationUsage ||
+        HEALTH_CAUTION_HINTS[item.key].test(normalizedQuery)
+    )
     .map((item, index) => ({
       ...item,
       index,
@@ -261,7 +286,42 @@ function selectRelevantHealthCautions(
         right.score - left.score || left.index - right.index
     )
     .slice(0, answerMode === "detailed" ? 3 : 2)
-    .map((item) => item.text);
+    .map((item) => ({
+      key: item.key,
+      text: item.text,
+      priority: item.priority
+    }));
+}
+
+function cautionAlreadyCovered(
+  message: string,
+  item: HealthProfileCautionItem
+): boolean {
+  const compactMessage = message.replace(/\s+/g, "");
+  const compactText = item.text.replace(/\s+/g, "");
+  return (
+    compactMessage.includes(compactText) ||
+    HEALTH_CAUTION_COVERAGE[item.key].test(message)
+  );
+}
+
+function removeExactDuplicateBlocks(
+  message: string,
+  cautionTexts: string[]
+): string {
+  let next = message;
+  for (const caution of cautionTexts) {
+    const first = next.indexOf(caution);
+    if (first < 0) continue;
+    const afterFirst = first + caution.length;
+    next =
+      next.slice(0, afterFirst) +
+      next
+        .slice(afterFirst)
+        .split(caution)
+        .join("");
+  }
+  return next.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function isHealthProfileQuery(query: string): boolean {
@@ -393,17 +453,23 @@ export function applyHealthProfileContext(
     .filter((entry) => entry.label !== "病历摘要")
     .map((entry) => `${entry.label}${entry.value}`)
     .join("，");
-  const relevantCautions = selectRelevantHealthCautions(
+  const relevantItems = selectRelevantHealthCautionItems(
     profile,
     options.query,
     options.answerMode || "safety"
   );
-  const block = relevantCautions.join("\n");
-  const message =
-    !block ||
-    response.message.includes(block)
-      ? response.message
-      : `${response.message.trimEnd()}\n\n${block}`;
+  const missingCautions = relevantItems.filter(
+    (item) => !cautionAlreadyCovered(response.message, item)
+  );
+  const message = removeExactDuplicateBlocks(
+    [
+      response.message.trimEnd(),
+      ...missingCautions.map((item) => item.text)
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    relevantItems.map((item) => item.text)
+  );
   return {
     ...response,
     message,

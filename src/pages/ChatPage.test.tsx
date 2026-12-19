@@ -3140,12 +3140,119 @@ describe("ChatPage guided page commands", () => {
     const lastAssistant = [...messages]
       .reverse()
       .find((message) => message.role === "assistant");
-    expect(lastAssistant?.content).toContain("已逐项核对 2 项");
+    expect(lastAssistant?.content).toContain("我按现在登记的 2 种药");
+    expect(lastAssistant?.content).toContain("出血风险明显增加");
     expect(lastAssistant?.content).toContain("阿司匹林肠溶片");
     expect(lastAssistant?.content).toContain("华法林钠片");
     expect(lastAssistant?.content).not.toContain(
       "这个问题目前无法准确回答"
     );
+    await act(async () => root.unmount());
+  });
+
+  it("answers a how-to question, a review question and today's schedule from real data without mixing them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline in test");
+      })
+    );
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CHAT99"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [
+        medicationFixture(
+          "med-amlodipine",
+          "苯磺酸氨氯地平片",
+          "氨氯地平"
+        ),
+        medicationFixture(
+          "med-statin",
+          "阿托伐他汀钙片",
+          "阿托伐他汀"
+        )
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    const ask = async (question: string) => {
+      const before = useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        ).length;
+      await act(async () => {
+        setTextarea?.call(textarea, question);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 1450)
+        );
+      });
+      const messages = useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        );
+      expect(messages.length).toBeGreaterThan(before);
+      return (
+        [...messages]
+          .reverse()
+          .find((message) => message.role === "assistant")
+          ?.content || ""
+      );
+    };
+
+    const howTo = await ask("怎么核对我现在吃的药？");
+    const review = await ask(
+      "核对我现在吃的药有没有重复成分或相互作用"
+    );
+    const today = await ask("今天怎么用药");
+
+    expect(howTo).toContain("“用药”页");
+    expect(howTo).toContain("问药识药");
+    expect(howTo).not.toContain("出血风险明显增加");
+
+    expect(review).not.toBe(howTo);
+    expect(review).toContain("苯磺酸氨氯地平片");
+    expect(review).toContain("阿托伐他汀钙片");
+    expect(review).toContain("相互作用");
+    expect(review).not.toContain("固定用药窗口");
+
+    expect(today).not.toBe(review);
+    expect(today).toContain("苯磺酸氨氯地平片每次1 片");
+    expect(today).toContain("阿托伐他汀钙片每次1 片");
+    expect(today).toContain("08:00");
+    expect(today).not.toContain("固定用药窗口");
+    expect(today).not.toContain("已经确认服用了 0");
+
     await act(async () => root.unmount());
   });
 

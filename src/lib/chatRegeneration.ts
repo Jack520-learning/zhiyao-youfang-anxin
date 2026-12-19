@@ -2,6 +2,7 @@ import type { ChatMessage } from "../types";
 
 export interface ChatRegenerationContext {
   question: string;
+  previousAnswer: string;
   targetIndex: number;
   userIndex: number;
   historyMessages: ChatMessage[];
@@ -25,6 +26,7 @@ export function resolveChatRegeneration(
       return {
         question:
           message.voiceTranscript || message.content,
+        previousAnswer: messages[targetIndex].content,
         targetIndex,
         userIndex: index,
         historyMessages: messages.slice(0, index),

@@ -30,6 +30,14 @@ describe("conversation memory", () => {
     expect(
       shouldUseConversationContext("今天天气怎么样？")
     ).toBe(false);
+    expect(
+      shouldUseConversationContext("怎么核对我现在吃的药？")
+    ).toBe(false);
+    expect(
+      shouldUseConversationContext(
+        "核对我现在吃的药有没有重复成分或相互作用"
+      )
+    ).toBe(false);
   });
 
   it("adds the previous medical question without replacing the new one", () => {

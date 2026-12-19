@@ -213,7 +213,10 @@ import {
   sortConversationGroup,
   UNGROUPED_CONVERSATION_GROUP_ID
 } from "../lib/conversationGroups";
-import { varyRegeneratedAnswer } from "../lib/answerVariation";
+import {
+  hasMeaningfulAnswerVariation,
+  varyRegeneratedAnswer
+} from "../lib/answerVariation";
 import {
   CHINESE_DIALECTS,
   dialectDisplayLabel,
@@ -282,6 +285,7 @@ type VoiceInputMode = "transcribe" | "voiceOnly";
 type ContinuousVoiceSource = "manual" | "wake" | null;
 interface SubmitQuestionOptions {
   regenerateMessageId?: string;
+  previousAnswer?: string;
   voiceOnly?: boolean;
   dialectOverride?: ChineseDialect;
   dialectNameOverride?: string;
@@ -2369,20 +2373,42 @@ export function ChatPage() {
           (message) => message.id === regenerateMessageId
         )
       : undefined;
+    const previousAnswerForRegeneration =
+      options?.previousAnswer ||
+      regenerationTargetMessage?.content ||
+      "";
     const commitAssistantMessage = (
       message: ChatMessage,
       conversationId: string
     ): string => {
+      const preparedMessage =
+        isRegeneration && !needsLocalizedTurn
+          ? {
+              ...message,
+              content: varyRegeneratedAnswer(
+                message.content,
+                answerMode,
+                clean,
+                regenerationSeed,
+                {
+                  companionTone:
+                    message.followUpContext === "daily",
+                  previousAnswer:
+                    previousAnswerForRegeneration || undefined
+                }
+              )
+            }
+          : message;
       if (!isRegeneration || !regenerateMessageId) {
-        addChatMessage(message, conversationId);
-        return message.id;
+        addChatMessage(preparedMessage, conversationId);
+        return preparedMessage.id;
       }
       const replacement: ChatMessage = {
-        ...message,
+        ...preparedMessage,
         id: regenerateMessageId,
         createdAt:
           regenerationTargetMessage?.createdAt ||
-          message.createdAt,
+          preparedMessage.createdAt,
         pending: false
       };
       replaceChatMessage(
@@ -3431,7 +3457,11 @@ export function ChatPage() {
         }
       );
     }
-    if (isRegeneration && !needsLocalizedTurn) {
+    if (
+      isRegeneration &&
+      !needsLocalizedTurn &&
+      localResponse.groundingOnly
+    ) {
       localResponse = {
         ...localResponse,
         message: varyRegeneratedAnswer(
@@ -3439,7 +3469,11 @@ export function ChatPage() {
           effectiveAnswerMode,
           clean,
           regenerationSeed,
-          { companionTone: dailyConversation }
+          {
+            companionTone: dailyConversation,
+            previousAnswer:
+              previousAnswerForRegeneration || undefined
+          }
         )
       };
     }
@@ -3662,6 +3696,9 @@ export function ChatPage() {
             variationSeed: isRegeneration
               ? regenerationSeed
               : undefined,
+            previousAnswer: isRegeneration
+              ? previousAnswerForRegeneration || undefined
+              : undefined,
             companionMode: chatModeEnabled,
             locale: responseLanguage,
             dialect: responseDialect,
@@ -3811,15 +3848,29 @@ export function ChatPage() {
             );
           }
         }
-        const variedStream = isRegeneration && !needsLocalizedTurn
-          ? varyRegeneratedAnswer(
-              streamed,
-              effectiveAnswerMode,
-              clean,
-              regenerationSeed,
-              { companionTone: dailyConversation }
-            )
-          : streamed;
+        const modelAlreadyChanged =
+          isRegeneration &&
+          Boolean(previousAnswerForRegeneration) &&
+          hasMeaningfulAnswerVariation(
+            previousAnswerForRegeneration,
+            streamed
+          );
+        const variedStream =
+          isRegeneration &&
+          !needsLocalizedTurn &&
+          !modelAlreadyChanged
+            ? varyRegeneratedAnswer(
+                streamed,
+                effectiveAnswerMode,
+                clean,
+                regenerationSeed,
+                {
+                  companionTone: dailyConversation,
+                  previousAnswer:
+                    previousAnswerForRegeneration || undefined
+                }
+              )
+            : streamed;
         response = localizeResponseFor({
           ...localResponse,
           message: generalKnowledgeQuery
@@ -3959,14 +4010,38 @@ export function ChatPage() {
     }
 
     if (responseLanguage === "zh-CN") {
-      // 模型已经读过完整健康资料；这里再兜底补一次，确保每条用药回答都能看到
-      // 本次结合了性别、身高体重、肝肾功能、吞咽、饮酒、慢病和过敏等全部已填内容。
+      // 模型已经读过完整健康资料；这里只补当前问题真正相关、且回答里尚未表达的提醒，
+      // 并按语义去重，避免同一条吞咽或饮酒提醒被追加两遍。
       response = applyHealthProfileContext(response, safetyProfile, {
         query: contextualQuestion,
         dailyConversation: conversationOnlyTurn,
         generalKnowledge: generalKnowledgeQuery || Boolean(responseHerb),
         answerMode: effectiveAnswerMode
       });
+    }
+    if (
+      isRegeneration &&
+      responseLanguage === "zh-CN" &&
+      !needsLocalizedTurn &&
+      !hasMeaningfulAnswerVariation(
+        previousAnswerForRegeneration,
+        response.message
+      )
+    ) {
+      response = {
+        ...response,
+        message: varyRegeneratedAnswer(
+          response.message,
+          effectiveAnswerMode,
+          clean,
+          regenerationSeed,
+          {
+            companionTone: dailyConversation,
+            previousAnswer:
+              previousAnswerForRegeneration || undefined
+          }
+        )
+      };
     }
     setMode(response.mode);
     const finalMessageContent = cleanAnswerForChat(
@@ -5598,6 +5673,15 @@ export function ChatPage() {
     ) {
       return;
     }
+    const storedReply = latestState.conversations
+      .flatMap((conversation) => conversation.messages)
+      .find(
+        (message) =>
+          message.id === messageId &&
+          message.role === "assistant"
+      );
+    const speechText =
+      storedReply?.content?.trim() || text;
     const speechRunId = speechRunRef.current + 1;
     speechRunRef.current = speechRunId;
     const speechDialect =
@@ -5605,7 +5689,7 @@ export function ChatPage() {
         ? dialectOverride ?? activeDialect
         : "mandarin";
     const autoPlayback = speakText(
-      text,
+      speechText,
       true,
       latestState.preferences.voiceMode,
       latestState.preferences.customVoiceId,
@@ -5692,6 +5776,7 @@ export function ChatPage() {
     if (context) {
       void submitQuestion(context.question, false, {
         regenerateMessageId: messageId,
+        previousAnswer: context.previousAnswer,
         voiceOnly: context.voiceOnly,
         dialectOverride: context.dialect,
         dialectNameOverride: context.dialectName

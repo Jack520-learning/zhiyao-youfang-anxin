@@ -15,39 +15,42 @@ const PARAPHRASE_RULES: Array<
   [],
   [
     [/请及时/g, "请尽快"],
-    [/请不要/g, "请勿"],
-    [/不要/g, "请勿"],
-    [/不能/g, "不可"],
-    [/必须/g, "务必"],
-    [/应该/g, "应当"],
+    [/请不要/g, "先别"],
+    [/不要/g, "先别"],
+    [/不能/g, "先不要"],
+    [/必须/g, "一定要"],
+    [/应该/g, "最好"],
     [/可能/g, "也许"],
-    [/没有/g, "未"],
-    [/需要联系/g, "应联系"],
-    [/需要查看/g, "应查看"],
-    [/需要注意/g, "应注意"],
-    [/需要咨询/g, "应咨询"],
-    [/需要核对/g, "应核对"],
+    [/目前没有发现/g, "现在暂时没发现"],
+    [/没有发现/g, "暂时没发现"],
+    [/需要时间/g, "要花点时间"],
+    [/需要联系/g, "可以先联系"],
+    [/需要查看/g, "可以先看看"],
+    [/需要注意/g, "要多留意"],
+    [/需要咨询/g, "可以问问"],
+    [/需要核对/g, "可以先核对"],
+    [/需要/g, "要"],
     [/建议/g, "最好"],
-    [/查看/g, "核对"],
-    [/联系医生或药师/g, "向医生或药师咨询"],
-    [/联系医生/g, "向医生咨询"],
-    [/联系药师/g, "向药师咨询"],
+    [/查看/g, "看看"],
+    [/联系医生或药师/g, "问问医生或药师"],
+    [/联系医生/g, "问问医生"],
+    [/联系药师/g, "问问药师"],
     [/立即/g, "马上"],
-    [/尽快/g, "尽早"],
+    [/尽快/g, "早点"],
     [/注意/g, "留意"],
-    [/出现/g, "发生"],
-    [/如果/g, "若"],
+    [/出现/g, "要是出现"],
+    [/如果/g, "要是"],
     [/但是/g, "不过"],
     [/目前/g, "现在"],
-    [/已经/g, "已"],
-    [/可以/g, "能够"],
-    [/帮您/g, "为您"],
-    [/陪着您/g, "和您一起"],
+    [/可以/g, "能"],
+    [/帮您/g, "陪您"],
     [/以及/g, "和"],
-    [/或者/g, "或"],
-    [/是否/g, "能否"],
-    [/怎么/g, "如何"],
-    [/^请(?!您|你|勿)/, "请您"]
+    [/是否/g, "有没有"],
+    [/每次/g, "一次"],
+    [/每天/g, "一天"],
+    [/服用/g, "吃"],
+    [/使用/g, "用"],
+    [/^请(?!您|你)/, "请您"]
   ],
   [
     [/请及时/g, "请尽早"],
@@ -55,35 +58,77 @@ const PARAPHRASE_RULES: Array<
     [/不要/g, "别"],
     [/不能/g, "不宜"],
     [/必须/g, "一定要"],
-    [/应该/g, "应"],
+    [/应该/g, "该"],
     [/可能/g, "或许"],
-    [/没有/g, "尚未"],
-    [/需要联系/g, "应联系"],
-    [/需要查看/g, "应查阅"],
-    [/需要注意/g, "应注意"],
-    [/需要咨询/g, "应咨询"],
-    [/需要核对/g, "应核对"],
-    [/建议/g, "宜"],
-    [/查看/g, "查阅"],
-    [/联系医生或药师/g, "咨询医生或药师"],
-    [/联系医生/g, "向医生咨询"],
-    [/联系药师/g, "向药师咨询"],
+    [/目前没有发现/g, "眼下暂时没发现"],
+    [/没有发现/g, "暂时没发现"],
+    [/需要时间/g, "得花些时间"],
+    [/需要联系/g, "记得联系"],
+    [/需要查看/g, "先看看"],
+    [/需要注意/g, "要留心"],
+    [/需要咨询/g, "可以咨询"],
+    [/需要核对/g, "先核对一下"],
+    [/需要/g, "要"],
+    [/建议/g, "不妨"],
+    [/查看/g, "核对一下"],
+    [/联系医生或药师/g, "找医生或药师问一下"],
+    [/联系医生/g, "找医生问一下"],
+    [/联系药师/g, "找药师问一下"],
     [/立即/g, "立刻"],
     [/尽快/g, "抓紧"],
     [/注意/g, "留心"],
-    [/出现/g, "发生"],
+    [/出现/g, "有"],
     [/如果/g, "要是"],
-    [/但是/g, "但"],
-    [/目前/g, "当前"],
-    [/已经/g, "都已"],
-    [/可以/g, "可"],
-    [/帮您/g, "协助您"],
-    [/陪着您/g, "陪伴您"],
-    [/以及/g, "及"],
+    [/但是/g, "不过"],
+    [/目前/g, "眼下"],
+    [/已经/g, "都"],
+    [/可以/g, "能"],
+    [/帮您/g, "陪您"],
+    [/以及/g, "和"],
     [/或者/g, "还是"],
     [/是否/g, "是不是"],
     [/怎么/g, "怎样"],
-    [/^请(?!您|你|务必)/, "请务必"]
+    [/每次/g, "每回"],
+    [/使用/g, "用"]
+  ],
+  [
+    [/请及时/g, "赶紧"],
+    [/请不要/g, "咱们先别"],
+    [/不要/g, "咱们先别"],
+    [/不能/g, "不适合"],
+    [/必须/g, "得"],
+    [/应该/g, "要"],
+    [/可能/g, "容易"],
+    [/目前没有发现/g, "现在还没发现"],
+    [/没有发现/g, "还没发现"],
+    [/需要时间/g, "得花点时间"],
+    [/需要联系/g, "记得问问"],
+    [/需要查看/g, "记得看看"],
+    [/需要注意/g, "要多当心"],
+    [/需要咨询/g, "问问"],
+    [/需要核对/g, "记得核对"],
+    [/需要/g, "要"],
+    [/建议/g, "您可以"],
+    [/查看/g, "看清楚"],
+    [/联系医生或药师/g, "向医生或药师问清楚"],
+    [/联系医生/g, "向医生问清楚"],
+    [/联系药师/g, "向药师问清楚"],
+    [/立即/g, "赶紧"],
+    [/尽快/g, "尽早"],
+    [/注意/g, "当心"],
+    [/出现/g, "一旦出现"],
+    [/如果/g, "要是"],
+    [/但是/g, "不过"],
+    [/目前/g, "到现在"],
+    [/可以/g, "能"],
+    [/陪您/g, "陪着您"],
+    [/以及/g, "和"],
+    [/是否/g, "有没有"],
+    [/每次/g, "每一回"],
+    [/每天/g, "每日"],
+    [/服用/g, "吃药"],
+    [/使用/g, "用"],
+    [/^请(?!您|你)/, "麻烦您"]
   ]
 ];
 
@@ -128,6 +173,25 @@ const COMPANION_PARAPHRASE_RULES: Array<
     [/如果/g, "要是"],
     [/目前/g, "现在"],
     [/但是/g, "不过"]
+  ],
+  [
+    [/请不要/g, "咱们先别"],
+    [/不要/g, "咱们先别"],
+    [/建议/g, "您也可以"],
+    [/(^|[^也])可以/g, "$1也能"],
+    [/需要联系/g, "记得联系"],
+    [/需要查看/g, "记得看看"],
+    [/需要注意/g, "多留心"],
+    [/需要咨询/g, "问问"],
+    [/需要核对/g, "核对一下"],
+    [/查看/g, "看看"],
+    [/联系/g, "问问"],
+    [/立即/g, "这就去"],
+    [/尽快/g, "早点"],
+    [/注意/g, "留心"],
+    [/如果/g, "要是"],
+    [/目前/g, "现在"],
+    [/但是/g, "不过"]
   ]
 ];
 
@@ -152,24 +216,36 @@ function identityParaphrase(
     if (
       /(能做什么|能干什么|有什么功能)/.test(normalized)
     ) {
-      return variant === 1
-        ? `${prefix}我在呢。用药上的事我能陪您一起核对，平时想聊聊、说说心里话也可以，您想先从哪件事说起？`
-        : `${prefix}我可以陪您说说心里话，也能帮您核对用药、记好提醒。您想先聊哪一件？`;
+      if (variant === 1) {
+        return `${prefix}我在呢。用药上的事我能陪您一起核对，平时想聊聊、说说心里话也可以，您想先从哪件事说起？`;
+      }
+      return variant === 2
+        ? `${prefix}我可以陪您说说心里话，也能帮您核对用药、记好提醒。您想先聊哪一件？`
+        : `${prefix}我在这儿陪您。用药核对、记提醒可以找我，想聊几句也随时说，您先想从哪一件开始？`;
     }
-    return variant === 1
-      ? `${prefix}我是智药有方·安心药伴。用药上我会陪您一起核对、记好提醒，平时也可以听您慢慢说。`
-      : `${prefix}我在呢，我是智药有方·安心药伴。用药上有疑问可以慢慢问我，平时想聊天我也会认真听着。`;
+    if (variant === 1) {
+      return `${prefix}我是智药有方·安心药伴。用药上我会陪您一起核对、记好提醒，平时也可以听您慢慢说。`;
+    }
+    return variant === 2
+      ? `${prefix}我在呢，我是智药有方·安心药伴。用药上有疑问可以慢慢问我，平时想聊天我也会认真听着。`
+      : `${prefix}我是智药有方·安心药伴，会陪您一起看好用药、记好提醒；您想说说话，我也愿意慢慢听。`;
   }
   if (
     /(能做什么|能干什么|有什么功能)/.test(normalized)
   ) {
-    return variant === 1
-      ? `${prefix}我可以帮您核对用药安全、识别药品、记录服药提醒，也可以说明不同药物能否一起服用。`
-      : `${prefix}拍照识药、用药核对、联合用药检查和服药提醒，都可以由我协助完成。`;
+    if (variant === 1) {
+      return `${prefix}我可以帮您核对用药安全、识别药品、记录服药提醒，也可以说明不同药物能否一起服用。`;
+    }
+    return variant === 2
+      ? `${prefix}拍照识药、用药核对、联合用药检查和服药提醒，都可以由我协助完成。`
+      : `${prefix}我可以陪您看药盒、核对当前用药和相互作用，也能帮您把服药提醒记好。`;
   }
-  return variant === 1
-    ? `${prefix}我是智药有方·安心药伴，主要为您提供家庭用药协助，包括用药安全、识药和服药提醒。`
-    : `${prefix}这里是智药有方·安心药伴，您的家庭用药助手。用药核对、药品识别和服药提醒问题都可以问我。`;
+  if (variant === 1) {
+    return `${prefix}我是智药有方·安心药伴，主要为您提供家庭用药协助，包括用药安全、识药和服药提醒。`;
+  }
+  return variant === 2
+    ? `${prefix}这里是智药有方·安心药伴，您的家庭用药助手。用药核对、药品识别和服药提醒问题都可以问我。`
+    : `${prefix}我是智药有方·安心药伴，平时帮您核对药、认药盒，也会提醒您按时服药。`;
 }
 
 function paraphraseLine(
@@ -198,29 +274,106 @@ function paraphraseLine(
   return `${prefix}${body}`;
 }
 
+function normalizedComparableText(value: string): string {
+  return stripMetaOpening(value)
+    .replace(/^[#>*\-\d\s.、|_]+/gm, "")
+    .replace(/[*_`#|>\-]/g, "")
+    .replace(/[\s，。！？.!?；;：:、（）()]/g, "")
+    .toLowerCase();
+}
+
+function characterPairs(value: string): string[] {
+  if (value.length < 2) return value ? [value] : [];
+  return Array.from(
+    { length: value.length - 1 },
+    (_, index) => value.slice(index, index + 2)
+  );
+}
+
+/**
+ * 只改标点、换行或 Markdown 形式不算真正重新表达。
+ * 用相邻两字片段估算语句相似度，差异太小则继续换一种自然说法。
+ */
+export function hasMeaningfulAnswerVariation(
+  previous: string,
+  candidate: string
+): boolean {
+  const left = normalizedComparableText(previous);
+  const right = normalizedComparableText(candidate);
+  if (!left || !right || left === right) return false;
+  const leftPairs = characterPairs(left);
+  const rightPairs = characterPairs(right);
+  if (!leftPairs.length || !rightPairs.length) {
+    return Math.abs(left.length - right.length) >= 2;
+  }
+  const counts = new Map<string, number>();
+  for (const pair of leftPairs) {
+    counts.set(pair, (counts.get(pair) || 0) + 1);
+  }
+  let common = 0;
+  for (const pair of rightPairs) {
+    const count = counts.get(pair) || 0;
+    if (count > 0) {
+      common += 1;
+      counts.set(pair, count - 1);
+    }
+  }
+  const similarity =
+    (2 * common) / (leftPairs.length + rightPairs.length);
+  return similarity < 0.96 || Math.abs(left.length - right.length) >= 4;
+}
+
 export function varyRegeneratedAnswer(
   answer: string,
   _mode: AnswerMode,
   query: string,
   seed: number,
-  options: { companionTone?: boolean } = {}
+  options: {
+    companionTone?: boolean;
+    previousAnswer?: string;
+  } = {}
 ): string {
   const text = answer.trim();
-  const variant = Math.abs(Math.floor(seed)) % 3;
-  if (variant === 0) return stripMetaOpening(text);
+  const numericSeed = Math.abs(Math.floor(seed));
+  if (numericSeed === 0) return stripMetaOpening(text);
+  const preferredVariant = 1 + ((numericSeed - 1) % 3);
+  const variants = [
+    preferredVariant,
+    (preferredVariant % 3) + 1,
+    ((preferredVariant + 1) % 3) + 1
+  ];
   const companionTone = options.companionTone === true;
-  const identity = identityParaphrase(
-    query,
-    text,
-    variant,
-    companionTone
-  );
-  if (identity) return identity;
-  return text
-    .split("\n")
-    .map((line) =>
-      paraphraseLine(line, variant, companionTone)
-    )
-    .join("\n")
-    .trim();
+  let fallback = stripMetaOpening(text);
+
+  for (const variant of variants) {
+    const identity = identityParaphrase(
+      query,
+      text,
+      variant,
+      companionTone
+    );
+    const candidate =
+      identity ||
+      text
+        .split("\n")
+        .map((line) =>
+          paraphraseLine(line, variant, companionTone)
+        )
+        .join("\n")
+        .trim();
+    fallback = candidate;
+    if (
+      options.previousAnswer
+        ? hasMeaningfulAnswerVariation(
+            options.previousAnswer,
+            candidate
+          )
+        : normalizedComparableText(candidate) !==
+          normalizedComparableText(text)
+    ) {
+      return candidate;
+    }
+  }
+
+  return fallback;
 }

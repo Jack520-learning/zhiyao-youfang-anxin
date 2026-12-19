@@ -43,6 +43,23 @@ function removeDisallowedPersonaSentences(
     .join("\n");
 }
 
+function removeExactDuplicateParagraphs(content: string): string {
+  const seen = new Set<string>();
+  return content
+    .split(/\n\s*\n/)
+    .filter((paragraph) => {
+      const key = paragraph
+        .replace(/[*_`#>\-]/g, "")
+        .replace(/[\s，。！？.!?；;：:、]/g, "")
+        .toLowerCase();
+      if (!key) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join("\n\n");
+}
+
 export function cleanAnswerForChat(
   content: string,
   options: { allowCompanionTone?: boolean } = {}
@@ -60,9 +77,11 @@ export function cleanAnswerForChat(
       /^[ \t]*(?:我(?:就)?(?:来)?|咱们)?(?:直接说重点|直接讲重点|直说重点|直接说结论|直接回答|简短说明|先说结论|先给结论|可以这样理解|简单直接地说|从目前情况看|从目前来看|最要紧的是|简单来说|一句话说)[：:，,、\s]*/gmu,
       ""
     );
-  return removeDisallowedPersonaSentences(
-    cleaned,
-    options.allowCompanionTone === true
+  return removeExactDuplicateParagraphs(
+    removeDisallowedPersonaSentences(
+      cleaned,
+      options.allowCompanionTone === true
+    )
   )
     .replace(/\n{3,}/g, "\n\n")
     .trim();

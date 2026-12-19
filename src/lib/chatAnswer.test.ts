@@ -75,4 +75,14 @@ describe("chat answer cleanup", () => {
       )
     ).toBe("");
   });
+
+  it("removes an exact repeated answer paragraph without changing the first one", () => {
+    const caution =
+      "您吞咽药片有困难，缓释片、控释片和肠溶片先别自己掰开、压碎或嚼碎。";
+    expect(
+      cleanAnswerForChat(
+        `先核对药名和剂量。\n\n${caution}\n\n${caution}`
+      )
+    ).toBe(`先核对药名和剂量。\n\n${caution}`);
+  });
 });

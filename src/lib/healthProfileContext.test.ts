@@ -114,6 +114,35 @@ describe("health profile context", () => {
     expect(result.riskCheck.reasons?.[0]).toContain("健康资料");
   });
 
+  it("does not attach unrelated health cautions to a general medication review question", () => {
+    const original = response(
+      "想核对现在吃的药，可以到“用药”页查看完整清单。"
+    );
+    const result = applyHealthProfileContext(
+      original,
+      baseProfile,
+      { query: "怎么核对我现在吃的药？" }
+    );
+    expect(result.message).toBe(original.message);
+    expect(result.message).not.toContain("吞咽药片有困难");
+    expect(result.message).not.toContain("您平时偶尔会喝酒");
+  });
+
+  it("recognizes a caution already expressed in another way instead of appending it again", () => {
+    const original = response(
+      "您吞咽有些困难，缓释片和肠溶片先别自己掰开压碎，换药前问问医生或药师。您平时偶尔会喝酒，服药期间先别喝，具体先问医生或药师。"
+    );
+    const result = applyHealthProfileContext(
+      original,
+      baseProfile,
+      { query: "阿司匹林肠溶片怎么吃" }
+    );
+    expect(result.message).toBe(original.message);
+    expect(
+      result.message.match(/吞咽/g)?.length
+    ).toBe(1);
+  });
+
   it("mentions kidney risk naturally when the question calls for it", () => {
     const result = applyHealthProfileContext(
       response("布洛芬这类药需要先核对是否适合。"),

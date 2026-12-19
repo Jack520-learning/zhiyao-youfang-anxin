@@ -143,7 +143,8 @@ describe("skill-specific responses", () => {
       "阿司匹林肠溶片能不能和华法林一起吃",
       context
     );
-    expect(response?.message).toContain("已逐项核对");
+    expect(response?.message).toContain("相互作用");
+    expect(response?.message).not.toContain("已逐项核对");
     expect(response?.message).not.toContain("多药对账");
     expect(response?.message).toContain("阿司匹林肠溶片");
     expect(response?.message).toContain("华法林钠片");
@@ -151,6 +152,81 @@ describe("skill-specific responses", () => {
     expect(isSkillAnswerCompliant("multi-drug", response?.message || "", response?.message || "")).toBe(
       true
     );
+  });
+
+  it("answers how-to, duplicate and interaction questions differently from real data", () => {
+    const reviewContext = {
+      ...context,
+      currentMedicationNames: [
+        "华法林钠片",
+        "阿司匹林肠溶片"
+      ]
+    };
+    const howTo = buildSkillResponse(
+      "multi-drug",
+      "怎么核对我现在吃的药？",
+      reviewContext
+    );
+    const duplicates = buildSkillResponse(
+      "multi-drug",
+      "核对我现在吃的药有没有重复成分",
+      reviewContext
+    );
+    const interactions = buildSkillResponse(
+      "multi-drug",
+      "核对我现在吃的药有没有相互作用",
+      reviewContext
+    );
+    const overall = buildSkillResponse(
+      "multi-drug",
+      "核对我现在吃的药有没有重复成分或相互作用",
+      reviewContext
+    );
+
+    expect(howTo?.message).toContain("用药”页");
+    expect(howTo?.message).toContain("问药识药");
+    expect(howTo?.message).not.toContain("出血风险明显增加");
+
+    expect(duplicates?.message).toContain("重复成分");
+    expect(duplicates?.message).toContain("暂时没发现");
+    expect(duplicates?.message).not.toContain("出血风险明显增加");
+
+    expect(interactions?.message).toContain("出血风险明显增加");
+    expect(interactions?.message).toContain("华法林钠片");
+    expect(interactions?.message).toContain("阿司匹林肠溶片");
+    expect(interactions?.message).not.toContain("重复成分或同类药重复");
+
+    expect(overall?.message).toContain("出血风险明显增加");
+    expect(overall?.message).not.toContain("用药”页");
+    expect(
+      new Set([
+        howTo?.message,
+        duplicates?.message,
+        interactions?.message,
+        overall?.message
+      ]).size
+    ).toBe(4);
+    expect(
+      isSkillAnswerCompliant(
+        "multi-drug",
+        "想核对可以先打开“用药”页看完整清单，再到“问药识药”里继续问。",
+        howTo?.message || ""
+      )
+    ).toBe(true);
+    expect(
+      isSkillAnswerCompliant(
+        "multi-drug",
+        "华法林和阿司匹林出血风险明显增加。",
+        howTo?.message || ""
+      )
+    ).toBe(false);
+    expect(
+      isSkillAnswerCompliant(
+        "multi-drug",
+        "我查了相互作用，华法林和阿司匹林不能一起吃。",
+        duplicates?.message || ""
+      )
+    ).toBe(false);
   });
 
   it("routes capability and conflict questions to the real multi-drug review", () => {

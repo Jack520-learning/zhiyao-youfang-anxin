@@ -30,6 +30,7 @@ export interface AssistantStreamPayload {
   skillLabel?: string;
   answerMode: string;
   variationSeed?: number;
+  previousAnswer?: string;
   companionMode?: boolean;
   locale?: string;
   dialect?: string;

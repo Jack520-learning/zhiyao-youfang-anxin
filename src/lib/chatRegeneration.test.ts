@@ -33,6 +33,7 @@ describe("chat regeneration", () => {
   it("reuses the original question without deleting later records", () => {
     const context = resolveChatRegeneration(messages, "assistant-1");
     expect(context?.question).toBe("头孢后能喝酒吗？");
+    expect(context?.previousAnswer).toBe("原回答");
     expect(context?.targetIndex).toBe(1);
     expect(context?.userIndex).toBe(0);
     expect(context?.historyMessages).toEqual([]);

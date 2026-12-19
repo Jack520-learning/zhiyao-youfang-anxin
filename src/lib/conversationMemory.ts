@@ -26,6 +26,17 @@ export function shouldUseConversationContext(query: string): boolean {
     (findBestMedicine(query)?.score || 0) >= 0.68 &&
     !/这个|这种|它|这盒药|刚才|上面/.test(normalized);
   if (explicitMedicine) return false;
+  const standaloneCurrentMedicationQuestion =
+    !/^(那|那么|还有|另外|这个|这种|它|这盒药|刚才|上面)/.test(
+      normalized
+    ) &&
+    /((?:我现在|我目前|我当前|现在|目前|当前|正在).{0,6}药|现有用药|目前用药|当前用药|这些药|这几种药|我的药|药物之间|不同药物)/.test(
+      normalized
+    ) &&
+    /(核对|检查|查看|怎么安排|怎么用药|怎么吃|重复成分|同类药|相互作用|冲突|一起吃|同服|联合用药)/.test(
+      normalized
+    );
+  if (standaloneCurrentMedicationQuestion) return false;
   const subject = detectDialogueSubject(query);
   const introducesIndependentTopic =
     subject.kind === "other" ||

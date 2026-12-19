@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { varyRegeneratedAnswer } from "./answerVariation";
+import {
+  hasMeaningfulAnswerVariation,
+  varyRegeneratedAnswer
+} from "./answerVariation";
 
 const answer =
   "结论：不要自行加倍。\n\n原因：可能增加不良反应。\n\n下一步：联系医生或药师。\n\n### 为什么\n- 药物代谢需要时间。\n\n### 现在先做\n- 查看说明书。";
@@ -57,11 +60,20 @@ describe("regenerated answer variation", () => {
       "不要自行加倍。请查看说明书并联系医生或药师。"
     );
     expect(quickVariants[1]).toBe(
-      "请勿自行加倍。请核对说明书并向医生或药师咨询。"
+      "先别自行加倍。请看看说明书并问问医生或药师。"
     );
     expect(quickVariants[2]).toBe(
-      "别自行加倍。请查阅说明书并咨询医生或药师。"
+      "别自行加倍。请核对一下说明书并找医生或药师问一下。"
     );
+    const regeneratedAgain = varyRegeneratedAnswer(
+      "不要自行加倍。请查看说明书并联系医生或药师。",
+      "quick",
+      "漏服了怎么办",
+      3
+    );
+    expect(regeneratedAgain).not.toBe(quickVariants[0]);
+    expect(regeneratedAgain).not.toBe(quickVariants[1]);
+    expect(regeneratedAgain).not.toBe(quickVariants[2]);
     expect(quickVariants.join("\n")).not.toMatch(
       /^\s*(?:>|-|\d+\.)\s/m
     );
@@ -77,8 +89,8 @@ describe("regenerated answer variation", () => {
         seed
       )
     );
-    expect(structured[0]).toContain("- 核对说明书。");
-    expect(structured[1]).toContain("- 查阅说明书。");
+    expect(structured[0]).toContain("- 看看说明书。");
+    expect(structured[1]).toContain("- 核对一下说明书。");
     expect(structured[0]).not.toContain("1. ");
     expect(structured[1]).not.toContain("> ");
     expect(structured[0]).not.toBe(structured[1]);
@@ -132,5 +144,45 @@ describe("regenerated answer variation", () => {
     expect(companion[2]).toContain("慢慢问我");
     expect(companion[1]).not.toBe(normal);
     expect(companion.join("\n")).not.toContain("不喊您");
+  });
+
+  it("does not treat markdown or punctuation changes as a real regeneration", () => {
+    expect(
+      hasMeaningfulAnswerVariation(
+        "请先核对药名，再问医生或药师。",
+        "请先核对药名，再问医生或药师。"
+      )
+    ).toBe(false);
+    expect(
+      hasMeaningfulAnswerVariation(
+        "**请先核对药名，再问医生或药师。**",
+        "### 请先核对药名\n\n再问医生或药师。"
+      )
+    ).toBe(false);
+    expect(
+      hasMeaningfulAnswerVariation(
+        "请先核对药名，再问医生或药师。",
+        "先看清楚药名，再向医生或药师确认。"
+      )
+    ).toBe(true);
+  });
+
+  it("always differs from the previous answer on regeneration", () => {
+    const original =
+      "今天按档案：阿司匹林肠溶片每次1片，每日1次，08:00饭后吃。吃完记得到“今日”确认。";
+    let current = original;
+    for (const seed of [1, 2, 3]) {
+      const next = varyRegeneratedAnswer(
+        original,
+        "safety",
+        "今天怎么用药",
+        seed,
+        { previousAnswer: current }
+      );
+      expect(
+        hasMeaningfulAnswerVariation(current, next)
+      ).toBe(true);
+      current = next;
+    }
   });
 });

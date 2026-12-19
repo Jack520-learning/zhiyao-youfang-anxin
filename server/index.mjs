@@ -3054,7 +3054,7 @@ function buildAssistantRequest(payload) {
     herbs:
       "这是识中药材技能。必须围绕命中的具体中药材，先说明辨识特征或性味归经，再回答传统用途、安全提醒和与当前处方药的搭配风险；不要改成普通用药问答。",
     "multi-drug":
-      "这是多药对账技能。必须逐项列出已核对药物，优先指出重复成分、同类重复、相互作用、保健品或中药冲突以及需要错峰服用的项目，不自行决定停药或改剂量。",
+      "这是当前用药核对。严格按用户这次的具体问题回答：问“怎么核对/在哪里核对”时，只说明真实入口和操作步骤，不能假装已经查过；问“有没有重复成分”时只聚焦重复成分和同类药；问“有没有相互作用/能不能一起吃”时只聚焦合用冲突并点出涉及的真实药名；只有问“整体核对”时才汇总全部结果。表达自然、简短、老人能听懂，不自行决定停药或改剂量，不把未发现冲突说成绝对安全。",
     "daily-chat":
       "自然回应日常聊天、陪伴和情绪表达；不进行疾病诊断，不生成药物建议。",
     "general-knowledge":
@@ -3110,7 +3110,7 @@ function buildAssistantRequest(payload) {
     .filter(Boolean)
     .join("\n");
   const answerMaxTokens = answerConfig.maxTokens;
-  const answerTemperature = answerConfig.temperature;
+  let answerTemperature = answerConfig.temperature;
   const medicationContext = (payload.medications || []).map((medication) => ({
     name: medication.name,
     genericName: medication.genericName,
@@ -3243,7 +3243,11 @@ function buildAssistantRequest(payload) {
             role: item.role,
             content: item.content.slice(0, 1000)
           }))
-      : []
+      : [],
+    previousAnswer:
+      typeof payload.previousAnswer === "string"
+        ? payload.previousAnswer.trim().slice(0, 5000)
+        : ""
   };
   const baseSystemPrompt = baseSystemPromptForLanguage(
     payload,
@@ -3287,8 +3291,14 @@ function buildAssistantRequest(payload) {
   const variationSeed = Number(payload.variationSeed);
   const regenerationInstruction =
     Number.isFinite(variationSeed) && variationSeed > 0
-      ? "这是用户主动点击的重新生成。必须使用明显不同但自然的中文句子措辞重新表达同一回答，不得只替换一个开场词。保持原有段落数量和整体语气，不得通过改标题、列表、编号或加粗制造差异；不得添加开场套话，不得改变药物事实、风险等级、剂量边界和行动顺序。"
+      ? "这是用户主动点击的重新生成。context.previousAnswer 是上一版回答；请像家人重新解释一样，用明显不同但自然、顺口、老人容易懂的话重说同一内容。不能照抄上一版的整句，也不能只替换一个词、标点、标题、列表、编号或加粗。不要新增事实，不要添加“重新为您说明”之类的开场套话；药物名称、剂量、时间、风险等级、禁忌和行动顺序必须完全一致。"
       : "";
+  if (Number.isFinite(variationSeed) && variationSeed > 0) {
+    answerTemperature = Math.min(
+      0.72,
+      answerConfig.temperature + 0.28
+    );
+  }
   const systemPrompt = [
     baseSystemPrompt,
     assistantLanguageInstruction(payload),
