@@ -140,6 +140,13 @@ import {
   isHealthProfileQuery
 } from "../lib/healthProfileContext";
 import {
+  isCurrentMedicationListQuestion,
+  isInactiveMedicationReference,
+  queryMentionsInactiveMedication,
+  textMentionsInactiveMedication,
+  inactiveMedicationReferences
+} from "../lib/medicationContext";
+import {
   stripWakePhrase,
   useWakeWord
 } from "../lib/useWakeWord";
@@ -453,6 +460,9 @@ export function ChatPage() {
   );
   const messages = activeConversation?.messages ?? [];
   const medications = useAppStore((state) => state.medications);
+  const medicationChanges = useAppStore(
+    (state) => state.medicationChanges
+  );
   const doseEvents = useAppStore((state) => state.doseEvents);
   const profile = useAppStore((state) => state.profile);
   const preferences = useAppStore((state) => state.preferences);
@@ -505,6 +515,33 @@ export function ChatPage() {
   const setConversationTopicState = useAppStore(
     (state) => state.setConversationTopicState
   );
+  const inactiveMedicationTerms = inactiveMedicationReferences(
+    medications,
+    medicationChanges ?? []
+  );
+  const conversationMedicineContextName =
+    activeConversation?.medicineContext?.name?.trim() || "";
+  const usableConversationMedicineContextName =
+    conversationMedicineContextName &&
+    !isInactiveMedicationReference(
+      conversationMedicineContextName,
+      inactiveMedicationTerms
+    )
+      ? conversationMedicineContextName
+      : "";
+  function conversationHasValidMedicineContext(
+    conversation:
+      | { medicineContext?: { name?: string } }
+      | undefined
+  ): boolean {
+    const name =
+      conversation?.medicineContext?.name?.trim() || "";
+    return Boolean(name) &&
+      !isInactiveMedicationReference(
+        name,
+        inactiveMedicationTerms
+      );
+  }
   const [input, setInput] = useState(searchParams.get("q") ?? "");
   const [sending, setSending] = useState(false);
   const [stages, setStages] = useState<AssistantStage[]>([]);
@@ -518,7 +555,9 @@ export function ChatPage() {
     resolveInitialChatView({
       query: searchParams.get("q"),
       messageCount: activeConversation?.messages.length ?? 0,
-      hasMedicineContext: Boolean(activeConversation?.medicineContext)
+      hasMedicineContext: Boolean(
+        usableConversationMedicineContextName
+      )
     })
   );
   const [composerSkill, setComposerSkill] = useState<ComposerSkill>();
@@ -940,8 +979,8 @@ export function ChatPage() {
           ...medication.ingredients
         ])
         .concat(
-          activeConversation?.medicineContext?.name
-            ? [activeConversation.medicineContext.name]
+          usableConversationMedicineContextName
+            ? [usableConversationMedicineContextName]
             : []
         )
         .filter(Boolean)
@@ -1101,7 +1140,8 @@ export function ChatPage() {
   useEffect(() => {
     if (
       activeConversationId &&
-      (messages.length > 0 || activeConversation?.medicineContext) &&
+      (messages.length > 0 ||
+        Boolean(usableConversationMedicineContextName)) &&
       sessionStorage.getItem("chat-open-conversation") ===
         activeConversationId
     ) {
@@ -1109,7 +1149,7 @@ export function ChatPage() {
     }
   }, [
     activeConversationId,
-    activeConversation?.medicineContext,
+    usableConversationMedicineContextName,
     messages.length
   ]);
 
@@ -1223,7 +1263,7 @@ export function ChatPage() {
     }
     setView(
       target?.messages.some((message) => message.role === "user") ||
-        target?.medicineContext
+        conversationHasValidMedicineContext(target)
         ? "conversation"
         : "home"
     );
@@ -2913,41 +2953,101 @@ export function ChatPage() {
           currentConversation.healthProfileSignature !==
             currentProfileSignature
       );
+    const currentListQuestion =
+      (dialogueSubject.kind === "self" ||
+        dialogueSubject.kind === "unknown") &&
+      isCurrentMedicationListQuestion(clean);
+    const mentionedInactiveReferences =
+      queryMentionsInactiveMedication(
+        clean,
+        inactiveMedicationTerms
+      );
+    const blockedInactiveReferences =
+      inactiveMedicationTerms.filter(
+        (reference) =>
+          !mentionedInactiveReferences.includes(reference)
+      );
     const rawPreviousMessages = isRegeneration
       ? regeneration?.historyMessages ?? []
       : (currentConversation?.messages ?? []).filter(
           (message) => message.id !== userMessage.id
         );
-    const previousMessages = rawPreviousMessages;
     const historyMessages =
-      profileChangedSinceConversation
+      profileChangedSinceConversation ||
+      currentListQuestion
         ? []
-        : previousMessages;
+        : rawPreviousMessages.filter(
+            (message) =>
+              !textMentionsInactiveMedication(
+                `${message.content} ${
+                  message.voiceTranscript || ""
+                }`,
+                blockedInactiveReferences
+              )
+          );
+    const previousMessages = historyMessages;
     const previousUserMessage = [...previousMessages]
       .reverse()
       .find((message) => message.role === "user");
     const previousAssistantMessage = [...previousMessages]
       .reverse()
       .find((message) => message.role === "assistant");
-    const recentMemoryMessages = (
-      profileChangedSinceConversation
-        ? previousMessages
-            .filter((message) => message.role === "user")
-            .slice(-1)
-        : previousMessages.slice(-8)
-    )
+    const recentMemoryMessages = previousMessages
+      .slice(-8)
       .map((message) => ({
         role: message.role,
         content:
           message.voiceTranscript || message.content
       }));
-    const currentConversationDraft =
+    const draftCandidate =
       currentConversation?.medicineContext ??
       stateAfterMessage.intakeDraft;
+    const currentConversationDraft =
+      currentListQuestion ||
+      (draftCandidate?.name &&
+        isInactiveMedicationReference(
+          draftCandidate.name,
+          blockedInactiveReferences
+        ))
+        ? undefined
+        : draftCandidate;
+    const rawTopicState =
+      currentConversation?.topicState;
+    const topicState = currentListQuestion
+      ? undefined
+      : rawTopicState
+        ? {
+            ...rawTopicState,
+            medicineNames:
+              rawTopicState.medicineNames.filter(
+                (name) =>
+                  !isInactiveMedicationReference(
+                    name,
+                    blockedInactiveReferences
+                  )
+              ),
+            lastUserQuestion:
+              textMentionsInactiveMedication(
+                rawTopicState.lastUserQuestion,
+                blockedInactiveReferences
+              )
+                ? ""
+                : rawTopicState.lastUserQuestion,
+            lastAssistantConclusion:
+              profileChangedSinceConversation ||
+              textMentionsInactiveMedication(
+                rawTopicState.lastAssistantConclusion,
+                blockedInactiveReferences
+              )
+                ? ""
+                : rawTopicState.lastAssistantConclusion
+          }
+        : undefined;
     const dialogueState = buildDialogueState({
       query: clean,
       subject: dialogueSubject,
       medicineName:
+        currentListQuestion ||
         dialogueSubject.kind === "other" ||
         dialogueSubject.kind === "mixed"
           ? undefined
@@ -2955,14 +3055,8 @@ export function ChatPage() {
       currentMedicationNames: activeMedications.map(
         (medication) => medication.name
       ),
-      topicState: currentConversation?.topicState
-        ? profileChangedSinceConversation
-          ? {
-              ...currentConversation.topicState,
-              lastAssistantConclusion: ""
-            }
-          : currentConversation.topicState
-        : undefined,
+      includeAllCurrentMedications: currentListQuestion,
+      topicState,
       recentMessages: recentMemoryMessages
     });
     const effectiveSubject = {
@@ -3689,6 +3783,16 @@ export function ChatPage() {
             );
           }
           if (
+            textMentionsInactiveMedication(
+              streamed,
+              blockedInactiveReferences
+            )
+          ) {
+            throw new Error(
+              "模型回答带入了已删除药物，已切换为当前用药清单回答"
+            );
+          }
+          if (
             !needsLocalizedTurn &&
             !isSkillAnswerCompliant(
               activeSkill,
@@ -3823,6 +3927,18 @@ export function ChatPage() {
         streamingMessageIdRef.current = "";
         abortControllerRef.current = null;
       }
+    }
+
+    if (
+      textMentionsInactiveMedication(
+        response.message,
+        blockedInactiveReferences
+      )
+    ) {
+      response = {
+        ...response,
+        message: localResponse.message
+      };
     }
 
     if (
@@ -4744,7 +4860,7 @@ export function ChatPage() {
         nextSameGroup?.messages.some(
           (message) => message.role === "user"
         ) ||
-          nextSameGroup?.medicineContext
+          conversationHasValidMedicineContext(nextSameGroup)
           ? "conversation"
           : "home"
       );
@@ -5142,7 +5258,8 @@ export function ChatPage() {
           setView(
             nextActive.messages.some(
               (message) => message.role === "user"
-            ) || nextActive.medicineContext
+            ) ||
+              conversationHasValidMedicineContext(nextActive)
               ? "conversation"
               : "home"
           );
@@ -5177,7 +5294,7 @@ export function ChatPage() {
     }
     const hasContent =
       Boolean(conversation?.messages.length) ||
-      Boolean(conversation?.medicineContext);
+      conversationHasValidMedicineContext(conversation);
     setActiveConversation(id);
     setView(hasContent ? "conversation" : "home");
     if (!hasContent) {
@@ -5700,7 +5817,9 @@ export function ChatPage() {
               "",
             answer: message.content,
             history: messages.slice(0, messageIndex),
-            medicineName: activeConversation?.medicineContext?.name,
+            medicineName:
+              usableConversationMedicineContextName ||
+              undefined,
             currentMedicationNames: medications
               .filter(
                 (medication) =>
@@ -5814,7 +5933,8 @@ export function ChatPage() {
           <div className="answer-followups">
             {followUpQuestions.map((question) => {
               const rawMedicineName =
-                activeConversation?.medicineContext?.name;
+                usableConversationMedicineContextName ||
+                undefined;
               const translatedQuestion = translateStaticText(
                 question,
                 messageLanguage

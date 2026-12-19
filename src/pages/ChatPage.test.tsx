@@ -2193,6 +2193,149 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("does not reuse deleted medicines in current-medication answers", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DEL777"
+    });
+    const amlodipine = medicationFixture(
+      "med-current-amlodipine",
+      "苯磺酸氨氯地平片",
+      "氨氯地平"
+    );
+    const statin = medicationFixture(
+      "med-current-statin",
+      "阿托伐他汀钙片",
+      "阿托伐他汀"
+    );
+    const deleted = medicationFixture(
+      "med-old-xinkeshu",
+      "心可舒丸",
+      "心可舒"
+    );
+    const createdAt = "2026-12-19T08:00:00.000Z";
+    const conversation = {
+      id: "deleted-med-chat",
+      title: "现有用药怎么搭配",
+      createdAt,
+      updatedAt: createdAt,
+      groupId: initial.conversationGroups[0]?.id,
+      medicineContext: {
+        rawText: "心可舒丸",
+        name: "心可舒丸",
+        genericName: "心可舒",
+        ingredientsText: "心可舒",
+        dosage: "1 丸",
+        frequency: "每日 2 次",
+        times: ["08:00", "20:00"],
+        relation: "饭后",
+        instructions: "",
+        confidence: 0.9,
+        lowConfidenceFields: [],
+        createdAt
+      },
+      topicState: {
+        subject: "self" as const,
+        medicineNames: [
+          "心可舒丸",
+          "苯磺酸氨氯地平片"
+        ],
+        lastUserQuestion: "心可舒丸怎么吃",
+        lastAssistantConclusion: "请按处方服用心可舒丸。",
+        updatedAt: createdAt
+      },
+      messages: [
+        {
+          id: "deleted-med-user",
+          role: "user" as const,
+          content: "我之前在吃心可舒丸",
+          createdAt
+        },
+        {
+          id: "deleted-med-assistant",
+          role: "assistant" as const,
+          content: "请按处方服用心可舒丸。",
+          createdAt,
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [amlodipine, statin, deleted],
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    useAppStore
+      .getState()
+      .deleteMedication(deleted.id);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setter?.call(textarea, "现有用药有不能一起吃的吗");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+    });
+    const latestAssistantContent = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (item) => item.messages
+        )
+        .filter(
+          (message) => message.role === "assistant"
+        )
+        .sort(
+          (left, right) =>
+            Date.parse(left.createdAt) -
+            Date.parse(right.createdAt)
+        )
+        .at(-1)?.content || "";
+    for (
+      let attempt = 0;
+      attempt < 20 &&
+      !latestAssistantContent().includes(
+        "苯磺酸氨氯地平片"
+      );
+      attempt += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 100)
+        );
+      });
+    }
+    const answer = latestAssistantContent();
+    expect(answer).toContain("苯磺酸氨氯地平片");
+    expect(answer).toContain("阿托伐他汀钙片");
+    expect(answer).not.toContain("心可舒丸");
+    await act(async () => root.unmount());
+  });
+
   it("requires two explicit confirmations before stopping a medicine", async () => {
     const initial = createInitialState({
       role: "elder",

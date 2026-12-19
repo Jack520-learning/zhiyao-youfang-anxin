@@ -52,11 +52,11 @@ export function shouldUseMultiDrugReviewAutomatically(
       normalized
     );
   const interaction =
-    /(重复成分|同类药|联合用药|相互作用|冲突|duplicate|interaction|conflict|중복|상호작용|충돌)/.test(
+    /(重复成分|同类药|联合用药|相互作用|冲突|一起吃|能不能一起吃|不能一起吃|同服|duplicate|interaction|conflict|중복|상호작용|충돌)/.test(
       normalized
     );
   const currentMedication =
-    /(我现在.{0,4}药|当前用药|当前.{0,4}药|正在.{0,4}药|这些药|这几种药|我的药|mycurrentmedicines|medicinesitakenow|currentmedications?|지금먹는약|현재복용약|이약들)/.test(
+    /(我现在.{0,4}药|现有用药|目前用药|现在用药|当前用药|当前.{0,4}药|正在.{0,4}药|这些药|这几种药|我的药|mycurrentmedicines|medicinesitakenow|currentmedications?|지금먹는약|현재복용약|이약들)/.test(
       normalized
     );
   return (

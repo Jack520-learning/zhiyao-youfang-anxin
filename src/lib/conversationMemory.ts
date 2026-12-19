@@ -124,6 +124,7 @@ export function buildDialogueState(input: {
   subject?: DialogueSubjectContext;
   medicineName?: string;
   currentMedicationNames?: string[];
+  includeAllCurrentMedications?: boolean;
   topicState?: ConversationTopicState;
   recentMessages?: Array<{
     role: "user" | "assistant";
@@ -221,11 +222,13 @@ export function buildDialogueState(input: {
         ...(topicIsUsable
           ? input.topicState?.medicineNames || []
           : []),
-        ...(input.currentMedicationNames || []).filter(
-          (name) =>
-            name.length >= 2 &&
-            contextText.includes(name)
-        )
+        ...(input.includeAllCurrentMedications
+          ? input.currentMedicationNames || []
+          : (input.currentMedicationNames || []).filter(
+              (name) =>
+                name.length >= 2 &&
+                contextText.includes(name)
+            ))
       ].filter(Boolean)
     )
   ).slice(0, 8);

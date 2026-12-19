@@ -148,6 +148,21 @@ describe("conversation memory", () => {
     );
   });
 
+  it("uses every active medicine for a current-list question", () => {
+    const state = buildDialogueState({
+      query: "现有用药有不能一起吃的吗",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      includeAllCurrentMedications: true
+    });
+    expect(state.activeMedicineNames).toEqual([
+      "苯磺酸氨氯地平片",
+      "阿托伐他汀钙片"
+    ]);
+  });
+
   it("does not carry an old family topic into an independent question", () => {
     const state = buildDialogueState({
       query: "今天天气怎么样？",

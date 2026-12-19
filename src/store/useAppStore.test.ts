@@ -4,7 +4,11 @@ import type { ServerAccount } from "../lib/accountApi";
 import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
 import { createBlankWorkspace } from "../lib/workspaces";
 import { healthProfileSignature } from "../lib/healthProfileContext";
-import type { LocalAccount } from "../types";
+import type {
+  LocalAccount,
+  Medication,
+  RiskCheck
+} from "../types";
 import { useAppStore } from "./useAppStore";
 
 vi.mock("idb-keyval", () => ({
@@ -269,6 +273,126 @@ describe("real-time health profile synchronization", () => {
         .conversations.find((item) => item.id === conversationId)
         ?.healthProfileSignature
     ).toBe(nextSignature);
+  });
+});
+
+describe("deleting a medicine cleans conversation context", () => {
+  it("removes the deleted medicine from draft, topic and embedded risk data", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DEL88"
+    });
+    const medication: Medication = {
+      id: "med-deleted",
+      name: "心可舒丸",
+      genericName: "心可舒",
+      ingredients: ["心可舒"],
+      dosage: "1 丸",
+      frequency: "每日 2 次",
+      times: ["08:00", "20:00"],
+      relation: "饭后",
+      instructions: "",
+      startDate: "2026-01-01",
+      status: "active",
+      reminderEnabled: true,
+      source: {
+        type: "prescription",
+        title: "处方",
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        confirmed: true
+      },
+      confidence: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z"
+    };
+    const riskCheck: RiskCheck = {
+      id: "risk-deleted",
+      level: "medium",
+      title: "心可舒丸需要核对",
+      summary: "心可舒丸与其他药物需要核对。",
+      nextStep: "请咨询医生或药师。",
+      reasons: [],
+      sourceIds: ["src-user-profile"],
+      involvedMedicationIds: [medication.id],
+      medicationSnapshot: [medication.name],
+      createdAt: "2026-12-19T08:00:00.000Z"
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [medication],
+      riskChecks: [riskCheck],
+      activeConversationId: "medication-delete-chat",
+      intakeDraft: {
+        rawText: "心可舒丸",
+        name: "心可舒丸",
+        genericName: "心可舒",
+        ingredientsText: "心可舒",
+        dosage: "1 丸",
+        frequency: "每日 2 次",
+        times: ["08:00", "20:00"],
+        relation: "饭后",
+        instructions: "",
+        confidence: 0.9,
+        lowConfidenceFields: [],
+        createdAt: "2026-12-19T08:00:00.000Z"
+      },
+      conversations: [
+        {
+          id: "medication-delete-chat",
+          title: "心可舒丸怎么吃",
+          createdAt: "2026-12-19T08:00:00.000Z",
+          updatedAt: "2026-12-19T08:00:00.000Z",
+          medicineContext: {
+            rawText: "心可舒丸",
+            name: "心可舒丸",
+            genericName: "心可舒",
+            ingredientsText: "心可舒",
+            dosage: "1 丸",
+            frequency: "每日 2 次",
+            times: ["08:00", "20:00"],
+            relation: "饭后",
+            instructions: "",
+            confidence: 0.9,
+            lowConfidenceFields: [],
+            createdAt: "2026-12-19T08:00:00.000Z"
+          },
+          topicState: {
+            subject: "self",
+            medicineNames: ["心可舒丸", "氨氯地平片"],
+            lastUserQuestion: "心可舒丸怎么吃",
+            lastAssistantConclusion: "请按处方服用心可舒丸。",
+            updatedAt: "2026-12-19T08:00:00.000Z"
+          },
+          messages: [
+            {
+              id: "assistant-with-deleted-risk",
+              role: "assistant",
+              content: "请核对心可舒丸。",
+              createdAt: "2026-12-19T08:00:00.000Z",
+              riskCheck
+            }
+          ]
+        }
+      ]
+    });
+
+    useAppStore.getState().deleteMedication(medication.id);
+    const state = useAppStore.getState();
+    const conversation = state.conversations[0];
+    expect(conversation.medicineContext).toBeUndefined();
+    expect(conversation.topicState?.medicineNames).toEqual([
+      "氨氯地平片"
+    ]);
+    expect(conversation.topicState?.lastUserQuestion).toBe("");
+    expect(
+      conversation.topicState?.lastAssistantConclusion
+    ).toBe("");
+    expect(
+      conversation.messages[0]?.riskCheck
+    ).toBeUndefined();
+    expect(state.intakeDraft).toBeUndefined();
+    expect(state.riskChecks).toEqual([]);
   });
 });
 
