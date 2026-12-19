@@ -68,21 +68,35 @@ describe("health profile context", () => {
     const cautions = healthProfileCautions(baseProfile).join("\n");
     expect(cautions).toContain("肾功能");
     expect(cautions).toContain("肝功能");
-    expect(cautions).toContain("吞咽困难");
-    expect(cautions).toContain("饮酒");
+    expect(cautions).toContain("吞咽药片有困难");
+    expect(cautions).toContain("喝酒");
+    expect(cautions).not.toContain("健康资料记录");
+    expect(cautions).not.toContain("：");
   });
 
-  it("applies health profile details to medication answers", () => {
+  it("adds only the related health cautions in natural language", () => {
     const result = applyHealthProfileContext(
       response("请按医嘱服用这个药。"),
       baseProfile,
       { query: "阿司匹林肠溶片怎么吃" }
     );
-    expect(result.message).toContain("这次也参考了您健康资料");
-    expect(result.message).toContain("肾功能重度异常");
-    expect(result.message).toContain("吞咽困难");
-    expect(result.message).toContain("饮酒情况偶尔饮酒");
+    expect(result.message).toContain("吞咽药片有困难");
+    expect(result.message).toContain("您平时偶尔会喝酒");
+    expect(result.message).not.toContain("这次也参考了您健康资料");
+    expect(result.message).not.toContain("健康资料记录");
+    expect(result.message).not.toContain("性别女");
+    expect(result.message).not.toContain("身高166cm");
     expect(result.riskCheck.reasons?.[0]).toContain("健康资料");
+  });
+
+  it("mentions kidney risk naturally when the question calls for it", () => {
+    const result = applyHealthProfileContext(
+      response("布洛芬这类药需要先核对是否适合。"),
+      baseProfile,
+      { query: "肾功能不好能吃布洛芬吗" }
+    );
+    expect(result.message).toContain("您肾功能重度异常");
+    expect(result.message).not.toContain("健康资料记录");
   });
 
   it("keeps quick answers concise while still recording the profile basis", () => {

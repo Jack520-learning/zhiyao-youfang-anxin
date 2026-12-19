@@ -118,12 +118,23 @@ export function healthProfileSummaryText(
     .join("；");
 }
 
-/** 只有真正影响用药判断的已填写字段才会生成提醒，不会替用户下诊断。 */
-export function healthProfileCautions(
+type HealthProfileCautionKey =
+  | "kidney"
+  | "liver"
+  | "swallowing"
+  | "alcohol";
+
+interface HealthProfileCautionItem {
+  key: HealthProfileCautionKey;
+  text: string;
+  priority: number;
+}
+
+function healthProfileCautionItems(
   profile: Partial<ElderProfile> | undefined | null
-): string[] {
+): HealthProfileCautionItem[] {
   if (!profile) return [];
-  const cautions: string[] = [];
+  const cautions: HealthProfileCautionItem[] = [];
   const kidney = profile.kidneyFunction;
   if (
     kidney === "mild" ||
@@ -131,26 +142,86 @@ export function healthProfileCautions(
     kidney === "severe" ||
     kidney === "dialysis"
   ) {
-    cautions.push(
-      `您的健康资料记录肾功能${KIDNEY_LABELS[kidney]}：部分药物需要按肾功能调整剂量或避免使用，具体是否适用请让医生或药师核对，不要自行改量。`
-    );
+    cautions.push({
+      key: "kidney",
+      priority:
+        kidney === "severe" || kidney === "dialysis"
+          ? 7
+          : kidney === "moderate"
+            ? 5
+            : 4,
+      text: `您肾功能${KIDNEY_LABELS[kidney]}，有些药需要按肾功能减量或避开，具体先让医生或药师核对，别自己加量、减量或停药。`
+    });
   }
   if (profile.liverFunction === "impaired") {
-    cautions.push(
-      "您的健康资料记录肝功能存在异常：部分药物代谢会受影响，用药前请让医生或药师核对。"
-    );
+    cautions.push({
+      key: "liver",
+      priority: 5,
+      text: "您肝功能不太好，有些药在体内代谢会慢一些，用药前让医生或药师核对，先别自行加量。"
+    });
   }
   if (profile.swallowingDifficulty === true) {
-    cautions.push(
-      "您的健康资料记录有吞咽困难：请不要自行把药片掰开、碾碎或嚼碎（缓释片、控释片、肠溶片尤其不能破坏），请让医生或药师确认能否换用更合适的剂型。"
-    );
+    cautions.push({
+      key: "swallowing",
+      priority: 3,
+      text: "您吞咽药片有困难，缓释片、控释片和肠溶片先别自己掰开、压碎或嚼碎，用药前可以请医生或药师换成更容易吞服的剂型。"
+    });
   }
   if (profile.alcoholUse === "occasional" || profile.alcoholUse === "regular") {
-    cautions.push(
-      `您的健康资料记录${ALCOHOL_LABELS[profile.alcoholUse]}：服药期间尽量不饮酒，尤其是头孢类、甲硝唑、镇静催眠药、降糖药和抗凝药，具体请与医生或药师确认。`
-    );
+    cautions.push({
+      key: "alcohol",
+      priority: 2,
+      text:
+        profile.alcoholUse === "regular"
+          ? "您平时经常喝酒，服药期间最好先戒酒，尤其是头孢、甲硝唑、安眠药、降糖药和抗凝药，具体先问医生或药师。"
+          : "您平时偶尔会喝酒，服药期间尽量先别喝，尤其是头孢、甲硝唑、安眠药、降糖药和抗凝药，具体先问医生或药师。"
+    });
   }
   return cautions;
+}
+
+/** 只有真正影响用药判断的已填写字段才会生成提醒，不会替用户下诊断。 */
+export function healthProfileCautions(
+  profile: Partial<ElderProfile> | undefined | null
+): string[] {
+  return healthProfileCautionItems(profile).map((item) => item.text);
+}
+
+const HEALTH_CAUTION_HINTS: Record<
+  HealthProfileCautionKey,
+  RegExp
+> = {
+  kidney:
+    /肾|尿量|透析|布洛芬|二甲双胍|造影|非甾体|止痛药|庆大霉素|万古霉素/,
+  liver: /肝|对乙酰氨基酚|他汀|抗真菌|抗结核|代谢/,
+  swallowing: /吞|片|胶囊|颗粒|缓释|控释|肠溶|口崩|剂型/,
+  alcohol:
+    /酒|头孢|甲硝唑|替硝唑|安眠|镇静|唑仑|西泮|降糖|胰岛素|抗凝|华法林|阿司匹林|氯吡格雷/
+};
+
+function selectRelevantHealthCautions(
+  profile: Partial<ElderProfile> | undefined | null,
+  query: string,
+  answerMode: "quick" | "safety" | "detailed"
+): string[] {
+  if (answerMode === "quick") return [];
+  const normalizedQuery = query.replace(/\s+/g, "");
+  return healthProfileCautionItems(profile)
+    .map((item, index) => ({
+      ...item,
+      index,
+      score:
+        item.priority +
+        (HEALTH_CAUTION_HINTS[item.key].test(normalizedQuery)
+          ? 6
+          : 0)
+    }))
+    .sort(
+      (left, right) =>
+        right.score - left.score || left.index - right.index
+    )
+    .slice(0, answerMode === "detailed" ? 3 : 2)
+    .map((item) => item.text);
 }
 
 export function isHealthProfileQuery(query: string): boolean {
@@ -204,12 +275,12 @@ export function buildHealthProfileAnswer(
   if (!profile?.allergies?.length) missing.push("过敏史");
   const message = [
     entries.length
-      ? `您填写的健康资料有：${entries
+      ? `您现在填的是：${entries
           .map((entry) => `${entry.label}${entry.value}`)
           .join("、")}。`
       : "您还没有填写健康资料。",
     missing.length
-      ? `还没有填写：${missing.join("、")}。到“我的 → 健康资料”里补充后，我回答用药问题会更准确。`
+      ? `还缺${missing.join("、")}。可以在“我的 → 健康资料”里补充，我回答用药问题会更准确。`
       : "",
     ...cautions
   ]
@@ -249,7 +320,7 @@ const MEDICATION_HINT =
 
 /**
  * 本地规则回答只按题目给出结论，这里把老人已填写的健康资料补充进回答，
- * 让“问药识药”能体现全部档案内容。没有额外健康字段时原样返回，不改变既有结果。
+ * 只自然带入和当前问题相关的重点异常项，不整段复述档案。没有相关项时原样返回。
  */
 export function applyHealthProfileContext(
   response: AssistantResponse,
@@ -263,7 +334,6 @@ export function applyHealthProfileContext(
 ): AssistantResponse {
   if (options.dailyConversation || options.generalKnowledge) return response;
   const entries = healthProfileEntries(profile);
-  const cautions = healthProfileCautions(profile);
   const hasExtraHealthFields = Boolean(
     profile &&
       (profile.sex ||
@@ -283,13 +353,14 @@ export function applyHealthProfileContext(
     .filter((entry) => entry.label !== "病历摘要")
     .map((entry) => `${entry.label}${entry.value}`)
     .join("，");
-  const lines = [
-    `这次也参考了您健康资料里填写的${summary}。`,
-    ...cautions
-  ];
-  const block = lines.join("\n");
+  const relevantCautions = selectRelevantHealthCautions(
+    profile,
+    options.query,
+    options.answerMode || "safety"
+  );
+  const block = relevantCautions.join("\n");
   const message =
-    options.answerMode === "quick" ||
+    !block ||
     response.message.includes(block)
       ? response.message
       : `${response.message.trimEnd()}\n\n${block}`;

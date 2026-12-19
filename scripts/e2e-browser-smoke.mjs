@@ -1149,14 +1149,28 @@ async function main() {
   const composerLayout = await client.evaluate(`(() => {
     const field = document.querySelector(".ai-search-field");
     const textarea = document.querySelector(".ai-search-field textarea");
+    const actions = document.querySelector(".ai-composer-actions");
     const dock = document.querySelector(".ai-composer-mode-dock");
-    if (!field || !textarea || !dock) return null;
+    const sendGroup = document.querySelector(".ai-send-group");
+    if (!field || !textarea || !actions || !dock || !sendGroup) return null;
+    const fieldRect = field.getBoundingClientRect();
+    const actionsRect = actions.getBoundingClientRect();
+    const dockRect = dock.getBoundingClientRect();
+    const sendRect = sendGroup.getBoundingClientRect();
     return {
-      fieldTop: field.getBoundingClientRect().top,
+      fieldTop: fieldRect.top,
+      fieldBottom: fieldRect.bottom,
       textareaTop: textarea.getBoundingClientRect().top,
       textareaBottom: textarea.getBoundingClientRect().bottom,
-      dockTop: dock.getBoundingClientRect().top,
+      actionsTop: actionsRect.top,
+      dockTop: dockRect.top,
+      dockRight: dockRect.right,
+      sendLeft: sendRect.left,
+      sendRight: sendRect.right,
+      controlsOutsideInput: actionsRect.top >= fieldRect.bottom,
+      controlsAreSiblings: field.nextElementSibling === actions,
       directChild: dock.parentElement === field,
+      viewport: window.innerWidth,
       horizontalOverflow:
         document.documentElement.scrollWidth >
         document.documentElement.clientWidth + 1
@@ -1170,6 +1184,11 @@ async function main() {
         24 &&
       composerLayout.dockTop >=
         composerLayout.textareaBottom - 2 &&
+      composerLayout.controlsOutsideInput &&
+      composerLayout.controlsAreSiblings &&
+      composerLayout.dockRight <= composerLayout.sendLeft + 1 &&
+      composerLayout.sendRight <=
+        composerLayout.viewport + 1 &&
       !composerLayout.horizontalOverflow,
     `对话模式开关应位于操作栏且不挤压输入区：${JSON.stringify(
       composerLayout
@@ -1415,14 +1434,18 @@ async function main() {
   await sleep(350);
   const mobileComposerLayout = await client.evaluate(`(() => {
     const dock = document.querySelector(".ai-composer-mode-dock");
+    const sendGroup = document.querySelector(".ai-send-group");
     const field = document.querySelector(".ai-search-field");
     const voiceGroup = document.querySelector(".ai-voice-input-group");
-    if (!dock || !field || !voiceGroup) return null;
+    if (!dock || !sendGroup || !field || !voiceGroup) return null;
     const dockRect = dock.getBoundingClientRect();
+    const sendRect = sendGroup.getBoundingClientRect();
     const voiceRect = voiceGroup.getBoundingClientRect();
     return {
       left: dockRect.left,
       right: dockRect.right,
+      sendLeft: sendRect.left,
+      sendRight: sendRect.right,
       voiceLeft: voiceRect.left,
       voiceRight: voiceRect.right,
       viewport: window.innerWidth,
@@ -1439,6 +1462,11 @@ async function main() {
       mobileComposerLayout.voiceLeft >= 0 &&
       mobileComposerLayout.voiceRight <=
         mobileComposerLayout.viewport + 1 &&
+      mobileComposerLayout.sendLeft >= 0 &&
+      mobileComposerLayout.sendRight <=
+        mobileComposerLayout.viewport + 1 &&
+      mobileComposerLayout.right <=
+        mobileComposerLayout.sendLeft + 1 &&
       !mobileComposerLayout.horizontalOverflow,
     `手机宽度下聊天模式开关不应溢出：${JSON.stringify(
       mobileComposerLayout

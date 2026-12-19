@@ -8990,7 +8990,9 @@ body.chat-conversation-dragging * {
 }
 
 .ai-composer {
+  display: grid;
   width: 100%;
+  gap: 8px;
   margin: 0 auto;
   border: 0;
   border-radius: 0;
@@ -9016,11 +9018,12 @@ body.chat-conversation-dragging * {
 }
 
 .ai-search-field {
-  display: block;
+  display: flex;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
-  padding: 7px 10px 7px;
+  padding: 6px 13px;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -9039,52 +9042,53 @@ body.chat-conversation-dragging * {
 
 .ai-composer-mode-dock {
   display: inline-flex;
+  grid-area: modes;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
-  margin-left: 2px;
+  gap: 2px;
+  justify-self: end;
+  margin-left: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 3px;
+  background: var(--surface-soft);
 }
 
 .ai-mode-dock-button {
   display: inline-flex;
   min-width: 0;
-  min-height: 42px;
+  min-height: 36px;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: 0 10px;
-  background: var(--surface);
+  border: 0;
+  border-radius: 10px;
+  padding: 0 9px;
+  background: transparent;
   color: var(--muted);
   font-size: calc(11px * var(--font-scale));
   font-weight: 750;
   white-space: nowrap;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .ai-mode-dock-button:hover {
-  border-color: #becdc5;
-  background: var(--surface-soft);
+  background: var(--surface);
   color: var(--ink);
 }
 
 .ai-mode-dock-button.continuous.active {
-  border-color: color-mix(
-    in srgb,
-    var(--amber) 42%,
-    var(--line)
-  );
-  background: color-mix(in srgb, var(--amber) 15%, var(--surface));
-  color: #805619;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(15, 107, 85, 0.22);
 }
 
 .ai-mode-dock-button.chat.active {
-  border-color: color-mix(
-    in srgb,
-    var(--primary) 38%,
-    var(--line)
-  );
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--surface);
+  color: var(--primary-strong);
+  box-shadow: 0 1px 4px rgba(25, 57, 46, 0.12);
 }
 
 .ai-composer-actions,
@@ -9093,6 +9097,11 @@ body.chat-conversation-dragging * {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+.ai-send-group {
+  grid-area: send;
+  justify-self: end;
 }
 
 .ai-composer-actions {
@@ -9154,16 +9163,17 @@ body.chat-conversation-dragging * {
 }
 
 .ai-search-field textarea {
-  padding: 7px 7px 9px;
+  padding: 6px 2px 7px;
 }
 
 .ai-composer-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "voice modes send";
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   margin-top: 0;
   border-top: 0;
-  padding-top: 0;
+  padding: 0 2px;
 }
 
 .ai-active-skill {
@@ -9212,6 +9222,8 @@ body.chat-conversation-dragging * {
 
 .ai-composer-leading {
   display: flex;
+  grid-area: voice;
+  min-width: 0;
   align-items: center;
   gap: 7px;
 }
@@ -9233,6 +9245,7 @@ body.chat-conversation-dragging * {
 
 .ai-voice-input-group {
   display: inline-flex;
+  max-width: 100%;
   min-width: 0;
   align-items: center;
   gap: 5px;
@@ -9246,9 +9259,13 @@ body.chat-conversation-dragging * {
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
-  border-color: #d2a35d;
-  background: #f2dfbd;
-  color: #6e4411;
+  border-color: color-mix(
+    in srgb,
+    var(--primary) 30%,
+    var(--line)
+  );
+  background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface));
+  color: var(--primary);
 }
 
 .ai-voice-input-options {
@@ -9391,14 +9408,21 @@ body.chat-conversation-dragging * {
 }
 
 .ai-mic-button {
-  border-color: #d2a35d;
-  background: #f2dfbd;
-  color: #6e4411;
+  border-color: color-mix(
+    in srgb,
+    var(--primary) 30%,
+    var(--line)
+  );
+  background: color-mix(in srgb, var(--primary-soft) 72%, var(--surface));
+  color: var(--primary);
   touch-action: none;
   user-select: none;
 }
 
 .ai-mic-button.listening {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
   animation: listen 1.2s ease-in-out infinite;
 }
 
@@ -9531,34 +9555,22 @@ body.chat-conversation-dragging * {
   height: 16px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
+  .ai-composer-actions {
+    grid-template-areas:
+      "voice send"
+      "modes send";
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+
   .ai-composer-leading {
     min-width: 0;
     flex-wrap: wrap;
   }
 
-  .ai-composer-mode-group {
-    order: 10;
-  }
-}
-
-@media (max-width: 680px) {
   .ai-composer-mode-dock {
-    order: 10;
-    width: 100%;
-    margin-left: 0;
-    justify-content: flex-start;
-    overflow: visible;
-  }
-
-  .ai-mode-dock-button {
-    flex: 1 1 0;
-    min-height: 36px;
-    justify-content: center;
-    padding: 0 6px;
-    white-space: normal;
-    line-height: 1.15;
-    text-align: center;
+    justify-self: start;
   }
 }
 
@@ -9913,6 +9925,7 @@ body.chat-conversation-dragging * {
 
   .ai-composer {
     border-radius: 0;
+    gap: 6px;
     padding: 6px 0 8px;
   }
 
@@ -9923,8 +9936,12 @@ body.chat-conversation-dragging * {
 
   .ai-composer-actions {
     display: grid;
+    grid-template-areas:
+      "voice voice"
+      "modes send";
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px;
+    gap: 6px;
+    padding: 0;
   }
 
   .ai-tool-group {
@@ -9948,11 +9965,12 @@ body.chat-conversation-dragging * {
   }
 
   .ai-send-group {
+    justify-self: end;
     gap: 5px;
   }
 
   .ai-skill-trigger {
-    min-width: 112px;
+    min-width: 104px;
     gap: 5px;
     padding: 5px 7px;
   }
@@ -9976,9 +9994,66 @@ body.chat-conversation-dragging * {
   }
 
   .ai-composer-leading {
+    width: 100%;
     min-width: 0;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .ai-round-tool {
+    width: 42px;
+    height: 42px;
+  }
+
+  .ai-voice-input-group {
+    flex: 1 1 254px;
+    gap: 3px;
+    padding: 2px;
+  }
+
+  .ai-voice-input-group .ai-mic-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ai-voice-input-options {
+    flex: 1;
+    gap: 3px;
+  }
+
+  .ai-dialect-select {
+    width: 70px;
+    min-height: 34px;
+    padding: 0 3px;
+  }
+
+  .ai-voice-mode-switch {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ai-voice-mode-switch button {
+    min-width: 0;
+    gap: 3px;
+    padding: 0 5px;
+    font-size: calc(10px * var(--font-scale));
+  }
+
+  .ai-composer-mode-dock {
+    min-width: 0;
+    gap: 1px;
+    justify-self: start;
+    padding: 2px;
+  }
+
+  .ai-mode-dock-button {
+    min-height: 38px;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: calc(11px * var(--font-scale));
+    line-height: 1.12;
+    text-align: center;
+    white-space: normal;
   }
 
   .ai-composer-voice-mode {
@@ -10017,6 +10092,24 @@ body.chat-conversation-dragging * {
     min-height: 24px;
     padding-top: 3px;
     font-size: calc(11px * var(--font-scale));
+  }
+}
+
+@media (max-width: 380px) {
+  .ai-composer-actions {
+    grid-template-areas:
+      "voice voice"
+      "modes modes"
+      "send send";
+  }
+
+  .ai-composer-mode-dock {
+    width: 100%;
+  }
+
+  .ai-mode-dock-button {
+    flex: 1 1 0;
+    justify-content: center;
   }
 }
 
