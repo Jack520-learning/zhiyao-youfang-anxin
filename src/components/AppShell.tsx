@@ -24,10 +24,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
-import {
-  isWakeWordEnabledByDefault,
-  useWakeWord
-} from "../lib/useWakeWord";
+import { useWakeWord } from "../lib/useWakeWord";
+import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
@@ -104,15 +102,8 @@ export function AppShell() {
   const location = useLocation();
   const [sosOpen, setSosOpen] = useState(false);
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
-  const [wakeArmed, setWakeArmed] = useState(() => {
-    try {
-      return isWakeWordEnabledByDefault(
-        window.localStorage.getItem("zhiyao-wake-enabled")
-      );
-    } catch {
-      return true;
-    }
-  });
+  const [wakeArmed, setWakeArmed] =
+    useWakeWordPreference();
   const [tapToReadEnabled, setTapToReadEnabled] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -325,18 +316,7 @@ export function AppShell() {
     });
   }
   function toggleWakeArmed() {
-    setWakeArmed((current) => {
-      const next = !current;
-      try {
-        window.localStorage.setItem(
-          "zhiyao-wake-enabled",
-          next ? "1" : "0"
-        );
-      } catch {
-        // The wake control still works for the current session.
-      }
-      return next;
-    });
+    setWakeArmed(!wakeArmed);
   }
   function navClass({ isActive }: { isActive: boolean }) {
     return isActive ? "active" : "";

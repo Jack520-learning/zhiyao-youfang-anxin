@@ -3380,6 +3380,29 @@ describe("ChatPage guided page commands", () => {
 
   it("wakes Xiaozhi while already on the medicine question page", async () => {
     localStorage.removeItem("zhiyao-wake-enabled");
+    const originalMediaDevices =
+      Object.getOwnPropertyDescriptor(
+        navigator,
+        "mediaDevices"
+      );
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn(
+          async () =>
+            ({
+              getTracks: () => []
+            }) as unknown as MediaStream
+        )
+      }
+    });
+    vi.stubGlobal(
+      "MediaRecorder",
+      class MediaRecorderStub {}
+    );
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
     class FakeWakeRecognition {
       static instances: FakeWakeRecognition[] = [];
       lang = "";
@@ -3451,8 +3474,98 @@ describe("ChatPage guided page commands", () => {
         ".ai-mode-dock-button.continuous.active"
       )
     ).not.toBeNull();
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain("我在，您可以直接问药");
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).not.toContain("连续语音对话已开启");
+    expect(
+      document.querySelector(".ai-voice-status")?.textContent
+    ).toContain("我在，您可以直接问药");
     await act(async () => root.unmount());
     Reflect.deleteProperty(window, "SpeechRecognition");
+    if (originalMediaDevices) {
+      Object.defineProperty(
+        navigator,
+        "mediaDevices",
+        originalMediaDevices
+      );
+    } else {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    }
+  });
+
+  it("stops and restarts wake recognition when the shared wake switch changes", async () => {
+    localStorage.setItem("zhiyao-wake-enabled", "0");
+    class FakeWakeRecognition {
+      static instances: FakeWakeRecognition[] = [];
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      aborted = false;
+      onstart: (() => void) | null = null;
+      onresult: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      constructor() {
+        FakeWakeRecognition.instances.push(this);
+      }
+      start() {
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+      }
+    }
+    Object.assign(window, {
+      SpeechRecognition: FakeWakeRecognition
+    });
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "WAKE00"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    expect(FakeWakeRecognition.instances).toHaveLength(0);
+
+    await act(async () => {
+      localStorage.setItem("zhiyao-wake-enabled", "1");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "zhiyao-wake-enabled"
+        })
+      );
+    });
+    expect(FakeWakeRecognition.instances).toHaveLength(1);
+
+    await act(async () => {
+      localStorage.setItem("zhiyao-wake-enabled", "0");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "zhiyao-wake-enabled"
+        })
+      );
+    });
+    expect(
+      FakeWakeRecognition.instances[0]?.aborted
+    ).toBe(true);
+    await act(async () => root.unmount());
+    Reflect.deleteProperty(window, "SpeechRecognition");
+    localStorage.removeItem("zhiyao-wake-enabled");
   });
 
   it("sends confirmed family messages, callback requests, and refill requests in the current conversation", async () => {

@@ -39,6 +39,7 @@ import {
 } from "../lib/loginVoiceCommands";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useWakeWord } from "../lib/useWakeWord";
+import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import type { UserRole } from "../types";
 
@@ -64,7 +65,10 @@ export function AuthGate() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loginAssistantOpen, setLoginAssistantOpen] = useState(false);
-  const [wakeArmed, setWakeArmed] = useState(true);
+  const [wakePreferenceEnabled] =
+    useWakeWordPreference();
+  const [wakeSuppressed, setWakeSuppressed] =
+    useState(false);
   const [assistantMessage, setAssistantMessage] = useState("");
   const [assistantPending, setAssistantPending] = useState<{
     action: LoginAssistantAction;
@@ -120,9 +124,12 @@ export function AuthGate() {
   }
 
   const wake = useWakeWord({
-    enabled: wakeArmed && !loginAssistantOpen,
+    enabled:
+      wakePreferenceEnabled &&
+      !wakeSuppressed &&
+      !loginAssistantOpen,
     onWake: () => {
-      setWakeArmed(false);
+      setWakeSuppressed(true);
       setLoginAssistantOpen(true);
     }
   });
@@ -1242,7 +1249,7 @@ export function AuthGate() {
     setError("");
     setMode("login");
     if (!loginAssistantOpen) {
-      setWakeArmed(false);
+      setWakeSuppressed(true);
       assistantEntryActionRef.current = {
         type: "reset-password"
       };
@@ -1269,7 +1276,7 @@ export function AuthGate() {
     speech.stop();
     stopSpeaking();
     setLoginAssistantOpen(false);
-    setWakeArmed(true);
+    setWakeSuppressed(false);
   }
 
   function confirmAssistantLoginForm() {

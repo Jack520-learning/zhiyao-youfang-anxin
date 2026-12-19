@@ -3599,6 +3599,10 @@ Object.assign(translations, {
     en: "Continuous voice chat is on.",
     ko: "연속 음성 대화가 켜졌습니다."
   },
+  "我在，您可以直接问药，或者告诉我想做什么。": {
+    en: "I'm here. You can ask about medicines directly, or tell me what you would like to do.",
+    ko: "여기 있어요. 바로 약에 대해 물어보거나 원하는 작업을 말씀해 주세요."
+  },
   "正在聆听，不转文字，松开后会直接回答并朗读。": {
     en: "Listening in voice-only mode. Release to answer and read aloud directly.",
     ko: "텍스트 변환 없이 듣고 있습니다. 손을 떼면 바로 답하고 읽어드립니다."

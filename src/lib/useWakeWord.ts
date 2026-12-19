@@ -138,6 +138,7 @@ export function useWakeWord(options: {
       setError("");
     };
     recognition.onresult = (event) => {
+      if (disposed) return;
       let transcript = "";
       for (let index = 0; index < event.results.length; index += 1) {
         transcript += event.results[index][0]?.transcript || "";

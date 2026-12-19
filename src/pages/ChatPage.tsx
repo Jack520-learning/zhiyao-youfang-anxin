@@ -142,6 +142,7 @@ import {
   stripWakePhrase,
   useWakeWord
 } from "../lib/useWakeWord";
+import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
@@ -270,6 +271,7 @@ function isLocalizedDailyConversationQuery(
 type ComposerSkill = Exclude<ChatSkill, "multi-drug">;
 type AnswerMode = "quick" | "safety" | "detailed";
 type VoiceInputMode = "transcribe" | "voiceOnly";
+type ContinuousVoiceSource = "manual" | "wake" | null;
 interface SubmitQuestionOptions {
   regenerateMessageId?: string;
   voiceOnly?: boolean;
@@ -623,6 +625,11 @@ export function ChatPage() {
     );
   const [continuousVoiceEnabled, setContinuousVoiceEnabled] =
     useState(() => searchParams.get("wake") === "1");
+  const [continuousVoiceSource, setContinuousVoiceSource] =
+    useState<ContinuousVoiceSource>(() =>
+      searchParams.get("wake") === "1" ? "wake" : null
+    );
+  const [wakeWordArmed] = useWakeWordPreference();
   const [chatModeEnabled, setChatModeEnabled] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -761,6 +768,7 @@ export function ChatPage() {
     enabled:
       hydrated &&
       role === "elder" &&
+      wakeWordArmed &&
       !continuousVoiceEnabled &&
       !speech.listening &&
       !speech.processing &&
@@ -770,10 +778,8 @@ export function ChatPage() {
       window.clearTimeout(continuousRestartTimerRef.current);
       setVoiceInputMode("voiceOnly");
       continuousVoiceRef.current = true;
+      setContinuousVoiceSource("wake");
       setContinuousVoiceEnabled(true);
-      setSpeechNotice(
-        "已经唤醒小智，正在开启连续语音对话，请直接说话。"
-      );
     }
   });
   const activeLocale = getAppLocale();
@@ -854,19 +860,22 @@ export function ChatPage() {
   ) {
     continuousVoiceRef.current = false;
     setContinuousVoiceEnabled(false);
+    setContinuousVoiceSource(null);
     speech.cancel();
     setVoiceInputMode(next);
     speech.clearError();
   }
 
   function announceControlPrompt(
-    prompt: string
+    prompt: string,
+    options?: { forceSpeak?: boolean }
   ): Promise<boolean> {
     setSpeechNotice(prompt);
     const latestState = useAppStore.getState();
     if (
-      !latestState.profile.voiceEnabled ||
-      !latestState.preferences.soundEnabled
+      !options?.forceSpeak &&
+      (!latestState.profile.voiceEnabled ||
+        !latestState.preferences.soundEnabled)
     ) {
       return Promise.resolve(false);
     }
@@ -1262,8 +1271,12 @@ export function ChatPage() {
       );
       return;
     }
+    const activatedByWake =
+      continuousVoiceSource === "wake";
     const prompt = tr(
-      "连续语音对话已开启。"
+      activatedByWake
+        ? "我在，您可以直接问药，或者告诉我想做什么。"
+        : "连续语音对话已开启。"
     );
     setSpeechNotice(prompt);
     const beginListening = () => {
@@ -1283,13 +1296,16 @@ export function ChatPage() {
     };
     const latestState = useAppStore.getState();
     const shouldReadPrompt =
-      latestState.profile.voiceEnabled &&
-      latestState.preferences.soundEnabled;
+      activatedByWake ||
+      (latestState.profile.voiceEnabled &&
+        latestState.preferences.soundEnabled);
     if (shouldReadPrompt) {
       // speakText resolves when playback starts. The global
       // speech-state-change listener starts listening only after the
       // actual audio finishes, preventing the prompt from being cut off.
-      void announceControlPrompt(prompt);
+      void announceControlPrompt(prompt, {
+        forceSpeak: activatedByWake
+      });
     } else {
       beginListening();
     }
@@ -1297,7 +1313,11 @@ export function ChatPage() {
       cancelled = true;
       window.clearTimeout(continuousRestartTimerRef.current);
     };
-  }, [continuousVoiceEnabled, speech.supported]);
+  }, [
+    continuousVoiceEnabled,
+    continuousVoiceSource,
+    speech.supported
+  ]);
 
   useEffect(
     () => () => {
@@ -1389,11 +1409,13 @@ export function ChatPage() {
       speech.cancel();
       stopSpeaking();
       setContinuousVoiceEnabled(false);
+      setContinuousVoiceSource(null);
       void announceControlPrompt(
         tr("已结束连续语音对话。")
       );
       return;
     }
+    setContinuousVoiceSource("manual");
     setContinuousVoiceEnabled(next);
   }
 
@@ -7148,11 +7170,17 @@ export function ChatPage() {
               {continuousVoiceEnabled
                 ? speech.error
                   ? speech.error
-                  : speech.processing
-                  ? "正在识别刚才的话，请稍候…"
-                  : speech.listening
-                    ? "正在聆听，说完停顿约 3 秒会自动发送。"
-                    : tr("连续语音对话已开启。")
+                  : speechNotice
+                    ? speechNotice
+                    : speech.processing
+                      ? "正在识别刚才的话，请稍候…"
+                      : speech.listening
+                        ? "正在聆听，说完停顿约 3 秒会自动发送。"
+                        : tr(
+                            continuousVoiceSource === "wake"
+                              ? "我在，您可以直接问药，或者告诉我想做什么。"
+                              : "连续语音对话已开启。"
+                          )
                 : speechNotice
                 ? speechNotice
                 : speech.error
