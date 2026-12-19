@@ -5984,26 +5984,6 @@ export function ChatPage() {
     history: messages,
     locale: activeLocale
   });
-  const latestProfileSensitiveAssistant = [
-    ...messages
-  ]
-    .reverse()
-    .find(
-      (message) =>
-        message.role === "assistant" &&
-        !message.pending &&
-        (message.followUpContext === "medicine" ||
-          Boolean(message.riskCheck))
-    );
-  const showProfileRefreshNotice = Boolean(
-    view === "conversation" &&
-      !sending &&
-      activeConversation?.healthProfileSignature &&
-      activeConversation.healthProfileSignature !==
-        healthProfileSignature(profile) &&
-      activeConversation.topicState?.subject !== "other" &&
-      latestProfileSensitiveAssistant
-  );
   const groupToDeleteConversationCount = groupToDelete
     ? conversations.filter(
         (conversation) =>
@@ -6804,35 +6784,6 @@ export function ChatPage() {
                 ref={messagesRef}
                 onScroll={updateScrollAvailability}
               >
-                {showProfileRefreshNotice ? (
-                  <div
-                    className="notice chat-profile-refresh"
-                    role="status"
-                  >
-                    <ShieldCheck
-                      size={19}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {tr(
-                        "健康资料已更新，后续回答会按最新资料核对。"
-                      )}{" "}
-                      {latestProfileSensitiveAssistant ? (
-                        <button
-                          type="button"
-                          className="text-link"
-                          onClick={() =>
-                            regenerateMessage(
-                              latestProfileSensitiveAssistant.id
-                            )
-                          }
-                        >
-                          {tr("重新核对上一问")}
-                        </button>
-                      ) : null}
-                    </span>
-                  </div>
-                ) : null}
                 {messages.map(renderMessage)}
                 {photoBusy ? (
                   <article className="message assistant">

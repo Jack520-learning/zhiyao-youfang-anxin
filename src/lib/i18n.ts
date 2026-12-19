@@ -3736,12 +3736,7 @@ Object.assign(translations, {
   "有饮酒习惯：需要核对药物与酒精风险": { en: "Alcohol use: check medicine-alcohol risks", ko: "음주 습관: 약과 알코올의 위험을 확인해야 합니다" },
   "最新健康资料显示{alcohol}，当前正在使用{count}种药物。": { en: "The latest health data shows {alcohol}; you currently use {count} medicines.", ko: "최신 건강 정보상 {alcohol}이며 현재 {count}종의 약을 복용 중입니다." },
   "经常饮酒": { en: "regular alcohol use", ko: "잦은 음주" },
-  "服药期间尽量不饮酒，尤其使用头孢、镇静催眠药、降糖药或抗凝药时，请先让医生或药师核对。": { en: "Avoid alcohol while taking medicines, especially cephalosporins, sedatives, glucose-lowering medicines, or anticoagulants; confirm with a doctor or pharmacist.", ko: "약 복용 중에는 음주를 피하고, 특히 세팔로스포린·진정제·혈당강하제·항응고제를 쓸 때는 의사나 약사에게 확인하세요." },
-  "健康资料已更新，后续回答会按最新资料核对。": { en: "Health data has been updated. Later answers will be checked against the latest data.", ko: "건강 정보가 업데이트되었습니다. 이후 답변은 최신 정보를 기준으로 확인됩니다." },
-  "重新核对上一问": { en: "Recheck the previous question", ko: "이전 질문 다시 확인" },
-  "健康资料已更新，请按最新资料重新检查当前用药风险。": { en: "Health data has been updated. Recheck the current medication risks against the latest data.", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인하세요." },
-  "健康资料已更新，正在按最新资料重新检查当前用药风险…": { en: "Health data has been updated. Rechecking current medication risks against the latest data…", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인하는 중입니다…" },
-  "健康资料已更新，已按最新资料重新核查当前用药风险。": { en: "Health data has been updated. Current medication risks have been rechecked against the latest data.", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인했습니다." }
+  "服药期间尽量不饮酒，尤其使用头孢、镇静催眠药、降糖药或抗凝药时，请先让医生或药师核对。": { en: "Avoid alcohol while taking medicines, especially cephalosporins, sedatives, glucose-lowering medicines, or anticoagulants; confirm with a doctor or pharmacist.", ko: "약 복용 중에는 음주를 피하고, 특히 세팔로스포린·진정제·혈당강하제·항응고제를 쓸 때는 의사나 약사에게 확인하세요." }
 });
 
 for (const [source, entry] of domainTranslations) {

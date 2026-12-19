@@ -1504,23 +1504,29 @@ async function main() {
   );
   await navigate("/chat?group=assistant");
   await waitFor(
-    "document.querySelector('.chat-profile-refresh') !== null",
+    "document.querySelector('.ai-search-field textarea') !== null",
     8000
   );
-  const profileRefreshText = await client.evaluate(
-    "document.querySelector('.chat-profile-refresh')?.innerText || ''"
+  assert(
+    await client.evaluate(
+      "document.querySelector('.chat-profile-refresh') === null"
+    ),
+    "健康资料更新后不应额外插入更新提示条"
+  );
+  const updatedProfileAnswer = await sendChat(
+    "今天这些药怎么吃？"
   );
   assert(
-    profileRefreshText.includes("健康资料已更新") &&
-      profileRefreshText.includes("重新核对上一问"),
-    `健康资料变更后已有对话应提示刷新：${profileRefreshText}`
+    updatedProfileAnswer.includes("肾功能重度异常") &&
+      updatedProfileAnswer.includes("吞咽"),
+    `后续用药分析应直接使用最新健康资料：${updatedProfileAnswer}`
   );
   await navigate("/");
   await waitFor(
     "document.body.innerText.includes('肾功能异常：当前用药需要重新核对')",
     8000
   );
-  record("健康资料变更后对话和风险数据自动刷新", true);
+  record("健康资料变更后仅更新用药分析与风险内容，不显示刷新提示", true);
   await navigate("/chat?group=assistant");
 
   await client.send("Emulation.setDeviceMetricsOverride", {

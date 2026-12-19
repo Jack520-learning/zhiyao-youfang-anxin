@@ -2075,7 +2075,7 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
-  it("shows a conversation refresh notice only when health data changes", async () => {
+  it("uses the latest health data in the next medication answer without a refresh notice", async () => {
     const initial = createInitialState({
       role: "elder",
       familyCode: "PROF77"
@@ -2125,23 +2125,71 @@ describe("ChatPage guided page commands", () => {
     ).toBeNull();
 
     await act(async () => {
-      useAppStore.getState().updateProfile({ name: "新称呼" });
+      useAppStore.getState().updateProfile({
+        kidneyFunction: "severe",
+        swallowingDifficulty: true,
+        alcoholUse: "occasional"
+      });
     });
     expect(
       document.querySelector(".chat-profile-refresh")
     ).toBeNull();
 
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
     await act(async () => {
-      useAppStore.getState().updateProfile({
-        kidneyFunction: "severe"
-      });
+      setter?.call(textarea, "今天这些药怎么吃？");
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
     });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+    });
+    const latestAssistantContent = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter(
+          (message) => message.role === "assistant"
+        )
+        .sort(
+          (left, right) =>
+            Date.parse(left.createdAt) -
+            Date.parse(right.createdAt)
+        )
+        .at(-1)?.content || "";
+    for (
+      let attempt = 0;
+      attempt < 20 &&
+      !latestAssistantContent().includes("肾功能重度异常");
+      attempt += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 100)
+        );
+      });
+    }
+    const latestAssistant = latestAssistantContent();
+    expect(latestAssistant).toContain("肾功能重度异常");
+    expect(latestAssistant).toContain("吞咽药片有困难");
     expect(
-      document.querySelector(".chat-profile-refresh")?.textContent
-    ).toContain("健康资料已更新");
-    expect(
-      document.querySelector(".chat-profile-refresh")?.textContent
-    ).toContain("重新核对上一问");
+      document.querySelector(".chat-profile-refresh")
+    ).toBeNull();
     await act(async () => root.unmount());
   });
 
