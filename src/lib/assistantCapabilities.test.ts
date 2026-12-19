@@ -32,7 +32,7 @@ describe("assistant capability replies", () => {
       "李阿姨"
     );
     expect(today).toContain("当天的吃药安排");
-    expect(today).toContain("按时比例和漏服原因");
+    expect(today).toContain("全天时间表和漏服原因");
     expect(today).toContain("听今日用药");
 
     const chat = buildAssistantHelpReply(

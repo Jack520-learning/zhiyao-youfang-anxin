@@ -19,39 +19,21 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { RiskBadge } from "../components/RiskBadge";
 import { HandwritingPad } from "../components/HandwritingPad";
-import { DiscomfortRecordCard } from "../components/DiscomfortRecordCard";
-import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
-import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
-import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
 import { FamilyResponsePanel } from "../components/FamilyResponsePanel";
 import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
-import { buildAdherenceReport } from "../lib/adherence";
-import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
-import {
-  createRefillAlert,
-  findPendingRefillAlert
-} from "../lib/refill";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
-import {
-  sendConcernAlert,
-  sendFamilyAlert
-} from "../lib/cloud";
+import { sendConcernAlert } from "../lib/cloud";
 import { createId } from "../lib/ids";
 import { matchMedicines } from "../catalog/retrieval";
 import { searchHerbs } from "../catalog/herbs";
-import { trackableRiskChecks } from "../lib/riskTracking";
 import { buildDoseTimingNotice } from "../lib/doseTiming";
 import { chatPathForGroup } from "../lib/conversationGroups";
 import { getAppLocale, tr } from "../lib/i18n";
-import {
-  formatDoseConfirmationSpeech,
-  localizeRiskCheckForScenario
-} from "../lib/localizedFallback";
+import { formatDoseConfirmationSpeech } from "../lib/localizedFallback";
 import {
   localizeMedicationValue,
   useLocalizedDrugNames,
@@ -76,9 +58,7 @@ export function HomePage() {
   const doseEvents = useAppStore((state) => state.doseEvents);
   const updateDose = useAppStore((state) => state.updateDose);
   const cancelDoseRecord = useAppStore((state) => state.cancelDoseRecord);
-  const riskChecks = useAppStore((state) => state.riskChecks);
   const familyCode = useAppStore((state) => state.familyCode);
-  const familyAlerts = useAppStore((state) => state.familyAlerts);
   const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
   const preferences = useAppStore((state) => state.preferences);
@@ -96,20 +76,6 @@ export function HomePage() {
     now,
     profile.timeZone
   );
-  const latestRisk = trackableRiskChecks(riskChecks)[0];
-  const displayLatestRisk = latestRisk
-    ? localizeRiskCheckForScenario(latestRisk, medications)
-    : undefined;
-  const adherence = buildAdherenceReport(medications, doseEvents, {
-    days: 7,
-    now,
-    timeZone: profile.timeZone
-  });
-  const supplyAlerts = getMedicationSupplyAlerts(medications);
-  const pendingRefillIds = familyAlerts
-    .filter((alert) => alert.type === "refill" && !alert.handledAt)
-    .map((alert) => alert.referenceId)
-    .filter((id): id is string => Boolean(id));
   const activeMedicationNames = Array.from(
     new Set([
       ...(nextDose ? [nextDose.medication.name] : []),
@@ -242,32 +208,6 @@ export function HomePage() {
     }
   }
 
-  async function requestRefill(
-    supply: (typeof supplyAlerts)[number]
-  ): Promise<"sent" | "queued"> {
-    if (
-      findPendingRefillAlert(familyAlerts, supply.medicationId)
-    ) {
-      return "sent";
-    }
-    const alert = createRefillAlert({
-      id: createId("refill"),
-      supply
-    });
-    addFamilyAlert(alert);
-    try {
-      const syncedAlert = await sendFamilyAlert({
-        familyCode,
-        elderName: displayProfileName,
-        alert
-      });
-      addFamilyAlert(syncedAlert);
-      return "sent";
-    } catch {
-      return "queued";
-    }
-  }
-
   if (!nextDose) {
     return (
       <div className="page home-page">
@@ -379,29 +319,9 @@ export function HomePage() {
             </button>
           </aside>
         </div>
-        <DiscomfortRecordCard
-          elderName={displayProfileName}
-          medicationNames={activeMedicationNames}
-        />
         <section className="home-search-lower" aria-label="搜索与识别用药">
           <HomeSearch />
         </section>
-        <MedicationAdherenceCard
-          report={adherence}
-          timeZone={profile.timeZone}
-          onOpenMedication={(medicationId) =>
-            navigate(`/medications/${medicationId}`)
-          }
-        />
-        <MedicationSupplyCard
-          alerts={supplyAlerts}
-          onOpenMedication={(medicationId) =>
-            navigate(`/medications/${medicationId}`)
-          }
-          onRequestRefill={requestRefill}
-          requestedMedicationIds={pendingRefillIds}
-        />
-        <ProactiveRiskPanel />
         <FamilyMessagesPanel />
         <FamilyResponsePanel />
       </div>
@@ -587,27 +507,6 @@ export function HomePage() {
         </aside>
       </div>
 
-      <DiscomfortRecordCard
-        elderName={displayProfileName}
-        medicationNames={activeMedicationNames}
-      />
-
-      {latestRisk && displayLatestRisk ? (
-        <section className="card card-pad">
-          <div className="section-heading">
-            <div>
-              <h2>{tr("最近一次安全核查")}</h2>
-              <p>{displayLatestRisk.summary}</p>
-            </div>
-            <RiskBadge level={displayLatestRisk.level} />
-          </div>
-          <div className="notice warm">
-            <ShieldAlert size={20} aria-hidden="true" />
-            {displayLatestRisk.nextStep}
-          </div>
-        </section>
-      ) : null}
-
       <section className="card card-pad timeline-card">
         <div className="section-heading">
           <div>
@@ -712,22 +611,6 @@ export function HomePage() {
       <section className="home-search-lower" aria-label="搜索与识别用药">
         <HomeSearch />
       </section>
-      <MedicationAdherenceCard
-        report={adherence}
-        timeZone={profile.timeZone}
-        onOpenMedication={(medicationId) =>
-          navigate(`/medications/${medicationId}`)
-        }
-      />
-      <MedicationSupplyCard
-        alerts={supplyAlerts}
-        onOpenMedication={(medicationId) =>
-          navigate(`/medications/${medicationId}`)
-        }
-        onRequestRefill={requestRefill}
-        requestedMedicationIds={pendingRefillIds}
-      />
-      <ProactiveRiskPanel />
       <FamilyMessagesPanel />
       <FamilyResponsePanel />
     </div>

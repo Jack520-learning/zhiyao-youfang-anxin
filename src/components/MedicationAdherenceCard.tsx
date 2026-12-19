@@ -1,4 +1,10 @@
-import { AlertTriangle, ChartPie } from "lucide-react";
+import {
+  AlertTriangle,
+  ChartPie,
+  ChevronDown,
+  ChevronUp
+} from "lucide-react";
+import { useState } from "react";
 import type { AdherenceReport } from "../lib/adherence";
 import { getAppLocale, tr } from "../lib/i18n";
 import {
@@ -19,6 +25,8 @@ export function MedicationAdherenceCard({
   weeklySentence?: boolean;
   onOpenMedication?: (medicationId: string) => void;
 }) {
+  const [expandedMissedRecords, setExpandedMissedRecords] =
+    useState(false);
   const missedNames = report.missedRecords.map(
     (record) => record.medicationName
   );
@@ -27,6 +35,13 @@ export function MedicationAdherenceCard({
     getAppLocale() === "zh-CN"
       ? name
       : localizedMissedNames.values[index] || "…";
+  const visibleMissedRecords = expandedMissedRecords
+    ? report.missedRecords
+    : report.missedRecords.slice(0, 3);
+  const hiddenMissedCount = Math.max(
+    0,
+    report.missedRecords.length - 3
+  );
 
   return (
     <section className="card card-pad adherence-card">
@@ -81,7 +96,7 @@ export function MedicationAdherenceCard({
             <strong>{tr("漏服记录")}</strong>
           </div>
           <div className="missed-dose-list">
-            {report.missedRecords.slice(0, 8).map((record, index) => {
+            {visibleMissedRecords.map((record, index) => {
               const content = (
                 <>
                   <span>
@@ -115,6 +130,27 @@ export function MedicationAdherenceCard({
               );
             })}
           </div>
+          {hiddenMissedCount > 0 ? (
+            <button
+              type="button"
+              className="btn medication-list-toggle"
+              aria-expanded={expandedMissedRecords}
+              onClick={() =>
+                setExpandedMissedRecords((current) => !current)
+              }
+            >
+              {expandedMissedRecords ? (
+                <ChevronUp size={18} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={18} aria-hidden="true" />
+              )}
+              {expandedMissedRecords
+                ? tr("收起记录")
+                : tr("展开其余 {count} 条记录", {
+                    count: hiddenMissedCount
+                  })}
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="notice adherence-empty">

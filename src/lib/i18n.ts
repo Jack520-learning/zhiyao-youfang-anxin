@@ -837,7 +837,35 @@ const translations: Record<string, TranslationEntry> = {
   "把药品或中药材拍给我看": { en: "Show me the medicine or herb by photo", ko: "약이나 한약재를 사진으로 보여주세요" },
   "还没有添加自己的药品": { en: "No medicines added yet", ko: "아직 추가한 약이 없습니다" },
   "当前用药风险": { en: "Current Medication Risks", ko: "현재 복약 위험" },
-  "今日没有待确认的用药任务": { en: "No medication tasks awaiting confirmation today", ko: "오늘 확인할 복약 일정이 없습니다" }
+  "今日没有待确认的用药任务": { en: "No medication tasks awaiting confirmation today", ko: "오늘 확인할 복약 일정이 없습니다" },
+  "展开其余 {count} 条记录": {
+    en: "Show {count} more records",
+    ko: "기록 {count}개 더 보기"
+  },
+  "收起记录": { en: "Show Fewer Records", ko: "기록 접기" },
+  "最近 3 条安全核查会显示在这里，更早的记录可以展开查看。": {
+    en: "The three most recent safety checks appear here. Expand to view older checks.",
+    ko: "최근 안전 확인 3건이 여기에 표시됩니다. 펼치면 이전 기록을 볼 수 있습니다."
+  },
+  "“资料不足”表示缺少足够可靠的药名、剂量、成分或规则资料，暂时不能给出确定的风险等级；它不等于“没有风险”。": {
+    en: "“Insufficient Information” means there is not enough reliable information about the medicine name, dose, ingredient, or safety rule to assign a definite risk level. It does not mean there is no risk.",
+    ko: "‘정보 부족’은 약 이름, 용량, 성분 또는 안전 규칙에 관한 신뢰할 만한 정보가 부족해 위험 등급을 확정할 수 없다는 뜻입니다. 위험이 없다는 뜻은 아닙니다."
+  },
+  "最近一次": { en: "Most recent", ko: "가장 최근" },
+  "最近的不适记录": { en: "Recent Discomfort Records", ko: "최근 불편 기록" },
+  "我的健康记录": { en: "My Health Records", ko: "나의 건강 기록" },
+  "常用设置与健康记录": {
+    en: "Common Settings and Health Records",
+    ko: "자주 쓰는 설정과 건강 기록"
+  },
+  "常用设置和各类健康记录都在这里；账号和专属音色等设置由家人在家属端协助完成。": {
+    en: "Common settings and health records are collected here. Family members can help with account and custom voice settings in the Family Portal.",
+    ko: "자주 쓰는 설정과 건강 기록을 이곳에서 확인할 수 있습니다. 계정과 전용 음성 설정은 가족 화면에서 도움을 받을 수 있습니다."
+  },
+  "这里集中显示服药、漏服、不适和用药变更记录。": {
+    en: "Medication-taking, missed-dose, discomfort and medication-change records are collected here.",
+    ko: "복약, 미복용, 불편 증상과 약 변경 기록을 이곳에 모아 표시합니다."
+  }
 };
 
 Object.assign(translations, {

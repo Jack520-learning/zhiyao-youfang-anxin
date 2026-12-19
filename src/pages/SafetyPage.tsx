@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
+import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { useAppStore } from "../store/useAppStore";
 import { trackableRiskChecks } from "../lib/riskTracking";
 import { getAppLocale, tr } from "../lib/i18n";
@@ -44,6 +45,8 @@ export function SafetyPage() {
           </p>
         </div>
       </header>
+
+      <ProactiveRiskPanel />
 
       {risks.length ? (
         <div style={{ display: "grid", gap: 14 }}>

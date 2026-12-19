@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
-import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { FamilyAlertActions } from "../components/FamilyAlertActions";
@@ -267,8 +266,6 @@ export function FamilyPage() {
       </header>
 
       <FamilyEldersOverview />
-
-      <ProactiveRiskPanel limit={4} />
 
       <div className="family-grid">
         <section className="card metric">

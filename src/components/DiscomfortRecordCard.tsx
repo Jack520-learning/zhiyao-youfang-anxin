@@ -2,9 +2,12 @@ import {
   AlertTriangle,
   Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CircleQuestionMark,
   Droplets,
   HeartPulse,
+  History,
   LoaderCircle,
   Mic,
   Send,
@@ -22,7 +25,7 @@ import {
   formatDiscomfortRecordSummary
 } from "../lib/discomfort";
 import { createId } from "../lib/ids";
-import { tr } from "../lib/i18n";
+import { getAppLocale, tr } from "../lib/i18n";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useAppStore } from "../store/useAppStore";
 import type {
@@ -58,6 +61,9 @@ export function DiscomfortRecordCard({
     (state) => state.addDiscomfortRecord
   );
   const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
+  const discomfortRecords = useAppStore(
+    (state) => state.discomfortRecords ?? []
+  );
   const [selected, setSelected] = useState<
     Set<DiscomfortSymptomCode>
   >(new Set());
@@ -66,6 +72,7 @@ export function DiscomfortRecordCard({
     "idle" | "sending" | "sent" | "queued" | "local"
   >("idle");
   const [lastSummary, setLastSummary] = useState("");
+  const [expandedHistory, setExpandedHistory] = useState(false);
   const speech = useQwenSpeechRecognition((transcript) => {
     if (!transcript.trim()) return;
     setNote((current) => appendSpokenNote(current, transcript));
@@ -139,6 +146,13 @@ export function DiscomfortRecordCard({
     speech.listening ||
     speech.processing ||
     (!selected.size && !note.trim());
+  const visibleHistory = expandedHistory
+    ? discomfortRecords
+    : discomfortRecords.slice(0, 3);
+  const hiddenHistoryCount = Math.max(
+    0,
+    discomfortRecords.length - 3
+  );
 
   return (
     <section
@@ -293,6 +307,50 @@ export function DiscomfortRecordCard({
             </strong>
             <small>{lastSummary}</small>
           </span>
+        </div>
+      ) : null}
+
+      {discomfortRecords.length ? (
+        <div className="discomfort-history-block">
+          <div className="discomfort-history-title">
+            <History size={18} aria-hidden="true" />
+            <strong>{tr("最近的不适记录")}</strong>
+          </div>
+          <div className="discomfort-history-list">
+            {visibleHistory.map((record) => (
+              <article key={record.id}>
+                <span>
+                  {formatDiscomfortRecordSummary(record)}
+                </span>
+                <time dateTime={record.createdAt}>
+                  {new Date(record.createdAt).toLocaleString(
+                    getAppLocale()
+                  )}
+                </time>
+              </article>
+            ))}
+          </div>
+          {hiddenHistoryCount > 0 ? (
+            <button
+              type="button"
+              className="btn medication-list-toggle"
+              aria-expanded={expandedHistory}
+              onClick={() =>
+                setExpandedHistory((current) => !current)
+              }
+            >
+              {expandedHistory ? (
+                <ChevronUp size={18} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={18} aria-hidden="true" />
+              )}
+              {expandedHistory
+                ? tr("收起记录")
+                : tr("展开其余 {count} 条记录", {
+                    count: hiddenHistoryCount
+                  })}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </section>

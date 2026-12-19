@@ -749,6 +749,21 @@ async function main() {
     5000
   );
   record("今日页实时出现新添加药物", true);
+  const movedHomeSections = await client.evaluate(`({
+    riskHistory: Boolean(document.querySelector(".home-page .medication-risk-history-panel")),
+    proactiveRisk: Boolean(document.querySelector(".home-page .proactive-risk-panel")),
+    supplyAlerts: Boolean(document.querySelector(".home-page .supply-alert-card")),
+    adherence: Boolean(document.querySelector(".home-page .adherence-card")),
+    discomfort: Boolean(document.querySelector(".home-page .discomfort-record-card")),
+    changeLog: Boolean(document.querySelector(".home-page .medication-change-list"))
+  })`);
+  assert(
+    Object.values(movedHomeSections).every((value) => value === false),
+    `首页不应继续显示已迁移的风险和记录卡片：${JSON.stringify(
+      movedHomeSections
+    )}`
+  );
+  record("用药风险与各类记录已从首页迁出", true);
 
   const todayText = await client.evaluate(
     "document.body.innerText"
@@ -769,6 +784,11 @@ async function main() {
   );
   record("今日页服药确认与误点撤销可用", true);
 
+  await navigate("/profile");
+  await waitFor(
+    "document.body.innerText.includes('我的健康记录') && document.body.innerText.includes('记录服药后不舒服') && document.querySelector('.profile-health-records .adherence-card') !== null && document.querySelector('.profile-health-records .medication-change-list') !== null",
+    8000
+  );
   await clickText("头晕", ".discomfort-chip, button");
   const notePresent = await client.evaluate(
     "document.body.innerText.includes('补充说明')"
@@ -784,9 +804,8 @@ async function main() {
     "document.body.innerText.includes('已保存') || document.body.innerText.includes('复诊摘要')",
     6000
   );
-  record("今日页不舒服记录可真实保存", true);
+  record("我的页不舒服记录可真实保存", true);
 
-  await navigate("/profile");
   await waitFor(
     "location.pathname === '/profile' && document.body.innerText.includes('界面语言') && document.body.innerText.includes('方言设置')",
     8000
@@ -1651,9 +1670,9 @@ async function main() {
       updatedProfileAnswer.includes("吞咽"),
     `后续用药分析应直接使用最新健康资料：${updatedProfileAnswer}`
   );
-  await navigate("/");
+  await navigate("/medications");
   await waitFor(
-    "document.body.innerText.includes('肾功能异常：当前用药需要重新核对')",
+    "document.body.innerText.includes('肾功能异常：当前用药需要重新核对') && document.querySelector('.medication-risk-stack') !== null",
     8000
   );
   record("健康资料变更后仅更新用药分析与风险内容，不显示刷新提示", true);
@@ -1920,12 +1939,20 @@ async function main() {
   );
   record("家属端可接收、回复老人消息并同步已读状态", true);
 
+  const familyRiskMovedOffOverview = await client.evaluate(
+    "document.querySelector('.proactive-risk-panel') === null"
+  );
+  assert(
+    familyRiskMovedOffOverview,
+    "家属概览页不应继续显示已迁移的主动风险趋势"
+  );
   await navigate("/safety");
   await waitFor(
-    "document.body.innerText.includes('先处理真正需要介入的风险')",
+    "document.body.innerText.includes('先处理真正需要介入的风险') && document.querySelector('.proactive-risk-panel') !== null",
     8000
   );
   await ensureHealthyRoute();
+  record("家属端主动风险趋势已移到安全风险页", true);
   await navigate("/medications");
   await waitFor(
     "document.body.innerText.includes('老人正在使用的药物')",

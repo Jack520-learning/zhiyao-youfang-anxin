@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Eye,
+  History,
   KeyRound,
   Languages,
   LockKeyhole,
@@ -51,6 +52,10 @@ import { VoiceCloneRecorder } from "../components/VoiceCloneRecorder";
 import { LinkedAccountManager } from "../components/LinkedAccountManager";
 import { CameraCaptureModal } from "../components/CameraCaptureModal";
 import { FeedbackForm } from "../components/FeedbackForm";
+import { DiscomfortRecordCard } from "../components/DiscomfortRecordCard";
+import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
+import { MedicationChangeList } from "../components/MedicationChangeList";
+import { buildAdherenceReport } from "../lib/adherence";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { formatTimeZoneLabel } from "../lib/time";
@@ -138,6 +143,8 @@ export function ProfilePage() {
   const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const profile = useAppStore((state) => state.profile);
+  const medications = useAppStore((state) => state.medications);
+  const doseEvents = useAppStore((state) => state.doseEvents);
   const preferences = useAppStore((state) => state.preferences);
   const consent = useAppStore((state) => state.consent);
   const contacts = useAppStore((state) => state.emergencyContacts);
@@ -1456,16 +1463,30 @@ export function ProfilePage() {
     const assistantMemories = normalizeLongTermMemories(
       preferences.assistantMemories
     );
+    const adherenceReport = buildAdherenceReport(
+      medications,
+      doseEvents,
+      {
+        days: 7,
+        now: new Date(),
+        timeZone: profile.timeZone
+      }
+    );
+    const activeMedicationNames = medications
+      .filter((medication) => medication.status === "active")
+      .map((medication) => medication.name);
     return (
       <div className="page profile-page">
         <header className="page-header">
           <div>
             <p className="eyebrow">我的</p>
             <h1 className="page-title">
-              {displayProfileName} · {tr("这里只有常用设置")}
+              {displayProfileName} · {tr("常用设置与健康记录")}
             </h1>
             <p className="page-description">
-              常用设置都在这里；账号和专属音色等设置由家人在家属端协助完成。
+              {tr(
+                "常用设置和各类健康记录都在这里；账号和专属音色等设置由家人在家属端协助完成。"
+              )}
             </p>
           </div>
         </header>
@@ -2299,6 +2320,43 @@ export function ProfilePage() {
               </button>
             ) : null}
           </details>
+
+          <div
+            className="profile-health-records"
+            aria-labelledby="profile-health-records-title"
+          >
+            <div className="section-heading">
+              <div>
+                <h2 id="profile-health-records-title">
+                  {tr("我的健康记录")}
+                </h2>
+                <p>
+                  {tr(
+                    "这里集中显示服药、漏服、不适和用药变更记录。"
+                  )}
+                </p>
+              </div>
+              <History
+                size={24}
+                color="var(--primary)"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="profile-records-stack">
+              <MedicationAdherenceCard
+                report={adherenceReport}
+                timeZone={profile.timeZone}
+                onOpenMedication={(medicationId) =>
+                  navigate(`/medications/${medicationId}`)
+                }
+              />
+              <DiscomfortRecordCard
+                elderName={displayProfileName}
+                medicationNames={activeMedicationNames}
+              />
+              <MedicationChangeList />
+            </div>
+          </div>
 
         </div>
         <FeedbackForm />

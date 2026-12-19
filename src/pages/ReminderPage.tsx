@@ -322,7 +322,7 @@ export function ReminderPage() {
               type="button"
               className="btn btn-large"
               style={{ width: "100%", marginTop: 10 }}
-              onClick={() => navigate("/today#discomfort-record")}
+              onClick={() => navigate("/profile#discomfort-record")}
             >
               <Stethoscope size={19} aria-hidden="true" />
               {tr("去记录哪里不舒服")}

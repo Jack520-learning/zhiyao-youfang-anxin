@@ -1,5 +1,7 @@
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   LoaderCircle,
   PackageOpen,
   Send
@@ -13,7 +15,8 @@ export function MedicationSupplyCard({
   alerts,
   onOpenMedication,
   onRequestRefill,
-  requestedMedicationIds = []
+  requestedMedicationIds = [],
+  initialLimit = 3
 }: {
   alerts: MedicationSupplyStatus[];
   onOpenMedication: (medicationId: string) => void;
@@ -21,15 +24,25 @@ export function MedicationSupplyCard({
     alert: MedicationSupplyStatus
   ) => Promise<"sent" | "queued">;
   requestedMedicationIds?: string[];
+  initialLimit?: number;
 }) {
   const [requestStates, setRequestStates] = useState<
     Record<string, "sending" | "sent" | "queued">
   >({});
+  const [expanded, setExpanded] = useState(false);
   const localizedNames = useLocalizedDrugNames(
     alerts.map((alert) => alert.medicationName)
   );
   if (!alerts.length) return null;
   const requestedIds = new Set(requestedMedicationIds);
+  const normalizedLimit = Math.max(1, initialLimit);
+  const visibleAlerts = expanded
+    ? alerts
+    : alerts.slice(0, normalizedLimit);
+  const hiddenCount = Math.max(
+    0,
+    alerts.length - normalizedLimit
+  );
 
   async function requestRefill(alert: MedicationSupplyStatus) {
     if (!onRequestRefill) return;
@@ -58,7 +71,7 @@ export function MedicationSupplyCard({
         <PackageOpen size={24} color="var(--amber)" aria-hidden="true" />
       </div>
       <div className="supply-alert-list">
-        {alerts.map((alert, index) => {
+        {visibleAlerts.map((alert, index) => {
           const requestState =
             requestStates[alert.medicationId] ||
             (requestedIds.has(alert.medicationId) ? "sent" : undefined);
@@ -123,6 +136,25 @@ export function MedicationSupplyCard({
           );
         })}
       </div>
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          className="btn medication-list-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? (
+            <ChevronUp size={18} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={18} aria-hidden="true" />
+          )}
+          {expanded
+            ? tr("收起记录")
+            : tr("展开其余 {count} 条记录", {
+                count: hiddenCount
+              })}
+        </button>
+      ) : null}
     </section>
   );
 }

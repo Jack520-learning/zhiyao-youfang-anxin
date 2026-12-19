@@ -1,4 +1,9 @@
-import { History } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  History
+} from "lucide-react";
+import { useState } from "react";
 import {
   medicationChangeSummary
 } from "../lib/medicationChanges";
@@ -10,7 +15,9 @@ export function MedicationChangeList() {
   const changes = useAppStore(
     (state) => state.medicationChanges ?? []
   );
-  const visible = changes.slice(0, 12);
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? changes : changes.slice(0, 3);
+  const hiddenCount = Math.max(0, changes.length - 3);
   const localizedNames = useLocalizedDrugNames(
     visible.map((change) => change.medicationName)
   );
@@ -52,6 +59,25 @@ export function MedicationChangeList() {
           </article>
         ))}
       </div>
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          className="btn medication-list-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? (
+            <ChevronUp size={18} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={18} aria-hidden="true" />
+          )}
+          {expanded
+            ? tr("收起记录")
+            : tr("展开其余 {count} 条记录", {
+                count: hiddenCount
+              })}
+        </button>
+      ) : null}
     </section>
   );
 }

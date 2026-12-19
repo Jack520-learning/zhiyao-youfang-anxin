@@ -90,4 +90,39 @@ describe("DiscomfortRecordCard", () => {
 
     await act(async () => root.unmount());
   });
+
+  it("shows three recent discomfort records first and expands older ones", async () => {
+    useAppStore.setState({
+      discomfortRecords: [1, 2, 3, 4].map((index) => ({
+        id: `discomfort-${index}`,
+        symptoms: ["dizziness"] as ["dizziness"],
+        note: `第 ${index} 次记录`,
+        medicationNames: ["苯磺酸氨氯地平片"],
+        createdAt: `2026-12-1${index}T08:00:00.000Z`
+      }))
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <DiscomfortRecordCard
+          elderName="王阿姨"
+          medicationNames={["苯磺酸氨氯地平片"]}
+        />
+      );
+    });
+    expect(
+      document.querySelectorAll(
+        ".discomfort-history-list article"
+      )
+    ).toHaveLength(3);
+    const toggle = findButton("展开其余 1 条记录");
+    expect(toggle).toBeTruthy();
+    await act(async () => toggle?.click());
+    expect(
+      document.querySelectorAll(
+        ".discomfort-history-list article"
+      )
+    ).toHaveLength(4);
+    await act(async () => root.unmount());
+  });
 });

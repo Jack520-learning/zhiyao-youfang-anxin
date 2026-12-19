@@ -937,11 +937,7 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
 .home-page > .today-medication-audio-card,
 .home-page > .family-response-panel,
 .home-page > .family-messages-panel,
-.home-page > .discomfort-record-card,
-.home-page > .home-search-lower,
-.home-page > .adherence-card,
-.home-page > .supply-alert-card,
-.home-page > .proactive-risk-panel {
+.home-page > .home-search-lower {
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -1322,6 +1318,44 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--muted);
   font-size: calc(13px * var(--font-scale));
   line-height: 1.5;
+}
+
+.discomfort-history-block {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.discomfort-history-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--red);
+}
+
+.discomfort-history-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.discomfort-history-list article {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: var(--surface-soft);
+}
+
+.discomfort-history-list article > span {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.discomfort-history-list time {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
 }
 
 @media (max-width: 820px) {
@@ -3200,6 +3234,77 @@ button.medication-card {
 
 .proactive-risk-more .proactive-risk-list {
   margin-top: 9px;
+}
+
+.medication-risk-history-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.medication-risk-history-list {
+  display: grid;
+  gap: 10px;
+}
+
+.medication-risk-history-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px;
+  background: var(--surface);
+}
+
+.medication-risk-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.medication-risk-history-head > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.medication-risk-history-head small,
+.medication-risk-history-item time {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.medication-risk-history-head h3 {
+  margin: 0;
+  font-size: calc(17px * var(--font-scale));
+}
+
+.medication-risk-history-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.65;
+}
+
+.medication-risk-history-item .notice {
+  margin: 0;
+}
+
+.risk-unknown-explanation {
+  margin: 0;
+}
+
+.medication-risk-stack {
+  display: grid;
+  gap: var(--space-section);
+  margin-top: var(--space-section);
+}
+
+.medication-risk-stack > .proactive-risk-panel,
+.medication-risk-stack > .supply-alert-card {
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 @keyframes risk-feedback-in {
@@ -5521,6 +5626,23 @@ button.medication-card {
   width: 100%;
 }
 
+.profile-health-records {
+  display: grid;
+  gap: var(--space-section);
+  margin-top: 4px;
+}
+
+.profile-records-stack {
+  display: grid;
+  gap: var(--space-section);
+}
+
+.profile-records-stack > .adherence-card,
+.profile-records-stack > .discomfort-record-card,
+.profile-records-stack > .medication-change-list {
+  margin-top: 0;
+}
+
 .profile-page > .page-header {
   margin-bottom: 8px;
 }
@@ -7087,6 +7209,14 @@ button.medication-card {
 
 .medication-change-list {
   margin-top: 18px;
+}
+
+.medication-list-toggle {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
 }
 
 .medication-change-rows {

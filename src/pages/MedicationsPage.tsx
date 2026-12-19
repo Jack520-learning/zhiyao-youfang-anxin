@@ -15,9 +15,20 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { AddMedicationPage } from "./AddMedicationPage";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
-import { MedicationChangeList } from "../components/MedicationChangeList";
+import { MedicationRiskHistoryPanel } from "../components/MedicationRiskHistoryPanel";
+import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
+import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { isAsNeededFrequency } from "../lib/dosage";
-import { getMedicationSupplyStatus } from "../lib/medicationSupply";
+import {
+  getMedicationSupplyAlerts,
+  getMedicationSupplyStatus
+} from "../lib/medicationSupply";
+import { sendFamilyAlert } from "../lib/cloud";
+import { createId } from "../lib/ids";
+import {
+  createRefillAlert,
+  findPendingRefillAlert
+} from "../lib/refill";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
@@ -31,6 +42,12 @@ export function MedicationsPage() {
   const role = useAppStore((state) => state.role);
   const medications = useAppStore((state) => state.medications);
   const riskChecks = useAppStore((state) => state.riskChecks);
+  const profile = useAppStore((state) => state.profile);
+  const familyCode = useAppStore((state) => state.familyCode);
+  const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const addFamilyAlert = useAppStore(
+    (state) => state.addFamilyAlert
+  );
   const deleteMedication = useAppStore((state) => state.deleteMedication);
   const updateMedication = useAppStore((state) => state.updateMedication);
   const readOnly = role === "family";
@@ -43,6 +60,39 @@ export function MedicationsPage() {
     getAppLocale() === "zh-CN"
       ? name
       : localizedMedicationNames.values[index] || "…";
+  const supplyAlerts = getMedicationSupplyAlerts(medications);
+  const pendingRefillIds = familyAlerts
+    .filter(
+      (alert) => alert.type === "refill" && !alert.handledAt
+    )
+    .map((alert) => alert.referenceId)
+    .filter((id): id is string => Boolean(id));
+
+  async function requestRefill(
+    supply: (typeof supplyAlerts)[number]
+  ): Promise<"sent" | "queued"> {
+    if (
+      findPendingRefillAlert(familyAlerts, supply.medicationId)
+    ) {
+      return "sent";
+    }
+    const alert = createRefillAlert({
+      id: createId("refill"),
+      supply
+    });
+    addFamilyAlert(alert);
+    try {
+      const syncedAlert = await sendFamilyAlert({
+        familyCode,
+        elderName: profile.name,
+        alert
+      });
+      addFamilyAlert(syncedAlert);
+      return "sent";
+    } catch {
+      return "queued";
+    }
+  }
 
   function startAdding(mode: "photo" | "manual") {
     setAddMode(mode);
@@ -360,7 +410,20 @@ export function MedicationsPage() {
           })}
         </div>
       )}
-      {!addMode ? <MedicationChangeList /> : null}
+      {!addMode && !readOnly ? (
+        <div className="medication-risk-stack">
+          <MedicationRiskHistoryPanel />
+          <ProactiveRiskPanel />
+          <MedicationSupplyCard
+            alerts={supplyAlerts}
+            onOpenMedication={(medicationId) =>
+              navigate(`/medications/${medicationId}`)
+            }
+            onRequestRefill={requestRefill}
+            requestedMedicationIds={pendingRefillIds}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
