@@ -158,17 +158,24 @@ export function AppShell() {
 
   useEffect(() => {
     if (!sessionAccountId) return;
-    if (role === "family" && location.pathname === "/chat") {
+    const familyEnteredElderOnlyPage =
+      location.pathname === "/today" ||
+      location.pathname === "/home" ||
+      location.pathname === "/chat" ||
+      location.pathname === "/add-medication" ||
+      location.pathname.startsWith("/reminder");
+    if (role === "family" && familyEnteredElderOnlyPage) {
       navigate("/family", { replace: true });
     } else if (
       role === "elder" &&
-      (["/family", "/admin", "/impact", "/evaluation"].includes(
+      (["/family", "/admin", "/impact", "/evaluation", "/safety"].includes(
         location.pathname
       ) ||
         location.pathname.startsWith("/multi-drug"))
     ) {
       navigate(
-        location.pathname.startsWith("/multi-drug")
+        location.pathname.startsWith("/multi-drug") ||
+          location.pathname === "/safety"
           ? "/medications"
           : "/today",
         { replace: true }

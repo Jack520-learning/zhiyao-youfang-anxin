@@ -20,9 +20,12 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { HandwritingPad } from "../components/HandwritingPad";
+import { DiscomfortRecordCard } from "../components/DiscomfortRecordCard";
+import { MedicationAdherenceCard } from "../components/MedicationAdherenceCard";
 import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard";
 import { FamilyResponsePanel } from "../components/FamilyResponsePanel";
 import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
+import { buildAdherenceReport } from "../lib/adherence";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
@@ -75,6 +78,15 @@ export function HomePage() {
     doseEvents,
     now,
     profile.timeZone
+  );
+  const adherence = buildAdherenceReport(
+    medications,
+    doseEvents,
+    {
+      days: 7,
+      now,
+      timeZone: profile.timeZone
+    }
   );
   const activeMedicationNames = Array.from(
     new Set([
@@ -319,6 +331,22 @@ export function HomePage() {
             </button>
           </aside>
         </div>
+        <div className="today-function-stack">
+          <MedicationAdherenceCard
+            report={adherence}
+            timeZone={profile.timeZone}
+            showMissedRecords={false}
+            actionLabel="查看完整记录"
+            onAction={() =>
+              navigate("/profile#health-records")
+            }
+          />
+          <DiscomfortRecordCard
+            elderName={displayProfileName}
+            medicationNames={activeMedicationNames}
+            showHistory={false}
+          />
+        </div>
         <section className="home-search-lower" aria-label="搜索与识别用药">
           <HomeSearch />
         </section>
@@ -507,7 +535,10 @@ export function HomePage() {
         </aside>
       </div>
 
-      <section className="card card-pad timeline-card">
+      <section
+        id="today-medication-timeline"
+        className="card card-pad timeline-card"
+      >
         <div className="section-heading">
           <div>
             <h2>{tr("今天的用药安排")}</h2>
@@ -608,6 +639,27 @@ export function HomePage() {
           })}
         </div>
       </section>
+      <div className="today-function-stack">
+        <MedicationAdherenceCard
+          report={adherence}
+          timeZone={profile.timeZone}
+          showMissedRecords={false}
+          actionLabel="去确认今天用药"
+          onAction={() =>
+            document
+              .getElementById("today-medication-timeline")
+              ?.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+              })
+          }
+        />
+        <DiscomfortRecordCard
+          elderName={displayProfileName}
+          medicationNames={activeMedicationNames}
+          showHistory={false}
+        />
+      </div>
       <section className="home-search-lower" aria-label="搜索与识别用药">
         <HomeSearch />
       </section>

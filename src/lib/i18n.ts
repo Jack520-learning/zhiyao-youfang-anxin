@@ -852,6 +852,19 @@ const translations: Record<string, TranslationEntry> = {
     ko: "‘정보 부족’은 약 이름, 용량, 성분 또는 안전 규칙에 관한 신뢰할 만한 정보가 부족해 위험 등급을 확정할 수 없다는 뜻입니다. 위험이 없다는 뜻은 아닙니다."
   },
   "最近一次": { en: "Most recent", ko: "가장 최근" },
+  "查看完整记录": { en: "View Full Records", ko: "전체 기록 보기" },
+  "去确认今天用药": {
+    en: "Confirm Today's Medicine",
+    ko: "오늘 복약 확인하기"
+  },
+  "已记录的不适情况会显示在这里。": {
+    en: "Recorded discomfort entries appear here.",
+    ko: "기록한 불편 증상이 여기에 표시됩니다."
+  },
+  "还没有记录过服药后不舒服。": {
+    en: "No discomfort after taking medicine has been recorded yet.",
+    ko: "복용 후 불편 증상 기록이 아직 없습니다."
+  },
   "最近的不适记录": { en: "Recent Discomfort Records", ko: "최근 불편 기록" },
   "我的健康记录": { en: "My Health Records", ko: "나의 건강 기록" },
   "常用设置与健康记录": {

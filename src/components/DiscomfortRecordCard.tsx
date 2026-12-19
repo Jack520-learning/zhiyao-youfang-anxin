@@ -50,10 +50,14 @@ function appendSpokenNote(
 
 export function DiscomfortRecordCard({
   elderName,
-  medicationNames
+  medicationNames,
+  showForm = true,
+  showHistory = true
 }: {
   elderName: string;
   medicationNames: string[];
+  showForm?: boolean;
+  showHistory?: boolean;
 }) {
   const familyCode = useAppStore((state) => state.familyCode);
   const consent = useAppStore((state) => state.consent);
@@ -165,16 +169,22 @@ export function DiscomfortRecordCard({
           <h2 id="discomfort-record-title">
             {tr("记录服药后不舒服")}
           </h2>
-          <p>{tr("点选现在的感觉，也可以补充说明。")}</p>
+          <p>
+            {showForm
+              ? tr("点选现在的感觉，也可以补充说明。")
+              : tr("已记录的不适情况会显示在这里。")}
+          </p>
         </div>
         <HeartPulse size={24} color="var(--red)" aria-hidden="true" />
       </div>
 
-      <div
-        className="discomfort-symptom-grid"
-        role="group"
-        aria-label={tr("选择不舒服的感觉")}
-      >
+      {showForm ? (
+        <>
+          <div
+            className="discomfort-symptom-grid"
+            role="group"
+            aria-label={tr("选择不舒服的感觉")}
+          >
         {DISCOMFORT_SYMPTOM_OPTIONS.map((option) => {
           const Icon = symptomIcons[option.code];
           const active = selected.has(option.code);
@@ -193,18 +203,18 @@ export function DiscomfortRecordCard({
             </button>
           );
         })}
-      </div>
+          </div>
 
-      {hasEmergencySymptom ? (
-        <div className="notice danger" role="alert">
-          <AlertTriangle size={21} aria-hidden="true" />
-          {tr(
-            "胸闷或出血时不要等待回复；明显不适应立即联系急救。"
-          )}
-        </div>
-      ) : null}
+          {hasEmergencySymptom ? (
+            <div className="notice danger" role="alert">
+              <AlertTriangle size={21} aria-hidden="true" />
+              {tr(
+                "胸闷或出血时不要等待回复；明显不适应立即联系急救。"
+              )}
+            </div>
+          ) : null}
 
-      <div className="discomfort-note-area">
+          <div className="discomfort-note-area">
         <label htmlFor="discomfort-note">
           {tr("补充说明（可选）")}
         </label>
@@ -267,14 +277,14 @@ export function DiscomfortRecordCard({
             {speech.error}
           </div>
         ) : null}
-      </div>
+          </div>
 
-      <button
-        type="button"
-        className="btn btn-primary btn-large discomfort-submit-button"
-        disabled={submitDisabled}
-        onClick={() => void submitRecord()}
-      >
+          <button
+            type="button"
+            className="btn btn-primary btn-large discomfort-submit-button"
+            disabled={submitDisabled}
+            onClick={() => void submitRecord()}
+          >
         {status === "sending" ? (
           <LoaderCircle size={20} className="spin" aria-hidden="true" />
         ) : status === "sent" ? (
@@ -285,17 +295,17 @@ export function DiscomfortRecordCard({
         {status === "sending"
           ? tr("正在发送…")
           : tr("发送给家属并记入复诊摘要")}
-      </button>
+          </button>
 
-      {status === "sent" ||
-      status === "queued" ||
-      status === "local" ? (
-        <div
-          className={`notice discomfort-record-result ${
-            status === "local" ? "warm" : ""
-          }`}
-          role="status"
-        >
+          {status === "sent" ||
+          status === "queued" ||
+          status === "local" ? (
+            <div
+              className={`notice discomfort-record-result ${
+                status === "local" ? "warm" : ""
+              }`}
+              role="status"
+            >
           <CheckCircle2 size={20} aria-hidden="true" />
           <span>
             <strong>
@@ -307,10 +317,12 @@ export function DiscomfortRecordCard({
             </strong>
             <small>{lastSummary}</small>
           </span>
-        </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
 
-      {discomfortRecords.length ? (
+      {showHistory && discomfortRecords.length ? (
         <div className="discomfort-history-block">
           <div className="discomfort-history-title">
             <History size={18} aria-hidden="true" />
@@ -352,6 +364,10 @@ export function DiscomfortRecordCard({
             </button>
           ) : null}
         </div>
+      ) : showHistory && !showForm ? (
+        <p className="field-hint">
+          {tr("还没有记录过服药后不舒服。")}
+        </p>
       ) : null}
     </section>
   );

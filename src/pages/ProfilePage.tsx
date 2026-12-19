@@ -2322,6 +2322,7 @@ export function ProfilePage() {
           </details>
 
           <div
+            id="health-records"
             className="profile-health-records"
             aria-labelledby="profile-health-records-title"
           >
@@ -2353,6 +2354,7 @@ export function ProfilePage() {
               <DiscomfortRecordCard
                 elderName={displayProfileName}
                 medicationNames={activeMedicationNames}
+                showForm={false}
               />
               <MedicationChangeList />
             </div>

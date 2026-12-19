@@ -3748,7 +3748,7 @@ describe("ChatPage guided page commands", () => {
 
     await send("今日页面有什么功能？");
     expect(lastAssistant()).toContain("当天的吃药安排");
-    expect(lastAssistant()).toContain("全天时间表和漏服原因");
+    expect(lastAssistant()).toContain("近 7 天按时服药概况");
     expect(lastAssistant()).not.toContain("健康用药无关");
 
     await send("现在现在能喝酒吗？");

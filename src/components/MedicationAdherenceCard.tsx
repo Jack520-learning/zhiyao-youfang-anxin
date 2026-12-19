@@ -17,13 +17,19 @@ export function MedicationAdherenceCard({
   timeZone,
   title = "近 7 天按时服药",
   weeklySentence = false,
-  onOpenMedication
+  onOpenMedication,
+  showMissedRecords = true,
+  actionLabel,
+  onAction
 }: {
   report: AdherenceReport;
   timeZone: string;
   title?: string;
   weeklySentence?: boolean;
   onOpenMedication?: (medicationId: string) => void;
+  showMissedRecords?: boolean;
+  actionLabel?: string;
+  onAction?: () => void;
 }) {
   const [expandedMissedRecords, setExpandedMissedRecords] =
     useState(false);
@@ -89,7 +95,7 @@ export function MedicationAdherenceCard({
           )}
         </p>
       ) : null}
-      {report.missedRecords.length ? (
+      {showMissedRecords && report.missedRecords.length ? (
         <div className="missed-dose-records">
           <div className="missed-dose-title">
             <AlertTriangle size={18} aria-hidden="true" />
@@ -152,12 +158,21 @@ export function MedicationAdherenceCard({
             </button>
           ) : null}
         </div>
-      ) : (
+      ) : showMissedRecords ? (
         <div className="notice adherence-empty">
           <ChartPie size={19} aria-hidden="true" />
           {tr("近 7 天没有明确记录为“没有服用”的漏服记录。")}
         </div>
-      )}
+      ) : null}
+      {onAction && actionLabel ? (
+        <button
+          type="button"
+          className="btn medication-list-toggle"
+          onClick={onAction}
+        >
+          {tr(actionLabel)}
+        </button>
+      ) : null}
     </section>
   );
 }

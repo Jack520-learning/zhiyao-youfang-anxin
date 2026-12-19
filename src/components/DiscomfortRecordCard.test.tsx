@@ -125,4 +125,58 @@ describe("DiscomfortRecordCard", () => {
     ).toHaveLength(4);
     await act(async () => root.unmount());
   });
+
+  it("keeps the form on Today and the history list on My without duplicating each other", async () => {
+    useAppStore.setState({
+      discomfortRecords: [
+        {
+          id: "discomfort-today",
+          symptoms: ["dizziness"] as ["dizziness"],
+          note: "午饭后头晕",
+          medicationNames: ["苯磺酸氨氯地平片"],
+          createdAt: "2026-12-19T08:00:00.000Z"
+        }
+      ]
+    });
+    const firstRoot = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      firstRoot.render(
+        <DiscomfortRecordCard
+          elderName="王阿姨"
+          medicationNames={["苯磺酸氨氯地平片"]}
+          showHistory={false}
+        />
+      );
+    });
+    expect(
+      document.querySelector(".discomfort-symptom-grid")
+    ).not.toBeNull();
+    expect(
+      document.querySelector(".discomfort-history-block")
+    ).toBeNull();
+    await act(async () => firstRoot.unmount());
+
+    document.body.innerHTML = '<div id="root"></div>';
+    const secondRoot = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      secondRoot.render(
+        <DiscomfortRecordCard
+          elderName="王阿姨"
+          medicationNames={["苯磺酸氨氯地平片"]}
+          showForm={false}
+        />
+      );
+    });
+    expect(
+      document.querySelector(".discomfort-symptom-grid")
+    ).toBeNull();
+    expect(
+      document.querySelector(".discomfort-history-block")
+    ).not.toBeNull();
+    await act(async () => secondRoot.unmount());
+  });
 });

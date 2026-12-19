@@ -15,7 +15,6 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { AddMedicationPage } from "./AddMedicationPage";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
-import { MedicationRiskHistoryPanel } from "../components/MedicationRiskHistoryPanel";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { isAsNeededFrequency } from "../lib/dosage";
@@ -412,7 +411,6 @@ export function MedicationsPage() {
       )}
       {!addMode && !readOnly ? (
         <div className="medication-risk-stack">
-          <MedicationRiskHistoryPanel />
           <ProactiveRiskPanel />
           <MedicationSupplyCard
             alerts={supplyAlerts}

@@ -186,24 +186,24 @@ const COPY: Record<
 > = {
   whole: {
     "zh-CN": `整个“智药有方·安心药伴”网页包括：
-1. 今日：查看下一次用药，确认已吃、稍后提醒或未服用，查看全天安排和记录漏服原因，搜索药品、听今日用药，并查看家庭消息与家人回应。
-2. 用药：拍照或手动加药，修改药名、剂量、时间和提醒，更新余量，查看拍照原图、药品详情，以及最近安全核查、主动风险趋势和余药提醒。
+1. 今日：查看下一次用药，确认已吃、稍后提醒或未服用，查看全天安排和记录漏服原因，查看近 7 天按时服药概况、记录服药后不舒服，搜索药品、听今日用药，并查看家庭消息与家人回应。
+2. 用药：拍照或手动加药，修改药名、剂量、时间和提醒，更新余量，查看拍照原图、药品详情，以及主动风险趋势和余药提醒。
 3. 问药识药：文字、语音、方言、连续对话、聊天模式、拍照识药、药品查询、中药材查询、页面语音操作和长期记忆。
 4. 药品与风险：查用法、副作用、禁忌、相互作用、重复成分以及中西药合用风险。
 5. 健康与求助：健康资料、病例拍照识别、复诊摘要、个人急救卡、紧急联系人、紧急求助和拨号。
 6. 我的：字号、高对比、点读、朗读音色、吃药提醒、长期记忆、家人共享、家庭连接码、健康资料，以及服药/漏服、不适和用药变更记录。
 7. 家属端与后台：家属查看用药动态、提醒、回复、授权和多药对账，并在安全风险页查看主动风险趋势；后台管理账号、问题反馈、操作审计、安全质量与效果评估。`,
     "en-US": `The Zhiyao Youfang · Anxin Yaopan website includes:
-1. Today: check the next dose, confirm taken, remind later, mark not taken, record missed-dose reasons, view the daily schedule, search medicines, hear the daily medication summary, and read family messages and replies.
-2. Medications: add a medicine by photo or manually, edit its name, dose, time and reminder, update remaining supply, and view the original photo, details, recent safety checks, proactive risk trends and refill alerts.
+1. Today: check the next dose, confirm taken, remind later, mark not taken, record missed-dose reasons, view the daily schedule and seven-day adherence summary, record discomfort after taking medicine, search medicines, hear the daily medication summary, and read family messages and replies.
+2. Medications: add a medicine by photo or manually, edit its name, dose, time and reminder, update remaining supply, and view the original photo, details, proactive risk trends and refill alerts.
 3. Ask & Identify: text, voice, dialects, continuous voice, chat mode, photo identification, medicine lookup, Chinese herb lookup, voice page control and long-term memory.
 4. Drug and risk information: uses, side effects, contraindications, interactions, duplicate ingredients and herb-drug risks.
 5. Health and help: Health Profile, photographed medical-record recognition, visit summary, emergency medication card, emergency contacts and emergency help.
 6. Profile: text size, high contrast, tap-to-read, read-aloud voice, medication reminders, long-term memory, family sharing, connection code, Health Profile, and medication-taking, missed-dose, discomfort and medication-change records.
 7. Family and admin: family members view medication activity, alerts, replies, permissions and multi-drug review, and view proactive risk trends on the Safety and Risk page; administrators manage accounts, feedback, audit logs, safety quality and impact evaluation.`,
     "ko-KR": `지야오유팡·안심약반 웹사이트에는 다음 기능이 있습니다.
-1. 오늘: 다음 복약 확인, 복용 완료·나중에 알림·미복용 기록, 미복용 사유 기록, 하루 일정, 약 검색, 오늘 복약 듣기, 가족 메시지와 답장 확인.
-2. 복약: 사진 또는 직접 약 추가, 약 이름·용량·시간·알림 수정, 남은 약 업데이트, 원본 사진·약 상세·최근 안전 확인·선제 위험 추세·남은 약 알림 확인.
+1. 오늘: 다음 복약 확인, 복용 완료·나중에 알림·미복용 기록, 미복용 사유 기록, 하루 일정과 최근 7일 복약 현황, 복용 후 불편 기록, 약 검색, 오늘 복약 듣기, 가족 메시지와 답장 확인.
+2. 복약: 사진 또는 직접 약 추가, 약 이름·용량·시간·알림 수정, 남은 약 업데이트, 원본 사진·약 상세·선제 위험 추세·남은 약 알림 확인.
 3. 약 문의·식별: 문자, 음성, 방언, 연속 음성 대화, 대화 모드, 사진 약 인식, 약 조회, 중약재 조회, 음성 페이지 조작, 장기 기억.
 4. 약과 위험: 용법, 부작용, 금기, 상호작용, 중복 성분, 한약·양약 병용 위험 확인.
 5. 건강과 도움: 건강 정보, 병력·검사지 사진 인식, 진료 요약, 개인 복약 응급 카드, 긴급 연락처, 긴급 도움과 전화.
@@ -211,14 +211,14 @@ const COPY: Record<
 7. 가족·관리자: 가족은 복약 동향, 알림, 답장, 권한과 다약 대조를 확인하고 안전·위험 페이지에서 선제 위험 추세를 보며, 관리자는 계정, 의견, 감사 기록, 안전 품질과 효과 평가를 관리합니다.`
   },
   today: {
-    "zh-CN": "今日页面用来处理当天的吃药安排：查看下一次该吃什么，点“已经吃啦”“等会儿提醒”或“没有服用”，查看全天时间表和漏服原因，听今日用药，并查看家庭消息和家人回应。",
-    "en-US": "The Today page handles today's medication tasks: check the next dose, confirm taken, remind later or mark not taken, view the full schedule and missed-dose reasons, hear the daily medication summary, and read family messages and replies.",
-    "ko-KR": "오늘 페이지에서는 다음 복약을 확인하고 복용 완료, 나중에 알림, 미복용을 기록할 수 있습니다. 하루 일정과 미복용 사유, 오늘 복약 듣기, 가족 메시지와 답장을 확인할 수 있습니다."
+    "zh-CN": "今日页面用来处理当天的吃药安排：查看下一次该吃什么，点“已经吃啦”“等会儿提醒”或“没有服用”，查看全天时间表、近 7 天按时服药概况并记录服药后不舒服；详细记录在“我的”页查看。还能听今日用药，并查看家庭消息和家人回应。",
+    "en-US": "The Today page handles today's medication tasks: check the next dose, confirm taken, remind later or mark not taken, view the full schedule and seven-day adherence summary, and record discomfort after taking medicine. Detailed records remain on Profile. You can also hear the daily summary and read family messages and replies.",
+    "ko-KR": "오늘 페이지에서는 다음 복약을 확인하고 복용 완료, 나중에 알림, 미복용을 기록할 수 있습니다. 하루 일정과 최근 7일 복약 현황을 보고 복용 후 불편을 기록하며, 자세한 기록은 ‘내 정보’에서 확인합니다. 오늘 복약 듣기와 가족 메시지·답장 확인도 지원합니다."
   },
   medications: {
-    "zh-CN": "用药页面可以拍照或手动加药，管理正在吃、已停用和待核对的药。进入药品详情后可以修改剂量和时间、开关提醒、更新余量、查看拍照原图和服药记录，并重新做安全核查。页面还会显示最近安全核查、主动风险趋势和余药提醒。",
-    "en-US": "The Medications page lets you add medicine by photo or manually and manage active, stopped and pending-review medicines. Details let you edit dose and times, switch reminders on or off, update supply, view the original photo and dose history, and run a new safety check. The page also shows recent safety checks, proactive risk trends and refill alerts.",
-    "ko-KR": "복약 페이지에서는 사진이나 직접 입력으로 약을 추가하고 복용 중, 중단, 확인 대기 약을 관리합니다. 약 상세에서 용량과 시간을 수정하고 알림을 켜거나 끄며 남은 약을 업데이트하고 원본 사진과 복약 기록을 확인하며 안전 확인을 다시 실행할 수 있습니다. 페이지에는 최근 안전 확인, 선제 위험 추세와 남은 약 알림도 표시됩니다."
+    "zh-CN": "用药页面可以拍照或手动加药，管理正在吃、已停用和待核对的药。进入药品详情后可以修改剂量和时间、开关提醒、更新余量、查看拍照原图和服药记录，并重新做安全核查。页面还会显示主动风险趋势和余药提醒。",
+    "en-US": "The Medications page lets you add medicine by photo or manually and manage active, stopped and pending-review medicines. Details let you edit dose and times, switch reminders on or off, update supply, view the original photo and dose history, and run a new safety check. The page also shows proactive risk trends and refill alerts.",
+    "ko-KR": "복약 페이지에서는 사진이나 직접 입력으로 약을 추가하고 복용 중, 중단, 확인 대기 약을 관리합니다. 약 상세에서 용량과 시간을 수정하고 알림을 켜거나 끄며 남은 약을 업데이트하고 원본 사진과 복약 기록을 확인하며 안전 확인을 다시 실행할 수 있습니다. 페이지에는 선제 위험 추세와 남은 약 알림도 표시됩니다."
   },
   chat: {
     "zh-CN": "问药识药页面可以打字、按住独立麦克风说话；旁边的单个按钮可在“转文字/不转文字”之间切换，当前方言在页面顶部查看和切换，也可以在对话中说“切换到四川话”或“用普通话回答”。开始语音时会显示当前方式提示，切换方式后会朗读确认。页面还能拍照识药、查询药品和中药材、回答用法、副作用和能否一起用；输入框下方有连续语音对话和聊天模式；左侧能新建、改名、移动、分组和删除对话。还能让我调设置、打开页面、拍照加药、打开求助并使用长期记忆。",

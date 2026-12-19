@@ -942,6 +942,16 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   margin-bottom: 0;
 }
 
+.today-function-stack {
+  display: grid;
+  gap: var(--space-section);
+}
+
+.today-function-stack > .adherence-card,
+.today-function-stack > .discomfort-record-card {
+  margin-top: 0;
+}
+
 .adherence-card,
 .supply-alert-card {
   margin-top: 18px;
