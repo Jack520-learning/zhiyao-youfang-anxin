@@ -42,10 +42,6 @@ import {
 } from "../lib/longTermMemory";
 import { healthProfileSignature } from "../lib/healthProfileContext";
 import {
-  isInactiveMedicationReference,
-  textMentionsInactiveMedication
-} from "../lib/medicationContext";
-import {
   preserveLocalConversationImages,
   preserveLocalDraftImage
 } from "../lib/cloudSnapshot";
@@ -1669,118 +1665,11 @@ export const useAppStore = create<AppStore>()(
       deleteMedication: (id) =>
         setState((state) => {
           const medication = state.medications.find((item) => item.id === id);
-          const removedReferences = medication
-            ? [
-                medication.name,
-                medication.genericName,
-                ...medication.ingredients
-              ].filter(Boolean)
-            : [];
-          const conversations = removedReferences.length
-            ? state.conversations.map((conversation) => {
-                const draftName =
-                  conversation.medicineContext?.name || "";
-                const draftIsDeleted =
-                  Boolean(draftName) &&
-                  isInactiveMedicationReference(
-                    draftName,
-                    removedReferences
-                  );
-                const topic = conversation.topicState;
-                const filteredMedicineNames =
-                  topic?.medicineNames.filter(
-                    (name) =>
-                      !isInactiveMedicationReference(
-                        name,
-                        removedReferences
-                      )
-                  ) || [];
-                const topicNeedsCleanup =
-                  Boolean(topic) &&
-                  (filteredMedicineNames.length !==
-                    (topic?.medicineNames.length || 0) ||
-                    textMentionsInactiveMedication(
-                      topic?.lastAssistantConclusion || "",
-                      removedReferences
-                    ) ||
-                    textMentionsInactiveMedication(
-                      topic?.lastUserQuestion || "",
-                      removedReferences
-                    ));
-                return {
-                  ...conversation,
-                  messages: conversation.messages.map(
-                    (message) => {
-                      const riskCheck =
-                        message.riskCheck;
-                      const staleRisk =
-                        Boolean(riskCheck) &&
-                        (riskCheck!.involvedMedicationIds.includes(
-                          id
-                        ) ||
-                          riskCheck!.medicationSnapshot.some(
-                            (name) =>
-                              isInactiveMedicationReference(
-                                name,
-                                removedReferences
-                              )
-                          ) ||
-                          textMentionsInactiveMedication(
-                            `${riskCheck!.title} ${riskCheck!.summary} ${riskCheck!.nextStep}`,
-                            removedReferences
-                          ));
-                      return staleRisk
-                        ? {
-                            ...message,
-                            riskCheck: undefined
-                          }
-                        : message;
-                    }
-                  ),
-                  ...(draftIsDeleted
-                    ? { medicineContext: undefined }
-                    : {}),
-                  ...(topicNeedsCleanup && topic
-                    ? {
-                        topicState: {
-                          ...topic,
-                          medicineNames:
-                            filteredMedicineNames,
-                          lastUserQuestion:
-                            textMentionsInactiveMedication(
-                              topic.lastUserQuestion,
-                              removedReferences
-                            )
-                              ? ""
-                              : topic.lastUserQuestion,
-                          lastAssistantConclusion:
-                            textMentionsInactiveMedication(
-                              topic.lastAssistantConclusion,
-                              removedReferences
-                            )
-                              ? ""
-                              : topic.lastAssistantConclusion
-                        }
-                      }
-                    : {})
-                };
-              })
-            : state.conversations;
-          const intakeDraft =
-            state.intakeDraft?.name &&
-            isInactiveMedicationReference(
-              state.intakeDraft.name,
-              removedReferences
-            )
-              ? undefined
-              : state.intakeDraft;
           return {
             medications: state.medications.filter((item) => item.id !== id),
             doseEvents: state.doseEvents.filter(
               (dose) => dose.medicationId !== id
             ),
-            conversations,
-            intakeDraft,
             riskChecks: state.riskChecks.filter(
               (riskCheck) => !riskCheck.involvedMedicationIds.includes(id)
             ),

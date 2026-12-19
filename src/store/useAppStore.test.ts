@@ -241,6 +241,13 @@ describe("real-time health profile synchronization", () => {
         .conversations.find((item) => item.id === conversationId)
         ?.healthProfileSignature
     ).toBe(firstSignature);
+    const conversationBeforeProfileUpdate = structuredClone(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (item) => item.id === conversationId
+        )
+    );
 
     useAppStore.getState().updateProfile({
       kidneyFunction: "severe",
@@ -256,6 +263,13 @@ describe("real-time health profile synchronization", () => {
         .conversations.find((item) => item.id === conversationId)
         ?.healthProfileSignature
     ).toBe(firstSignature);
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find(
+          (item) => item.id === conversationId
+        )
+    ).toEqual(conversationBeforeProfileUpdate);
 
     useAppStore.getState().replaceChatMessage(
       "profile-signature-answer",
@@ -276,8 +290,8 @@ describe("real-time health profile synchronization", () => {
   });
 });
 
-describe("deleting a medicine cleans conversation context", () => {
-  it("removes the deleted medicine from draft, topic and embedded risk data", () => {
+describe("deleting a medicine preserves earlier conversations", () => {
+  it("keeps previous messages and topic data unchanged", () => {
     const initial = createInitialState({
       role: "elder",
       familyCode: "DEL88"
@@ -376,22 +390,20 @@ describe("deleting a medicine cleans conversation context", () => {
         }
       ]
     });
+    const previousConversation = structuredClone(
+      useAppStore.getState().conversations[0]
+    );
+    const previousDraft = structuredClone(
+      useAppStore.getState().intakeDraft
+    );
 
     useAppStore.getState().deleteMedication(medication.id);
     const state = useAppStore.getState();
-    const conversation = state.conversations[0];
-    expect(conversation.medicineContext).toBeUndefined();
-    expect(conversation.topicState?.medicineNames).toEqual([
-      "氨氯地平片"
-    ]);
-    expect(conversation.topicState?.lastUserQuestion).toBe("");
-    expect(
-      conversation.topicState?.lastAssistantConclusion
-    ).toBe("");
-    expect(
-      conversation.messages[0]?.riskCheck
-    ).toBeUndefined();
-    expect(state.intakeDraft).toBeUndefined();
+    expect(state.conversations[0]).toEqual(
+      previousConversation
+    );
+    expect(state.intakeDraft).toEqual(previousDraft);
+    expect(state.medications).toEqual([]);
     expect(state.riskChecks).toEqual([]);
   });
 });
