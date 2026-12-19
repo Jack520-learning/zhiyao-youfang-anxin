@@ -118,6 +118,46 @@ export function healthProfileSummaryText(
     .join("；");
 }
 
+function normalizedProfileTerms(values: string[] | undefined): string[] {
+  return Array.from(
+    new Set(
+      (values || [])
+        .map((value) => String(value || "").trim())
+        .filter(Boolean)
+    )
+  ).sort((left, right) => left.localeCompare(right, "zh-CN"));
+}
+
+/**
+ * 只包含会影响用药判断的健康字段；称呼、时区和朗读设置变化不会触发
+ * 对话或风险数据刷新。
+ */
+export function healthProfileSignature(
+  profile: Partial<ElderProfile> | undefined | null
+): string {
+  if (!profile) return "";
+  return JSON.stringify({
+    age: Number(profile.age) || 0,
+    conditions: normalizedProfileTerms(profile.conditions),
+    allergies: normalizedProfileTerms(profile.allergies),
+    sex: profile.sex || "unknown",
+    heightCm: Number(profile.heightCm) || 0,
+    weightKg: Number(profile.weightKg) || 0,
+    kidneyFunction: profile.kidneyFunction || "unknown",
+    liverFunction: profile.liverFunction || "unknown",
+    swallowingDifficulty:
+      typeof profile.swallowingDifficulty === "boolean"
+        ? profile.swallowingDifficulty
+        : null,
+    alcoholUse: profile.alcoholUse || "unknown",
+    medicalRecordSummary: String(
+      profile.medicalRecordSummary || ""
+    )
+      .trim()
+      .slice(0, 2000)
+  });
+}
+
 type HealthProfileCautionKey =
   | "kidney"
   | "liver"

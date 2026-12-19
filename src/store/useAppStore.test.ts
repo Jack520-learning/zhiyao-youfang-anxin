@@ -3,6 +3,7 @@ import { createInitialState } from "../data/seed";
 import type { ServerAccount } from "../lib/accountApi";
 import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
 import { createBlankWorkspace } from "../lib/workspaces";
+import { healthProfileSignature } from "../lib/healthProfileContext";
 import type { LocalAccount } from "../types";
 import { useAppStore } from "./useAppStore";
 
@@ -198,6 +199,76 @@ describe("real-time health profile synchronization", () => {
     expect(useAppStore.getState().profile.updatedAt).toBe(
       snapshot.profile.updatedAt
     );
+  });
+
+  it("updates conversation profile signatures only with completed answers", () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "SIGN88"
+    });
+    useAppStore.setState({ ...initial, hydrated: true });
+    const firstSignature = healthProfileSignature(
+      useAppStore.getState().profile
+    );
+    useAppStore.getState().addChatMessage({
+      id: "profile-signature-user",
+      role: "user",
+      content: "这个药怎么吃",
+      createdAt: "2026-12-19T08:00:00.000Z"
+    });
+    const conversationId =
+      useAppStore.getState().activeConversationId;
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find((item) => item.id === conversationId)
+        ?.healthProfileSignature
+    ).toBeUndefined();
+
+    useAppStore.getState().addChatMessage({
+      id: "profile-signature-answer",
+      role: "assistant",
+      content: "请按处方服用。",
+      createdAt: "2026-12-19T08:01:00.000Z"
+    });
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find((item) => item.id === conversationId)
+        ?.healthProfileSignature
+    ).toBe(firstSignature);
+
+    useAppStore.getState().updateProfile({
+      kidneyFunction: "severe",
+      swallowingDifficulty: true
+    });
+    const nextSignature = healthProfileSignature(
+      useAppStore.getState().profile
+    );
+    expect(nextSignature).not.toBe(firstSignature);
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find((item) => item.id === conversationId)
+        ?.healthProfileSignature
+    ).toBe(firstSignature);
+
+    useAppStore.getState().replaceChatMessage(
+      "profile-signature-answer",
+      {
+        id: "profile-signature-answer",
+        role: "assistant",
+        content: "肾功能异常时，请重新核对当前用药。",
+        createdAt: "2026-12-19T08:02:00.000Z"
+      },
+      conversationId
+    );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.find((item) => item.id === conversationId)
+        ?.healthProfileSignature
+    ).toBe(nextSignature);
   });
 });
 

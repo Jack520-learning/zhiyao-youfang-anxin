@@ -1,5 +1,6 @@
 import type {
   DoseEvent,
+  ElderProfile,
   FamilyAlert,
   Medication,
   RiskCheck
@@ -26,6 +27,7 @@ interface ProactiveRiskInput {
   doseEvents: DoseEvent[];
   riskChecks: RiskCheck[];
   familyAlerts: FamilyAlert[];
+  profile?: Partial<ElderProfile>;
   now?: Date;
 }
 
@@ -43,6 +45,7 @@ export function buildProactiveRiskInsights({
   doseEvents,
   riskChecks,
   familyAlerts,
+  profile,
   now = new Date()
 }: ProactiveRiskInput): ProactiveRiskInsight[] {
   const activeMedications = medications.filter(
@@ -65,6 +68,101 @@ export function buildProactiveRiskInsights({
   const adherenceRate = actionable
     ? Math.round((taken / actionable) * 100)
     : null;
+
+  const kidney = profile?.kidneyFunction;
+  if (
+    activeMedications.length &&
+    (kidney === "mild" ||
+      kidney === "moderate" ||
+      kidney === "severe" ||
+      kidney === "dialysis")
+  ) {
+    const severe =
+      kidney === "severe" || kidney === "dialysis";
+    insights.push({
+      id: `profile-kidney-${kidney}`,
+      level: severe ? "high" : "medium",
+      title: tr("肾功能异常：当前用药需要重新核对"),
+      detail: tr(
+        "最新健康资料显示肾功能{status}，部分药物可能需要减量或避免使用。",
+        {
+          status: tr(
+            kidney === "mild"
+              ? "轻度异常"
+              : kidney === "moderate"
+                ? "中度异常"
+                : kidney === "dialysis"
+                  ? "透析中"
+                  : "重度异常"
+          )
+        }
+      ),
+      action: tr(
+        "请携当前全部药物让医生或药师结合最新检查结果核对，不要自行改量、停药或加药。"
+      )
+    });
+  }
+
+  if (
+    activeMedications.length &&
+    profile?.liverFunction === "impaired"
+  ) {
+    insights.push({
+      id: "profile-liver-impaired",
+      level: "medium",
+      title: tr("肝功能异常：部分药物代谢会受影响"),
+      detail: tr(
+        "最新健康资料显示肝功能异常，当前用药需要重新核对代谢和剂量风险。"
+      ),
+      action: tr(
+        "请让医生或药师核对当前药物和肝功能结果，先不要自行加量或停药。"
+      )
+    });
+  }
+
+  const solidMedication = activeMedications.find((medication) =>
+    /片|胶囊|颗粒|丸|散/.test(
+      `${medication.name}${medication.dosage}`
+    )
+  );
+  if (profile?.swallowingDifficulty === true && solidMedication) {
+    insights.push({
+      id: "profile-swallowing-difficulty",
+      level: "medium",
+      title: tr("有吞咽困难：口服药剂型需要核对"),
+      detail: tr(
+        "当前正在使用片剂、胶囊或颗粒剂，吞咽困难时可能需要调整剂型。"
+      ),
+      action: tr(
+        "不要自行掰开、压碎或嚼碎缓释片、控释片和肠溶片，请先让医生或药师确认合适剂型。"
+      )
+    });
+  }
+
+  if (
+    activeMedications.length &&
+    (profile?.alcoholUse === "occasional" ||
+      profile?.alcoholUse === "regular")
+  ) {
+    const regular = profile.alcoholUse === "regular";
+    insights.push({
+      id: "profile-alcohol-use",
+      level: regular ? "high" : "medium",
+      title: tr("有饮酒习惯：需要核对药物与酒精风险"),
+      detail: tr(
+        "最新健康资料显示{alcohol}，当前正在使用{count}种药物。",
+        {
+          alcohol: tr(
+            regular ? "经常饮酒" : "偶尔饮酒"
+          ),
+          count: activeMedications.length
+        }
+      ),
+      action: tr(
+        "服药期间尽量不饮酒，尤其使用头孢、镇静催眠药、降糖药或抗凝药时，请先让医生或药师核对。"
+      )
+    });
+  }
 
   if (missed >= 2) {
     insights.push({

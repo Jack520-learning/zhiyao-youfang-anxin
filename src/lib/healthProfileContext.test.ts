@@ -5,6 +5,7 @@ import {
   buildHealthProfileAnswer,
   healthProfileCautions,
   healthProfileEntries,
+  healthProfileSignature,
   healthProfileSummaryText,
   isHealthProfileQuery
 } from "./healthProfileContext";
@@ -62,6 +63,30 @@ describe("health profile context", () => {
     expect(summary).toContain("饮酒情况：偶尔饮酒");
     expect(summary).toContain("高血压");
     expect(summary).toContain("猫毛");
+  });
+
+  it("changes the health signature only for medication-relevant fields", () => {
+    const original = healthProfileSignature(baseProfile);
+    expect(
+      healthProfileSignature({
+        ...baseProfile,
+        name: "另一个称呼",
+        timeZone: "UTC",
+        voiceEnabled: false
+      })
+    ).toBe(original);
+    expect(
+      healthProfileSignature({
+        ...baseProfile,
+        kidneyFunction: "moderate"
+      })
+    ).not.toBe(original);
+    expect(
+      healthProfileSignature({
+        ...baseProfile,
+        medicalRecordSummary: "近期新增出院记录"
+      })
+    ).not.toBe(original);
   });
 
   it("turns abnormal health fields into safety cautions", () => {

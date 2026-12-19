@@ -133,6 +133,7 @@ export interface Conversation {
   messages: ChatMessage[];
   medicineContext?: IntakeDraft;
   topicState?: ConversationTopicState;
+  healthProfileSignature?: string;
   groupId?: string;
   position?: number;
 }

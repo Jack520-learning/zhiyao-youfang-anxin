@@ -12,11 +12,13 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
   const doseEvents = useAppStore((state) => state.doseEvents);
   const riskChecks = useAppStore((state) => state.riskChecks);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const profile = useAppStore((state) => state.profile);
   const insights = buildProactiveRiskInsights({
     medications,
     doseEvents,
     riskChecks,
-    familyAlerts
+    familyAlerts,
+    profile
   });
   const visible = insights.slice(0, limit);
 

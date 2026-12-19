@@ -1,4 +1,10 @@
-import type { AssistantResponse, RiskCheck } from "../types";
+import type {
+  AlcoholUseStatus,
+  AssistantResponse,
+  KidneyFunctionStatus,
+  LiverFunctionStatus,
+  RiskCheck
+} from "../types";
 import { nowIso } from "./time";
 import {
   analyzeUnavailableQuestion,
@@ -10,6 +16,11 @@ import {
   buildSafetyModeAnswer,
   type AnswerMode
 } from "./assistantAnswer";
+import {
+  ALCOHOL_LABELS,
+  KIDNEY_LABELS,
+  LIVER_LABELS
+} from "./healthProfileContext";
 
 export interface PublicKnowledgeSource {
   title: string;
@@ -51,6 +62,14 @@ export async function lookupPublicKnowledge(
     conditions?: string[];
     allergies?: string[];
     medicationNames?: string[];
+    sex?: string;
+    heightCm?: number;
+    weightKg?: number;
+    kidneyFunction?: KidneyFunctionStatus;
+    liverFunction?: LiverFunctionStatus;
+    swallowingDifficulty?: boolean;
+    alcoholUse?: AlcoholUseStatus;
+    medicalRecordSummary?: string;
   }
 ): Promise<PublicKnowledgeResult> {
   const response = await fetch("/api/knowledge/query", {
@@ -69,6 +88,14 @@ export function buildPublicKnowledgeResponse(
     conditions?: string[];
     allergies?: string[];
     medicationNames?: string[];
+    sex?: string;
+    heightCm?: number;
+    weightKg?: number;
+    kidneyFunction?: KidneyFunctionStatus;
+    liverFunction?: LiverFunctionStatus;
+    swallowingDifficulty?: boolean;
+    alcoholUse?: AlcoholUseStatus;
+    medicalRecordSummary?: string;
     answerMode?: AnswerMode;
   }
 ): AssistantResponse {
@@ -144,6 +171,22 @@ export function buildPublicKnowledgeResponse(
     context?.age ? `${context.age}岁` : "",
     ...(context?.conditions || []),
     ...(context?.allergies || []).map((item) => `过敏：${item}`),
+    ...(context?.kidneyFunction &&
+    context.kidneyFunction !== "unknown" &&
+    context.kidneyFunction !== "normal"
+      ? [`肾功能${KIDNEY_LABELS[context.kidneyFunction]}`]
+      : []),
+    ...(context?.liverFunction === "impaired"
+      ? [`肝功能${LIVER_LABELS[context.liverFunction]}`]
+      : []),
+    ...(context?.swallowingDifficulty === true
+      ? ["吞咽困难"]
+      : []),
+    ...(context?.alcoholUse &&
+    context.alcoholUse !== "unknown" &&
+    context.alcoholUse !== "none"
+      ? [ALCOHOL_LABELS[context.alcoholUse]]
+      : []),
     ...(context?.medicationNames || []).slice(0, 8).map((item) => `正在用药：${item}`)
   ].filter(Boolean);
   const profileLine = profileFactors.length

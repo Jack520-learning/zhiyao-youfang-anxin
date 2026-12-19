@@ -125,4 +125,36 @@ describe("dynamic public knowledge", () => {
     );
     expect(detailed.message).toContain("https://example.org");
   });
+
+  it("refreshes public knowledge wording from structured health details", () => {
+    const response = buildPublicKnowledgeResponse(
+      {
+        found: true,
+        query: "测试问题",
+        title: "已补充的公开资料",
+        summary: "这是基于公开资料整理的说明。",
+        plainText: "补充说明内容。",
+        nextStep: "如有不适请咨询医生或药师。",
+        sources: [
+          { title: "公开来源", url: "https://example.org" }
+        ],
+        fetchedAt: "2026-11-16T00:00:00.000Z",
+        cached: false
+      },
+      {
+        age: 76,
+        conditions: ["高血压"],
+        allergies: ["青霉素"],
+        kidneyFunction: "severe",
+        liverFunction: "impaired",
+        swallowingDifficulty: true,
+        alcoholUse: "occasional",
+        answerMode: "safety"
+      }
+    );
+    expect(response.message).toContain("肾功能重度异常");
+    expect(response.message).toContain("肝功能存在异常");
+    expect(response.message).toContain("吞咽困难");
+    expect(response.message).toContain("偶尔饮酒");
+  });
 });

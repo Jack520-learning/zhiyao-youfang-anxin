@@ -136,6 +136,7 @@ import {
 import {
   applyHealthProfileContext,
   buildHealthProfileAnswer,
+  healthProfileSignature,
   isHealthProfileQuery
 } from "../lib/healthProfileContext";
 import {
@@ -2904,20 +2905,37 @@ export function ChatPage() {
           regenerateMessageId!
         )
       : null;
-    const previousMessages = isRegeneration
+    const currentProfileSignature =
+      healthProfileSignature(profile);
+    const profileChangedSinceConversation =
+      Boolean(
+        currentConversation?.healthProfileSignature &&
+          currentConversation.healthProfileSignature !==
+            currentProfileSignature
+      );
+    const rawPreviousMessages = isRegeneration
       ? regeneration?.historyMessages ?? []
       : (currentConversation?.messages ?? []).filter(
           (message) => message.id !== userMessage.id
         );
-    const historyMessages = previousMessages;
+    const previousMessages = rawPreviousMessages;
+    const historyMessages =
+      profileChangedSinceConversation
+        ? []
+        : previousMessages;
     const previousUserMessage = [...previousMessages]
       .reverse()
       .find((message) => message.role === "user");
     const previousAssistantMessage = [...previousMessages]
       .reverse()
       .find((message) => message.role === "assistant");
-    const recentMemoryMessages = previousMessages
-      .slice(-8)
+    const recentMemoryMessages = (
+      profileChangedSinceConversation
+        ? previousMessages
+            .filter((message) => message.role === "user")
+            .slice(-1)
+        : previousMessages.slice(-8)
+    )
       .map((message) => ({
         role: message.role,
         content:
@@ -2937,7 +2955,14 @@ export function ChatPage() {
       currentMedicationNames: activeMedications.map(
         (medication) => medication.name
       ),
-      topicState: currentConversation?.topicState,
+      topicState: currentConversation?.topicState
+        ? profileChangedSinceConversation
+          ? {
+              ...currentConversation.topicState,
+              lastAssistantConclusion: ""
+            }
+          : currentConversation.topicState
+        : undefined,
       recentMessages: recentMemoryMessages
     });
     const effectiveSubject = {
@@ -3214,24 +3239,32 @@ export function ChatPage() {
     if (isKnowledgeGap(localResponse)) {
       setThinkingLabel("正在检索可追溯的公开资料并更新知识库…");
       try {
-        const publicKnowledge = await lookupPublicKnowledge(
-          contextualQuestion,
-          {
-            age: safetyProfile.age,
-            conditions: safetyProfile.conditions,
-            allergies: safetyProfile.allergies,
-            medicationNames: safetyMedications.map(
-              (medication) => medication.name
-            )
-          }
-        );
-        localResponse = buildPublicKnowledgeResponse(publicKnowledge, {
+        const publicProfileContext = {
           age: safetyProfile.age,
           conditions: safetyProfile.conditions,
           allergies: safetyProfile.allergies,
           medicationNames: safetyMedications.map(
             (medication) => medication.name
           ),
+          sex: safetyProfile.sex,
+          heightCm: safetyProfile.heightCm,
+          weightKg: safetyProfile.weightKg,
+          kidneyFunction:
+            safetyProfile.kidneyFunction,
+          liverFunction:
+            safetyProfile.liverFunction,
+          swallowingDifficulty:
+            safetyProfile.swallowingDifficulty,
+          alcoholUse: safetyProfile.alcoholUse,
+          medicalRecordSummary:
+            safetyProfile.medicalRecordSummary
+        };
+        const publicKnowledge = await lookupPublicKnowledge(
+          contextualQuestion,
+          publicProfileContext
+        );
+        localResponse = buildPublicKnowledgeResponse(publicKnowledge, {
+          ...publicProfileContext,
           answerMode: effectiveAnswerMode
         });
       } catch {
@@ -5951,6 +5984,26 @@ export function ChatPage() {
     history: messages,
     locale: activeLocale
   });
+  const latestProfileSensitiveAssistant = [
+    ...messages
+  ]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" &&
+        !message.pending &&
+        (message.followUpContext === "medicine" ||
+          Boolean(message.riskCheck))
+    );
+  const showProfileRefreshNotice = Boolean(
+    view === "conversation" &&
+      !sending &&
+      activeConversation?.healthProfileSignature &&
+      activeConversation.healthProfileSignature !==
+        healthProfileSignature(profile) &&
+      activeConversation.topicState?.subject !== "other" &&
+      latestProfileSensitiveAssistant
+  );
   const groupToDeleteConversationCount = groupToDelete
     ? conversations.filter(
         (conversation) =>
@@ -6751,6 +6804,35 @@ export function ChatPage() {
                 ref={messagesRef}
                 onScroll={updateScrollAvailability}
               >
+                {showProfileRefreshNotice ? (
+                  <div
+                    className="notice chat-profile-refresh"
+                    role="status"
+                  >
+                    <ShieldCheck
+                      size={19}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {tr(
+                        "健康资料已更新，后续回答会按最新资料核对。"
+                      )}{" "}
+                      {latestProfileSensitiveAssistant ? (
+                        <button
+                          type="button"
+                          className="text-link"
+                          onClick={() =>
+                            regenerateMessage(
+                              latestProfileSensitiveAssistant.id
+                            )
+                          }
+                        >
+                          {tr("重新核对上一问")}
+                        </button>
+                      ) : null}
+                    </span>
+                  </div>
+                ) : null}
                 {messages.map(renderMessage)}
                 {photoBusy ? (
                   <article className="message assistant">

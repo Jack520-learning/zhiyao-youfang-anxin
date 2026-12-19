@@ -3031,11 +3031,12 @@ function buildProfileContext(profile) {
 
 function profileInstructionFor(profileContext) {
   if (!profileContext.summary) {
-    return "老人尚未填写健康资料：不得假设其性别、年龄、体重、肝肾功能、吞咽情况、饮酒、慢病或过敏情况；涉及这些条件时明确说明资料未填写，并建议补充或咨询医生、药师。";
+    return "老人当前没有有效健康资料：不得假设其性别、年龄、体重、肝肾功能、吞咽情况、饮酒、慢病或过敏情况；历史对话中出现过的旧健康资料已经失效，不得继续沿用。涉及这些条件时明确说明资料未填写，并建议补充或咨询医生、药师。";
   }
   return [
     `老人已填写的完整健康资料如下（未列出的字段表示未填写，不得假设）：${profileContext.summary}。`,
     "这些资料作为回答背景使用，不要逐项复述，更不要在回答末尾机械罗列性别、年龄、身高、体重和全部异常字段。只把与当前问题真正相关的健康因素自然带进句子；严禁使用“您的健康资料记录……”“这次也参考了您健康资料里填写的……”等播报口吻。",
+    "这份资料是当前唯一有效的健康依据。若对话历史中出现与它不一致的年龄、性别、身高体重、慢病、过敏、肾功能、肝功能、吞咽、饮酒或病历摘要，必须以当前资料为准，不得沿用历史中的旧资料。",
     "如果当前问题确实涉及肾功能异常、肝功能异常、吞咽困难或饮酒，就用日常说话的方式说明相应用药注意，并建议咨询医生或药师；不得自行给出停药、换药或调整剂量的具体方案，也不得编造未填写的健康信息。"
   ].join("\n");
 }
@@ -3850,14 +3851,74 @@ async function lookupPublicKnowledge(query, rawProfile = {}) {
           .filter((item) => typeof item === "string")
           .slice(0, 20)
           .map((item) => item.slice(0, 80))
-      : []
+      : [],
+    sex: ["male", "female", "unknown"].includes(
+      String(rawProfile.sex || "")
+    )
+      ? String(rawProfile.sex)
+      : "unknown",
+    heightCm: Math.max(
+      0,
+      Math.min(250, Number(rawProfile.heightCm) || 0)
+    ),
+    weightKg: Math.max(
+      0,
+      Math.min(300, Number(rawProfile.weightKg) || 0)
+    ),
+    kidneyFunction: [
+      "unknown",
+      "normal",
+      "mild",
+      "moderate",
+      "severe",
+      "dialysis"
+    ].includes(String(rawProfile.kidneyFunction || ""))
+      ? String(rawProfile.kidneyFunction)
+      : "unknown",
+    liverFunction: [
+      "unknown",
+      "normal",
+      "impaired"
+    ].includes(String(rawProfile.liverFunction || ""))
+      ? String(rawProfile.liverFunction)
+      : "unknown",
+    swallowingDifficulty:
+      typeof rawProfile.swallowingDifficulty === "boolean"
+        ? rawProfile.swallowingDifficulty
+        : null,
+    alcoholUse: [
+      "unknown",
+      "none",
+      "occasional",
+      "regular"
+    ].includes(String(rawProfile.alcoholUse || ""))
+      ? String(rawProfile.alcoholUse)
+      : "unknown",
+    medicalRecordSummary:
+      typeof rawProfile.medicalRecordSummary === "string"
+        ? rawProfile.medicalRecordSummary
+            .trim()
+            .slice(0, 1000)
+        : ""
   };
   const baseQueryKey = normalizeKnowledgeQuery(query);
   const profileKey = [
     profile.age,
     ...profile.conditions,
     ...profile.allergies,
-    ...profile.medicationNames
+    ...profile.medicationNames,
+    profile.sex,
+    profile.heightCm,
+    profile.weightKg,
+    profile.kidneyFunction,
+    profile.liverFunction,
+    profile.swallowingDifficulty === true
+      ? "swallowing-difficulty"
+      : profile.swallowingDifficulty === false
+        ? "swallowing-normal"
+        : "swallowing-unknown",
+    profile.alcoholUse,
+    profile.medicalRecordSummary
   ]
     .map(normalizeKnowledgeQuery)
     .join("|");
@@ -3885,6 +3946,14 @@ async function lookupPublicKnowledge(query, rawProfile = {}) {
     `慢性病：${profile.conditions.join("、") || "未填写"}`,
     `过敏史：${profile.allergies.join("、") || "未填写"}`,
     `当前药物：${profile.medicationNames.join("、") || "未填写"}`,
+    `性别：${profile.sex === "male" ? "男" : profile.sex === "female" ? "女" : "未填写"}`,
+    `身高：${profile.heightCm || "未填写"}`,
+    `体重：${profile.weightKg || "未填写"}`,
+    `肾功能：${profile.kidneyFunction}`,
+    `肝功能：${profile.liverFunction}`,
+    `吞咽困难：${profile.swallowingDifficulty === true ? "有" : profile.swallowingDifficulty === false ? "无" : "未填写"}`,
+    `饮酒情况：${profile.alcoholUse}`,
+    `病历摘要：${profile.medicalRecordSummary || "未填写"}`,
     `用户问题：${String(query || "").slice(0, 800)}`
   ].join("\n");
   const makeRequest = (enableSearch) =>

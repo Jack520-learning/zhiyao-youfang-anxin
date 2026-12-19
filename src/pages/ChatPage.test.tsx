@@ -17,6 +17,7 @@ import {
 import { createInitialState } from "../data/seed";
 import type { Medication } from "../types";
 import * as speechModule from "../lib/speech";
+import { healthProfileSignature } from "../lib/healthProfileContext";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -2071,6 +2072,76 @@ describe("ChatPage guided page commands", () => {
     expect(last).toContain("饮酒情况偶尔饮酒");
     expect(last).toContain("高血压");
     expect(last).toContain("猫毛");
+    await act(async () => root.unmount());
+  });
+
+  it("shows a conversation refresh notice only when health data changes", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "PROF77"
+    });
+    const createdAt = "2026-12-19T08:00:00.000Z";
+    const conversation = {
+      id: "profile-refresh-chat",
+      title: "阿司匹林怎么吃",
+      createdAt,
+      updatedAt: createdAt,
+      groupId: initial.conversationGroups[0]?.id,
+      healthProfileSignature: healthProfileSignature(
+        initial.profile
+      ),
+      messages: [
+        {
+          id: "profile-user",
+          role: "user" as const,
+          content: "阿司匹林怎么吃",
+          createdAt
+        },
+        {
+          id: "profile-assistant",
+          role: "assistant" as const,
+          content: "请按处方或说明书服用。",
+          createdAt,
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    expect(
+      document.querySelector(".chat-profile-refresh")
+    ).toBeNull();
+
+    await act(async () => {
+      useAppStore.getState().updateProfile({ name: "新称呼" });
+    });
+    expect(
+      document.querySelector(".chat-profile-refresh")
+    ).toBeNull();
+
+    await act(async () => {
+      useAppStore.getState().updateProfile({
+        kidneyFunction: "severe"
+      });
+    });
+    expect(
+      document.querySelector(".chat-profile-refresh")?.textContent
+    ).toContain("健康资料已更新");
+    expect(
+      document.querySelector(".chat-profile-refresh")?.textContent
+    ).toContain("重新核对上一问");
     await act(async () => root.unmount());
   });
 

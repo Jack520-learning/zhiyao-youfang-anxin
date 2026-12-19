@@ -3722,7 +3722,26 @@ Object.assign(translations, {
   "连续语音对话已开启，请直接说话；停顿约 3 秒后会自动发送。": { en: "Continuous voice chat is on. Speak directly; after about 3 seconds of silence it sends automatically.", ko: "연속 음성 대화가 켜졌습니다. 바로 말하세요. 약 3초 멈추면 자동 전송됩니다." },
   "正在识别刚才的话，请稍候…": { en: "Recognizing what you just said…", ko: "방금 말씀을 인식하는 중…" },
   "正在聆听，说完停顿约 3 秒会自动发送。": { en: "Listening. Pause for about 3 seconds after speaking to send.", ko: "듣는 중입니다. 말한 뒤 약 3초 멈추면 전송됩니다." },
-  "连续语音对话已开启，回答朗读结束后会自动继续聆听。": { en: "Continuous voice chat is on. Listening resumes after the answer finishes reading.", ko: "연속 음성 대화가 켜져 있습니다. 답변 낭독이 끝나면 다시 듣습니다." }
+  "连续语音对话已开启，回答朗读结束后会自动继续聆听。": { en: "Continuous voice chat is on. Listening resumes after the answer finishes reading.", ko: "연속 음성 대화가 켜져 있습니다. 답변 낭독이 끝나면 다시 듣습니다." },
+  "肾功能异常：当前用药需要重新核对": { en: "Kidney function is abnormal: review current medicines", ko: "신장 기능 이상: 현재 복용약을 다시 확인해야 합니다" },
+  "最新健康资料显示肾功能{status}，部分药物可能需要减量或避免使用。": { en: "The latest health data shows {status} kidney function. Some medicines may need a lower dose or should be avoided.", ko: "최신 건강 정보상 신장 기능은 {status}입니다. 일부 약은 감량하거나 피해야 할 수 있습니다." },
+  "透析中": { en: "on dialysis", ko: "투석 중" },
+  "请携当前全部药物让医生或药师结合最新检查结果核对，不要自行改量、停药或加药。": { en: "Bring all current medicines to a doctor or pharmacist for review against the latest test results; do not change, stop, or add medicines on your own.", ko: "현재 복용 중인 모든 약을 가지고 의사나 약사에게 최신 검사 결과와 함께 확인받고, 임의로 용량을 바꾸거나 중단·추가하지 마세요." },
+  "肝功能异常：部分药物代谢会受影响": { en: "Liver function is abnormal: some medicines are metabolized differently", ko: "간 기능 이상: 일부 약의 대사가 달라질 수 있습니다" },
+  "最新健康资料显示肝功能异常，当前用药需要重新核对代谢和剂量风险。": { en: "The latest health data shows abnormal liver function; current medicines need a new check for metabolism and dose risk.", ko: "최신 건강 정보상 간 기능이 이상하므로 현재 약의 대사와 용량 위험을 다시 확인해야 합니다." },
+  "请让医生或药师核对当前药物和肝功能结果，先不要自行加量或停药。": { en: "Ask a doctor or pharmacist to review current medicines with the liver results; do not increase the dose or stop medicine on your own.", ko: "현재 약과 간 기능 결과를 의사나 약사에게 확인받고, 임의로 증량하거나 중단하지 마세요." },
+  "有吞咽困难：口服药剂型需要核对": { en: "Difficulty swallowing: review oral dosage forms", ko: "삼킴 곤란: 경구 약제의 제형을 확인해야 합니다" },
+  "当前正在使用片剂、胶囊或颗粒剂，吞咽困难时可能需要调整剂型。": { en: "Current medicines include tablets, capsules, or granules; swallowing difficulty may require a different dosage form.", ko: "현재 정제·캡슐·과립제를 사용 중이며, 삼킴 곤란 시 다른 제형이 필요할 수 있습니다." },
+  "不要自行掰开、压碎或嚼碎缓释片、控释片和肠溶片，请先让医生或药师确认合适剂型。": { en: "Do not split, crush, or chew sustained-, controlled-release, or enteric-coated tablets yourself; ask a doctor or pharmacist about a suitable form.", ko: "서방정·조절방출정·장용정을 임의로 쪼개거나 으깨거나 씹지 말고 의사나 약사에게 적합한 제형을 확인하세요." },
+  "有饮酒习惯：需要核对药物与酒精风险": { en: "Alcohol use: check medicine-alcohol risks", ko: "음주 습관: 약과 알코올의 위험을 확인해야 합니다" },
+  "最新健康资料显示{alcohol}，当前正在使用{count}种药物。": { en: "The latest health data shows {alcohol}; you currently use {count} medicines.", ko: "최신 건강 정보상 {alcohol}이며 현재 {count}종의 약을 복용 중입니다." },
+  "经常饮酒": { en: "regular alcohol use", ko: "잦은 음주" },
+  "服药期间尽量不饮酒，尤其使用头孢、镇静催眠药、降糖药或抗凝药时，请先让医生或药师核对。": { en: "Avoid alcohol while taking medicines, especially cephalosporins, sedatives, glucose-lowering medicines, or anticoagulants; confirm with a doctor or pharmacist.", ko: "약 복용 중에는 음주를 피하고, 특히 세팔로스포린·진정제·혈당강하제·항응고제를 쓸 때는 의사나 약사에게 확인하세요." },
+  "健康资料已更新，后续回答会按最新资料核对。": { en: "Health data has been updated. Later answers will be checked against the latest data.", ko: "건강 정보가 업데이트되었습니다. 이후 답변은 최신 정보를 기준으로 확인됩니다." },
+  "重新核对上一问": { en: "Recheck the previous question", ko: "이전 질문 다시 확인" },
+  "健康资料已更新，请按最新资料重新检查当前用药风险。": { en: "Health data has been updated. Recheck the current medication risks against the latest data.", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인하세요." },
+  "健康资料已更新，正在按最新资料重新检查当前用药风险…": { en: "Health data has been updated. Rechecking current medication risks against the latest data…", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인하는 중입니다…" },
+  "健康资料已更新，已按最新资料重新核查当前用药风险。": { en: "Health data has been updated. Current medication risks have been rechecked against the latest data.", ko: "건강 정보가 업데이트되었습니다. 최신 정보로 현재 복약 위험을 다시 확인했습니다." }
 });
 
 for (const [source, entry] of domainTranslations) {

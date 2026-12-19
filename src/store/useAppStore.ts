@@ -40,6 +40,7 @@ import {
   loadLegacyLongTermMemories,
   mergeLongTermMemoryState
 } from "../lib/longTermMemory";
+import { healthProfileSignature } from "../lib/healthProfileContext";
 import {
   preserveLocalConversationImages,
   preserveLocalDraftImage
@@ -1855,7 +1856,12 @@ export const useAppStore = create<AppStore>()(
                 )
               : existing.title,
             updatedAt: message.createdAt,
-            messages: [...existing.messages, message].slice(-120)
+            messages: [...existing.messages, message].slice(-120),
+            healthProfileSignature:
+              message.role === "assistant" &&
+              !message.pending
+                ? healthProfileSignature(state.profile)
+                : existing.healthProfileSignature
           };
           const conversations = limitRecentConversations([
             updated,
@@ -1891,6 +1897,11 @@ export const useAppStore = create<AppStore>()(
                 ? {
                     ...conversation,
                     updatedAt: nowIso(),
+                    healthProfileSignature:
+                      message.role === "assistant" &&
+                      !message.pending
+                        ? healthProfileSignature(state.profile)
+                        : conversation.healthProfileSignature,
                     messages: conversation.messages.map((item) =>
                       item.id === id ? message : item
                     )

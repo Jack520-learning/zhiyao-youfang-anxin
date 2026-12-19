@@ -1486,6 +1486,43 @@ async function main() {
   );
   record("聊天模式可开启、真实回答并退出", true);
 
+  await navigate("/profile");
+  await openDetails("健康资料");
+  await clickText("编辑健康资料");
+  await waitFor(
+    "document.body.innerText.includes('填写更多身体情况（可不填）')",
+    5000
+  );
+  await clickText("填写更多身体情况（可不填）");
+  await fillLabeledField("肾功能", "severe");
+  await fillLabeledField("吞咽情况", "yes");
+  await fillLabeledField("饮酒情况", "occasional");
+  await clickText("保存资料");
+  await waitFor(
+    "document.body.innerText.includes('肾功能') && document.body.innerText.includes('重度异常')",
+    5000
+  );
+  await navigate("/chat?group=assistant");
+  await waitFor(
+    "document.querySelector('.chat-profile-refresh') !== null",
+    8000
+  );
+  const profileRefreshText = await client.evaluate(
+    "document.querySelector('.chat-profile-refresh')?.innerText || ''"
+  );
+  assert(
+    profileRefreshText.includes("健康资料已更新") &&
+      profileRefreshText.includes("重新核对上一问"),
+    `健康资料变更后已有对话应提示刷新：${profileRefreshText}`
+  );
+  await navigate("/");
+  await waitFor(
+    "document.body.innerText.includes('肾功能异常：当前用药需要重新核对')",
+    8000
+  );
+  record("健康资料变更后对话和风险数据自动刷新", true);
+  await navigate("/chat?group=assistant");
+
   await client.send("Emulation.setDeviceMetricsOverride", {
     width: 390,
     height: 844,

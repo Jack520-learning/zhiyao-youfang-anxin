@@ -102,6 +102,53 @@ describe("proactive risk trends", () => {
     expect(insights[0].level).toBe("low");
   });
 
+  it("updates proactive risks when the health profile changes", () => {
+    const changed = buildProactiveRiskInsights({
+      medications: [
+        medication("1", "氨氯地平片", "氨氯地平")
+      ],
+      doseEvents: [],
+      riskChecks: [],
+      familyAlerts: [],
+      profile: {
+        kidneyFunction: "severe",
+        liverFunction: "impaired",
+        swallowingDifficulty: true,
+        alcoholUse: "occasional"
+      },
+      now
+    });
+    expect(changed.map((item) => item.id)).toEqual(
+      expect.arrayContaining([
+        "profile-kidney-severe",
+        "profile-liver-impaired",
+        "profile-swallowing-difficulty",
+        "profile-alcohol-use"
+      ])
+    );
+
+    const corrected = buildProactiveRiskInsights({
+      medications: [
+        medication("1", "氨氯地平片", "氨氯地平")
+      ],
+      doseEvents: [],
+      riskChecks: [],
+      familyAlerts: [],
+      profile: {
+        kidneyFunction: "normal",
+        liverFunction: "normal",
+        swallowingDifficulty: false,
+        alcoholUse: "none"
+      },
+      now
+    });
+    expect(
+      corrected.some((item) =>
+        item.id.startsWith("profile-")
+      )
+    ).toBe(false);
+  });
+
   it("ignores legacy general knowledge records in family risk trends", () => {
     const insights = buildProactiveRiskInsights({
       medications: [medication("1", "氨氯地平片", "氨氯地平")],

@@ -1661,6 +1661,18 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   color: var(--red);
 }
 
+.chat-profile-refresh {
+  align-items: center;
+  margin: 0 0 12px;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.chat-profile-refresh .text-link {
+  margin-left: 4px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .chat-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;

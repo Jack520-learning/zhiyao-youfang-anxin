@@ -93,10 +93,14 @@ export function CatalogDetailPage() {
 
   const contexts: HealthContext[] = [
     ...(appProfile.age >= 65 ? ["older" as const] : []),
-    ...(appProfile.conditions.some((item) => /肾/.test(item))
+    ...((appProfile.kidneyFunction &&
+      appProfile.kidneyFunction !== "unknown" &&
+      appProfile.kidneyFunction !== "normal") ||
+    appProfile.conditions.some((item) => /肾/.test(item))
       ? ["kidney" as const]
       : []),
-    ...(appProfile.conditions.some((item) => /肝/.test(item))
+    ...(appProfile.liverFunction === "impaired" ||
+    appProfile.conditions.some((item) => /肝/.test(item))
       ? ["liver" as const]
       : [])
   ];

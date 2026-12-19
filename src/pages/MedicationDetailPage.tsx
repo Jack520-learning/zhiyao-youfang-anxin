@@ -45,6 +45,7 @@ import {
   localizeMedicationValue,
   useLocalizedDrugNames
 } from "../lib/nameLocalization";
+import { healthProfileSignature } from "../lib/healthProfileContext";
 
 const doseStatusLabels = {
   taken: "已服用",
@@ -110,7 +111,13 @@ export function MedicationDetailPage() {
   const [checkedRisk, setCheckedRisk] = useState<
     ReturnType<typeof answerWithRules>["riskCheck"]
   >();
+  const [profileRefreshNotice, setProfileRefreshNotice] =
+    useState("");
   const riskResultRef = useRef<HTMLElement>(null);
+  const profileSignature = healthProfileSignature(profile);
+  const previousProfileSignatureRef = useRef(
+    profileSignature
+  );
 
   useEffect(() => {
     if (location.hash !== "#update-supply") return;
@@ -124,6 +131,27 @@ export function MedicationDetailPage() {
     }, 120);
     return () => window.clearTimeout(timer);
   }, [location.hash, medication?.id]);
+
+  useEffect(() => {
+    if (
+      previousProfileSignatureRef.current ===
+      profileSignature
+    ) {
+      return;
+    }
+    previousProfileSignatureRef.current =
+      profileSignature;
+    if (!medication) return;
+    if (checkedRisk) {
+      runSafetyCheck(true);
+    } else {
+      setProfileRefreshNotice(
+        tr(
+          "健康资料已更新，请按最新资料重新检查当前用药风险。"
+        )
+      );
+    }
+  }, [profileSignature, medication?.id]);
 
   if (!medication) {
     return (
@@ -229,9 +257,18 @@ export function MedicationDetailPage() {
     }, 80);
   }
 
-  function runSafetyCheck() {
+  function runSafetyCheck(fromProfileRefresh = false) {
     const currentMedication = medication;
     if (!currentMedication) return;
+    if (!fromProfileRefresh) {
+      setProfileRefreshNotice("");
+    } else {
+      setProfileRefreshNotice(
+        tr(
+          "健康资料已更新，正在按最新资料重新检查当前用药风险…"
+        )
+      );
+    }
     setCheckingRisk(true);
     const result = answerWithRules(
       `${currentMedication.name} 和当前这些药一起用要注意什么`,
@@ -244,6 +281,13 @@ export function MedicationDetailPage() {
     addRiskCheck(result.riskCheck);
     setCheckedRisk(result.riskCheck);
     setCheckingRisk(false);
+    if (fromProfileRefresh) {
+      setProfileRefreshNotice(
+        tr(
+          "健康资料已更新，已按最新资料重新核查当前用药风险。"
+        )
+      );
+    }
     window.setTimeout(() => {
       riskResultRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -743,7 +787,7 @@ export function MedicationDetailPage() {
                     className="btn btn-primary"
                     type="button"
                     disabled={checkingRisk}
-                    onClick={runSafetyCheck}
+                    onClick={() => runSafetyCheck(false)}
                   >
                     {checkingRisk ? (
                       <LoaderCircle
@@ -814,6 +858,16 @@ export function MedicationDetailPage() {
             medicationName={medication.name}
             instructions={medication.instructions}
           />
+
+          {profileRefreshNotice ? (
+            <div className="notice" role="status">
+              <ShieldCheck
+                size={20}
+                aria-hidden="true"
+              />
+              {profileRefreshNotice}
+            </div>
+          ) : null}
 
           <section className="card card-pad">
             <div className="section-heading">
