@@ -2689,7 +2689,6 @@ export function ProfilePage() {
         <div className="section-heading">
           <div>
             <h2>数据管理</h2>
-            <p>本地数据会持久保存，删除会同时尝试清理云端摘要。</p>
           </div>
           <ShieldCheck size={23} color="var(--primary)" aria-hidden="true" />
         </div>

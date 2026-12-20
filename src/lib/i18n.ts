@@ -681,7 +681,6 @@ const translations: Record<string, TranslationEntry> = {
   "智药有方 · 安心药伴": { en: "Zhiyao Youfang · Safe Medication Companion", ko: "지야오유팡 · 안심 복약 도우미" },
   "安全核对与高风险求助边界": { en: "Safety checks and high-risk help boundaries", ko: "안전 확인 및 고위험 도움 경계" },
   "只有授权家属能看到摘要": { en: "Only authorized family members can view summaries", ko: "권한이 있는 가족만 요약을 볼 수 있습니다" },
-  "本地保存，关闭网址后仍保留": { en: "Saved locally and retained after closing", ko: "기기에 저장되어 닫아도 유지됩니다" },
   "帮老人看懂药、按时服药，遇到用药风险及时提醒家人。登录后继续使用上次保存的用药档案。": {
     en: "Helping older adults understand and take medicines on time, while alerting family to medication risks. Log in to continue with your saved profile.",
     ko: "어르신이 약을 이해하고 제때 복용하도록 돕고, 위험이 있으면 가족에게 알립니다. 로그인하면 저장된 복약 정보를 이어서 사용할 수 있습니다."
@@ -1089,10 +1088,6 @@ const translations: Record<string, TranslationEntry> = {
   "全站运行数据": { en: "Site-wide operational data", ko: "전체 사이트 운영 데이터" },
   "已验证": { en: "Verified", ko: "검증 완료" },
   "毫秒": { en: "ms", ko: "밀리초" },
-  "全站聚合统计：全部 {elders} 位老人、全部 {families} 位家属、全部 {homes} 个家庭；以下分析均为全量汇总，不针对单个老人或单个家庭。": {
-    en: "Site-wide aggregate: all {elders} older adults, all {families} family accounts and all {homes} families. Every analysis below aggregates the full set rather than a single older adult or family.",
-    ko: "전체 사이트 집계: 전체 어르신 {elders}명, 가족 계정 {families}개, 가족 {homes}가족입니다. 아래 분석은 모두 특정 어르신이나 가족이 아닌 전체 데이터를 합산합니다."
-  },
   "页面中的次数来自全部老人、家属与家庭的全站汇总数据，不构成医疗有效率或真实世界疗效结论。": {
     en: "The counts on this page aggregate all older adults, family accounts and families across the site; they do not constitute medical effectiveness or real-world clinical outcome claims.",
     ko: "이 페이지의 수치는 사이트 전체의 모든 어르신, 가족 계정과 가족 데이터를 합산한 것이며 의료 효과나 실제 임상 결과를 의미하지 않습니다."
@@ -1782,7 +1777,6 @@ Object.assign(translations, {
     ko: "진료 기록을 촬영해 자동으로 인식하거나 방문 기록, 진단 요약, 검사 결과를 직접 입력할 수 있습니다."
   },
   "这些信息参与风险核查。": { en: "This information is used in safety checks.", ko: "이 정보는 안전 확인에 사용됩니다." },
-  "本地数据会持久保存，删除会同时尝试清理云端摘要。": { en: "Local data is retained. Deletion also attempts to remove the cloud summary.", ko: "로컬 데이터는 계속 저장되며 삭제 시 클라우드 요약도 함께 정리합니다." },
   "照护者": { en: "Caregiver", ko: "돌봄 제공자" },
   "家庭连接": { en: "Family Connection", ko: "가족 연결" },
   "复制家庭连接码": { en: "Copy Family Code", ko: "가족 코드 복사" },
@@ -2096,7 +2090,7 @@ Object.assign(translations, {
   "约束模型耗时": { en: "Constrained Model Time", ko: "제약 모델 소요 시간" },
   "真实用户任务测试": { en: "Real User Task Testing", ko: "실사용자 과제 테스트" },
   "老人首次任务测试": { en: "Elder First-Task Test", ko: "어르신 첫 과제 테스트" },
-  "观察老人能否独立完成 5 个核心任务，结果只保存在当前浏览器。": { en: "Observe whether the older adult can independently complete 5 core tasks. Results stay only in this browser.", ko: "어르신이 핵심 과제 5개를 독립적으로 완료할 수 있는지 확인합니다. 결과는 이 브라우저에만 저장됩니다." },
+  "观察老人能否独立完成 5 个核心任务。": { en: "Observe whether the older adult can independently complete 5 core tasks.", ko: "어르신이 핵심 과제 5개를 독립적으로 완료할 수 있는지 확인합니다." },
   "观察老人首次查药、识药和服药确认的完成时间与错误率。": { en: "Measure completion time and error rate for first-time medicine search, identification, and dose confirmation.", ko: "첫 약 검색, 약 식별, 복용 확인의 완료 시간과 오류율을 측정합니다." },
   "知识库专业复核队列": { en: "Professional Knowledge Review Queue", ko: "지식 기반 전문 검토 대기열" },
   "专业审核完成前保持待复核": { en: "Remain pending until professional review is complete", ko: "전문 검토가 끝날 때까지 검토 대기 상태 유지" },

@@ -3,7 +3,6 @@ import {
   ArrowRight,
   HeartHandshake,
   LoaderCircle,
-  LockKeyhole,
   Mic,
   MicOff,
   Pill,
@@ -1597,10 +1596,6 @@ export function AuthGate() {
           <span>
             <HeartHandshake size={20} aria-hidden="true" />
             {tr("只有授权家属能看到摘要")}
-          </span>
-          <span>
-            <LockKeyhole size={20} aria-hidden="true" />
-            {tr("本地保存，关闭网址后仍保留")}
           </span>
         </div>
         <div className="auth-login-wake-hint">

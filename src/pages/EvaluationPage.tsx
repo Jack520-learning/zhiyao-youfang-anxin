@@ -756,7 +756,11 @@ export function EvaluationPage() {
         <div className="section-heading">
           <div>
             <h2>老人首次任务测试</h2>
-            <p>观察老人能否独立完成 5 个核心任务，结果只保存在当前浏览器。</p>
+            <p>
+              {tr(
+                "观察老人能否独立完成 5 个核心任务。"
+              )}
+            </p>
           </div>
           {!taskStartedAt ? (
             <button

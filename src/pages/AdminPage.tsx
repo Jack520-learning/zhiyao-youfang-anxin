@@ -429,17 +429,6 @@ export function AdminPage() {
         </div>
       ) : null}
 
-      <p className="field-hint admin-scope-note">
-        {tr(
-          "全站聚合统计：全部 {elders} 位老人、全部 {families} 位家属、全部 {homes} 个家庭；以下分析均为全量汇总，不针对单个老人或单个家庭。",
-          {
-            elders: overview?.elderAccounts ?? 0,
-            families: overview?.familyAccounts ?? 0,
-            homes: overview?.linkedFamilies ?? 0
-          }
-        )}
-      </p>
-
       <section className="admin-stat-grid" aria-label="账号与家庭数据">
         {adminMetrics.map(({ label, value, note, icon: Icon }) => (
           <article className="card admin-stat" key={label}>
@@ -451,7 +440,7 @@ export function AdminPage() {
         ))}
       </section>
 
-      <div className="admin-content-grid">
+      <div className="admin-content-grid admin-overview-grid">
         <section className="card card-pad">
           <div className="section-heading">
             <div>
@@ -522,7 +511,10 @@ export function AdminPage() {
         </section>
       </div>
 
-      <div className="admin-content-grid" style={{ marginTop: 16 }}>
+      <div
+        className="admin-content-grid admin-operations-layout"
+        style={{ marginTop: 16 }}
+      >
         <section className="card card-pad">
           <div className="section-heading">
             <div>

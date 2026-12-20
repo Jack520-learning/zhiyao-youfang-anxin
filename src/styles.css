@@ -535,6 +535,19 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   font-weight: 760;
 }
 
+.admin-page .page-title,
+.evaluation-page .page-title,
+.impact-page .page-title {
+  overflow-wrap: normal;
+  font-size: clamp(
+    calc(12px * var(--font-scale)),
+    calc(2.45vw * var(--font-scale)),
+    calc(38px * var(--font-scale))
+  );
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
 .page-description {
   max-width: 660px;
   margin-top: 10px;
@@ -4304,15 +4317,6 @@ button.medication-card {
   margin: 16px 0;
 }
 
-.admin-scope-note {
-  margin: 12px 0 0;
-  border-left: 3px solid var(--primary);
-  border-radius: 0 10px 10px 0;
-  padding: 8px 12px;
-  background: var(--primary-soft);
-  color: var(--muted);
-}
-
 .admin-stat {
   display: grid;
   gap: 6px;
@@ -4336,13 +4340,21 @@ button.medication-card {
 .admin-content-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
-  align-items: start;
+  align-items: stretch;
   gap: 16px;
+}
+
+.admin-overview-grid,
+.admin-operations-layout {
+  height: 360px;
 }
 
 .admin-content-grid > .card {
   min-width: 0;
-  align-self: start;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .admin-content-list {
@@ -4414,6 +4426,12 @@ button.medication-card {
 
   .admin-content-grid {
     grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .admin-content-grid > .card {
+    height: auto;
+    overflow-y: visible;
   }
 
   .admin-account-row {

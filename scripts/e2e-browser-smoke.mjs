@@ -2590,9 +2590,6 @@ async function main() {
       linkedFamilies: Number(
         linkedFamilyText.match(/\\d+/)?.[0] || 0
       ),
-      scope:
-        document.querySelector(".admin-scope-note")
-          ?.textContent || "",
       accountsText:
         document.querySelector(".admin-account-list")
           ?.innerText || ""
@@ -2605,7 +2602,6 @@ async function main() {
       adminAggregate.metrics["完整健康资料"] >= 2 &&
       adminAggregate.medicationRecords >= 2 &&
       adminAggregate.linkedFamilies >= 2 &&
-      adminAggregate.scope.includes("全站聚合统计") &&
       adminAggregate.accountsText.includes(
         secondElderUsername
       ) &&
@@ -2624,11 +2620,32 @@ async function main() {
   const adminLayout = await client.evaluate(`(() => {
     const statGrid = document.querySelector(".admin-stat-grid");
     const contentGrid = document.querySelector(".admin-content-grid");
+    const contentGrids = [
+      ...document.querySelectorAll(".admin-content-grid")
+    ];
+    const pairedCards = [
+      ...document.querySelectorAll(
+        ".admin-overview-grid > .card, .admin-operations-layout > .card"
+      )
+    ];
     return {
       statColumns: getComputedStyle(statGrid)
         .gridTemplateColumns.split(" ").length,
       contentAlign: getComputedStyle(contentGrid)
         .alignItems,
+      pairedHeightsEqual: contentGrids.every((grid) => {
+        const cards = [...grid.querySelectorAll(":scope > .card")];
+        return cards.length === 2 &&
+          Math.abs(
+            cards[0].getBoundingClientRect().height -
+              cards[1].getBoundingClientRect().height
+          ) <= 1;
+      }),
+      pairedCardsScrollable: pairedCards.every(
+        (card) =>
+          Math.round(card.getBoundingClientRect().height) === 360 &&
+          getComputedStyle(card).overflowY === "auto"
+      ),
       sidebarLogout:
         document.querySelector(
           ".side-bottom .role-switch[aria-label='退出后台']"
@@ -2637,6 +2654,9 @@ async function main() {
         document.querySelector(
           ".mobile-topbar button[aria-label='退出后台']"
         ) !== null,
+      aggregateNote:
+        document.querySelector(".admin-scope-note") !==
+        null,
       headerLogout: [
         ...document.querySelectorAll(
           ".admin-page .page-header button"
@@ -2648,9 +2668,12 @@ async function main() {
   })()`);
   assert(
     adminLayout.statColumns === 3 &&
-      adminLayout.contentAlign === "start" &&
+      adminLayout.contentAlign === "stretch" &&
+      adminLayout.pairedHeightsEqual &&
+      adminLayout.pairedCardsScrollable &&
       adminLayout.sidebarLogout &&
       adminLayout.mobileLogout &&
+      !adminLayout.aggregateNote &&
       !adminLayout.headerLogout,
     `后台布局与退出入口位置不正确：${JSON.stringify(
       adminLayout
@@ -2777,6 +2800,18 @@ async function main() {
     "document.body.innerText.includes('质量评估与知识复核中心')",
     10000
   );
+  const evaluationCopy = await client.evaluate(
+    "document.body.innerText"
+  );
+  assert(
+    !evaluationCopy.includes("当前浏览器") &&
+      !evaluationCopy.includes("只保存在"),
+    "评估页不应再出现浏览器保存说明"
+  );
+  record(
+    "后台评估页已移除浏览器保存类解释文案",
+    true
+  );
   await clickText("开始测试");
   await waitFor(
     "document.body.innerText.includes('计时中')",
@@ -2862,8 +2897,32 @@ async function main() {
     "document.body.innerText.includes('让老人少一次看不懂，让家庭少一次危险猜测')",
     8000
   );
+  const impactTitleLayout = await client.evaluate(`(() => {
+    const title = document.querySelector(".impact-page .page-title");
+    if (!title) return null;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    return {
+      lines: [...range.getClientRects()].filter(
+        (rect) => rect.width > 0 && rect.height > 0
+      ).length,
+      whiteSpace: getComputedStyle(title).whiteSpace
+    };
+  })()`);
+  assert(
+    impactTitleLayout &&
+      impactTitleLayout.lines === 1 &&
+      impactTitleLayout.whiteSpace === "nowrap",
+    `后台效果评估大标题应单行展示：${JSON.stringify(
+      impactTitleLayout
+    )}`
+  );
   await ensureHealthyRoute();
   record("后台效果评估页可正常查看", true);
+  record(
+    "后台效果评估大标题保持单行展示",
+    true
+  );
 
   await navigate("/admin");
   await waitFor(
