@@ -1099,6 +1099,46 @@ const translations: Record<string, TranslationEntry> = {
   "保存中…": {
     en: "Saving…",
     ko: "저장 중…"
+  },
+  "识药查药 · 服药提醒 · 风险核对 · 家庭协同": {
+    en: "Medicine ID & Search · Dose Reminders · Risk Checks · Family Care",
+    ko: "약 식별·검색 · 복약 알림 · 위험 확인 · 가족 협력"
+  },
+  "拍照识药与用药风险核对": {
+    en: "Photo medicine identification and risk checks",
+    ko: "사진 약 식별 및 복약 위험 확인"
+  },
+  "家庭同步与协同照护": {
+    en: "Family sync and coordinated care",
+    ko: "가족 동기화 및 협력 돌봄"
+  },
+  "说“小智小智”唤醒，自动匹配账号": {
+    en: "Say “Xiaozhi Xiaozhi” to wake it and match the account",
+    ko: "‘샤오즈 샤오즈’라고 말해 깨우면 계정을 자동으로 찾습니다"
+  },
+  "请使用登录表单": {
+    en: "Use the sign-in form",
+    ko: "로그인 양식을 사용하세요"
+  },
+  "选择登录身份": {
+    en: "Choose Sign-In Role",
+    ko: "로그인 역할 선택"
+  },
+  "查药、用药与服药记录": {
+    en: "Medicine lookup, use and dose records",
+    ko: "약 검색, 복용 및 복약 기록"
+  },
+  "家庭协同与风险提醒": {
+    en: "Family care and risk alerts",
+    ko: "가족 협력 및 위험 알림"
+  },
+  "账号治理与运行分析": {
+    en: "Account governance and operations analysis",
+    ko: "계정 관리 및 운영 분석"
+  },
+  "手机、平板和电脑均可登录；请妥善保管家庭连接码。": {
+    en: "Sign in on phone, tablet or computer; keep the family code safe.",
+    ko: "휴대폰, 태블릿, 컴퓨터에서 로그인할 수 있습니다. 가족 연결 코드를 안전하게 보관하세요."
   }
 };
 

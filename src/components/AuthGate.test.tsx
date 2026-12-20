@@ -171,7 +171,20 @@ describe("AuthGate voice assistant", () => {
     expect(
       document.querySelector(".auth-admin-entry")
         ?.textContent
-    ).toContain("后台管理员不参与家庭账号切换");
+    ).toContain("账号治理与运行分析");
+    const initialCopy = document.body.textContent || "";
+    expect(initialCopy).toContain(
+      "识药查药 · 服药提醒 · 风险核对 · 家庭协同"
+    );
+    expect(initialCopy).toContain(
+      "拍照识药与用药风险核对"
+    );
+    expect(initialCopy).toContain(
+      "家庭同步与协同照护"
+    );
+    expect(initialCopy).not.toMatch(
+      /只有|只会|只告诉|选择身份后/
+    );
 
     await clickButtonByText("我是家属");
     expect(

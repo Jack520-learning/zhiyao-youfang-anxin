@@ -1585,17 +1585,17 @@ export function AuthGate() {
         <h1>{tr("智药有方 · 安心药伴")}</h1>
         <p>
           {tr(
-            "帮老人看懂药、按时服药，遇到用药风险及时提醒家人。登录后继续使用上次保存的用药档案。"
+            "识药查药 · 服药提醒 · 风险核对 · 家庭协同"
           )}
         </p>
         <div className="auth-trust-list">
           <span>
             <ShieldCheck size={20} aria-hidden="true" />
-            {tr("安全核对与高风险求助边界")}
+            {tr("拍照识药与用药风险核对")}
           </span>
           <span>
             <HeartHandshake size={20} aria-hidden="true" />
-            {tr("只有授权家属能看到摘要")}
+            {tr("家庭同步与协同照护")}
           </span>
         </div>
         <div className="auth-login-wake-hint">
@@ -1607,10 +1607,10 @@ export function AuthGate() {
             <small>
               {wake.supported
                 ? tr(
-                    "在登录页说“小智小智”即可唤醒，确认姓名或称呼后，后台实时匹配账号并自动填入，密码默认隐藏"
+                    "说“小智小智”唤醒，自动匹配账号"
                   )
                 : tr(
-                    "当前浏览器不支持语音唤醒，请使用登录表单"
+                    "请使用登录表单"
                   )}
             </small>
           </span>
@@ -1625,13 +1625,7 @@ export function AuthGate() {
       <section className="auth-card">
         {!identityChosen ? (
           <div className="auth-identity-gate">
-            <p className="eyebrow">{tr("选择身份")}</p>
-            <h2>{tr("请先选择进入哪一端")}</h2>
-            <p>
-              {tr(
-                "选择身份后，只会显示该身份对应的登录或注册表单。"
-              )}
-            </p>
+            <h2>{tr("选择登录身份")}</h2>
             <div
               className="auth-role-choice auth-role-choice-two"
               role="group"
@@ -1646,7 +1640,7 @@ export function AuthGate() {
                 <UserRound size={24} aria-hidden="true" />
                 <span>
                   <strong>{tr("我是老人")}</strong>
-                  <small>{tr("管理自己的用药档案")}</small>
+                  <small>{tr("查药、用药与服药记录")}</small>
                 </span>
               </button>
               <button
@@ -1658,7 +1652,7 @@ export function AuthGate() {
                 <UsersRound size={24} aria-hidden="true" />
                 <span>
                   <strong>{tr("我是家属")}</strong>
-                  <small>{tr("凭家庭码查看摘要")}</small>
+                  <small>{tr("家庭协同与风险提醒")}</small>
                 </span>
               </button>
             </div>
@@ -1667,11 +1661,7 @@ export function AuthGate() {
                 <Settings2 size={21} aria-hidden="true" />
                 <span>
                   <strong>{tr("后台管理独立入口")}</strong>
-                  <small>
-                    {tr(
-                      "后台管理员不参与家庭账号切换，需要单独登录。"
-                    )}
-                  </small>
+                  <small>{tr("账号治理与运行分析")}</small>
                 </span>
               </span>
               <button
@@ -1684,11 +1674,6 @@ export function AuthGate() {
                 {tr("后台管理员登录")}
               </button>
             </div>
-            <p className="auth-footnote auth-footnote-visible">
-              {tr(
-                "切换账号只会在当前家庭已绑定的老人和家属账号之间进行。"
-              )}
-            </p>
           </div>
         ) : (
           <>
@@ -1876,7 +1861,9 @@ export function AuthGate() {
           </button>
         </form>
         <p className="auth-footnote">
-          账号由云端安全保存，可在手机、平板和电脑登录。家庭连接码请只告诉可信任的家人。
+          {tr(
+            "手机、平板和电脑均可登录；请妥善保管家庭连接码。"
+          )}
         </p>
           </>
         )}
