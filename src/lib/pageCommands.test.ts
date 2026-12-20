@@ -73,6 +73,23 @@ describe("elder page commands", () => {
       dialect: "mandarin",
       label: "普通话"
     });
+    expect(parseElderPageCommand("你能不能切换到四川话？")).toEqual({
+      type: "dialect",
+      dialect: "sichuan",
+      label: "四川话"
+    });
+    expect(parseElderPageCommand("请你以后用河北话跟我说话")).toEqual(
+      {
+        type: "dialect",
+        dialect: "hebei",
+        label: "河北话"
+      }
+    );
+    expect(parseElderPageCommand("用广东话回答")).toEqual({
+      type: "dialect",
+      dialect: "cantonese",
+      label: "粤语"
+    });
     expect(
       parseElderPageCommand("Switch to Sichuanese")
     ).toEqual({
@@ -113,6 +130,39 @@ describe("elder page commands", () => {
     expect(
       parseElderPageCommand("四川话是什么？")
     ).toBeUndefined();
+    expect(
+      parseElderPageCommand("切换到山东话", {
+        learnedDialects: [
+          {
+            id: "learned:shandong-voice",
+            name: "山东话（我的语音）",
+            baseDialect: "shandong",
+            createdAt: "2026-12-19T08:00:00.000Z"
+          }
+        ]
+      })
+    ).toEqual({
+      type: "dialect",
+      dialect: "shandong",
+      label: "山东话（我的语音）",
+      learnedDialectId: "learned:shandong-voice"
+    });
+    expect(
+      parseElderPageCommand("切换到标准山东话", {
+        learnedDialects: [
+          {
+            id: "learned:shandong-voice",
+            name: "山东话（我的语音）",
+            baseDialect: "shandong",
+            createdAt: "2026-12-19T08:00:00.000Z"
+          }
+        ]
+      })
+    ).toEqual({
+      type: "dialect",
+      dialect: "shandong",
+      label: "山东话"
+    });
   });
 
   it("recognizes safe page navigation", () => {

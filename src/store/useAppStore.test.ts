@@ -127,6 +127,12 @@ describe("device accessibility preferences", () => {
     expect(preferences.activeLearnedDialectId).toBeUndefined();
     expect(preferences.customDialectName).toBeUndefined();
     expect(preferences.learnedDialects).toHaveLength(1);
+    expect(
+      useAppStore
+        .getState()
+        .getCloudSnapshot().preferences
+        ?.activeLearnedDialectId
+    ).toBe("");
   });
 
   it("syncs dialect from the cloud while keeping this device's interface language", () => {

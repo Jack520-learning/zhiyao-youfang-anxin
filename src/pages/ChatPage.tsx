@@ -1644,7 +1644,10 @@ export function ChatPage() {
         chineseDialect: command.dialect,
         activeLearnedDialectId: undefined,
         ...(command.dialect === "custom"
-          ? {}
+          ? {
+              customDialectName:
+                command.customDialectName || ""
+            }
           : { customDialectName: undefined })
       });
       const definition =
@@ -2865,7 +2868,8 @@ export function ChatPage() {
     }
 
     const pageCommand = parseElderPageCommand(clean, {
-      learnedDialects
+      learnedDialects:
+        useAppStore.getState().preferences.learnedDialects ?? []
     });
     if (pageCommand) {
       const commandResult = executePageCommand(pageCommand);

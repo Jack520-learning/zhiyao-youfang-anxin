@@ -776,9 +776,27 @@ function mergeSharedSpeechPreferences(current, incoming) {
             : new Date().toISOString()
       }));
   }
-  if (typeof patch.activeLearnedDialectId === "string") {
+  const hasActiveLearnedDialectId = Object.prototype.hasOwnProperty.call(
+    patch,
+    "activeLearnedDialectId"
+  );
+  if (hasActiveLearnedDialectId) {
+    const requestedActive =
+      typeof patch.activeLearnedDialectId === "string"
+        ? patch.activeLearnedDialectId.trim().slice(0, 100)
+        : "";
     next.activeLearnedDialectId =
-      patch.activeLearnedDialectId.trim().slice(0, 100) || undefined;
+      requestedActive &&
+      Array.isArray(next.learnedDialects) &&
+      next.learnedDialects.some(
+        (entry) => entry.id === requestedActive
+      )
+        ? requestedActive
+        : undefined;
+  } else if (typeof patch.chineseDialect === "string") {
+    // 完整同步里选择标准方言或自定义方言时，旧客户端会省略该字段；
+    // 不能继续保留上一个“我的语音”方言，否则下次合并会把选择覆盖回去。
+    next.activeLearnedDialectId = undefined;
   }
   next.speechUpdatedAt = Number.isFinite(incomingUpdatedAt)
     ? new Date(incomingUpdatedAt).toISOString()

@@ -32,6 +32,7 @@ import {
   isLocalSpeechSettingNewer,
   mergeSharedSpeechPreferencesFromCloud,
   sanitizeVoicePreferences,
+  sharedSpeechPreferences,
   updateTouchesSharedSpeech
 } from "../lib/voiceDefaults";
 import { toChineseErrorMessage } from "../lib/userMessage";
@@ -2885,10 +2886,7 @@ export const useAppStore = create<AppStore>()(
           })),
           preferences: {
             ...state.preferences,
-            customVoices: [...state.preferences.customVoices],
-            learnedDialects: [
-              ...(state.preferences.learnedDialects ?? [])
-            ]
+            ...sharedSpeechPreferences(state.preferences)
           },
           intakeDraft: state.intakeDraft
             ? {

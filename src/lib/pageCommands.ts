@@ -1,4 +1,5 @@
 import type { LearnedDialect } from "../types";
+import { getDialectAliases } from "./learnedDialects";
 import {
   CHINESE_DIALECTS,
   type ChineseDialect
@@ -71,7 +72,10 @@ function normalize(value: string): string {
   return value
     .toLowerCase()
     .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "")
-    .replace(/^(请|麻烦|帮我|给我|你帮我|能不能|可以)+/g, "");
+    .replace(
+      /^(?:请|麻烦|你|帮我|给我|能不能|可不可以|能否|可以)+/g,
+      ""
+    );
 }
 
 function isStopConversationCommand(text: string): boolean {
@@ -247,10 +251,14 @@ function dialectCommand(
   options?: ElderPageCommandOptions
 ): ElderPageCommand | undefined {
   const infoQuestion =
-    /(是什么|什么意思|怎么说|怎么讲|有哪些|有什么区别|什么意思|能听懂|听懂吗|会不会说|能说吗|为什么要|为什么用)/.test(
+    /(是什么|什么意思|怎么说|怎么讲|有哪些|有什么区别|能听懂|听懂吗|会不会说|能说吗|为什么要|为什么用)/.test(
       text
-    ) || /(吗|么)$/.test(text);
+    );
   if (infoQuestion) return undefined;
+  const politeRequest =
+    /(?:能不能|可不可以|能否|能|可以).{0,4}(?:切换|换|改|调|设|用|说|讲)/.test(
+      text
+    );
   const switching =
     /^(切换到?|换成|改成|改用|换用|设置成|设为|调成|调整成|用|说|讲|以后|从现在|开始)/.test(
       text
@@ -265,7 +273,8 @@ function dialectCommand(
     ) ||
     /(把|将)?方言.{0,6}(切换|换|改|调|设)/.test(
       text
-    );
+    ) ||
+    politeRequest;
   if (!switching) return undefined;
 
   if (
@@ -280,14 +289,36 @@ function dialectCommand(
     };
   }
 
-  const learned = [...(options?.learnedDialects || [])]
-    .map((entry) => ({
-      entry,
-      key: normalize(entry.name)
-    }))
-    .filter((item) => item.key.length >= 2)
-    .sort((left, right) => right.key.length - left.key.length)
-    .find((item) => text.includes(item.key));
+  const preferStandardDialect =
+    /(标准|系统|默认|普通版)/.test(text);
+  const learned = !preferStandardDialect
+    ? [...(options?.learnedDialects || [])]
+        .flatMap((entry) => {
+          const fullName = normalize(entry.name);
+          const shortName = normalize(
+            entry.name.replace(/[（(][^）)]*[）)]/g, "")
+          );
+          return Array.from(
+            new Set([fullName, shortName])
+          ).map((key) => ({
+            entry,
+            key,
+            fullNameMatch:
+              key === fullName && text.includes(key)
+          }));
+        })
+        .filter(
+          (item) =>
+            item.key.length >= 2 &&
+            text.includes(item.key)
+        )
+        .sort(
+          (left, right) =>
+            Number(right.fullNameMatch) -
+              Number(left.fullNameMatch) ||
+            right.key.length - left.key.length
+        )[0]
+    : undefined;
   if (learned) {
     return {
       type: "dialect",
@@ -305,7 +336,8 @@ function dialectCommand(
       dialect.labelZh,
       dialect.labelEn,
       dialect.labelKo,
-      ...dialect.keywords
+      ...dialect.keywords,
+      ...getDialectAliases(dialect.id)
     ]
       .map(normalize)
       .filter((term) => term.length >= 2);

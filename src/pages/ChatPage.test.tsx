@@ -483,7 +483,16 @@ describe("ChatPage new conversation", () => {
       preferences: {
         ...initial.preferences,
         chineseDialect: "mandarin",
-        activeLearnedDialectId: undefined
+        activeLearnedDialectId: undefined,
+        learnedDialects: [
+          {
+            id: "learned:shandong-voice",
+            name: "山东话（我的语音）",
+            baseDialect: "shandong",
+            createdAt:
+              "2026-12-19T08:00:00.000Z"
+          }
+        ]
       }
     });
     const speakSpy = vi
@@ -527,21 +536,43 @@ describe("ChatPage new conversation", () => {
       HTMLTextAreaElement.prototype,
       "value"
     )?.set;
-    await act(async () => {
-      setTextarea?.call(textarea, "切换到粤语");
-      textarea.dispatchEvent(
-        new Event("input", { bubbles: true })
-      );
-    });
-    await act(async () => {
-      textarea.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true
-        })
-      );
-      await Promise.resolve();
-    });
+    async function sendMessage(content: string) {
+      await act(async () => {
+        setTextarea?.call(textarea, content);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    }
+    await sendMessage(
+      "小智小智，能不能切换到山东话？"
+    );
+    const learnedAssistant = useAppStore
+      .getState()
+      .conversations.flatMap(
+        (conversation) => conversation.messages
+      )
+      .filter((message) => message.role === "assistant")
+      .at(-1);
+    expect(learnedAssistant?.content).toContain(
+      "山东话（我的语音）"
+    );
+    expect(learnedAssistant?.dialect).toBe("shandong");
+    expect(
+      useAppStore.getState().preferences
+        .activeLearnedDialectId
+    ).toBe("learned:shandong-voice");
+
+    await sendMessage("切换到粤语");
     const assistant = useAppStore
       .getState()
       .conversations.flatMap(

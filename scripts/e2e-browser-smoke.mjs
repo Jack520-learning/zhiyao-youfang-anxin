@@ -1100,6 +1100,149 @@ async function main() {
     4000
   );
   record("老人端独立显示并可手动切换当前方言", true);
+
+  const dialectSeedLogin = await fetch(
+    `${baseUrl}/api/auth/login`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: accounts.elder.username,
+        password: accounts.elder.password,
+        role: "elder"
+      })
+    }
+  );
+  assert(
+    dialectSeedLogin.ok,
+    "应能登录老人测试账号以准备方言联动验证"
+  );
+  const dialectSeedToken =
+    (await dialectSeedLogin.json()).token || "";
+  const dialectSeedResponse = await fetch(
+    `${baseUrl}/api/family/${encodeURIComponent(
+      familyCode
+    )}/preferences`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${dialectSeedToken}`
+      },
+      body: JSON.stringify({
+        preferences: {
+          chineseDialect: "shandong",
+          customDialectName: "",
+          activeLearnedDialectId:
+            "learned:shandong-voice",
+          learnedDialects: [
+            {
+              id: "learned:shandong-voice",
+              name: "山东话（我的语音）",
+              baseDialect: "shandong",
+              createdAt: new Date(
+                Date.now() - 2000
+              ).toISOString()
+            },
+            {
+              id: "learned:hebei-voice",
+              name: "河北话（我的语音）",
+              baseDialect: "hebei",
+              createdAt: new Date(
+                Date.now() - 1000
+              ).toISOString()
+            }
+          ],
+          speechUpdatedAt: new Date(
+            Date.now() + 3000
+          ).toISOString()
+        }
+      })
+    }
+  );
+  assert(
+    dialectSeedResponse.ok,
+    "应为录屏场景准备真实的山东话和河北话学习音色"
+  );
+  await client.evaluate(
+    "window.dispatchEvent(new Event('focus'))"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '山东话（我的语音）'",
+    10000
+  );
+  await client.evaluate(
+    "window.__dialectInteractionGuard = 'active'"
+  );
+  await fillSelector(
+    ".dialect-settings-card select",
+    "learned:hebei-voice"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '河北话（我的语音）'",
+    4000
+  );
+  await fillSelector(
+    ".dialect-settings-card select",
+    "shanxi"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '山西话（晋语）'",
+    4000
+  );
+  await fillSelector(
+    ".dialect-settings-card select",
+    "custom"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-editor > .form-grid > label.field.full input') !== null",
+    3000
+  );
+  await fillSelector(
+    ".dialect-editor > .form-grid > label.field.full input",
+    "h"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === 'h'",
+    4000
+  );
+  await fillSelector(
+    ".dialect-settings-card select",
+    "sichuan"
+  );
+  await waitFor(
+    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '四川话'",
+    4000
+  );
+  await sleep(500);
+  await waitFor(
+    "document.body.innerText.includes('已同步')",
+    10000
+  );
+  const dialectInteractionStable =
+    await client.evaluate(`(() => ({
+      guard:
+        window.__dialectInteractionGuard === "active",
+      path: location.pathname,
+      value:
+        document.querySelector(".dialect-settings-card select")
+          ?.value || "",
+      navigations:
+        performance.getEntriesByType("navigation").length
+    }))()`);
+  assert(
+    dialectInteractionStable.guard &&
+      dialectInteractionStable.path === "/profile" &&
+      dialectInteractionStable.value === "sichuan" &&
+      dialectInteractionStable.navigations === 1,
+    `方言连续切换不应触发整页刷新或回退：${JSON.stringify(
+      dialectInteractionStable
+    )}`
+  );
+  record(
+    "方言设置连续切换学习方言、标准方言和自定义名称时不闪退、不回退",
+    true
+  );
   await clickText("大字", ".font-scale-options button");
   await waitFor(
     "document.body.dataset.fontSize === 'large'",
@@ -1893,6 +2036,19 @@ async function main() {
   );
   record("问药识药继承人物主体并隔离老人本人档案", true);
 
+  const learnedDialectCommandReply = await sendChat(
+    "小智小智，能不能切换到山东话？"
+  );
+  await waitFor(
+    "document.querySelector('.ai-dialect-select')?.value === 'learned:shandong-voice'",
+    4000
+  );
+  assert(
+    learnedDialectCommandReply.includes("山东话（我的语音）"),
+    `语音助手应精准选择已有的山东话学习音色：${learnedDialectCommandReply}`
+  );
+  record("语音助手的自然请求可精准切换到对应学习方言", true);
+
   const dialectCommandReply = await sendChat(
     "切换到粤语"
   );
@@ -1981,10 +2137,33 @@ async function main() {
   );
   record("聊天模式可开启、真实回答并退出", true);
 
+  const repeatedVoicePrompt = await sendChat(
+    "给我切换成清晰男声。"
+  );
+  assert(
+    repeatedVoicePrompt.includes("清晰男声") &&
+      repeatedVoicePrompt.includes("确认"),
+    `音色切换应先进入确认上下文：${repeatedVoicePrompt}`
+  );
+  const repeatedVoiceConfirm = await sendChat(
+    "确认，确认。"
+  );
+  assert(
+    repeatedVoiceConfirm.includes("已经切换朗读音色"),
+    `重复确认应延续上一项音色操作，而不是丢失上下文：${repeatedVoiceConfirm}`
+  );
+  record("重复语音确认会延续待确认操作上下文", true);
+
   await navigate("/profile");
   await waitFor(
     "document.querySelector('.voice-clone-recorder.is-simple') !== null",
     5000
+  );
+  assert(
+    await client.evaluate(
+      "document.querySelector('.voice-mode-options button.active')?.textContent?.includes('清晰男声') === true"
+    ),
+    "语音确认后应真实切换为清晰男声"
   );
   const elderCustomVoiceEntry = await client.evaluate(`(() => {
     const recorder = document.querySelector(
@@ -3220,6 +3399,61 @@ async function main() {
   await waitFor(
     "document.body.innerText.includes('最近刷新') && document.body.innerText.includes('老人发给家属的消息')",
     10000
+  );
+  await client.evaluate("window.scrollTo(0, 0)");
+  await sleep(120);
+  const adminWheelBefore =
+    await client.evaluate("window.scrollY");
+  const adminWheelPoint = await client.evaluate(`(() => {
+    const card = document.querySelector(
+      ".admin-overview-grid > .card:first-child"
+    );
+    const rect = card?.getBoundingClientRect();
+    return rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + 80 }
+      : null;
+  })()`);
+  if (adminWheelPoint) {
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: adminWheelPoint.x,
+      y: adminWheelPoint.y,
+      deltaX: 0,
+      deltaY: 420
+    });
+  }
+  await sleep(220);
+  const adminWheelAfter =
+    await client.evaluate("window.scrollY");
+  const adminOverscrollStyles =
+    await client.evaluate(`(() => [
+      ".admin-overview-grid > .card:first-child",
+      ".admin-operations-layout > .card:nth-child(2)"
+    ].map((selector) => {
+      const card = document.querySelector(selector);
+      return {
+        selector,
+        overscroll: card
+          ? getComputedStyle(card).overscrollBehaviorY
+          : ""
+      };
+    }))()`);
+  assert(
+    adminWheelAfter > adminWheelBefore &&
+      adminOverscrollStyles.every(
+        (item) =>
+          item.overscroll === "auto" ||
+          item.overscroll === ""
+      ),
+    `鼠标位于后台内容卡片上时，页面仍应随滚轮下滑：${JSON.stringify({
+      before: adminWheelBefore,
+      after: adminWheelAfter,
+      styles: adminOverscrollStyles
+    })}`
+  );
+  record(
+    "后台内容概况和管理员操作审计区域不再拦截页面滚轮",
+    true
   );
   const adminText = await client.evaluate(
     "document.body.innerText"

@@ -299,6 +299,15 @@ const BROAD_DIALECT_TERMS = new Set([
   "江淮官话"
 ]);
 
+export function getDialectAliases(
+  id: ChineseDialect
+): string[] {
+  return [
+    ...(DETECTION_RULES.find((rule) => rule.id === id)?.terms ||
+      [])
+  ];
+}
+
 export interface NormalizedDialectDetection {
   baseDialect: ChineseDialect;
   label: string;
