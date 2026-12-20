@@ -6,6 +6,7 @@ import { useLocalizedTexts } from "../lib/contentTranslation";
 import { createId } from "../lib/ids";
 import { dialPhoneNumber } from "../lib/deviceActions";
 import { nowIso } from "../lib/time";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
@@ -35,6 +36,10 @@ export function SosModal({
   const notifyBusyRef = useRef(false);
   const notifiedRef = useRef(false);
   const activeAlertIdRef = useRef("");
+  const dialogRef = useDialogFocus<HTMLElement>(
+    open,
+    onClose
+  );
   const personNames = [
     profile.name,
     ...contacts.map((contact) => contact.name)
@@ -234,6 +239,7 @@ export function SosModal({
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"

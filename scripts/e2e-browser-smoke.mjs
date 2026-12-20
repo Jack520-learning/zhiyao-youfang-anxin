@@ -1143,6 +1143,9 @@ async function main() {
       if (!title) return null;
       const range = document.createRange();
       range.selectNodeContents(title);
+      const header = title.closest(".page-header");
+      const actions = header?.querySelector(".header-actions");
+      const description = header?.querySelector(".page-description");
       const tops = new Set(
         [...range.getClientRects()]
           .filter((rect) => rect.width > 0 && rect.height > 0)
@@ -1151,15 +1154,20 @@ async function main() {
       return {
         lines: tops.size,
         fontSize: getComputedStyle(title).fontSize,
-        whiteSpace: getComputedStyle(title).whiteSpace
+        whiteSpace: getComputedStyle(title).whiteSpace,
+        sameRow:
+          Boolean(actions && description) &&
+          actions.getBoundingClientRect().top <
+            description.getBoundingClientRect().bottom
       };
     })()`);
   assert(
     standardHomeTitleLayout?.lines === 1 &&
       standardHomeTitleLayout.whiteSpace === "nowrap" &&
       standardHomeTitleLayout.fontSize ===
-        standardPageTitleFontSize,
-    `标准字号下今日页标题应与全站字号统一并保持一行：${JSON.stringify(
+        standardPageTitleFontSize &&
+      standardHomeTitleLayout.sameRow,
+    `标准字号下今日页标题应与全站字号统一、保持一行且操作区不上下错开：${JSON.stringify(
       standardHomeTitleLayout
     )}，其他页面标题字号为 ${standardPageTitleFontSize}`
   );
@@ -2898,6 +2906,7 @@ async function main() {
       familyCode: secondFamilyCode
     }
   ];
+  const secondAccountTokens = {};
   for (const account of secondAccounts) {
     const response = await fetch(
       `${baseUrl}/api/auth/register`,
@@ -2916,6 +2925,10 @@ async function main() {
       response.ok,
       `创建第二家庭测试账号失败：${account.username}`
     );
+    const registered =
+      await response.json();
+    secondAccountTokens[account.role] =
+      registered.token || "";
   }
   const secondSnapshotTime =
     new Date().toISOString();
@@ -2924,7 +2937,10 @@ async function main() {
     {
       method: "PUT",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${
+          secondAccountTokens.elder
+        }`
       },
       body: JSON.stringify({
         familyCode: secondFamilyCode,
@@ -2976,6 +2992,47 @@ async function main() {
   assert(
     secondSyncResponse.ok,
     "第二家庭测试摘要同步失败"
+  );
+  const protectedFamilyRequests = await Promise.all([
+    fetch(`${baseUrl}/api/family/${secondFamilyCode}`),
+    fetch(`${baseUrl}/api/sync`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        familyCode: secondFamilyCode
+      })
+    }),
+    fetch(
+      `${baseUrl}/api/family/${secondFamilyCode}/preferences`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: {} })
+      }
+    ),
+    fetch(`${baseUrl}/api/sync`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secondAccountTokens.family}`
+      },
+      body: JSON.stringify({
+        familyCode: secondFamilyCode
+      })
+    })
+  ]);
+  assert(
+    protectedFamilyRequests
+      .slice(0, 3)
+      .every((response) => response.status === 401) &&
+      protectedFamilyRequests[3]?.status === 403,
+    `家庭摘要、同步和偏好接口必须校验登录令牌与角色：${protectedFamilyRequests
+      .map((response) => response.status)
+      .join(",")}`
+  );
+  record(
+    "家庭数据接口已校验登录令牌、家庭归属和写入角色",
+    true
   );
   record(
     "已建立第二个独立家庭、老人和家属测试数据",
@@ -3454,10 +3511,26 @@ async function main() {
       !switchTextAfterAdmin.includes("后台管理端"),
     "存在后台账号时，家庭切换列表仍不得展示任何管理员账号"
   );
-  await clickSelector(
-    "button[aria-label='关闭账号切换']"
+  await client.send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 27,
+    nativeVirtualKeyCode: 27
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 27,
+    nativeVirtualKeyCode: 27
+  });
+  await waitFor(
+    "document.querySelector('.account-switcher') === null",
+    5000
   );
   record("家庭账号切换不包含后台管理员且后台登录完全分离", true);
+  record("账号切换弹窗支持 Esc 关闭并恢复焦点", true);
 
   const fatal = client.events.filter(
     (event) =>

@@ -22,6 +22,7 @@ import { getAppLocale, tr } from "../lib/i18n";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import type { LocalAccount, UserRole } from "../types";
 
 export function AccountSwitcher({
@@ -83,6 +84,10 @@ export function AccountSwitcher({
 
   const currentAccount = accounts.find(
     (account) => account.id === sessionAccountId
+  );
+  const dialogRef = useDialogFocus<HTMLElement>(
+    open && Boolean(currentAccount),
+    closeSwitcher
   );
   const activeFamilyCode = (
     currentAccount?.familyCode || ""
@@ -459,9 +464,10 @@ export function AccountSwitcher({
         setDeleteError("密码不正确，账号尚未删除");
         return;
       }
-      await unsubscribeFromPush().catch(
-        () => undefined
-      );
+      await unsubscribeFromPush(
+        activeFamilyCode,
+        signedInAccount.sessionToken
+      ).catch(() => undefined);
       const result = await deleteLinkedAccount(
         deleteTarget.id,
         deletePassword
@@ -502,6 +508,7 @@ export function AccountSwitcher({
       onMouseDown={closeSwitcher}
     >
       <section
+        ref={dialogRef}
         className="modal account-switcher"
         role="dialog"
         aria-modal="true"

@@ -284,7 +284,11 @@ describe("cloud revision sync", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      syncCloudSnapshot(snapshot("2026-11-16T00:00:00.000Z"), 7)
+      syncCloudSnapshot(
+        snapshot("2026-11-16T00:00:00.000Z"),
+        7,
+        "session-token"
+      )
     ).rejects.toEqual(
       expect.objectContaining({
         name: "CloudRevisionConflictError",
@@ -295,7 +299,10 @@ describe("cloud revision sync", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/sync",
       expect.objectContaining({
-        headers: expect.objectContaining({ "If-Match": "7" })
+        headers: expect.objectContaining({
+          "If-Match": "7",
+          Authorization: "Bearer session-token"
+        })
       })
     );
   });
@@ -352,7 +359,8 @@ describe("cloud revision sync", () => {
         chineseDialect: "cantonese",
         customDialectName: "广州话",
         speechUpdatedAt: "2026-12-18T09:00:00.000Z"
-      }
+      },
+      "family-token"
     );
 
     expect(result.applied).toBe(true);
@@ -361,6 +369,9 @@ describe("cloud revision sync", () => {
       "/api/family/123456/preferences",
       expect.objectContaining({
         method: "PUT",
+        headers: expect.objectContaining({
+          Authorization: "Bearer family-token"
+        }),
         body: JSON.stringify({
           preferences: {
             remindersEnabled: false,

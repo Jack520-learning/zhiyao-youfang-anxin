@@ -223,7 +223,8 @@ export function FamilyMessagesPanel() {
       void sendFamilyAlert({
         familyCode,
         elderName: profile.name,
-        alert
+        alert,
+        token: sessionToken
       }).catch(() => undefined);
     }
     setDraft("");

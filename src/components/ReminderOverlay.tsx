@@ -10,6 +10,7 @@ import {
   useLocalizedPersonNames
 } from "../lib/nameLocalization";
 import { useAppStore } from "../store/useAppStore";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function ReminderOverlay() {
   const medications = useAppStore((state) => state.medications);
@@ -77,6 +78,10 @@ export function ReminderOverlay() {
       dismissedDoseId !== nextDose.doseId
   );
   const reminderKey = nextDose?.doseId ?? "";
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    open,
+    closeTemporarily
+  );
 
   useEffect(() => {
     if (!open || !nextDose || !speechMedicationName) return;
@@ -129,7 +134,7 @@ export function ReminderOverlay() {
   }
 
   return (
-    <div className="reminder-backdrop" role="dialog" aria-modal="true" aria-labelledby="reminder-title">
+    <div ref={dialogRef} className="reminder-backdrop" role="dialog" aria-modal="true" aria-labelledby="reminder-title">
       <section className="reminder-screen">
         <button className="icon-btn reminder-close" type="button" aria-label={tr("稍后处理")} onClick={closeTemporarily}>
           <X size={22} />

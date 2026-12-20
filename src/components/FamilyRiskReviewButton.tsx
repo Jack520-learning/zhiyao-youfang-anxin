@@ -24,6 +24,9 @@ export function FamilyRiskReviewButton({
   const reviewerName =
     accounts.find((account) => account.id === sessionAccountId)?.displayName ||
     tr("家属");
+  const sessionToken = accounts.find(
+    (account) => account.id === sessionAccountId
+  )?.sessionToken;
 
   async function confirmReview() {
     setBusy(true);
@@ -32,7 +35,8 @@ export function FamilyRiskReviewButton({
       const familyReview = await updateFamilyRiskReview({
         familyCode,
         riskCheckId: riskCheck.id,
-        reviewedBy: reviewerName
+        reviewedBy: reviewerName,
+        token: sessionToken
       });
       markRiskReviewed(riskCheck.id, familyReview);
     } catch {

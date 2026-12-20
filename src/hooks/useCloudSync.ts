@@ -215,7 +215,8 @@ export function useCloudSync() {
           const snapshot = useAppStore.getState().getCloudSnapshot();
           const revision = await syncCloudSnapshot(
             snapshot,
-            useAppStore.getState().cloudRevision ?? 0
+            useAppStore.getState().cloudRevision ?? 0,
+            sessionToken
           );
           lastUploadedElderFingerprintRef.current =
             cloudSnapshotFingerprint(snapshot);
@@ -295,7 +296,8 @@ export function useCloudSync() {
         }
         const revision = await syncCloudSnapshot(
           snapshot,
-          useAppStore.getState().cloudRevision
+          useAppStore.getState().cloudRevision,
+          sessionToken
         );
         lastUploadedElderFingerprintRef.current = fingerprint;
         useAppStore.getState().markSynced(revision);
@@ -394,7 +396,8 @@ export function useCloudSync() {
       try {
         const result = await syncFamilySharedPreferences(
           familyCode,
-          sharedSpeechPreferences(currentPreferences)
+          sharedSpeechPreferences(currentPreferences),
+          sessionToken
         );
         if (result.applied) {
           lastFamilyPreferenceStampRef.current =
@@ -479,7 +482,9 @@ export function useCloudSync() {
 
     void loadElderSnapshot();
     const source = new EventSource(
-      `/api/family/${encodeURIComponent(familyCode.toUpperCase())}/events`
+      `/api/family/${encodeURIComponent(
+        familyCode.toUpperCase()
+      )}/events?token=${encodeURIComponent(sessionToken)}`
     );
     source.onmessage = () => {
       void loadElderSnapshot();
@@ -563,7 +568,9 @@ export function useCloudSync() {
 
     void loadFamily(true);
     const source = new EventSource(
-      `/api/family/${encodeURIComponent(familyCode.toUpperCase())}/events`
+      `/api/family/${encodeURIComponent(
+        familyCode.toUpperCase()
+      )}/events?token=${encodeURIComponent(sessionToken)}`
     );
     source.onmessage = () => {
       void loadFamily(false);

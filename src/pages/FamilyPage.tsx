@@ -53,6 +53,7 @@ import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
 } from "../lib/nameLocalization";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 function familyReplyKindLabel(
   kind: "message" | "callback" | "refill-request" | undefined
@@ -95,6 +96,11 @@ export function FamilyPage() {
     useState("");
   const [newNotificationNotice, setNewNotificationNotice] =
     useState("");
+  const notificationDialogRef =
+    useDialogFocus<HTMLElement>(
+      notificationOpen,
+      () => setNotificationOpen(false)
+    );
   const seenNotificationIdsRef = useRef<Set<string> | null>(
     null
   );
@@ -440,6 +446,7 @@ export function FamilyPage() {
           onMouseDown={() => setNotificationOpen(false)}
         >
           <aside
+            ref={notificationDialogRef}
             className="family-notification-panel"
             role="dialog"
             aria-modal="true"

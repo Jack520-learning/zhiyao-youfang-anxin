@@ -6,7 +6,15 @@ import {
   scrypt as scryptCallback,
   timingSafeEqual
 } from "node:crypto";
-import { mkdir, readFile, writeFile, access } from "node:fs/promises";
+import {
+  access,
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile
+} from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -15,6 +23,7 @@ import * as webpush from "web-push";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const runtimeDir = join(root, "data", "runtime");
 const dataPath = join(runtimeDir, "store.json");
+const databaseBackupPath = join(runtimeDir, "store.backup.json");
 const dynamicKnowledgePath = join(runtimeDir, "dynamic-knowledge.json");
 const vapidPath = join(root, "data", "vapid.json");
 const distDir = join(root, "dist");
@@ -54,6 +63,7 @@ const familyEventClients = new Map();
 const adminEventClients = new Set();
 const accountEventClients = new Map();
 const assistantLoginTickets = new Map();
+const sosRateLimits = new Map();
 const ASSISTANT_LOGIN_TICKET_TTL_MS = 2 * 60 * 1000;
 const ttsAudioCache = new Map();
 const TTS_AUDIO_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -157,8 +167,19 @@ function pruneHandledAlerts(alerts = []) {
 async function loadDatabase() {
   try {
     return JSON.parse(await readFile(dataPath, "utf8"));
-  } catch {
-    return structuredClone(initialDatabase);
+  } catch (primaryError) {
+    try {
+      const backup = JSON.parse(
+        await readFile(databaseBackupPath, "utf8")
+      );
+      console.warn(
+        "Primary database could not be loaded; restored from backup.",
+        primaryError
+      );
+      return backup;
+    } catch {
+      return structuredClone(initialDatabase);
+    }
   }
 }
 
@@ -179,14 +200,30 @@ function saveDynamicKnowledge() {
 }
 
 function saveDatabase() {
-  writeQueue = writeQueue.then(async () => {
-    await writeFile(dataPath, JSON.stringify(database, null, 2));
-    broadcastAdmin({
-      type: "database-updated",
-      updatedAt: new Date().toISOString()
+  const nextWrite = writeQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const serialized = JSON.stringify(database, null, 2);
+      const temporaryPath = `${dataPath}.${process.pid}.tmp`;
+      await writeFile(temporaryPath, serialized, "utf8");
+      try {
+        await copyFile(dataPath, databaseBackupPath);
+      } catch {
+        // The first save has no previous database to back up.
+      }
+      try {
+        await rename(temporaryPath, dataPath);
+      } catch {
+        await copyFile(temporaryPath, dataPath);
+        await unlink(temporaryPath).catch(() => undefined);
+      }
+      broadcastAdmin({
+        type: "database-updated",
+        updatedAt: new Date().toISOString()
+      });
     });
-  });
-  return writeQueue;
+  writeQueue = nextWrite.catch(() => undefined);
+  return nextWrite;
 }
 
 async function getVapidKeys() {
@@ -317,6 +354,32 @@ function accountCodes(account) {
         .filter(Boolean)
     )
   );
+}
+
+function authorizeFamilyAccess(
+  request,
+  familyCode,
+  allowedRoles = ["elder", "family"]
+) {
+  const { account } = authenticatedAccount(request);
+  if (!account) {
+    return {
+      account: null,
+      status: 401,
+      error: "请先登录后再访问家庭数据"
+    };
+  }
+  if (
+    !allowedRoles.includes(account.role) ||
+    !accountCodes(account).includes(familyCode)
+  ) {
+    return {
+      account: null,
+      status: 403,
+      error: "当前账号无权访问这个家庭的数据"
+    };
+  }
+  return { account };
 }
 
 function accountsShareFamily(left, right) {
@@ -5595,6 +5658,16 @@ const server = createServer(async (request, response) => {
       if (!familyCode || !body.subscription?.endpoint) {
         return json(response, 400, { error: "缺少家庭码或推送订阅" });
       }
+      if (!account) {
+        return json(response, 401, {
+          error: "请先登录后再开启消息通知"
+        });
+      }
+      if (!accountCodes(account).includes(familyCode)) {
+        return json(response, 403, {
+          error: "当前账号无权订阅这个家庭的通知"
+        });
+      }
       const family = (database.families[familyCode] ??= {
         snapshot: null,
         subscriptions: []
@@ -5619,11 +5692,35 @@ const server = createServer(async (request, response) => {
 
     if (url.pathname === "/api/push/subscribe" && request.method === "DELETE") {
       const body = await readJson(request);
+      const { account } = authenticatedAccount(request);
+      if (!account) {
+        return json(response, 401, {
+          error: "请先登录后再取消消息通知"
+        });
+      }
       const endpoint = String(body.endpoint || "");
       if (!endpoint) return json(response, 400, { error: "缺少订阅地址" });
-      for (const family of Object.values(database.families)) {
+      const requestedFamilyCode = sanitizeFamilyCode(body.familyCode);
+      const allowedCodes = new Set(accountCodes(account));
+      if (
+        requestedFamilyCode &&
+        !allowedCodes.has(requestedFamilyCode)
+      ) {
+        return json(response, 403, {
+          error: "当前账号无权取消这个家庭的通知"
+        });
+      }
+      for (const [code, family] of Object.entries(
+        database.families
+      )) {
         family.subscriptions = (family.subscriptions || []).filter(
-          (record) => record.subscription?.endpoint !== endpoint
+          (record) =>
+            record.subscription?.endpoint !== endpoint ||
+            (requestedFamilyCode &&
+              sanitizeFamilyCode(code) !==
+                requestedFamilyCode) ||
+            (record.accountId &&
+              record.accountId !== account.id)
         );
       }
       await saveDatabase();
@@ -5634,6 +5731,16 @@ const server = createServer(async (request, response) => {
       const body = await readJson(request, 256 * 1024);
       const familyCode = sanitizeFamilyCode(body.familyCode);
       if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
+      const access = authorizeFamilyAccess(
+        request,
+        familyCode,
+        ["elder"]
+      );
+      if (!access.account) {
+        return json(response, access.status, {
+          error: access.error
+        });
+      }
       const family = database.families[familyCode];
       if (!family?.snapshot) {
         return json(response, 404, { error: "尚未找到老人同步摘要" });
@@ -5811,6 +5918,16 @@ const server = createServer(async (request, response) => {
       const body = await readJson(request);
       const familyCode = sanitizeFamilyCode(body.familyCode);
       if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
+      const access = authorizeFamilyAccess(
+        request,
+        familyCode,
+        ["elder"]
+      );
+      if (!access.account) {
+        return json(response, access.status, {
+          error: access.error
+        });
+      }
       const family = database.families[familyCode];
       if (!family?.snapshot) {
         return json(response, 404, { error: "尚未找到老人同步摘要" });
@@ -5864,6 +5981,19 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/api/sos" && request.method === "POST") {
       const body = await readJson(request);
       const familyCode = sanitizeFamilyCode(body.familyCode);
+      const sosBucket = `sos:${String(
+        request.socket?.remoteAddress || "unknown"
+      )}:${familyCode}`;
+      const sosNow = Date.now();
+      const recentSos = (sosRateLimits.get(sosBucket) || []).filter(
+        (time) => sosNow - time < 60_000
+      );
+      if (recentSos.length >= 6) {
+        return json(response, 429, {
+          error: "求助请求发送过快，请直接拨打 120 或联系家人。"
+        });
+      }
+      sosRateLimits.set(sosBucket, [...recentSos, sosNow]);
       const family = database.families[familyCode];
       if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
       if (family?.snapshot?.consent?.allowSosContact === false) {
@@ -5938,6 +6068,16 @@ const server = createServer(async (request, response) => {
       const body = await readJson(request, 24 * 1024 * 1024);
       const familyCode = sanitizeFamilyCode(body.familyCode);
       if (!familyCode) return json(response, 400, { error: "缺少家庭码" });
+      const access = authorizeFamilyAccess(
+        request,
+        familyCode,
+        ["elder"]
+      );
+      if (!access.account) {
+        return json(response, access.status, {
+          error: access.error
+        });
+      }
       const family = (database.families[familyCode] ??= {
         snapshot: null,
         subscriptions: []
@@ -6009,6 +6149,18 @@ const server = createServer(async (request, response) => {
             new Date(left.createdAt || 0).getTime()
         )
         .slice(0, 150);
+      const mergedPreferences =
+        mergeSharedSpeechPreferences(
+          previousSnapshot?.preferences,
+          nextSnapshot.preferences
+        );
+      nextSnapshot.preferences = {
+        ...nextSnapshot.preferences,
+        ...mergedPreferences.preferences,
+        locale: nextSnapshot.preferences?.locale,
+        notificationsEnabled:
+          nextSnapshot.preferences?.notificationsEnabled
+      };
       const updatedAt = new Date().toISOString();
       family.snapshot = {
         ...nextSnapshot,
@@ -6031,6 +6183,20 @@ const server = createServer(async (request, response) => {
     );
     if (eventMatch && request.method === "GET") {
       const familyCode = sanitizeFamilyCode(eventMatch[1]);
+      const token = String(url.searchParams.get("token") || "");
+      const access = authorizeFamilyAccess(
+        {
+          headers: {
+            authorization: token ? `Bearer ${token}` : ""
+          }
+        },
+        familyCode
+      );
+      if (!access.account) {
+        return json(response, access.status, {
+          error: access.error
+        });
+      }
       response.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
@@ -6084,6 +6250,15 @@ const server = createServer(async (request, response) => {
       );
       const family = database.families[familyCode];
       if (isPreferencesUpdate) {
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
         if (!family?.snapshot) {
           return json(response, 404, {
             error: "尚未找到老人同步摘要"
@@ -6402,6 +6577,16 @@ const server = createServer(async (request, response) => {
         });
       }
       if (isRiskReview) {
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode,
+          ["family"]
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
         const body = await readJson(request, 128 * 1024);
         const allRiskChecks = mergeRiskChecks(
@@ -6440,6 +6625,16 @@ const server = createServer(async (request, response) => {
         });
       }
       if (isAlertUpdate) {
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode,
+          ["family"]
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
         const body = await readJson(request, 128 * 1024);
         const alert = (family.snapshot.familyAlerts || []).find(
@@ -6511,6 +6706,15 @@ const server = createServer(async (request, response) => {
         });
       }
       if (isContactsUpdate) {
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
         const body = await readJson(request, 512 * 1024);
         if (!Array.isArray(body.contacts)) {
@@ -6550,7 +6754,16 @@ const server = createServer(async (request, response) => {
       }
       if (request.method === "GET") {
         if (!family?.snapshot) return json(response, 404, { error: "未找到家庭" });
-        const { account } = authenticatedAccount(request);
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
+        const account = access.account;
         const canSeeAllReplies =
           Boolean(account) &&
           account.role === "elder" &&
@@ -6586,6 +6799,16 @@ const server = createServer(async (request, response) => {
         });
       }
       if (request.method === "DELETE") {
+        const access = authorizeFamilyAccess(
+          request,
+          familyCode,
+          ["elder"]
+        );
+        if (!access.account) {
+          return json(response, access.status, {
+            error: access.error
+          });
+        }
         delete database.families[familyCode];
         await saveDatabase();
         return json(response, 200, { ok: true });

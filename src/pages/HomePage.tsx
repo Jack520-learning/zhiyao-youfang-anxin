@@ -62,6 +62,10 @@ export function HomePage() {
   const updateDose = useAppStore((state) => state.updateDose);
   const cancelDoseRecord = useAppStore((state) => state.cancelDoseRecord);
   const familyCode = useAppStore((state) => state.familyCode);
+  const accounts = useAppStore((state) => state.accounts);
+  const sessionAccountId = useAppStore(
+    (state) => state.sessionAccountId
+  );
   const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
   const preferences = useAppStore((state) => state.preferences);
@@ -211,7 +215,10 @@ export function HomePage() {
       await sendConcernAlert({
         familyCode,
         elderName: displayProfileName,
-        message: alert.message
+        message: alert.message,
+        token: accounts.find(
+          (account) => account.id === sessionAccountId
+        )?.sessionToken
       });
       setConcernStatus("sent");
     } catch {

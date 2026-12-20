@@ -41,6 +41,27 @@ export default defineConfig({
     }
   },
   build: {
-    sourcemap: true
+    sourcemap: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "react-vendor",
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/
+            },
+            {
+              name: "ocr-vendor",
+              test: /node_modules[\\/](tesseract\.js|@tesseract\.js-data)[\\/]/
+            },
+            {
+              name: "knowledge-data",
+              test: /src[\\/](catalog|data|evaluation)[\\/]/,
+              maxSize: 360 * 1024
+            }
+          ]
+        }
+      }
+    }
   }
 });

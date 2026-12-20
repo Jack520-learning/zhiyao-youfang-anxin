@@ -134,7 +134,14 @@ export function DiscomfortRecordCard({
       const syncedAlert = await sendFamilyAlert({
         familyCode,
         elderName,
-        alert
+        alert,
+        token: useAppStore
+          .getState()
+          .accounts.find(
+            (account) =>
+              account.id ===
+              useAppStore.getState().sessionAccountId
+          )?.sessionToken
       });
       addFamilyAlert(syncedAlert);
       setStatus("sent");

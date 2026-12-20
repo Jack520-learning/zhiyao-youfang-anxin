@@ -45,15 +45,29 @@ async function fetchCloudMutation(
   }
 }
 
+function bearerHeaders(token?: string): Record<string, string> {
+  return token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+}
+
 export async function sendConcernAlert(input: {
   familyCode: string;
   elderName: string;
   message: string;
+  token?: string;
 }): Promise<void> {
   const response = await fetchCloudMutation("/api/concern", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input)
+    headers: {
+      "Content-Type": "application/json",
+      ...bearerHeaders(input.token)
+    },
+    body: JSON.stringify({
+      familyCode: input.familyCode,
+      elderName: input.elderName,
+      message: input.message
+    })
   });
   if (!response.ok) throw new Error("家属提醒发送失败");
 }
@@ -76,10 +90,14 @@ export async function sendFamilyAlert(input: {
     | "note"
     | "medicationNames"
   >;
+  token?: string;
 }): Promise<FamilyAlert> {
   const response = await fetchCloudMutation("/api/family-alert", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...bearerHeaders(input.token)
+    },
     body: JSON.stringify({
       familyCode: input.familyCode,
       elderName: input.elderName,
@@ -94,12 +112,14 @@ export async function sendFamilyAlert(input: {
 
 export async function syncCloudSnapshot(
   snapshot: CloudSnapshot,
-  baseRevision?: number
+  baseRevision?: number,
+  token?: string
 ): Promise<number> {
   const response = await fetch("/api/sync", {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
+      ...bearerHeaders(token),
       ...(Number.isInteger(baseRevision)
         ? { "If-Match": String(baseRevision) }
         : {})
@@ -127,7 +147,8 @@ export async function syncCloudSnapshot(
 
 export async function syncFamilySharedPreferences(
   familyCode: string,
-  preferences: Partial<AppPreferences>
+  preferences: Partial<AppPreferences>,
+  token?: string
 ): Promise<{
   applied: boolean;
   preferences: AppPreferences;
@@ -139,7 +160,10 @@ export async function syncFamilySharedPreferences(
     )}/preferences`,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...bearerHeaders(token)
+      },
       body: JSON.stringify({ preferences })
     }
   );
@@ -183,10 +207,16 @@ export async function fetchFamilySnapshotState(
   };
 }
 
-export async function deleteCloudFamily(familyCode: string): Promise<void> {
+export async function deleteCloudFamily(
+  familyCode: string,
+  token?: string
+): Promise<void> {
   const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(familyCode.toUpperCase())}`,
-    { method: "DELETE" }
+    {
+      method: "DELETE",
+      headers: bearerHeaders(token)
+    }
   );
   if (!response.ok && response.status !== 404) {
     throw new Error("云端数据删除没有完成，请稍后重试。");
@@ -195,13 +225,17 @@ export async function deleteCloudFamily(familyCode: string): Promise<void> {
 
 export async function updateFamilyEmergencyContacts(
   familyCode: string,
-  contacts: EmergencyContact[]
+  contacts: EmergencyContact[],
+  token?: string
 ): Promise<void> {
   const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(familyCode.toUpperCase())}/contacts`,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...bearerHeaders(token)
+      },
       body: JSON.stringify({ contacts })
     }
   );
@@ -331,6 +365,7 @@ export async function updateFamilyAlertStatus(input: {
   handlingNote?: string;
   assignedTo?: string;
   reply?: string;
+  token?: string;
 }): Promise<{
   alert: FamilyAlert;
   reply?: FamilyReply;
@@ -341,7 +376,10 @@ export async function updateFamilyAlertStatus(input: {
     )}/alerts/${encodeURIComponent(input.alertId)}`,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...bearerHeaders(input.token)
+      },
       body: JSON.stringify({
         handled: input.handled,
         handledBy: input.handledBy,
@@ -366,6 +404,7 @@ export async function updateFamilyRiskReview(input: {
   riskCheckId: string;
   reviewedBy: string;
   reviewedAt?: string;
+  token?: string;
 }): Promise<{ reviewedAt: string; reviewedBy: string }> {
   const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
@@ -373,7 +412,10 @@ export async function updateFamilyRiskReview(input: {
     )}/risks/${encodeURIComponent(input.riskCheckId)}`,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...bearerHeaders(input.token)
+      },
       body: JSON.stringify({
         reviewed: true,
         reviewedBy: input.reviewedBy,
@@ -442,15 +484,24 @@ export async function subscribeToPush(
   return response.ok;
 }
 
-export async function unsubscribeFromPush(): Promise<void> {
+export async function unsubscribeFromPush(
+  familyCode?: string,
+  token?: string
+): Promise<void> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
   const registration = await navigator.serviceWorker.ready;
   const subscription = await registration.pushManager.getSubscription();
   if (!subscription) return;
   await fetch("/api/push/subscribe", {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ endpoint: subscription.endpoint })
+    headers: {
+      "Content-Type": "application/json",
+      ...bearerHeaders(token)
+    },
+    body: JSON.stringify({
+      endpoint: subscription.endpoint,
+      familyCode: familyCode?.toUpperCase()
+    })
   });
   await subscription.unsubscribe();
 }

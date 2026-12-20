@@ -2,6 +2,7 @@ import { Camera, ImagePlus, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fileToCompressedDataUrl } from "../lib/image";
 import { tr } from "../lib/i18n";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function CameraCaptureModal({
   open,
@@ -29,6 +30,10 @@ export function CameraCaptureModal({
   const [libraryError, setLibraryError] = useState("");
   const [captured, setCaptured] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+  const dialogRef = useDialogFocus<HTMLElement>(
+    open,
+    onClose
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -143,6 +148,7 @@ export function CameraCaptureModal({
   return (
     <div className="camera-backdrop" role="presentation" onMouseDown={close}>
       <section
+        ref={dialogRef}
         className="camera-modal"
         role="dialog"
         aria-modal="true"

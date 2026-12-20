@@ -2004,7 +2004,8 @@ export function ChatPage() {
           await sendFamilyAlert({
             familyCode: state.familyCode,
             elderName: state.profile.name,
-            alert
+            alert,
+            token: currentAccount?.sessionToken
           });
           alertDelivered = true;
         } catch {
@@ -3504,10 +3505,16 @@ export function ChatPage() {
         createdAt: nowIso()
       };
       addFamilyAlert(alert);
+      const concernState = useAppStore.getState();
+      const concernAccount = concernState.accounts.find(
+        (account) =>
+          account.id === concernState.sessionAccountId
+      );
       void sendConcernAlert({
         familyCode,
         elderName: profile.name,
-        message: alert.message
+        message: alert.message,
+        token: concernAccount?.sessionToken
       }).catch(() => undefined);
     }
     setStages(

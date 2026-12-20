@@ -5,6 +5,7 @@ import {
   recognizeHandwritingImage
 } from "../lib/handwriting";
 import { tr } from "../lib/i18n";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function HandwritingPad({
   open,
@@ -21,6 +22,10 @@ export function HandwritingPad({
   const [recognizing, setRecognizing] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
+  const dialogRef = useDialogFocus<HTMLElement>(
+    open,
+    onClose
+  );
 
   function clearCanvas() {
     const canvas = canvasRef.current;
@@ -126,6 +131,7 @@ export function HandwritingPad({
   return (
     <div className="handwriting-backdrop" role="presentation" onMouseDown={onClose}>
       <section
+        ref={dialogRef}
         className="handwriting-modal"
         role="dialog"
         aria-modal="true"

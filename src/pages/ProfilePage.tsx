@@ -91,6 +91,7 @@ import {
   removeLearnedDialect,
   renameLearnedDialect
 } from "../lib/learnedDialects";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import type {
   AlcoholUseStatus,
   AppPreferences,
@@ -142,6 +143,9 @@ export function ProfilePage() {
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
+  const currentSessionToken = accounts.find(
+    (account) => account.id === sessionAccountId
+  )?.sessionToken;
   const profile = useAppStore((state) => state.profile);
   const medications = useAppStore((state) => state.medications);
   const doseEvents = useAppStore((state) => state.doseEvents);
@@ -174,6 +178,10 @@ export function ProfilePage() {
   const [cancelPassword, setCancelPassword] = useState("");
   const [cancelError, setCancelError] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
+  const cancelDialogRef = useDialogFocus<HTMLElement>(
+    cancelAccountOpen,
+    () => setCancelAccountOpen(false)
+  );
   const [speechPlayback, setSpeechPlayback] =
     useState<SpeechStatus>("idle");
   const [speechLoading, setSpeechLoading] = useState(false);
@@ -621,7 +629,10 @@ export function ProfilePage() {
     if (next) {
       await enableNotifications();
     } else {
-      await unsubscribeFromPush().catch(() => undefined);
+      await unsubscribeFromPush(
+        familyCode,
+        currentSessionToken
+      ).catch(() => undefined);
       updatePreferences({ notificationsEnabled: false });
       setNotificationState("idle");
       setToast("已关闭吃药提醒");
@@ -630,7 +641,10 @@ export function ProfilePage() {
 
   async function toggleSystemNotifications() {
     if (preferences.notificationsEnabled || notificationState === "granted") {
-      await unsubscribeFromPush().catch(() => undefined);
+      await unsubscribeFromPush(
+        familyCode,
+        currentSessionToken
+      ).catch(() => undefined);
       updatePreferences({ notificationsEnabled: false });
       setNotificationState("idle");
       setToast("已取消系统通知订阅");
@@ -667,14 +681,20 @@ export function ProfilePage() {
     }
     if (role === "elder") {
       try {
-        await deleteCloudFamily(familyCode);
+        await deleteCloudFamily(
+          familyCode,
+          currentSessionToken
+        );
       } catch {
         setCancelBusy(false);
         setCancelError("云端老人数据删除失败，请检查连接后重试");
         return;
       }
     } else {
-      await unsubscribeFromPush().catch(() => undefined);
+      await unsubscribeFromPush(
+        familyCode,
+        currentSessionToken
+      ).catch(() => undefined);
     }
     if (!sessionAccountId) {
       setCancelBusy(false);
@@ -1213,12 +1233,17 @@ export function ProfilePage() {
     updateEmergencyContacts(cleaned);
     try {
       if (role === "family") {
-        await updateFamilyEmergencyContacts(familyCode, cleaned);
+        await updateFamilyEmergencyContacts(
+          familyCode,
+          cleaned,
+          currentSessionToken
+        );
       } else {
         const state = useAppStore.getState();
         await syncCloudSnapshot(
           state.getCloudSnapshot(),
-          state.cloudRevision
+          state.cloudRevision,
+          currentSessionToken
         );
       }
     } catch {
@@ -2794,6 +2819,7 @@ export function ProfilePage() {
           onMouseDown={() => setCancelAccountOpen(false)}
         >
           <section
+            ref={cancelDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"

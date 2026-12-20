@@ -148,7 +148,14 @@ export function ReminderPage() {
       const syncedAlert = await sendFamilyAlert({
         familyCode,
         elderName: profile.name,
-        alert
+        alert,
+        token: useAppStore
+          .getState()
+          .accounts.find(
+            (account) =>
+              account.id ===
+              useAppStore.getState().sessionAccountId
+          )?.sessionToken
       });
       addFamilyAlert(syncedAlert);
       setRefillStatus("sent");

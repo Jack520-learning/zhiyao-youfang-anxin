@@ -89,7 +89,8 @@ export function FamilyAlertActions({
           input?.acknowledgement || outcome,
         handlingNote: input?.reply ? undefined : note.trim() || undefined,
         assignedTo,
-        reply: input?.reply
+        reply: input?.reply,
+        token: current?.sessionToken
       });
       addFamilyAlert(result.alert);
       if (result.reply) addFamilyReply(result.reply);

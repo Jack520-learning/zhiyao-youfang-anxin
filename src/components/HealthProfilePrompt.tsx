@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { listSeparator, tr } from "../lib/i18n";
 import { canonicalizeHealthTerm } from "../lib/healthTerms";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function HealthProfilePrompt() {
   const role = useAppStore((state) => state.role);
@@ -23,14 +24,13 @@ export function HealthProfilePrompt() {
       : ""
   );
   const [error, setError] = useState("");
+  const visible =
+    role === "elder" &&
+    !profile.healthProfileCompleted &&
+    !profile.healthProfilePromptSeen;
+  const dialogRef = useDialogFocus<HTMLElement>(visible);
 
-  if (
-    role !== "elder" ||
-    profile.healthProfileCompleted ||
-    profile.healthProfilePromptSeen
-  ) {
-    return null;
-  }
+  if (!visible) return null;
 
   function save() {
     const parsedAge = Number(age);
@@ -61,6 +61,7 @@ export function HealthProfilePrompt() {
   return (
     <div className="modal-backdrop health-profile-backdrop">
       <section
+        ref={dialogRef}
         className="modal health-profile-card"
         role="dialog"
         aria-modal="true"
