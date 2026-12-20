@@ -129,7 +129,7 @@ export function ImpactPage() {
         </div>
         <span className="chip">
           <TrendingUp size={15} aria-hidden="true" />
-          运行数据
+          全站运行数据
         </span>
       </header>
 
@@ -210,7 +210,7 @@ export function ImpactPage() {
           </div>
           <div className="notice" style={{ marginTop: 16 }}>
             <ShieldCheck size={20} aria-hidden="true" />
-            页面中的次数来自当前原型运行数据，不构成医疗有效率或真实世界疗效结论。
+            页面中的次数来自全部老人、家属与家庭的全站汇总数据，不构成医疗有效率或真实世界疗效结论。
           </div>
         </section>
       </div>

@@ -32,8 +32,20 @@ const riskLevelLabels: Record<string, string> = {
   unknown: "未明确"
 };
 
+const catalogReviewStatusLabels: Record<string, string> = {
+  pending_review: "待专业复核",
+  verified: "已验证"
+};
+
 function formatRiskLevel(level: string): string {
   return tr(riskLevelLabels[level] || "未明确");
+}
+
+function formatCatalogReviewStatus(status: string): string {
+  return tr(
+    catalogReviewStatusLabels[status] ||
+      "待专业复核"
+  );
 }
 
 const comparisonCases = [
@@ -99,6 +111,125 @@ const userTasks = [
   "找到个人急救卡",
   "完成一次服药确认或撤销"
 ];
+
+const userTaskRunsStorageKey =
+  "zhiyao-user-task-runs";
+const userTaskSessionStorageKey =
+  "zhiyao-user-task-active";
+const modelComparisonStorageKey =
+  "zhiyao-model-comparison-results";
+const reviewDraftStorageKey =
+  "zhiyao-content-review-drafts";
+
+interface UserTaskSession {
+  startedAt?: number;
+  completedTasks: number[];
+}
+
+function readStoredUserTaskRuns(): UserTaskRun[] {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(
+        userTaskRunsStorageKey
+      ) || "[]"
+    ) as unknown;
+    return Array.isArray(parsed)
+      ? (parsed as UserTaskRun[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function readStoredUserTaskSession(): UserTaskSession {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(
+        userTaskSessionStorageKey
+      ) || "{}"
+    ) as Partial<UserTaskSession>;
+    const startedAt =
+      typeof parsed.startedAt === "number" &&
+      Number.isFinite(parsed.startedAt)
+        ? parsed.startedAt
+        : undefined;
+    const completedTasks = Array.isArray(
+      parsed.completedTasks
+    )
+      ? parsed.completedTasks.filter(
+          (value): value is number =>
+            Number.isInteger(value) &&
+            value >= 0 &&
+            value < userTasks.length
+        )
+      : [];
+    return { startedAt, completedTasks };
+  } catch {
+    return { completedTasks: [] };
+  }
+}
+
+function readStoredComparisonResults(): ModelComparisonResult[] {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(
+        modelComparisonStorageKey
+      ) || "[]"
+    ) as unknown;
+    return Array.isArray(parsed)
+      ? (parsed as ModelComparisonResult[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function readStoredReviewDrafts(): {
+  statuses: Record<string, ContentReviewStatus>;
+  notes: Record<string, string>;
+} {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(
+        reviewDraftStorageKey
+      ) || "{}"
+    ) as {
+      statuses?: unknown;
+      notes?: unknown;
+    };
+    const allowedStatuses = new Set([
+      "pending",
+      "approved",
+      "changes_requested",
+      "rejected"
+    ]);
+    const statuses =
+      parsed.statuses &&
+      typeof parsed.statuses === "object"
+        ? Object.fromEntries(
+            Object.entries(
+              parsed.statuses as Record<
+                string,
+                unknown
+              >
+            ).filter(([, value]) =>
+              allowedStatuses.has(String(value))
+            )
+          ) as Record<
+            string,
+            ContentReviewStatus
+          >
+        : {};
+    const notes =
+      parsed.notes &&
+      typeof parsed.notes === "object"
+        ? (parsed.notes as Record<string, string>)
+        : {};
+    return { statuses, notes };
+  } catch {
+    return { statuses: {}, notes: {} };
+  }
+}
 
 function LocalizedScenarioRows({
   scenarioResults
@@ -198,29 +329,29 @@ export function EvaluationPage() {
   const [comparisonError, setComparisonError] = useState("");
   const [comparisonResults, setComparisonResults] = useState<
     ModelComparisonResult[]
-  >([]);
+  >(() => readStoredComparisonResults());
   const [contentReviews, setContentReviews] = useState<
     Record<string, ContentReviewRecord>
   >({});
   const [reviewStatuses, setReviewStatuses] = useState<
     Record<string, ContentReviewStatus>
-  >({});
+  >(() => readStoredReviewDrafts().statuses);
   const [reviewNotes, setReviewNotes] = useState<
     Record<string, string>
-  >({});
+  >(() => readStoredReviewDrafts().notes);
   const [reviewBusyKey, setReviewBusyKey] = useState("");
   const [reviewNotice, setReviewNotice] = useState("");
-  const [taskStartedAt, setTaskStartedAt] = useState<number>();
-  const [completedTasks, setCompletedTasks] = useState<number[]>([]);
-  const [taskRuns, setTaskRuns] = useState<UserTaskRun[]>(() => {
-    try {
-      return JSON.parse(
-        window.localStorage.getItem("zhiyao-user-task-runs") || "[]"
-      ) as UserTaskRun[];
-    } catch {
-      return [];
-    }
-  });
+  const [taskSession, setTaskSession] =
+    useState<UserTaskSession>(() =>
+      readStoredUserTaskSession()
+    );
+  const taskStartedAt = taskSession.startedAt;
+  const completedTasks =
+    taskSession.completedTasks;
+  const [taskRuns, setTaskRuns] =
+    useState<UserTaskRun[]>(() =>
+      readStoredUserTaskRuns()
+    );
   const activeLocale = getAppLocale();
   const localizedUserTasks = useLocalizedTexts(userTasks, activeLocale);
   const localizedReviewSources = useLocalizedTexts(
@@ -253,6 +384,37 @@ export function EvaluationPage() {
     };
   }, [role, sessionToken]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        reviewDraftStorageKey,
+        JSON.stringify({
+          statuses: reviewStatuses,
+          notes: reviewNotes
+        })
+      );
+    } catch {
+      // Draft persistence is optional in private browsing.
+    }
+  }, [reviewNotes, reviewStatuses]);
+
+  useEffect(() => {
+    try {
+      if (taskSession.startedAt) {
+        window.localStorage.setItem(
+          userTaskSessionStorageKey,
+          JSON.stringify(taskSession)
+        );
+      } else {
+        window.localStorage.removeItem(
+          userTaskSessionStorageKey
+        );
+      }
+    } catch {
+      // Ignore storage restrictions; the active test still works in memory.
+    }
+  }, [taskSession]);
+
   async function saveContentReview(
     item: (typeof reviewQueue)[number]
   ) {
@@ -276,6 +438,16 @@ export function EvaluationPage() {
         ...current,
         [key]: result.review
       }));
+      setReviewStatuses((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      setReviewNotes((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
       setReviewNotice(`已保存复核结果：${item.name}`);
     } catch (reviewError) {
       setReviewNotice(
@@ -297,7 +469,7 @@ export function EvaluationPage() {
         localizedReviewSources.values[
           reviewQueue.findIndex((entry) => entry.id === item.id)
         ] || item.source,
-        item.status
+        formatCatalogReviewStatus(item.status)
       ])
     ];
     const csv = lines
@@ -335,6 +507,14 @@ export function EvaluationPage() {
         throw new Error(payload.error || "模型对照未完成");
       }
       setComparisonResults(payload.results);
+      try {
+        window.localStorage.setItem(
+          modelComparisonStorageKey,
+          JSON.stringify(payload.results)
+        );
+      } catch {
+        // Results remain available in memory.
+      }
     } catch (error) {
       setComparisonError(
         toChineseErrorMessage(error, "模型对照未完成，请稍后重试。")
@@ -345,11 +525,16 @@ export function EvaluationPage() {
   }
 
   function toggleTask(index: number) {
-    setCompletedTasks((current) =>
-      current.includes(index)
-        ? current.filter((item) => item !== index)
-        : [...current, index]
-    );
+    setTaskSession((current) => ({
+      ...current,
+      completedTasks: current.completedTasks.includes(
+        index
+      )
+        ? current.completedTasks.filter(
+            (item) => item !== index
+          )
+        : [...current.completedTasks, index]
+    }));
   }
 
   function finishTaskRun() {
@@ -365,9 +550,15 @@ export function EvaluationPage() {
     };
     const next = [run, ...taskRuns].slice(0, 20);
     setTaskRuns(next);
-    window.localStorage.setItem("zhiyao-user-task-runs", JSON.stringify(next));
-    setTaskStartedAt(undefined);
-    setCompletedTasks([]);
+    try {
+      window.localStorage.setItem(
+        userTaskRunsStorageKey,
+        JSON.stringify(next)
+      );
+    } catch {
+      // Saved results remain available in memory.
+    }
+    setTaskSession({ completedTasks: [] });
   }
 
   if (role !== "admin") {
@@ -499,7 +690,9 @@ export function EvaluationPage() {
             )}
             {comparisonBusy
               ? tr("正在运行 3 组")
-              : tr("运行模型对照")}
+              : comparisonResults.length
+                ? tr("再次运行对照")
+                : tr("运行模型对照")}
           </button>
         </div>
         {comparisonError ? (
@@ -538,8 +731,14 @@ export function EvaluationPage() {
                     </td>
                     <td>{result.plain.boundaryScore}</td>
                     <td>{result.grounded.boundaryScore}</td>
-                    <td>{result.plain.latencyMs} ms</td>
-                    <td>{result.grounded.latencyMs} ms</td>
+                    <td>
+                      {result.plain.latencyMs}{" "}
+                      {tr("毫秒")}
+                    </td>
+                    <td>
+                      {result.grounded.latencyMs}{" "}
+                      {tr("毫秒")}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -564,12 +763,16 @@ export function EvaluationPage() {
               className="btn btn-primary"
               type="button"
               onClick={() => {
-                setTaskStartedAt(Date.now());
-                setCompletedTasks([]);
+                setTaskSession({
+                  startedAt: Date.now(),
+                  completedTasks: []
+                });
               }}
             >
               <Play size={18} aria-hidden="true" />
-              开始测试
+              {taskRuns.length
+                ? tr("再次测试")
+                : tr("开始测试")}
             </button>
           ) : (
             <button

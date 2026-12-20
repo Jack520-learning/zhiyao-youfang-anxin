@@ -8,6 +8,7 @@ import {
   FileHeart,
   House,
   LayoutDashboard,
+  LogOut,
   MessageCircleHeart,
   Mic,
   Pill,
@@ -96,6 +97,9 @@ export function AppShell() {
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
+  const logoutAccount = useAppStore(
+    (state) => state.logoutAccount
+  );
   const preferences = useAppStore((state) => state.preferences);
   const syncStatus = useCloudSync();
   const navigate = useNavigate();
@@ -503,7 +507,28 @@ export function AppShell() {
                 aria-hidden="true"
               />
             </div>
-            {role !== "admin" ? (
+            {role === "admin" ? (
+              <button
+                className="role-switch"
+                type="button"
+                onClick={() => {
+                  logoutAccount();
+                  navigate("/");
+                }}
+                aria-label={tr("退出后台")}
+              >
+                <span>
+                  <strong>{roleName}</strong>
+                  <br />
+                  {displayAccountName} ·{" "}
+                  {tr("退出后台")}
+                </span>
+                <LogOut
+                  size={20}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : (
               <button
                 className="role-switch"
                 type="button"
@@ -520,7 +545,7 @@ export function AppShell() {
                   aria-hidden="true"
                 />
               </button>
-            ) : null}
+            )}
             </div>
           </div>
         </aside>
@@ -601,7 +626,19 @@ export function AppShell() {
                 )}
               </button>
             ) : null}
-            {role !== "admin" ? (
+            {role === "admin" ? (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr("退出后台")}
+                onClick={() => {
+                  logoutAccount();
+                  navigate("/");
+                }}
+              >
+                <LogOut size={21} aria-hidden="true" />
+              </button>
+            ) : (
               <button
                 type="button"
                 className="icon-btn"
@@ -616,7 +653,7 @@ export function AppShell() {
                   <UsersRound size={21} />
                 )}
               </button>
-            ) : null}
+            )}
             <button
               type="button"
               className="icon-btn"

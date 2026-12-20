@@ -1070,6 +1070,40 @@ const translations: Record<string, TranslationEntry> = {
   "不能直接切换到其他账号，请先退出当前账号再登录": {
     en: "You cannot switch to another account here. Sign out of the current account and sign in again.",
     ko: "여기서 다른 계정으로 전환할 수 없습니다. 현재 계정에서 로그아웃한 후 다시 로그인하세요."
+  },
+  "账号已停用": { en: "Account disabled", ko: "계정 비활성화" },
+  "账号已恢复": { en: "Account restored", ko: "계정 복원" },
+  "账号已删除": { en: "Account deleted", ko: "계정 삭제" },
+  "内容复核更新": { en: "Content review updated", ko: "내용 검토 갱신" },
+  "反馈处理更新": { en: "Feedback status updated", ko: "의견 처리 상태 갱신" },
+  "后台管理操作": { en: "Administrative action", ko: "관리자 작업" },
+  "用户问题反馈": { en: "User feedback", ko: "사용자 의견" },
+  "中药材复核": { en: "Herbal medicine review", ko: "한약재 검토" },
+  "药品复核": { en: "Medication review", ko: "의약품 검토" },
+  "处理状态已更新": { en: "Status updated", ko: "처리 상태 갱신" },
+  "复核状态已更新": { en: "Review status updated", ko: "검토 상태 갱신" },
+  "状态已更新": { en: "Status updated", ko: "상태 갱신" },
+  "再次更新处理结果": { en: "Update result again", ko: "처리 결과 다시 업데이트" },
+  "再次运行对照": { en: "Run comparison again", ko: "비교 다시 실행" },
+  "再次测试": { en: "Test again", ko: "다시 테스트" },
+  "全站运行数据": { en: "Site-wide operational data", ko: "전체 사이트 운영 데이터" },
+  "已验证": { en: "Verified", ko: "검증 완료" },
+  "毫秒": { en: "ms", ko: "밀리초" },
+  "全站聚合统计：全部 {elders} 位老人、全部 {families} 位家属、全部 {homes} 个家庭；以下分析均为全量汇总，不针对单个老人或单个家庭。": {
+    en: "Site-wide aggregate: all {elders} older adults, all {families} family accounts and all {homes} families. Every analysis below aggregates the full set rather than a single older adult or family.",
+    ko: "전체 사이트 집계: 전체 어르신 {elders}명, 가족 계정 {families}개, 가족 {homes}가족입니다. 아래 분석은 모두 특정 어르신이나 가족이 아닌 전체 데이터를 합산합니다."
+  },
+  "页面中的次数来自全部老人、家属与家庭的全站汇总数据，不构成医疗有效率或真实世界疗效结论。": {
+    en: "The counts on this page aggregate all older adults, family accounts and families across the site; they do not constitute medical effectiveness or real-world clinical outcome claims.",
+    ko: "이 페이지의 수치는 사이트 전체의 모든 어르신, 가족 계정과 가족 데이터를 합산한 것이며 의료 효과나 실제 임상 결과를 의미하지 않습니다."
+  },
+  "填写处理说明": {
+    en: "Enter handling notes",
+    ko: "처리 설명 입력"
+  },
+  "保存中…": {
+    en: "Saving…",
+    ko: "저장 중…"
   }
 };
 

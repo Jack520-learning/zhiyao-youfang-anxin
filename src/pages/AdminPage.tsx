@@ -3,7 +3,6 @@ import {
   ClipboardCheck,
   Database,
   LoaderCircle,
-  LogOut,
   RefreshCw,
   Settings2,
   ShieldCheck,
@@ -59,6 +58,121 @@ const feedbackStatusLabels: Record<
   resolved: "已解决"
 };
 
+const adminAuditActionLabels: Record<string, string> = {
+  "account-disabled": "账号已停用",
+  "account-restored": "账号已恢复",
+  "account-deleted": "账号已删除",
+  "content-review": "内容复核更新",
+  "feedback-update": "反馈处理更新"
+};
+
+const reviewAuditStatusLabels: Record<string, string> = {
+  pending: "待专业复核",
+  approved: "复核通过",
+  changes_requested: "需要修改",
+  rejected: "复核退回"
+};
+
+const feedbackDraftStorageKey =
+  "zhiyao-admin-feedback-drafts";
+
+function readFeedbackDraftState(): {
+  drafts: Record<string, string>;
+  statuses: Record<string, FeedbackRecord["status"]>;
+} {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(
+        feedbackDraftStorageKey
+      ) || "{}"
+    ) as {
+      drafts?: unknown;
+      statuses?: unknown;
+    };
+    const drafts =
+      parsed.drafts &&
+      typeof parsed.drafts === "object"
+        ? (parsed.drafts as Record<string, string>)
+        : {};
+    const statuses =
+      parsed.statuses &&
+      typeof parsed.statuses === "object"
+        ? Object.fromEntries(
+            Object.entries(
+              parsed.statuses as Record<string, unknown>
+            ).filter(
+              ([, value]) =>
+                value === "new" ||
+                value === "in_progress" ||
+                value === "resolved"
+            )
+          ) as Record<
+            string,
+            FeedbackRecord["status"]
+          >
+        : {};
+    return { drafts, statuses };
+  } catch {
+    return { drafts: {}, statuses: {} };
+  }
+}
+
+function formatAuditAction(action: string): string {
+  return tr(
+    adminAuditActionLabels[action] ||
+      "后台管理操作"
+  );
+}
+
+function formatAuditTarget(
+  action: string,
+  target: string
+): string {
+  if (action === "feedback-update") {
+    return tr("用户问题反馈");
+  }
+  if (action === "content-review") {
+    const separator = target.indexOf(":");
+    const kind =
+      separator >= 0
+        ? target.slice(0, separator)
+        : "";
+    const itemName =
+      separator >= 0
+        ? target.slice(separator + 1)
+        : target;
+    return `${tr(
+      kind === "herb" ? "中药材复核" : "药品复核"
+    )}${itemName ? ` · ${itemName}` : ""}`;
+  }
+  return target;
+}
+
+function formatAuditDetail(
+  action: string,
+  detail: string
+): string {
+  const value = detail.trim();
+  if (!value) return "";
+  if (action === "feedback-update") {
+    return tr(
+      feedbackStatusLabels[
+        value as FeedbackRecord["status"]
+      ] || "处理状态已更新"
+    );
+  }
+  if (action === "content-review") {
+    return tr(
+      reviewAuditStatusLabels[value] ||
+        "复核状态已更新"
+    );
+  }
+  if (/^[a-z0-9_-]+$/i.test(value)) {
+    return tr("状态已更新");
+  }
+  return value;
+}
+
 export function AdminPage() {
   const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
@@ -78,10 +192,10 @@ export function AdminPage() {
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [feedbackDrafts, setFeedbackDrafts] = useState<
     Record<string, string>
-  >({});
+  >(() => readFeedbackDraftState().drafts);
   const [feedbackStatuses, setFeedbackStatuses] = useState<
     Record<string, FeedbackRecord["status"]>
-  >({});
+  >(() => readFeedbackDraftState().statuses);
   const [feedbackBusyId, setFeedbackBusyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -89,6 +203,20 @@ export function AdminPage() {
   const localizedPersonNames = useLocalizedPersonNames(
     adminAccounts.map((account) => account.displayName)
   );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        feedbackDraftStorageKey,
+        JSON.stringify({
+          drafts: feedbackDrafts,
+          statuses: feedbackStatuses
+        })
+      );
+    } catch {
+      // Local storage may be unavailable in private browsing.
+    }
+  }, [feedbackDrafts, feedbackStatuses]);
 
   async function loadOverview(showLoading = true) {
     if (!sessionToken) {
@@ -197,6 +325,16 @@ export function AdminPage() {
           feedbackItem.resolution ??
           ""
       });
+      setFeedbackDrafts((current) => {
+        const next = { ...current };
+        delete next[feedbackItem.id];
+        return next;
+      });
+      setFeedbackStatuses((current) => {
+        const next = { ...current };
+        delete next[feedbackItem.id];
+        return next;
+      });
       await loadOverview();
     } catch (saveError) {
       setError(
@@ -266,36 +404,23 @@ export function AdminPage() {
             管理网站账号，查看运行数据、内容规模、质量评估和使用效果。
           </p>
         </div>
-        <div className="header-actions">
-          <button
-            className="btn"
-            type="button"
-            disabled={loading}
-            onClick={() => void loadOverview()}
-          >
-            {loading ? (
-              <LoaderCircle
-                size={19}
-                className="spin"
-                aria-hidden="true"
-              />
-            ) : (
-              <RefreshCw size={19} aria-hidden="true" />
-            )}
-            刷新后台数据
-          </button>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              logoutAccount();
-              navigate("/");
-            }}
-          >
-            <LogOut size={19} aria-hidden="true" />
-            退出后台
-          </button>
-        </div>
+        <button
+          className="btn"
+          type="button"
+          disabled={loading}
+          onClick={() => void loadOverview()}
+        >
+          {loading ? (
+            <LoaderCircle
+              size={19}
+              className="spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <RefreshCw size={19} aria-hidden="true" />
+          )}
+          刷新后台数据
+        </button>
       </header>
 
       {error ? (
@@ -303,6 +428,17 @@ export function AdminPage() {
           {tr(error)}
         </div>
       ) : null}
+
+      <p className="field-hint admin-scope-note">
+        {tr(
+          "全站聚合统计：全部 {elders} 位老人、全部 {families} 位家属、全部 {homes} 个家庭；以下分析均为全量汇总，不针对单个老人或单个家庭。",
+          {
+            elders: overview?.elderAccounts ?? 0,
+            families: overview?.familyAccounts ?? 0,
+            homes: overview?.linkedFamilies ?? 0
+          }
+        )}
+      </p>
 
       <section className="admin-stat-grid" aria-label="账号与家庭数据">
         {adminMetrics.map(({ label, value, note, icon: Icon }) => (
@@ -470,23 +606,39 @@ export function AdminPage() {
           <div className="admin-audit-list">
             {(operations?.auditEvents || [])
               .slice(0, 12)
-              .map((event) => (
-                <article key={event.id}>
-                  <span>
-                    <strong>{tr(event.action)}</strong>
-                    <small>
-                      {event.target}
-                      {event.detail ? ` · ${event.detail}` : ""}
-                    </small>
-                  </span>
-                  <time dateTime={event.createdAt}>
-                    {event.operator} ·{" "}
-                    {new Date(event.createdAt).toLocaleString(
-                      getAppLocale()
-                    )}
-                  </time>
-                </article>
-              ))}
+              .map((event) => {
+                const target = formatAuditTarget(
+                  event.action,
+                  event.target
+                );
+                const detail = formatAuditDetail(
+                  event.action,
+                  event.detail
+                );
+                return (
+                  <article key={event.id}>
+                    <span>
+                      <strong>
+                        {formatAuditAction(
+                          event.action
+                        )}
+                      </strong>
+                      <small>
+                        {target}
+                        {detail ? ` · ${detail}` : ""}
+                      </small>
+                    </span>
+                    <time dateTime={event.createdAt}>
+                      {event.operator} ·{" "}
+                      {new Date(
+                        event.createdAt
+                      ).toLocaleString(
+                        getAppLocale()
+                      )}
+                    </time>
+                  </article>
+                );
+              })}
             {!operations?.auditEvents?.length ? (
               <p className="field-hint">暂无管理员审计记录。</p>
             ) : null}
@@ -538,9 +690,15 @@ export function AdminPage() {
                     }))
                   }
                 >
-                  <option value="new">新反馈</option>
-                  <option value="in_progress">处理中</option>
-                  <option value="resolved">已解决</option>
+                  <option value="new">
+                    {tr("新反馈")}
+                  </option>
+                  <option value="in_progress">
+                    {tr("处理中")}
+                  </option>
+                  <option value="resolved">
+                    {tr("已解决")}
+                  </option>
                 </select>
                 <input
                   className="input"
@@ -549,7 +707,7 @@ export function AdminPage() {
                     item.resolution ??
                     ""
                   }
-                  placeholder="填写处理说明"
+                  placeholder={tr("填写处理说明")}
                   onChange={(event) =>
                     setFeedbackDrafts((current) => ({
                       ...current,
@@ -564,8 +722,18 @@ export function AdminPage() {
                   onClick={() => void saveFeedback(item)}
                 >
                   {feedbackBusyId === item.id
-                    ? "保存中…"
-                    : "保存处理结果"}
+                    ? tr("保存中…")
+                    : item.status === "resolved" &&
+                        !Object.prototype.hasOwnProperty.call(
+                          feedbackDrafts,
+                          item.id
+                        ) &&
+                        !Object.prototype.hasOwnProperty.call(
+                          feedbackStatuses,
+                          item.id
+                        )
+                      ? tr("再次更新处理结果")
+                      : tr("保存处理结果")}
                 </button>
               </div>
             </article>

@@ -2440,6 +2440,107 @@ async function main() {
   record("家属回复可跨端同步回老人端", true);
 
   await logoutToAuth();
+  const secondFamilyCode = `F${suffix}`;
+  const secondElderUsername = `e2e_2nd_e_${suffix}`;
+  const secondFamilyUsername = `e2e_2nd_f_${suffix}`;
+  const secondAccounts = [
+    {
+      username: secondElderUsername,
+      displayName: "第二家庭老人",
+      role: "elder",
+      familyCode: secondFamilyCode
+    },
+    {
+      username: secondFamilyUsername,
+      displayName: "第二家庭家属",
+      role: "family",
+      familyCode: secondFamilyCode
+    }
+  ];
+  for (const account of secondAccounts) {
+    const response = await fetch(
+      `${baseUrl}/api/auth/register`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          ...account,
+          password
+        })
+      }
+    );
+    assert(
+      response.ok,
+      `创建第二家庭测试账号失败：${account.username}`
+    );
+  }
+  const secondSnapshotTime =
+    new Date().toISOString();
+  const secondSyncResponse = await fetch(
+    `${baseUrl}/api/sync`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        familyCode: secondFamilyCode,
+        elderName: "第二家庭老人",
+        updatedAt: secondSnapshotTime,
+        profile: {
+          name: "第二家庭老人",
+          age: 74,
+          conditions: ["高血压"],
+          allergies: [],
+          timeZone: "Asia/Shanghai",
+          healthProfileCompleted: true,
+          updatedAt: secondSnapshotTime
+        },
+        medications: [
+          {
+            id: "second-family-med",
+            name: "二甲双胍片",
+            genericName: "二甲双胍",
+            ingredients: ["二甲双胍"],
+            dosage: "1片",
+            frequency: "每日 2 次",
+            times: ["08:00", "20:00"],
+            relation: "饭后",
+            instructions: "",
+            startDate: "2026-01-01",
+            status: "active",
+            reminderEnabled: true,
+            source: {
+              type: "manual",
+              title: "手动录入",
+              capturedAt: secondSnapshotTime,
+              confirmed: true
+            },
+            confidence: 1,
+            createdAt: secondSnapshotTime,
+            updatedAt: secondSnapshotTime
+          }
+        ],
+        consent: {
+          shareMedicationSummary: true,
+          shareHighRisk: true,
+          shareEmergency: true,
+          allowSosContact: true
+        }
+      })
+    }
+  );
+  assert(
+    secondSyncResponse.ok,
+    "第二家庭测试摘要同步失败"
+  );
+  record(
+    "已建立第二个独立家庭、老人和家属测试数据",
+    true
+  );
+
   await registerAccount({
     role: "admin",
     ...accounts.admin
@@ -2461,7 +2562,104 @@ async function main() {
       adminText.includes("测试反馈：请核对同步状态"),
     "后台应真实显示测试账号与反馈"
   );
+  const adminAggregate = await client.evaluate(`(() => {
+    const metrics = Object.fromEntries(
+      [...document.querySelectorAll(".admin-stat")].map((card) => [
+        card.querySelector("span")?.innerText?.trim() || "",
+        Number(card.querySelector("strong")?.innerText?.trim() || 0)
+      ])
+    );
+    const medicationRecordNode = [
+      ...document.querySelectorAll(".admin-content-list > div")
+    ].find(
+      (item) =>
+        item.querySelector("span")?.textContent?.trim() ===
+        "已同步用药记录"
+    );
+    const linkedFamilyText = [
+      ...document.querySelectorAll(".knowledge-list li")
+    ].find((item) =>
+      item.textContent?.includes("家庭连接码：")
+    )?.textContent || "";
+    return {
+      metrics,
+      medicationRecords: Number(
+        medicationRecordNode?.querySelector("strong")
+          ?.textContent || 0
+      ),
+      linkedFamilies: Number(
+        linkedFamilyText.match(/\\d+/)?.[0] || 0
+      ),
+      scope:
+        document.querySelector(".admin-scope-note")
+          ?.textContent || "",
+      accountsText:
+        document.querySelector(".admin-account-list")
+          ?.innerText || ""
+    };
+  })()`);
+  assert(
+    adminAggregate.metrics["老人账号"] >= 2 &&
+      adminAggregate.metrics["家属账号"] >= 2 &&
+      adminAggregate.metrics["已同步家庭"] >= 2 &&
+      adminAggregate.metrics["完整健康资料"] >= 2 &&
+      adminAggregate.medicationRecords >= 2 &&
+      adminAggregate.linkedFamilies >= 2 &&
+      adminAggregate.scope.includes("全站聚合统计") &&
+      adminAggregate.accountsText.includes(
+        secondElderUsername
+      ) &&
+      adminAggregate.accountsText.includes(
+        secondFamilyUsername
+      ),
+    `后台统计应覆盖全部家庭和账号：${JSON.stringify(
+      adminAggregate
+    )}`
+  );
   record("后台概览真实汇总账号、互动与反馈数据", true);
+  record(
+    "后台全部统计覆盖所有老人、家属与家庭",
+    true
+  );
+  const adminLayout = await client.evaluate(`(() => {
+    const statGrid = document.querySelector(".admin-stat-grid");
+    const contentGrid = document.querySelector(".admin-content-grid");
+    return {
+      statColumns: getComputedStyle(statGrid)
+        .gridTemplateColumns.split(" ").length,
+      contentAlign: getComputedStyle(contentGrid)
+        .alignItems,
+      sidebarLogout:
+        document.querySelector(
+          ".side-bottom .role-switch[aria-label='退出后台']"
+        ) !== null,
+      mobileLogout:
+        document.querySelector(
+          ".mobile-topbar button[aria-label='退出后台']"
+        ) !== null,
+      headerLogout: [
+        ...document.querySelectorAll(
+          ".admin-page .page-header button"
+        )
+      ].some((button) =>
+        button.textContent?.includes("退出后台")
+      )
+    };
+  })()`);
+  assert(
+    adminLayout.statColumns === 3 &&
+      adminLayout.contentAlign === "start" &&
+      adminLayout.sidebarLogout &&
+      adminLayout.mobileLogout &&
+      !adminLayout.headerLogout,
+    `后台布局与退出入口位置不正确：${JSON.stringify(
+      adminLayout
+    )}`
+  );
+  record(
+    "后台统计卡片排版均衡且退出入口与家庭账号切换位置一致",
+    true
+  );
 
   await client.evaluate(`(() => {
     const row = [...document.querySelectorAll(".admin-account-row")].find((item) =>
@@ -2509,7 +2707,7 @@ async function main() {
   );
   record("后台账号停用与恢复可真实执行", true);
 
-  await client.evaluate(`(() => {
+  const feedbackDraftChanged = await client.evaluate(`(() => {
     const row = [...document.querySelectorAll(".admin-feedback-list article")].find((item) =>
       item.textContent?.includes("测试反馈：请核对同步状态")
     );
@@ -2522,14 +2720,57 @@ async function main() {
     select?.dispatchEvent(new Event("change", { bubbles: true }));
     inputSetter?.call(input, "已核查同步状态");
     input?.dispatchEvent(new Event("input", { bubbles: true }));
-    row.querySelector("button")?.click();
     return true;
+  })()`);
+  assert(
+    feedbackDraftChanged,
+    "后台反馈处理草稿应能填写"
+  );
+  await navigate("/admin");
+  await waitFor(
+    `(() => {
+      const row = [...document.querySelectorAll(".admin-feedback-list article")].find((item) =>
+        item.textContent?.includes("测试反馈：请核对同步状态")
+      );
+      return row?.querySelector("select")?.value === "resolved" &&
+        row?.querySelector("input")?.value === "已核查同步状态";
+    })()`,
+    10000
+  );
+  record(
+    "问题反馈处理草稿刷新后不会重置",
+    true
+  );
+  await client.evaluate(`(() => {
+    const row = [...document.querySelectorAll(".admin-feedback-list article")].find((item) =>
+      item.textContent?.includes("测试反馈：请核对同步状态")
+    );
+    row?.querySelector("button")?.click();
   })()`);
   await waitFor(
     "document.querySelector('.admin-feedback-list')?.innerText.includes('已解决')",
     10000
   );
+  await waitFor(
+    "(() => { const first = document.querySelector('.admin-audit-list article'); return first?.innerText.includes('反馈处理更新') === true && first?.innerText.includes('已解决') === true; })()",
+    10000
+  );
+  const auditText = await client.evaluate(
+    "document.querySelector('.admin-audit-list')?.innerText || ''"
+  );
+  assert(
+    auditText.includes("反馈处理更新") &&
+      auditText.includes("已解决") &&
+      !auditText.includes("feedback-update") &&
+      !auditText.includes("in_progress") &&
+      !auditText.includes("feedback-"),
+    `管理员审计应显示中文业务名称和状态：${auditText.slice(
+      0,
+      500
+    )}`
+  );
   record("后台问题反馈可流转为已解决", true);
+  record("管理员审计已去除英文技术字段和反馈编号", true);
 
   await navigate("/evaluation");
   await waitFor(
@@ -2542,10 +2783,25 @@ async function main() {
     5000
   );
   await clickSelector(".user-task-list button");
+  await navigate("/evaluation");
+  await waitFor(
+    "document.body.innerText.includes('计时中') && document.querySelector('.user-task-list button.done') !== null && document.querySelector('.evaluation-user-test')?.innerText.includes('结束并保存')",
+    10000
+  );
+  record(
+    "老人首次任务测试进行中状态刷新后不会重置",
+    true
+  );
   await clickText("结束并保存");
   await waitFor(
     "document.querySelector('.evaluation-test-results') !== null",
     8000
+  );
+  assert(
+    (await client.evaluate(
+      "document.querySelector('.evaluation-user-test')?.innerText.includes('再次测试')"
+    )) === true,
+    "完成测试后应提供再次测试按钮"
   );
   record("后台老人首次任务测试可记录结果", true);
 
@@ -2556,6 +2812,15 @@ async function main() {
   await fillSelector(
     ".content-review-editor textarea",
     "E2E 复核验证"
+  );
+  await navigate("/evaluation");
+  await waitFor(
+    "document.querySelector('.content-review-editor select')?.value === 'approved' && document.querySelector('.content-review-editor textarea')?.value === 'E2E 复核验证'",
+    10000
+  );
+  record(
+    "知识库复核草稿刷新后不会重置",
+    true
   );
   await clickText("保存复核结果");
   await waitFor(
@@ -2581,7 +2846,16 @@ async function main() {
     "document.querySelector('.evaluation-model-compare')?.innerText.includes('约束模型边界分')",
     120000
   );
+  await navigate("/evaluation");
+  await waitFor(
+    "document.querySelector('.evaluation-model-compare')?.innerText.includes('约束模型边界分') === true && document.querySelector('.evaluation-model-compare')?.innerText.includes('再次运行对照') === true && document.querySelector('.evaluation-test-results') !== null",
+    10000
+  );
   record("后台模型对照实验可真实运行并返回结果", true);
+  record(
+    "模型对照结果与任务测试记录刷新后不会重置且提供再次操作",
+    true
+  );
 
   await navigate("/impact");
   await waitFor(

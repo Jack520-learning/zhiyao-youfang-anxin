@@ -4985,7 +4985,14 @@ const server = createServer(async (request, response) => {
         (item) => item.role === "elder"
       );
       const familyCodes = new Set(
-        elderAccounts.flatMap((item) => accountCodes(item))
+        [
+          ...allAccounts.flatMap((item) =>
+            accountCodes(item)
+          ),
+          ...Object.keys(database.families || {})
+        ]
+          .map(sanitizeFamilyCode)
+          .filter(Boolean)
       );
       const familyRecords = Array.from(familyCodes)
         .map((code) => database.families[code])

@@ -4299,9 +4299,18 @@ button.medication-card {
 
 .admin-stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin: 16px 0;
+}
+
+.admin-scope-note {
+  margin: 12px 0 0;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 10px 10px 0;
+  padding: 8px 12px;
+  background: var(--primary-soft);
+  color: var(--muted);
 }
 
 .admin-stat {
@@ -4327,7 +4336,13 @@ button.medication-card {
 .admin-content-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+  align-items: start;
   gap: 16px;
+}
+
+.admin-content-grid > .card {
+  min-width: 0;
+  align-self: start;
 }
 
 .admin-content-list {
