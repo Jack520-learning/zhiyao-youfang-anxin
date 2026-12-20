@@ -715,6 +715,12 @@ async function main() {
       const wake = document.querySelector(
         ".auth-login-wake-hint"
       );
+      const roleGrid = document.querySelector(
+        ".auth-role-choice-two"
+      );
+      const adminEntry = document.querySelector(
+        ".auth-admin-entry"
+      );
       return {
         trustItems:
           document.querySelectorAll(
@@ -729,12 +735,25 @@ async function main() {
         featureTags:
           document.querySelectorAll(
             ".auth-choice-tags > span"
-          ).length
+          ).length,
+        roleColumns: roleGrid
+          ? getComputedStyle(roleGrid)
+              .gridTemplateColumns.split(" ").length
+          : 0,
+        roleGridWidth:
+          roleGrid?.getBoundingClientRect().width || 0,
+        adminEntryWidth:
+          adminEntry?.getBoundingClientRect().width || 0
       };
     })()`);
   assert(
     loginFeatureState.trustItems === 3 &&
       loginFeatureState.featureTags >= 9 &&
+      loginFeatureState.roleColumns === 2 &&
+      Math.abs(
+        loginFeatureState.roleGridWidth -
+          loginFeatureState.adminEntryWidth
+      ) <= 2 &&
       loginFeatureState.wakeText.includes(
         "小智用药助手"
       ) &&
@@ -750,6 +769,58 @@ async function main() {
   record(
     "登录页展示三条功能项并默认开启小智唤醒",
     true
+  );
+  await clickText(
+    "我是老人",
+    ".auth-role-choice button"
+  );
+  await waitFor(
+    "document.querySelector('.auth-form') !== null",
+    5000
+  );
+  await clickText("忘记密码");
+  await waitFor(
+    "document.querySelector('.login-assistant-credential-form') !== null && document.querySelector('.login-assistant-credential-form')?.innerText.includes('密码重置信息')",
+    5000
+  );
+  const forgotPasswordView =
+    await client.evaluate(`(() => {
+      const form = document.querySelector(
+        ".login-assistant-credential-form"
+      );
+      return {
+        text: document.body.innerText,
+        nameInputs: form?.querySelectorAll(
+          'input[autocomplete="name"]'
+        ).length || 0,
+        usernameInputs: form?.querySelectorAll(
+          'input[autocomplete="username"]'
+        ).length || 0,
+        passwordInputs: form?.querySelectorAll(
+          'input[autocomplete="new-password"]'
+        ).length || 0
+      };
+    })()`);
+  assert(
+    forgotPasswordView.nameInputs === 1 &&
+      forgotPasswordView.usernameInputs === 1 &&
+      forgotPasswordView.passwordInputs === 2 &&
+      forgotPasswordView.text.includes(
+        "请填写账号、姓名或称呼和两次新密码"
+      ) &&
+      !forgotPasswordView.text.includes(
+        "重置账号 未填写"
+      ),
+    `忘记密码应直接显示完整重置表单：${JSON.stringify(
+      forgotPasswordView
+    )}`
+  );
+  record(
+    "忘记密码直接展示完整重置表单且无占位账号错误提示",
+    true
+  );
+  await clickSelector(
+    "button[aria-label='关闭小智用药助手']"
   );
 
   await registerAccount({

@@ -110,6 +110,7 @@ export function AuthGate() {
   const assistantEntryActionRef = useRef<LoginAssistantAction | null>(
     null
   );
+  const pendingResetAfterRoleRef = useRef(false);
   const assistantListenTimerRef = useRef(0);
   const wakeEntryPromptRef = useRef(false);
   const displayNameInputRef = useRef<HTMLInputElement>(null);
@@ -126,6 +127,7 @@ export function AuthGate() {
     setAssistantNameInput("");
     setAssistantBusy(false);
     setAssistantSpeechNotice("");
+    pendingResetAfterRoleRef.current = false;
   }
 
   const wake = useWakeWord({
@@ -511,10 +513,18 @@ export function AuthGate() {
       return tr("清空当前登录或注册表单");
     }
     if (action.type === "reset-password") {
-      return tr(
-        "重置账号 {account} 的密码。新密码默认隐藏，不会朗读",
-        { account: maskLoginUsername(username) }
-      );
+      return username.trim()
+        ? tr(
+            "重置账号 {account} 的密码。新密码默认隐藏，不会朗读",
+            {
+              account: maskLoginUsername(
+                username
+              )
+            }
+          )
+        : tr(
+            "重置密码。新密码默认隐藏，不会朗读"
+          );
     }
     if (action.type === "submit-login") {
       return tr(
@@ -781,6 +791,11 @@ export function AuthGate() {
     setAssistantCredentialMode(null);
     setPassword("");
     setConfirmPassword("");
+    if (pendingResetAfterRoleRef.current) {
+      pendingResetAfterRoleRef.current = false;
+      openPasswordResetForm();
+      return;
+    }
     if (selectedRole === "admin") {
       announceLoginAssistant(
         tr(
@@ -832,6 +847,22 @@ export function AuthGate() {
       );
       return;
     }
+    if (action.type === "reset-password") {
+      if (!identityChosen) {
+        pendingResetAfterRoleRef.current = true;
+        setAssistantAccountGate(
+          "choose-login-role"
+        );
+        announceLoginAssistant(
+          tr(
+            "重置密码前请先选择身份：老人、家属，还是后台管理员？"
+          )
+        );
+        return;
+      }
+      openPasswordResetForm();
+      return;
+    }
     if (
       action.type === "switch-mode" &&
       action.mode === "register" &&
@@ -843,18 +874,6 @@ export function AuthGate() {
       announceLoginAssistant(
         tr(
           "注册前请先选择身份：老人、家属，还是后台管理员？"
-        )
-      );
-      return;
-    }
-    if (
-      action.type === "reset-password" &&
-      !identityChosen
-    ) {
-      setAssistantAccountGate("choose-login-role");
-      announceLoginAssistant(
-        tr(
-          "重置密码前请先选择身份。后台管理员需要单独进入后台登录入口，不能使用家庭账号入口。"
         )
       );
       return;
@@ -1192,6 +1211,23 @@ export function AuthGate() {
         );
         return;
       }
+      if (assistantCredentialMode === "reset") {
+        const nameMatch = text.match(
+          /(?:称呼是|姓名是|我叫)[：:\s]*([\u4e00-\u9fa5A-Za-z·]{2,24})/u
+        );
+        if (nameMatch?.[1]) {
+          setDisplayName(nameMatch[1]);
+          announceLoginAssistant(
+            tr(
+              "姓名或称呼“{name}”已填入密码重置表单。",
+              {
+                name: nameMatch[1]
+              }
+            )
+          );
+          return;
+        }
+      }
       if (assistantCredentialMode === "register") {
         const nameMatch = text.match(
           /(?:称呼是|姓名是|我叫)[：:\s]*([\u4e00-\u9fa5A-Za-z·]{2,24})/u
@@ -1432,8 +1468,26 @@ export function AuthGate() {
     );
   }
 
+  function openPasswordResetForm() {
+    resetLoginAssistantFlow();
+    setDisplayName("");
+    setUsername("");
+    setPassword("");
+    setConfirmPassword("");
+    setError("");
+    setMode("login");
+    setAssistantCredentialMode("reset");
+    announceLoginAssistant(
+      tr(
+        "请填写账号、姓名或称呼和两次新密码；填写后点击“核对密码重置”。密码默认隐藏。"
+      )
+    );
+  }
+
   function beginPasswordReset() {
     resetLoginAssistantFlow();
+    setDisplayName("");
+    setUsername("");
     setPassword("");
     setConfirmPassword("");
     setError("");
@@ -1510,10 +1564,11 @@ export function AuthGate() {
     const identityName =
       confirmedLoginName || displayName.trim();
     if (!identityName) {
-      setAssistantCredentialMode(null);
-      beginLoginIdentityVerification({
-        type: "reset-password"
-      });
+      announceLoginAssistant(
+        tr(
+          "请填写与账号对应的姓名或称呼，用于确认是您本人操作。"
+        )
+      );
       return;
     }
     if (!username.trim()) {
@@ -2263,6 +2318,19 @@ export function AuthGate() {
                     />
                   </label>
                 </>
+              ) : assistantCredentialMode === "reset" &&
+                !confirmedLoginName ? (
+                <label>
+                  <span>{tr("姓名或称呼")}</span>
+                  <input
+                    value={displayName}
+                    onChange={(event) =>
+                      setDisplayName(event.target.value)
+                    }
+                    autoComplete="name"
+                    placeholder={tr("与账号登记信息一致")}
+                  />
+                </label>
               ) : confirmedLoginName ? (
                 <div className="login-assistant-identity">
                   <span>{tr("确认操作人")}</span>

@@ -1203,6 +1203,30 @@ const translations: Record<string, TranslationEntry> = {
   "全站统计": {
     en: "Site-wide analytics",
     ko: "전체 사이트 통계"
+  },
+  "请填写账号、姓名或称呼和两次新密码；填写后点击“核对密码重置”。密码默认隐藏。": {
+    en: "Enter the account, name or form of address, and the new password twice, then select Check Password Reset. The password stays hidden.",
+    ko: "계정, 이름 또는 호칭과 새 비밀번호를 두 번 입력한 뒤 ‘비밀번호 재설정 확인’을 누르세요. 비밀번호는 숨겨집니다."
+  },
+  "请填写与账号对应的姓名或称呼，用于确认是您本人操作。": {
+    en: "Enter the name or form of address associated with the account to confirm that this is you.",
+    ko: "본인 확인을 위해 계정에 등록된 이름 또는 호칭을 입력하세요."
+  },
+  "与账号登记信息一致": {
+    en: "Match the registered account name",
+    ko: "계정에 등록된 이름과 일치"
+  },
+  "重置密码前请先选择身份：老人、家属，还是后台管理员？": {
+    en: "Choose the role for password reset: older adult, family member or administrator?",
+    ko: "비밀번호를 재설정할 역할을 선택하세요. 어르신, 가족 또는 관리자인가요?"
+  },
+  "重置密码。新密码默认隐藏，不会朗读": {
+    en: "Reset the password. The new password stays hidden and is not read aloud.",
+    ko: "비밀번호를 재설정합니다. 새 비밀번호는 숨겨지며 읽지 않습니다."
+  },
+  "姓名或称呼“{name}”已填入密码重置表单。": {
+    en: "Name or form of address “{name}” was added to the password reset form.",
+    ko: "이름 또는 호칭 “{name}”을(를) 비밀번호 재설정 양식에 입력했습니다."
   }
 };
 

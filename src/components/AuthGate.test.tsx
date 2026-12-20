@@ -564,34 +564,19 @@ describe("AuthGate voice assistant", () => {
         button.textContent?.trim() === "忘记密码"
     );
     await act(async () => forgotButton?.click());
-    const nameInput =
-      document.querySelector<HTMLInputElement>(
-        ".login-assistant-name-entry input"
-      )!;
-    await act(async () =>
-      setInputValue(nameInput, "王阿姨")
-    );
-    const confirmNameButton = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "确认姓名信息"
-    );
-    await act(async () => confirmNameButton?.click());
-    const confirmName = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "确认姓名"
-    );
-    await act(async () => confirmName?.click());
-
     expect(document.body.textContent).toContain(
       "密码重置信息"
     );
+    expect(
+      document.body.textContent
+    ).not.toContain("重置账号 未填写");
     const resetForm = document.querySelector(
       ".login-assistant-credential-form"
     )!;
+    const resetName =
+      resetForm.querySelector<HTMLInputElement>(
+        'input[autocomplete="name"]'
+      )!;
     const resetUsername =
       resetForm.querySelector<HTMLInputElement>(
         'input[autocomplete="username"]'
@@ -606,6 +591,7 @@ describe("AuthGate voice assistant", () => {
       resetPasswords.every((input) => input.type === "password")
     ).toBe(true);
     await act(async () => {
+      setInputValue(resetName, "王阿姨");
       setInputValue(resetUsername, "a_dmin");
       setInputValue(resetPasswords[0], "newpass123");
       setInputValue(resetPasswords[1], "newpass123");
