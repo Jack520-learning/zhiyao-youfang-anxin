@@ -111,6 +111,7 @@ export function AuthGate() {
     null
   );
   const assistantListenTimerRef = useRef(0);
+  const wakeEntryPromptRef = useRef(false);
   const displayNameInputRef = useRef<HTMLInputElement>(null);
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
@@ -207,6 +208,50 @@ export function AuthGate() {
     window.addEventListener("speech-state-change", update);
     return () =>
       window.removeEventListener("speech-state-change", update);
+  }, []);
+
+  useEffect(() => {
+    if (wakeEntryPromptRef.current) return;
+    wakeEntryPromptRef.current = true;
+    if (!wake.supported || !wakePreferenceEnabled) return;
+    try {
+      if (
+        window.sessionStorage.getItem(
+          "zhiyao-login-wake-prompt-played"
+        ) === "1"
+      ) {
+        return;
+      }
+    } catch {
+      // Session storage is optional.
+    }
+    const state = useAppStore.getState();
+    if (
+      !state.profile.voiceEnabled ||
+      !state.preferences.soundEnabled
+    ) {
+      return;
+    }
+    void speakText(
+      tr(
+        "小智用药助手已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
+      ),
+      true,
+      state.preferences.voiceMode,
+      state.preferences.customVoiceId
+    )
+      .then((started) => {
+        if (!started) return;
+        try {
+          window.sessionStorage.setItem(
+            "zhiyao-login-wake-prompt-played",
+            "1"
+          );
+        } catch {
+          // Ignore storage restrictions.
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(
@@ -1582,16 +1627,39 @@ export function AuthGate() {
 
   function toggleLoginWake() {
     if (!wake.supported) return;
+    const state = useAppStore.getState();
+    const speakTogglePrompt = (message: string) => {
+      if (
+        !state.profile.voiceEnabled ||
+        !state.preferences.soundEnabled
+      ) {
+        return;
+      }
+      void speakText(
+        message,
+        true,
+        state.preferences.voiceMode,
+        state.preferences.customVoiceId
+      ).catch(() => undefined);
+    };
     if (wakePreferenceEnabled) {
       if (loginAssistantOpen) {
         closeLoginAssistant();
       }
       setWakeSuppressed(true);
       setWakePreferenceEnabled(false);
+      speakTogglePrompt(
+        tr("小智用药助手已关闭")
+      );
       return;
     }
     setWakeSuppressed(false);
     setWakePreferenceEnabled(true);
+    speakTogglePrompt(
+      tr(
+        "小智用药助手已开启，说“小智小智”即可唤醒"
+      )
+    );
   }
 
   const selectedRoleLabel =
@@ -1659,7 +1727,7 @@ export function AuthGate() {
             <Mic size={20} />
           </span>
           <span className="auth-login-wake-copy">
-            <strong>{tr("小智登录助手")}</strong>
+            <strong>{tr("小智用药助手")}</strong>
             <small>
               {wake.supported
                 ? tr(
@@ -1950,7 +2018,7 @@ export function AuthGate() {
               </span>
               <span>
                 <strong id="login-assistant-title">
-                  {tr("小智登录助手")}
+                  {tr("小智用药助手")}
                 </strong>
                 <small>
                   {tr("后台实时匹配账号，密码默认隐藏，回答自动朗读")}
@@ -1960,7 +2028,7 @@ export function AuthGate() {
             <button
               type="button"
               className="icon-btn"
-              aria-label={tr("关闭小智登录助手")}
+              aria-label={tr("关闭小智用药助手")}
               onClick={closeLoginAssistant}
             >
               <X size={20} aria-hidden="true" />
@@ -2144,7 +2212,7 @@ export function AuthGate() {
                   {tr(
                     assistantCredentialMode === "reset"
                       ? "后台实时校验账号与姓名，新密码默认隐藏"
-                      : "由小智登录助手填入，密码默认隐藏"
+                      : "由小智用药助手填入，密码默认隐藏"
                   )}
                 </small>
               </div>

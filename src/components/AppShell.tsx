@@ -134,6 +134,55 @@ export function AppShell() {
     }
   });
 
+  useEffect(() => {
+    if (
+      !hydrated ||
+      role !== "elder" ||
+      !wakeArmed ||
+      !wake.supported
+    ) {
+      return;
+    }
+    try {
+      if (
+        window.sessionStorage.getItem(
+          "zhiyao-elder-wake-prompt-played"
+        ) === "1"
+      ) {
+        return;
+      }
+    } catch {
+      // Session storage is optional.
+    }
+    const state = useAppStore.getState();
+    if (
+      !state.profile.voiceEnabled ||
+      !state.preferences.soundEnabled
+    ) {
+      return;
+    }
+    void speakText(
+      tr(
+        "小智用药助手已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
+      ),
+      true,
+      state.preferences.voiceMode,
+      state.preferences.customVoiceId
+    )
+      .then((started) => {
+        if (!started) return;
+        try {
+          window.sessionStorage.setItem(
+            "zhiyao-elder-wake-prompt-played",
+            "1"
+          );
+        } catch {
+          // Ignore storage restrictions.
+        }
+      })
+      .catch(() => undefined);
+  }, [hydrated, role, wakeArmed, wake.supported]);
+
   useLayoutEffect(() => {
     document.body.dataset.theme = preferences.highContrast
       ? "high-contrast"
@@ -327,7 +376,24 @@ export function AppShell() {
     });
   }
   function toggleWakeArmed() {
-    setWakeArmed(!wakeArmed);
+    const next = !wakeArmed;
+    setWakeArmed(next);
+    const state = useAppStore.getState();
+    if (
+      state.profile.voiceEnabled &&
+      state.preferences.soundEnabled
+    ) {
+      void speakText(
+        tr(
+          next
+            ? "小智用药助手已开启，说“小智小智”即可唤醒"
+            : "小智用药助手已关闭"
+        ),
+        true,
+        state.preferences.voiceMode,
+        state.preferences.customVoiceId
+      ).catch(() => undefined);
+    }
   }
   function navClass({ isActive }: { isActive: boolean }) {
     return isActive ? "active" : "";

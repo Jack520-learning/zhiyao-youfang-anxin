@@ -2494,7 +2494,10 @@ describe("ChatPage guided page commands", () => {
     await send("你是谁");
     const identityReply = lastAssistantMessage();
     expect(identityReply?.content).toContain(
-      "我是智药有方·安心药伴"
+      "我是小智"
+    );
+    expect(identityReply?.content).toContain(
+      "智药有方·安心药伴"
     );
     expect(identityReply?.content).not.toContain("唠家常");
     expect(identityReply?.followUpContext).toBe("standard");

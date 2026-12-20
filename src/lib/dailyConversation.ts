@@ -104,7 +104,7 @@ export function resolveAdaptiveAnswerMode(
 
 export function buildAssistantIntroduction(profileName = ""): string {
   const salutation = profileName.trim() ? `${profileName.trim()}，` : "";
-  return `${salutation}我是智药有方·安心药伴，您的家庭用药管家和用药助手。`;
+  return `${salutation}我是小智，智药有方·安心药伴的用药助手。`;
 }
 
 export function buildAssistantIdentityReply(
@@ -117,7 +117,7 @@ export function buildAssistantIdentityReply(
     )
   ) {
     const salutation = profileName.trim() ? `${profileName.trim()}，` : "";
-    return `${salutation}我能帮您拍照识药、拍照加药、核对联合用药、回答用药安全问题和安排服药提醒。`;
+    return `${salutation}我是小智，可以帮您拍照识药、拍照加药、核对联合用药、回答用药安全问题和安排服药提醒。`;
   }
   return buildAssistantIntroduction(profileName);
 }
@@ -133,10 +133,10 @@ function normalAssistantReplyFor(
     /whoareyou|whatcanyoudo|introduceyourself/.test(normalized);
   if (identityQuery) {
     if (locale === "en-US") {
-      return "I am Zhiyao Youfang · Anxin Yaopan, your family medication assistant. I can help identify medicines from photos, add medicines, check medication interactions, answer medication safety questions, and manage reminders.";
+      return "I am Xiaozhi, the medication assistant for Zhiyao Youfang · Anxin Yaopan. I can help identify medicines from photos, add medicines, check medication interactions, answer medication safety questions, and manage reminders.";
     }
     if (locale === "ko-KR") {
-      return "저는 지야오유팡 안심약반입니다. 가족을 위한 복약 도우미로 사진으로 약을 확인하고, 약 추가와 병용 확인, 안전한 복약 질문 응답, 복약 알림 관리를 도울 수 있습니다.";
+      return "저는 샤오즈, 지야오유팡 안심약반의 복약 도우미입니다. 사진으로 약을 확인하고 약 추가와 병용 확인, 안전한 복약 질문 응답, 복약 알림 관리를 도울 수 있습니다.";
     }
     return buildAssistantIdentityReply(query, profileName);
   }
@@ -273,9 +273,9 @@ function dailyReply(
         normalized
       )
     ) {
-      return `${greeting}我在呢。拍照识药、核对联合用药和服药提醒都可以交给我，平时想聊聊、说说心里话也可以。您想先从哪件事说起？`;
+      return `${greeting}我是小智。拍照识药、核对联合用药和服药提醒都可以问我，平时想聊聊、说说心里话也可以。您想先从哪件事说起？`;
     }
-    return `${greeting}我是智药有方·安心药伴，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。`;
+    return `${greeting}我是小智，智药有方·安心药伴的用药助手，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。`;
   }
   if (
     /^(嗯|嗯嗯|哦|哦哦|好|好的|好吧|行|可以|知道了|明白了|收到)[。,.!！?？]*$/.test(
@@ -397,13 +397,14 @@ export function buildDailyConversationResponse(
   profile: ElderProfile,
   previousAssistantText = ""
 ): AssistantResponse {
+  const identity = isAssistantIdentityQuery(query);
   const message = dailyReply(query, profile, previousAssistantText);
   return {
     message,
     riskCheck: {
       id: `daily-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       level: "low",
-      title: "日常聊天",
+      title: identity ? "小智身份介绍" : "日常聊天",
       summary: message,
       nextStep: "继续自然聊天即可。",
       reasons: ["识别为日常交流，不进行疾病或药物推断"],
@@ -418,6 +419,7 @@ export function buildDailyConversationResponse(
       { id: "daily-reply", label: "组织简短自然的回复", status: "done" }
     ],
     mode: "rules",
-    conversationOnly: true
+    conversationOnly: true,
+    groundingOnly: identity
   };
 }

@@ -4538,7 +4538,8 @@ button.medication-card {
 
 .auth-login-wake-hint {
   display: flex;
-  width: 100%;
+  width: min(100%, 360px);
+  max-width: 360px;
   align-items: center;
   gap: 10px;
   margin-top: 8px;

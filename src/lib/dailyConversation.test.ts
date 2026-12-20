@@ -64,8 +64,9 @@ describe("daily conversation", () => {
   it("answers identity questions as natural daily chat without a warning", () => {
     const response = buildDailyConversationResponse("你是谁", profile);
     expect(response.conversationOnly).toBe(true);
+    expect(response.groundingOnly).toBe(true);
     expect(response.message).toBe(
-      "王阿姨，我是智药有方·安心药伴，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。"
+      "王阿姨，我是小智，智药有方·安心药伴的用药助手，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。"
     );
     expect(response.message).not.toContain("普通问药");
     expect(response.message).not.toContain("回答方式");
@@ -198,7 +199,8 @@ describe("daily conversation", () => {
       "你是谁",
       profile
     );
-    expect(identity.message).toContain("家庭用药管家");
+    expect(identity.message).toContain("我是小智");
+    expect(identity.message).toContain("用药助手");
     expect(identity.message).not.toContain("唠家常");
     expect(identity.conversationOnly).toBe(true);
     expect(identity.groundingOnly).toBe(true);

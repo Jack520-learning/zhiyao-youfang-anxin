@@ -1163,6 +1163,18 @@ const translations: Record<string, TranslationEntry> = {
   "已关闭，点击开启语音唤醒": {
     en: "Off. Select to turn on voice wake.",
     ko: "꺼짐. 선택하면 음성 깨우기를 켭니다."
+  },
+  "小智用药助手已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。": {
+    en: "Xiaozhi Medication Assistant is on. Say “Xiaozhi Xiaozhi” to wake it, or select it to turn off.",
+    ko: "샤오즈 복약 도우미가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우거나 선택해 끄세요."
+  },
+  "小智用药助手已关闭": {
+    en: "Xiaozhi Medication Assistant is off.",
+    ko: "샤오즈 복약 도우미가 꺼졌습니다."
+  },
+  "小智用药助手已开启，说“小智小智”即可唤醒": {
+    en: "Xiaozhi Medication Assistant is on. Say “Xiaozhi Xiaozhi” to wake it.",
+    ko: "샤오즈 복약 도우미가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
   }
 };
 
@@ -3713,14 +3725,14 @@ Object.assign(translations, {
     en: "Turn on, then say “Xiaozhi, Xiaozhi”",
     ko: "켜고 “샤오즈샤오즈”라고 말하세요"
   },
-  "小智登录助手": { en: "Xiaozhi Login Assistant", ko: "샤오즈 로그인 도우미" },
+  "小智用药助手": { en: "Xiaozhi Medication Assistant", ko: "샤오즈 복약 도우미" },
   "在登录页说“小智小智”即可唤醒，账号和密码仍需手动输入": {
     en: "Say “Xiaozhi, Xiaozhi” on the login page to wake it; username and password must still be entered manually",
     ko: "로그인 페이지에서 “샤오즈샤오즈”라고 말하면 깨어납니다. 계정과 비밀번호는 직접 입력해야 합니다"
   },
   "当前浏览器不支持语音唤醒，请使用登录表单": { en: "This browser does not support voice wake; use the login form", ko: "이 브라우저는 음성 깨우기를 지원하지 않습니다. 로그인 양식을 사용하세요" },
   "只协助操作页面，不采集密码": { en: "Only helps with page actions and never collects passwords", ko: "화면 작업만 돕고 비밀번호를 수집하지 않습니다" },
-  "关闭小智登录助手": { en: "Close Xiaozhi Login Assistant", ko: "샤오즈 로그인 도우미 닫기" },
+  "关闭小智用药助手": { en: "Close Xiaozhi Medication Assistant", ko: "샤오즈 복약 도우미 닫기" },
   "特殊信息确认": { en: "Sensitive Information Confirmation", ko: "민감 정보 확인" },
   "密码已填写，但不会显示、朗读或通过语音收集。": { en: "A password is entered, but it will not be displayed, read aloud, or collected by voice.", ko: "비밀번호가 입력되었지만 표시·낭독·음성 수집되지 않습니다." },
   "最终确认登录": { en: "Final Login Confirmation", ko: "최종 로그인 확인" },
@@ -3803,7 +3815,7 @@ Object.assign(translations, {
   "登录信息": { en: "Login Information", ko: "로그인 정보" },
   "注册信息": { en: "Registration Information", ko: "회원가입 정보" },
   "密码只能在安全密码框中手动输入": { en: "Enter the password manually only in the secure password field", ko: "비밀번호는 안전한 비밀번호 입력란에 직접 입력하세요" },
-  "由小智登录助手填入，密码默认隐藏": { en: "Entered through Xiaozhi Login Assistant; passwords are hidden by default", ko: "샤오즈 로그인 도우미에서 입력하며 비밀번호는 기본적으로 숨겨집니다" },
+  "由小智用药助手填入，密码默认隐藏": { en: "Entered through Xiaozhi Medication Assistant; passwords are hidden by default", ko: "샤오즈 복약 도우미에서 입력하며 비밀번호는 기본적으로 숨겨집니다" },
   "密码不能用语音填写。请在密码输入框中手动输入，密码会默认隐藏，不会朗读。": { en: "Passwords cannot be entered by voice. Type it in the password field; it is hidden by default and will not be read aloud.", ko: "비밀번호는 음성으로 입력할 수 없습니다. 비밀번호 입력란에 직접 입력하세요. 기본적으로 숨겨지고 읽지 않습니다." },
   "账号“{account}”已填入小智表单。密码请在隐藏密码框中手动输入。": { en: "Account “{account}” was filled into the assistant form. Enter the password manually in the hidden password field.", ko: "계정 “{account}”을(를) 도우미 양식에 입력했습니다. 비밀번호는 숨겨진 비밀번호 입력란에 직접 입력하세요." },
   "称呼“{name}”已填入注册助手表单。": { en: "Name or form of address “{name}” was filled into the registration form.", ko: "호칭 “{name}”을(를) 가입 도우미 양식에 입력했습니다." },
@@ -3838,7 +3850,7 @@ Object.assign(translations, {
   "没有听清。请再说一次要操作的登录功能，或者在小智表单中填写资料。": { en: "I did not hear clearly. Repeat the login action or enter details in Xiaozhi's form.", ko: "잘 듣지 못했습니다. 로그인 기능을 다시 말하거나 샤오즈 양식에 정보를 입력하세요." },
   "当前浏览器不支持语音识别，请直接在小智表单或页面按钮中完成操作。": { en: "This browser does not support speech recognition. Complete the action in Xiaozhi's form or with the page buttons.", ko: "이 브라우저는 음성 인식을 지원하지 않습니다. 샤오즈 양식이나 화면 버튼으로 작업하세요." },
   "我可以先确认您的姓名或称呼，再帮您在登录或注册助手里统一填写资料。密码位于默认隐藏的安全输入框，我绝不会朗读密码。": { en: "I first confirm your name or form of address, then help you enter login or registration details in the assistant form. Passwords stay hidden by default and I never read them aloud.", ko: "먼저 이름이나 호칭을 확인한 뒤 로그인·회원가입 도우미 양식에 정보를 입력하도록 돕습니다. 비밀번호는 기본적으로 숨겨지며 절대 읽지 않습니다." },
-  "特殊信息已确认：{name}。现在请在小智登录助手的账号和密码区域填写信息；密码默认隐藏，不会朗读或记录。": { en: "Special information confirmed: {name}. Enter your account and password in Xiaozhi Login Assistant; the password is hidden by default and will not be read or recorded.", ko: "특별 정보 확인 완료: {name}. 이제 샤오즈 로그인 도우미의 계정·비밀번호 영역에 입력하세요. 비밀번호는 기본적으로 숨겨지며 읽거나 기록하지 않습니다." },
+  "特殊信息已确认：{name}。现在请在小智用药助手的账号和密码区域填写信息；密码默认隐藏，不会朗读或记录。": { en: "Special information confirmed: {name}. Enter your account and password in Xiaozhi Medication Assistant; the password is hidden by default and will not be read or recorded.", ko: "특별 정보 확인 완료: {name}. 이제 샤오즈 복약 도우미의 계정·비밀번호 영역에 입력하세요. 비밀번호는 기본적으로 숨겨지며 읽거나 기록하지 않습니다." },
   "定位到账号输入框。可输入账号，也可说出“账号是……”": { en: "Moved to the account field. You can type it or say “my account is…”.", ko: "계정 입력란으로 이동했습니다. 직접 입력하거나 “계정은 …”이라고 말할 수 있습니다." },
   "已切换到登录页面。请在登录助手的资料区域填写账号和密码，密码默认隐藏。": { en: "Switched to login. Enter the account and password in the login assistant form; the password is hidden by default.", ko: "로그인 화면으로 전환했습니다. 로그인 도우미 양식에 계정과 비밀번호를 입력하세요. 비밀번호는 기본적으로 숨겨집니다." },
   "已切换到注册页面。请在注册助手的资料区域填写账号、密码和所需信息，密码默认隐藏。": { en: "Switched to registration. Enter the account, password, and required details in the registration assistant form; the password is hidden by default.", ko: "회원가입 화면으로 전환했습니다. 가입 도우미 양식에 계정, 비밀번호, 필요한 정보를 입력하세요. 비밀번호는 기본적으로 숨겨집니다." },

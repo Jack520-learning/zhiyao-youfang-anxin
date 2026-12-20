@@ -122,6 +122,7 @@ describe("AuthGate voice assistant", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="root"></div>';
     window.localStorage.removeItem("zhiyao-wake-enabled");
+    window.sessionStorage.clear();
     wakeCallback = undefined;
     speechCallback = undefined;
     loginMock.mockClear();
@@ -195,6 +196,14 @@ describe("AuthGate voice assistant", () => {
       )?.getAttribute("aria-pressed")
     ).toBe("true");
     expect(initialCopy).toContain("已开启");
+    expect(
+      vi.mocked(speakText).mock.calls.some(
+        ([text]) =>
+          String(text).includes(
+            "小智用药助手已开启"
+          )
+      )
+    ).toBe(true);
     await act(async () => {
       document
         .querySelector<HTMLButtonElement>(
@@ -215,6 +224,9 @@ describe("AuthGate voice assistant", () => {
         "zhiyao-wake-enabled"
       )
     ).toBe("0");
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[0]
+    ).toContain("小智用药助手已关闭");
     await act(async () => {
       document
         .querySelector<HTMLButtonElement>(
@@ -227,6 +239,9 @@ describe("AuthGate voice assistant", () => {
         "zhiyao-wake-enabled"
       )
     ).toBe("1");
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[0]
+    ).toContain("小智用药助手已开启");
 
     await clickButtonByText("我是家属");
     expect(
@@ -258,7 +273,7 @@ describe("AuthGate voice assistant", () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => root.render(<AuthGate />));
     await act(async () => wakeCallback?.());
-    expect(document.body.textContent).toContain("小智登录助手");
+    expect(document.body.textContent).toContain("小智用药助手");
 
     await act(async () => speechCallback?.("我要注册"));
     expect(document.body.textContent).toContain(
@@ -497,7 +512,7 @@ describe("AuthGate voice assistant", () => {
     });
 
     const closeButton = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="关闭小智登录助手"]'
+      'button[aria-label="关闭小智用药助手"]'
     );
     await act(async () => closeButton?.click());
     await act(async () => wakeCallback?.());

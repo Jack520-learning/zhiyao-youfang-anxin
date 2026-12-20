@@ -723,11 +723,17 @@ async function main() {
         wakeDisabled: wake?.disabled ?? true,
         wakePressed:
           wake?.getAttribute("aria-pressed") || "",
-        wakeText: wake?.innerText || ""
+        wakeText: wake?.innerText || "",
+        wakeWidth:
+          wake?.getBoundingClientRect().width || 0
       };
     })()`);
   assert(
     loginFeatureState.trustItems === 3 &&
+      loginFeatureState.wakeText.includes(
+        "小智用药助手"
+      ) &&
+      loginFeatureState.wakeWidth <= 361 &&
       (loginFeatureState.wakeDisabled
         ? loginFeatureState.wakeText.includes("停用")
         : loginFeatureState.wakePressed === "true" &&
@@ -1548,6 +1554,16 @@ async function main() {
   );
   await sleep(120);
   record("对话输入框按内容自动增高并在清空后收紧", true);
+  const identityAnswer = await sendChat("你是谁");
+  assert(
+    identityAnswer.includes("小智") &&
+      identityAnswer.includes("智药有方·安心药伴"),
+    `老人端身份问答应明确包含小智身份：${identityAnswer}`
+  );
+  record(
+    "老人端问“你是谁”时回答包含小智用药助手身份",
+    true
+  );
   const chooseAnswerMode = async (label) => {
     await clickSelector(".ai-skill-trigger");
     await waitFor(

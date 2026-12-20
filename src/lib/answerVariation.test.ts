@@ -98,7 +98,7 @@ describe("regenerated answer variation", () => {
 
   it("paraphrases identity answers instead of only changing punctuation or layout", () => {
     const original =
-      "李阿姨，我是智药有方·安心药伴，您的家庭用药助手。";
+      "李阿姨，我是小智，智药有方·安心药伴的用药助手。";
     const variants = [0, 1, 2].map((seed) =>
       varyRegeneratedAnswer(
         original,
@@ -109,10 +109,11 @@ describe("regenerated answer variation", () => {
     );
     expect(new Set(variants).size).toBe(3);
     expect(variants[0]).toBe(original);
-    expect(variants[1]).toContain("主要为您提供家庭用药协助");
-    expect(variants[2]).toContain("这里是智药有方·安心药伴");
+    expect(variants[1]).toContain("主要为您提供用药安全");
+    expect(variants[2]).toContain("我是小智");
     for (const variant of variants) {
       expect(variant).toContain("李阿姨");
+      expect(variant).toContain("小智");
       expect(variant).not.toMatch(/^[-*>\d]/);
       expect(variant).not.toMatch(
         /不喊您|老邻居|我陪着您慢慢来|用药小帮手/
@@ -122,7 +123,7 @@ describe("regenerated answer variation", () => {
 
   it("keeps chat-mode regeneration warm and distinct from normal assistant wording", () => {
     const warmOriginal =
-      "李阿姨，我是智药有方·安心药伴，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。";
+      "李阿姨，我是小智，智药有方·安心药伴的用药助手，会陪着您一起核对用药、记好提醒，也可以听您慢慢说。";
     const normal = varyRegeneratedAnswer(
       warmOriginal,
       "quick",
@@ -140,6 +141,7 @@ describe("regenerated answer variation", () => {
     );
     expect(new Set(companion).size).toBe(3);
     expect(companion[0]).toBe(warmOriginal);
+    expect(companion.join("\n")).toContain("小智");
     expect(companion[1]).toContain("我会陪您一起");
     expect(companion[2]).toContain("慢慢问我");
     expect(companion[1]).not.toBe(normal);
