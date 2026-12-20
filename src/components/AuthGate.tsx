@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowRight,
+  BellRing,
   HeartHandshake,
   LoaderCircle,
   Mic,
@@ -66,8 +67,10 @@ export function AuthGate() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loginAssistantOpen, setLoginAssistantOpen] = useState(false);
-  const [wakePreferenceEnabled] =
-    useWakeWordPreference();
+  const [
+    wakePreferenceEnabled,
+    setWakePreferenceEnabled
+  ] = useWakeWordPreference();
   const [wakeSuppressed, setWakeSuppressed] =
     useState(false);
   const [assistantMessage, setAssistantMessage] = useState("");
@@ -244,6 +247,10 @@ export function AuthGate() {
         const message = tr(result.error || "操作没有完成，请重试");
         setError(message);
         return { ok: false, error: message };
+      }
+      if (role === "elder") {
+        setWakeSuppressed(false);
+        setWakePreferenceEnabled(true);
       }
       if (
         source === "form" &&
@@ -642,6 +649,11 @@ export function AuthGate() {
             "自动登录没有完成，请重新确认特殊信息。"
           )
       );
+      return;
+    }
+    if (role === "elder") {
+      setWakeSuppressed(false);
+      setWakePreferenceEnabled(true);
     }
   }
 
@@ -1568,6 +1580,20 @@ export function AuthGate() {
     resetLoginAssistantFlow();
   }
 
+  function toggleLoginWake() {
+    if (!wake.supported) return;
+    if (wakePreferenceEnabled) {
+      if (loginAssistantOpen) {
+        closeLoginAssistant();
+      }
+      setWakeSuppressed(true);
+      setWakePreferenceEnabled(false);
+      return;
+    }
+    setWakeSuppressed(false);
+    setWakePreferenceEnabled(true);
+  }
+
   const selectedRoleLabel =
     role === "elder"
       ? tr("老人端")
@@ -1594,15 +1620,45 @@ export function AuthGate() {
             {tr("拍照识药与用药风险核对")}
           </span>
           <span>
+            <BellRing size={20} aria-hidden="true" />
+            {tr("服药提醒与漏服记录")}
+          </span>
+          <span>
             <HeartHandshake size={20} aria-hidden="true" />
             {tr("家庭同步与协同照护")}
           </span>
         </div>
-        <div className="auth-login-wake-hint">
+        <button
+          type="button"
+          className={`auth-login-wake-hint ${
+            wake.supported && wakePreferenceEnabled
+              ? "active"
+              : ""
+          }`}
+          aria-pressed={
+            wake.supported && wakePreferenceEnabled
+          }
+          aria-label={tr(
+            !wake.supported
+              ? "语音唤醒暂不可用"
+              : wakePreferenceEnabled
+                ? "关闭小智语音唤醒"
+                : "开启小智语音唤醒"
+          )}
+          title={tr(
+            !wake.supported
+              ? "请使用登录表单"
+              : wakePreferenceEnabled
+                ? "已开启，点击关闭语音唤醒"
+                : "已关闭，点击开启语音唤醒"
+          )}
+          disabled={!wake.supported}
+          onClick={toggleLoginWake}
+        >
           <span className="auth-login-wake-icon" aria-hidden="true">
             <Mic size={20} />
           </span>
-          <span>
+          <span className="auth-login-wake-copy">
             <strong>{tr("小智登录助手")}</strong>
             <small>
               {wake.supported
@@ -1614,7 +1670,19 @@ export function AuthGate() {
                   )}
             </small>
           </span>
-        </div>
+          <span
+            className="auth-login-wake-status"
+            aria-hidden="true"
+          >
+            {tr(
+              !wake.supported
+                ? "停用"
+                : wakePreferenceEnabled
+                  ? "已开启"
+                  : "已关闭"
+            )}
+          </span>
+        </button>
         {wake.error ? (
           <p className="auth-login-wake-error" role="status">
             {wake.error}

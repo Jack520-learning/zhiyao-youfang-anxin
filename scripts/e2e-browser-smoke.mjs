@@ -705,6 +705,42 @@ async function main() {
     }
   };
 
+  await navigate("/");
+  await waitFor(
+    "document.querySelector('.auth-card') !== null",
+    10000
+  );
+  const loginFeatureState =
+    await client.evaluate(`(() => {
+      const wake = document.querySelector(
+        ".auth-login-wake-hint"
+      );
+      return {
+        trustItems:
+          document.querySelectorAll(
+            ".auth-trust-list > span"
+          ).length,
+        wakeDisabled: wake?.disabled ?? true,
+        wakePressed:
+          wake?.getAttribute("aria-pressed") || "",
+        wakeText: wake?.innerText || ""
+      };
+    })()`);
+  assert(
+    loginFeatureState.trustItems === 3 &&
+      (loginFeatureState.wakeDisabled
+        ? loginFeatureState.wakeText.includes("停用")
+        : loginFeatureState.wakePressed === "true" &&
+          loginFeatureState.wakeText.includes("已开启")),
+    `登录页应展示三条功能项并默认启用语音唤醒：${JSON.stringify(
+      loginFeatureState
+    )}`
+  );
+  record(
+    "登录页展示三条功能项并默认开启小智唤醒",
+    true
+  );
+
   await registerAccount({
     role: "elder",
     ...accounts.elder
@@ -750,6 +786,24 @@ async function main() {
     )}`
   );
   record("侧栏主导航与底部辅助工具分区清晰", true);
+  const elderWakeDefault = await client.evaluate(`({
+    preference:
+      window.localStorage.getItem("zhiyao-wake-enabled"),
+    pressed:
+      document
+        .querySelector(
+          ".sidebar-assist-button[aria-label*='语音唤醒']"
+        )
+        ?.getAttribute("aria-pressed") || ""
+  })`);
+  assert(
+    elderWakeDefault.preference === "1" &&
+      elderWakeDefault.pressed === "true",
+    `进入老人端后应默认开启小智唤醒：${JSON.stringify(
+      elderWakeDefault
+    )}`
+  );
+  record("进入老人端后小智唤醒默认开启", true);
 
   await clickHref("/medications");
   await waitFor(

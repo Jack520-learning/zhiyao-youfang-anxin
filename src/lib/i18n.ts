@@ -1139,6 +1139,30 @@ const translations: Record<string, TranslationEntry> = {
   "手机、平板和电脑均可登录；请妥善保管家庭连接码。": {
     en: "Sign in on phone, tablet or computer; keep the family code safe.",
     ko: "휴대폰, 태블릿, 컴퓨터에서 로그인할 수 있습니다. 가족 연결 코드를 안전하게 보관하세요."
+  },
+  "服药提醒与漏服记录": {
+    en: "Dose reminders and missed-dose records",
+    ko: "복약 알림 및 미복용 기록"
+  },
+  "语音唤醒暂不可用": {
+    en: "Voice wake is unavailable",
+    ko: "음성 깨우기를 사용할 수 없습니다"
+  },
+  "关闭小智语音唤醒": {
+    en: "Turn off Xiaozhi voice wake",
+    ko: "샤오즈 음성 깨우기 끄기"
+  },
+  "开启小智语音唤醒": {
+    en: "Turn on Xiaozhi voice wake",
+    ko: "샤오즈 음성 깨우기 켜기"
+  },
+  "已开启，点击关闭语音唤醒": {
+    en: "On. Select to turn off voice wake.",
+    ko: "켜짐. 선택하면 음성 깨우기를 끕니다."
+  },
+  "已关闭，点击开启语音唤醒": {
+    en: "Off. Select to turn on voice wake.",
+    ko: "꺼짐. 선택하면 음성 깨우기를 켭니다."
   }
 };
 

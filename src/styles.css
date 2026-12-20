@@ -4538,6 +4538,7 @@ button.medication-card {
 
 .auth-login-wake-hint {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 10px;
   margin-top: 8px;
@@ -4545,6 +4546,26 @@ button.medication-card {
   border-radius: 15px;
   padding: 10px 12px;
   background: color-mix(in srgb, var(--primary-soft) 70%, transparent);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.auth-login-wake-hint:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+}
+
+.auth-login-wake-hint.active {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
+}
+
+.auth-login-wake-hint:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
 }
 
 .auth-login-wake-icon {
@@ -4558,8 +4579,10 @@ button.medication-card {
   color: #fff;
 }
 
-.auth-login-wake-hint > span:last-child {
+.auth-login-wake-copy {
   display: grid;
+  min-width: 0;
+  flex: 1;
   gap: 2px;
 }
 
@@ -4571,6 +4594,22 @@ button.medication-card {
   color: var(--muted);
   font-size: calc(12px * var(--font-scale));
   line-height: 1.45;
+}
+
+.auth-login-wake-status {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.auth-login-wake-hint.active .auth-login-wake-status {
+  background: var(--primary);
+  color: #fff;
 }
 
 .auth-login-wake-error {

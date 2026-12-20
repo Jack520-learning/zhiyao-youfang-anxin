@@ -121,6 +121,7 @@ async function clickButtonByText(text: string) {
 describe("AuthGate voice assistant", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="root"></div>';
+    window.localStorage.removeItem("zhiyao-wake-enabled");
     wakeCallback = undefined;
     speechCallback = undefined;
     loginMock.mockClear();
@@ -182,9 +183,50 @@ describe("AuthGate voice assistant", () => {
     expect(initialCopy).toContain(
       "家庭同步与协同照护"
     );
+    expect(initialCopy).toContain(
+      "服药提醒与漏服记录"
+    );
     expect(initialCopy).not.toMatch(
       /只有|只会|只告诉|选择身份后/
     );
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        ".auth-login-wake-hint"
+      )?.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(initialCopy).toContain("已开启");
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          ".auth-login-wake-hint"
+        )
+        ?.click();
+    });
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        ".auth-login-wake-hint"
+      )?.getAttribute("aria-pressed")
+    ).toBe("false");
+    expect(document.body.textContent).toContain(
+      "已关闭"
+    );
+    expect(
+      window.localStorage.getItem(
+        "zhiyao-wake-enabled"
+      )
+    ).toBe("0");
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          ".auth-login-wake-hint"
+        )
+        ?.click();
+    });
+    expect(
+      window.localStorage.getItem(
+        "zhiyao-wake-enabled"
+      )
+    ).toBe("1");
 
     await clickButtonByText("我是家属");
     expect(
@@ -660,6 +702,46 @@ describe("AuthGate voice assistant", () => {
     );
     expect(submitButton.textContent).not.toContain("正在处理");
     expect(submitButton.disabled).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("turns voice wake back on when signing into the elder portal", async () => {
+    window.localStorage.setItem(
+      "zhiyao-wake-enabled",
+      "0"
+    );
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await clickButtonByText("我是老人");
+    await act(async () => {
+      setInputValue(
+        document.querySelector<HTMLInputElement>(
+          'input[autocomplete="username"]'
+        )!,
+        "elder_wake"
+      );
+      setInputValue(
+        document.querySelector<HTMLInputElement>(
+          'input[type="password"]'
+        )!,
+        "secret123"
+      );
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          ".auth-submit"
+        )
+        ?.click();
+      await Promise.resolve();
+    });
+    expect(
+      window.localStorage.getItem(
+        "zhiyao-wake-enabled"
+      )
+    ).toBe("1");
     await act(async () => root.unmount());
   });
 });
