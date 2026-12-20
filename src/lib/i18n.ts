@@ -333,6 +333,11 @@ export const CHINESE_DIALECTS: DialectDefinition[] = [
   }
 ];
 
+export const SELECTABLE_CHINESE_DIALECTS =
+  CHINESE_DIALECTS.filter(
+    (dialect) => dialect.id !== "custom"
+  );
+
 type TranslationEntry = {
   en: string;
   ko: string;
@@ -3370,6 +3375,42 @@ Object.assign(translations, {
   "收录 {count} 种中文方言与口音，并支持自定义方言名称。": {
     en: "Includes {count} Chinese dialects and accents, plus custom dialect names.",
     ko: "중국어 방언과 억양 {count}종을 수록하며 사용자 지정 방언 이름도 지원합니다."
+  },
+  "没有找到您说的方言？": {
+    en: "Cannot find the dialect you speak?",
+    ko: "사용하는 방언을 찾을 수 없나요?"
+  },
+  "用家乡话直接说几句，识别后加入“我的方言”。": {
+    en: "Speak a few sentences in your hometown dialect; it will be added to “My Dialects” after recognition.",
+    ko: "고향 말로 몇 문장 말하면 인식 후 ‘내 방언’에 추가됩니다."
+  },
+  "去录入方言": {
+    en: "Record Dialect",
+    ko: "방언 등록하기"
+  },
+  "新增方言请由老人端使用语音输入，识别后会同步到这里。": {
+    en: "New dialects are added through speech input on the elder portal and then synced here.",
+    ko: "새 방언은 어르신 화면의 음성 입력으로 추가되며 인식 후 이곳에 동기화됩니다."
+  },
+  "收录 {count} 种中文方言与口音；识别出的家乡话会保存在“我的方言”。": {
+    en: "{count} Chinese dialects and accents are included; recognized hometown speech is saved under “My Dialects”.",
+    ko: "중국어 방언과 억양 {count}종을 수록하며 인식된 고향 말은 ‘내 방언’에 저장됩니다."
+  },
+  "请按住麦克风，用家乡话说几句话。识别后会自动加入“我的方言”。": {
+    en: "Hold the microphone and speak a few sentences in your hometown dialect. It will be added to “My Dialects” after recognition.",
+    ko: "마이크를 누른 채 고향 말로 몇 문장 말해 주세요. 인식 후 ‘내 방언’에 자동으로 추가됩니다."
+  },
+  "已识别为{dialect}，并保存到“我的方言”。": {
+    en: "Recognized as {dialect} and saved to “My Dialects”.",
+    ko: "{dialect}(으)로 인식되어 ‘내 방언’에 저장했습니다."
+  },
+  "已识别为普通话，无需新增方言。": {
+    en: "Recognized as Mandarin; no dialect needs to be added.",
+    ko: "표준 중국어로 인식되어 방언을 추가할 필요가 없습니다."
+  },
+  "暂未识别出具体方言，请再说几句话试试。": {
+    en: "No specific dialect was recognized yet. Please say a few more sentences and try again.",
+    ko: "아직 구체적인 방언이 인식되지 않았습니다. 몇 문장 더 말하고 다시 시도해 주세요."
   },
   "（已停止生成）": {
     en: "(Generation stopped)",

@@ -3664,6 +3664,51 @@ button.medication-card {
   margin-top: 0 !important;
 }
 
+.dialect-learn-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 14px;
+  background: var(--surface-soft);
+}
+
+.dialect-learn-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.dialect-learn-copy strong {
+  color: var(--ink);
+  font-size: calc(16px * var(--font-scale));
+}
+
+.dialect-learn-copy span {
+  color: var(--muted);
+  font-size: calc(14px * var(--font-scale));
+  line-height: 1.5;
+}
+
+.dialect-learn-card .btn {
+  min-height: 44px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .dialect-learn-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dialect-learn-card .btn {
+    width: 100%;
+  }
+}
+
 .font-scale-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

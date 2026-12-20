@@ -131,6 +131,9 @@ describe("elder page commands", () => {
       parseElderPageCommand("四川话是什么？")
     ).toBeUndefined();
     expect(
+      parseElderPageCommand("切换到其他方言")
+    ).toBeUndefined();
+    expect(
       parseElderPageCommand("切换到山东话", {
         learnedDialects: [
           {

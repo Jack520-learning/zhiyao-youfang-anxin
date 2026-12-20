@@ -72,6 +72,7 @@ import { deviceLanguageLabel } from "../lib/deviceLocale";
 import { getLinkedFamilyCodes } from "../lib/workspaces";
 import {
   CHINESE_DIALECTS,
+  SELECTABLE_CHINESE_DIALECTS,
   dialectDisplayLabel,
   getAppLocale,
   listSeparator,
@@ -382,7 +383,7 @@ export function ProfilePage() {
             onChange={(event) => selectDialect(event.target.value)}
           >
             <optgroup label={tr("已收录方言")}>
-              {CHINESE_DIALECTS.map((dialect) => (
+              {SELECTABLE_CHINESE_DIALECTS.map((dialect) => (
                 <option value={dialect.id} key={dialect.id}>
                   {dialectDisplayLabel(dialect)}
                 </option>
@@ -399,24 +400,37 @@ export function ProfilePage() {
             ) : null}
           </select>
         </label>
-        {selectedDialectValue === "custom" ? (
-          <label className="field full">
-            <span className="field-label">
-              {tr("填写具体方言名称")}
+        {role === "elder" ? (
+          <div className="dialect-learn-card full">
+            <span className="dialect-learn-copy">
+              <strong>
+                {tr("没有找到您说的方言？")}
+              </strong>
+              <span>
+                {tr(
+                  "用家乡话直接说几句，识别后加入“我的方言”。"
+                )}
+              </span>
             </span>
-            <input
-              className="input"
-              value={preferences.customDialectName ?? ""}
-              maxLength={24}
-              placeholder={tr("例如：温州话、潮汕话")}
-              onChange={(event) =>
-                updatePreferences({
-                  customDialectName: event.target.value
-                })
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                navigate(
+                  "/chat?group=assistant&learnDialect=1"
+                )
               }
-            />
-          </label>
-        ) : null}
+            >
+              {tr("去录入方言")}
+            </button>
+          </div>
+        ) : (
+          <p className="field-hint full">
+            {tr(
+              "新增方言请由老人端使用语音输入，识别后会同步到这里。"
+            )}
+          </p>
+        )}
         {learnedDialects.length ? (
           <div className="learned-dialect-editor full">
             <p className="field-hint">
@@ -478,8 +492,8 @@ export function ProfilePage() {
       </div>
       <p className="field-hint">
         {tr(
-          "收录 {count} 种中文方言与口音，并支持自定义方言名称。",
-          { count: CHINESE_DIALECTS.length - 1 }
+          "收录 {count} 种中文方言与口音；识别出的家乡话会保存在“我的方言”。",
+          { count: SELECTABLE_CHINESE_DIALECTS.length }
         )}
       </p>
     </div>

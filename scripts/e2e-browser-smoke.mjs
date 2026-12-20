@@ -1190,21 +1190,21 @@ async function main() {
     "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '山西话（晋语）'",
     4000
   );
-  await fillSelector(
-    ".dialect-settings-card select",
-    "custom"
-  );
-  await waitFor(
-    "document.querySelector('.dialect-editor > .form-grid > label.field.full input') !== null",
-    3000
-  );
-  await fillSelector(
-    ".dialect-editor > .form-grid > label.field.full input",
-    "h"
-  );
-  await waitFor(
-    "document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === 'h'",
-    4000
+  const customDialectControls = await client.evaluate(`({
+    hasCustomOption: [...document.querySelectorAll(
+      ".dialect-settings-card select option"
+    )].some((option) => option.value === "custom"),
+    hasManualNameInput:
+      document.querySelector(
+        ".dialect-settings-card input[placeholder*='温州话']"
+      ) !== null
+  })`);
+  assert(
+    !customDialectControls.hasCustomOption &&
+      !customDialectControls.hasManualNameInput,
+    `不应再提供只会改名称、不会生成口音的“其他方言”输入：${JSON.stringify(
+      customDialectControls
+    )}`
   );
   await fillSelector(
     ".dialect-settings-card select",
@@ -1240,8 +1240,39 @@ async function main() {
     )}`
   );
   record(
-    "方言设置连续切换学习方言、标准方言和自定义名称时不闪退、不回退",
+    "方言设置连续切换学习方言和标准方言时不闪退、不回退",
     true
+  );
+  await clickText(
+    "去录入方言",
+    ".dialect-learn-card button"
+  );
+  await waitFor(
+    "location.pathname === '/chat' && new URLSearchParams(location.search).get('learnDialect') === '1'",
+    5000
+  );
+  await waitFor(
+    "document.querySelector('.ai-voice-mode-toggle')?.textContent?.trim() === '不转文字' && document.querySelector('.ai-voice-status')?.textContent?.includes('请按住麦克风，用家乡话说几句话') === true",
+    5000
+  );
+  const learningChatControls =
+    await client.evaluate(`({
+      hasCustomOption: [...document.querySelectorAll(
+        ".ai-dialect-select option"
+      )].some((option) => option.value === "custom")
+    })`);
+  assert(
+    !learningChatControls.hasCustomOption,
+    "问药识药方言选择也不应保留无效的“其他方言”"
+  );
+  record(
+    "未收录方言改为真实的家乡话语音录入流程",
+    true
+  );
+  await navigate("/profile");
+  await waitFor(
+    "location.pathname === '/profile' && document.querySelector('.dialect-current-summary strong')?.textContent?.trim() === '四川话'",
+    8000
   );
   await clickText("大字", ".font-scale-options button");
   await waitFor(

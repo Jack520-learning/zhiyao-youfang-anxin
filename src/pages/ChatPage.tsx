@@ -220,6 +220,7 @@ import {
 } from "../lib/answerVariation";
 import {
   CHINESE_DIALECTS,
+  SELECTABLE_CHINESE_DIALECTS,
   dialectDisplayLabel,
   getAppLocale,
   getChineseDialect,
@@ -449,6 +450,8 @@ function AssistantMarkdown({ content }: { content: string }) {
 
 export function ChatPage() {
   const [searchParams] = useSearchParams();
+  const learnDialectRequested =
+    searchParams.get("learnDialect") === "1";
   const location = useLocation();
   const navigate = useNavigate();
   const hydrated = useAppStore((state) => state.hydrated);
@@ -676,6 +679,7 @@ export function ChatPage() {
   const [voiceInputMode, setVoiceInputMode] =
     useState<VoiceInputMode>(() =>
       searchParams.get("wake") === "1" ||
+      searchParams.get("learnDialect") === "1" ||
       localStorage.getItem("chat-voice-input-mode") === "voiceOnly"
         ? "voiceOnly"
         : "transcribe"
@@ -704,6 +708,7 @@ export function ChatPage() {
   const messagesRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const initialQueryHandled = useRef("");
+  const learnDialectGuideHandledRef = useRef(false);
   const autoScrollRef = useRef(false);
   const streamTraceRef = useRef<AssistantStage[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -1294,6 +1299,25 @@ export function ChatPage() {
   }, [searchParams, location.key]);
 
   useEffect(() => {
+    if (!learnDialectRequested) {
+      learnDialectGuideHandledRef.current = false;
+      return;
+    }
+    if (learnDialectGuideHandledRef.current) return;
+    learnDialectGuideHandledRef.current = true;
+    setContinuousVoiceEnabled(false);
+    continuousVoiceRef.current = false;
+    setContinuousVoiceSource(null);
+    setVoiceInputMode("voiceOnly");
+    speech.clearError();
+    void announceControlPrompt(
+      tr(
+        "请按住麦克风，用家乡话说几句话。识别后会自动加入“我的方言”。"
+      )
+    );
+  }, [learnDialectRequested]);
+
+  useEffect(() => {
     const update = () => {
       if (getSpeechStatus() === "idle") {
         setSpeakingMessageId("");
@@ -1389,8 +1413,9 @@ export function ChatPage() {
   }, [sidebarWidth]);
 
   useEffect(() => {
+    if (learnDialectRequested) return;
     localStorage.setItem("chat-voice-input-mode", voiceInputMode);
-  }, [voiceInputMode]);
+  }, [voiceInputMode, learnDialectRequested]);
 
   useEffect(() => {
     localStorage.setItem(
@@ -2093,6 +2118,11 @@ export function ChatPage() {
 
     if (normalized?.baseDialect === "mandarin") {
       dialectOverride = "mandarin";
+      if (learnDialectRequested) {
+        setSpeechNotice(
+          tr("已识别为普通话，无需新增方言。")
+        );
+      }
     } else if (normalized) {
       const resolved = findOrCreateLearnedDialect(
         detectedDialect,
@@ -2113,9 +2143,23 @@ export function ChatPage() {
               ? resolved.entry.name
               : undefined
         });
+        setSpeechNotice(
+          tr(
+            "已识别为{dialect}，并保存到“我的方言”。",
+            {
+              dialect: resolved.entry.name
+            }
+          )
+        );
         dialectOverride = resolved.baseDialect;
         dialectNameOverride = resolved.entry.name;
       }
+    } else if (learnDialectRequested) {
+      setSpeechNotice(
+        tr(
+          "暂未识别出具体方言，请再说几句话试试。"
+        )
+      );
     }
 
     await submitQuestion(transcript, true, {
@@ -6333,7 +6377,7 @@ export function ChatPage() {
                 }
               >
                 <optgroup label={tr("已收录方言")}>
-                  {CHINESE_DIALECTS.map((dialect) => (
+                  {SELECTABLE_CHINESE_DIALECTS.map((dialect) => (
                     <option
                       value={dialect.id}
                       key={dialect.id}

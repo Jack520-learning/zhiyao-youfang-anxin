@@ -1,7 +1,7 @@
 import type { LearnedDialect } from "../types";
 import { getDialectAliases } from "./learnedDialects";
 import {
-  CHINESE_DIALECTS,
+  SELECTABLE_CHINESE_DIALECTS,
   type ChineseDialect
 } from "./i18n";
 import { isInstructionalQuestion } from "./commandIntent";
@@ -331,7 +331,7 @@ function dialectCommand(
     };
   }
 
-  const candidates = CHINESE_DIALECTS.flatMap((dialect) => {
+  const candidates = SELECTABLE_CHINESE_DIALECTS.flatMap((dialect) => {
     const terms = [
       dialect.labelZh,
       dialect.labelEn,

@@ -134,6 +134,47 @@ describe("voice preference behavior", () => {
     expect(invalid.chineseDialect).toBe("mandarin");
   });
 
+  it("migrates legacy manual custom names to real supported dialects", () => {
+    const preferences = createInitialState().preferences;
+    const wenzhou = sanitizeVoicePreferences({
+      ...preferences,
+      chineseDialect: "custom",
+      customDialectName: "温州话"
+    });
+    expect(wenzhou.chineseDialect).toBe("zhejiang");
+    expect(wenzhou.customDialectName).toBeUndefined();
+
+    const unknown = sanitizeVoicePreferences({
+      ...preferences,
+      chineseDialect: "custom",
+      customDialectName: "h"
+    });
+    expect(unknown.chineseDialect).toBe("mandarin");
+    expect(unknown.customDialectName).toBeUndefined();
+
+    const learned = sanitizeVoicePreferences({
+      ...preferences,
+      chineseDialect: "custom",
+      customDialectName: "某某地方话",
+      learnedDialects: [
+        {
+          id: "learned:custom-1",
+          name: "某某地方话（我的语音）",
+          baseDialect: "custom",
+          createdAt: "2026-12-20T10:00:00.000Z"
+        }
+      ],
+      activeLearnedDialectId: "learned:custom-1"
+    });
+    expect(learned.chineseDialect).toBe("custom");
+    expect(learned.activeLearnedDialectId).toBe(
+      "learned:custom-1"
+    );
+    expect(learned.customDialectName).toBe(
+      "某某地方话（我的语音）"
+    );
+  });
+
   it("keeps learned dialect names and uses the selected learned dialect's speech base", () => {
     const preferences = createInitialState().preferences;
     const cleaned = sanitizeVoicePreferences({

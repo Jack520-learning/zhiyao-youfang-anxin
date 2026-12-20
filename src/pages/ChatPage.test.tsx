@@ -337,6 +337,60 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("opens real dialect learning in voice-only mode from the profile entry", async () => {
+    localStorage.removeItem("chat-voice-input-mode");
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "LEARN1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      profile: {
+        ...initial.profile,
+        voiceEnabled: true
+      },
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: true
+      }
+    });
+    const speakSpy = vi
+      .spyOn(speechModule, "speakText")
+      .mockResolvedValue(true);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            "/chat?group=assistant&learnDialect=1"
+          ]}
+        >
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    expect(
+      document.querySelector(
+        ".ai-voice-mode-toggle"
+      )?.textContent?.trim()
+    ).toBe("不转文字");
+    expect(
+      document.querySelector(".ai-voice-status")
+        ?.textContent
+    ).toContain(
+      "请按住麦克风，用家乡话说几句话"
+    );
+    expect(
+      String(speakSpy.mock.calls.at(-1)?.[0])
+    ).toContain(
+      "识别后会自动加入“我的方言”"
+    );
+
+    await act(async () => root.unmount());
+  });
+
   it("announces when automatic read-aloud is turned back on", async () => {
     const initial = createInitialState({
       role: "elder",

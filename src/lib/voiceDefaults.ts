@@ -6,6 +6,7 @@ import {
   normalizeLongTermMemories,
   normalizeLongTermMemoryTombstones
 } from "./longTermMemory";
+import { normalizeDetectedDialect } from "./learnedDialects";
 
 export const DEFAULT_VOICE_MODE: AppPreferences["voiceMode"] = "warm";
 export const CUSTOM_VOICE_NAME_MAX_LENGTH = 24;
@@ -140,11 +141,27 @@ export function sanitizeVoicePreferences(
   const activeLearnedDialect = learnedDialects.find(
     (entry) => entry.id === activeLearnedDialectId
   );
+  const requestedDialect = isChineseDialect(
+    preferences.chineseDialect
+  )
+    ? preferences.chineseDialect
+    : "mandarin";
+  const legacyManualCustom =
+    requestedDialect === "custom" &&
+    !activeLearnedDialect;
+  const migratedLegacyDialect = legacyManualCustom
+    ? normalizeDetectedDialect(
+        preferences.customDialectName
+      )
+    : null;
   const chineseDialect =
     activeLearnedDialect?.baseDialect ||
-    (isChineseDialect(preferences.chineseDialect)
-      ? preferences.chineseDialect
-      : "mandarin");
+    (legacyManualCustom
+      ? migratedLegacyDialect &&
+        migratedLegacyDialect.baseDialect !== "custom"
+        ? migratedLegacyDialect.baseDialect
+        : "mandarin"
+      : requestedDialect);
   const assistantMemoryTombstones =
     normalizeLongTermMemoryTombstones(
       preferences.assistantMemoryTombstones
@@ -156,9 +173,11 @@ export function sanitizeVoicePreferences(
     customDialectName:
       activeLearnedDialect?.baseDialect === "custom"
         ? activeLearnedDialect.name
-        : String(preferences.customDialectName || "")
-            .trim()
-            .slice(0, 24) || undefined,
+        : legacyManualCustom
+          ? undefined
+          : String(preferences.customDialectName || "")
+              .trim()
+              .slice(0, 24) || undefined,
     learnedDialects,
     activeLearnedDialectId,
     customVoices,
