@@ -31,9 +31,16 @@ export function useDialogFocus<T extends HTMLElement>(
           FOCUSABLE_SELECTOR
         )
       ).filter(
-        (element) =>
-          !element.hasAttribute("hidden") &&
-          element.getAttribute("aria-hidden") !== "true"
+        (element) => {
+          const style = window.getComputedStyle(element);
+          return (
+            !element.hasAttribute("hidden") &&
+            element.getAttribute("aria-hidden") !== "true" &&
+            !element.closest("[hidden], [inert]") &&
+            style.display !== "none" &&
+            style.visibility !== "hidden"
+          );
+        }
       );
     const initial =
       dialog.querySelector<HTMLElement>(

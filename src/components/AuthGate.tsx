@@ -41,6 +41,7 @@ import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useWakeWord } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { setApiSessionToken } from "../lib/apiSession";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import type { UserRole } from "../types";
 
@@ -68,6 +69,10 @@ export function AuthGate() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loginAssistantOpen, setLoginAssistantOpen] = useState(false);
+  const loginDialogRef = useDialogFocus<HTMLElement>(
+    loginAssistantOpen,
+    closeLoginAssistant
+  );
   const [
     wakePreferenceEnabled,
     setWakePreferenceEnabled
@@ -2114,6 +2119,7 @@ export function AuthGate() {
       </section>
       {loginAssistantOpen ? (
         <aside
+          ref={loginDialogRef}
           className="login-voice-assistant"
           role="dialog"
           aria-modal="false"

@@ -151,6 +151,7 @@ import {
   useWakeWord
 } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
@@ -614,8 +615,20 @@ export function ChatPage() {
     title: string;
     groupId: string;
   }>();
+  const conversationDialogRef =
+    useDialogFocus<HTMLElement>(
+      Boolean(conversationToDelete),
+      () => setConversationToDelete(undefined)
+    );
   const [groupToDelete, setGroupToDelete] =
     useState<ConversationGroup>();
+  const groupDialogRef = useDialogFocus<HTMLElement>(
+    Boolean(groupToDelete),
+    () => {
+      setGroupToDelete(undefined);
+      setGroupDeleteDestinationId("");
+    }
+  );
   const [groupDeleteDestinationId, setGroupDeleteDestinationId] =
     useState("");
   const [editingGroupId, setEditingGroupId] = useState("");
@@ -3630,10 +3643,12 @@ export function ChatPage() {
       let speechPreloadStarted = false;
       let timedOut = false;
       const streamTimeoutMs = dailyConversation
-        ? 28000
+        ? 30000
         : effectiveAnswerMode === "detailed"
-          ? 18000
-          : 16000;
+          ? 30000
+          : effectiveAnswerMode === "safety"
+            ? 20000
+            : 14000;
       let timeout = 0;
       let removeAbortListener: () => void = () => {};
       const interrupted = new Promise<never>((_, reject) => {
@@ -7464,6 +7479,7 @@ export function ChatPage() {
           onMouseDown={() => setConversationToDelete(undefined)}
         >
           <section
+            ref={conversationDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"
@@ -7511,6 +7527,7 @@ export function ChatPage() {
           }}
         >
           <section
+            ref={groupDialogRef}
             className="modal"
             role="dialog"
             aria-modal="true"

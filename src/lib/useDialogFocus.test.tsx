@@ -25,6 +25,12 @@ function TestDialog({
       <button id="outside">外部按钮</button>
       {open ? (
         <div ref={ref} role="dialog" aria-modal="true">
+          <button
+            id="hidden"
+            style={{ display: "none" }}
+          >
+            隐藏按钮
+          </button>
           <button id="first">第一个</button>
           <button id="last">最后一个</button>
         </div>

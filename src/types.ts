@@ -485,6 +485,7 @@ export interface CloudSnapshot {
   familyReplies?: FamilyReply[];
   conversations?: Conversation[];
   conversationGroups?: ConversationGroup[];
+  conversationDeletedAt?: string;
   preferences?: AppPreferences;
   intakeDraft?: IntakeDraft;
 }

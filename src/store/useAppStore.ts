@@ -2862,6 +2862,8 @@ export const useAppStore = create<AppStore>()(
             : [],
           familyReplies: syncedFamilyReplies.slice(0, 150),
           conversationGroups: state.conversationGroups,
+          conversationDeletedAt:
+            state.conversationDeletedAt,
           conversations: limitRecentConversations(
             state.conversations
           ).map((conversation) => ({

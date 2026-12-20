@@ -50,6 +50,7 @@ database.contentTranslations ??= {};
 database.contentReviews ??= {};
 database.feedback ??= {};
 database.adminAudit ??= [];
+database.pushRetryQueue ??= [];
 for (const account of Object.values(database.accounts)) {
   if (account.role === "admin") {
     account.familyCode = "";
@@ -833,21 +834,244 @@ function mergeRiskChecks(previous = [], incoming = []) {
   );
 }
 
-async function sendPush(subscription, payload) {
+function recordTime(value) {
+  const time = Date.parse(value || "");
+  return Number.isFinite(time) ? time : 0;
+}
+
+function mergeMedicationRecords(previous = [], incoming = [], changes = []) {
+  const tombstones = new Map();
+  for (const change of changes) {
+    if (
+      change?.action === "deleted" &&
+      change.medicationId
+    ) {
+      const time = recordTime(change.createdAt);
+      tombstones.set(
+        change.medicationId,
+        Math.max(tombstones.get(change.medicationId) || 0, time)
+      );
+    }
+  }
+  const records = new Map();
+  for (const medication of previous) {
+    if (medication?.id) records.set(medication.id, medication);
+  }
+  for (const medication of incoming) {
+    if (!medication?.id) continue;
+    const existing = records.get(medication.id);
+    records.set(
+      medication.id,
+      !existing ||
+        recordTime(medication.updatedAt) >=
+          recordTime(existing.updatedAt)
+        ? medication
+        : existing
+    );
+  }
+  return Array.from(records.values())
+    .filter(
+      (medication) =>
+        recordTime(medication.updatedAt) >=
+        (tombstones.get(medication.id) || 0)
+    )
+    .sort(
+      (left, right) =>
+        recordTime(right.updatedAt) -
+        recordTime(left.updatedAt)
+    );
+}
+
+function mergeDoseEventRecords(previous = [], incoming = []) {
+  const records = new Map();
+  for (const event of previous) {
+    if (event?.id) records.set(event.id, event);
+  }
+  for (const event of incoming) {
+    if (!event?.id) continue;
+    const existing = records.get(event.id);
+    records.set(
+      event.id,
+      !existing ||
+        recordTime(event.updatedAt) >=
+          recordTime(existing.updatedAt)
+        ? event
+        : existing
+    );
+  }
+  return Array.from(records.values())
+    .sort(
+      (left, right) =>
+        recordTime(right.scheduledAt) -
+        recordTime(left.scheduledAt)
+    )
+    .slice(0, 500);
+}
+
+function mergeConversationRecords(
+  previous = [],
+  incoming = [],
+  deletionTime = ""
+) {
+  const deletedAt = recordTime(deletionTime);
+  const records = new Map();
+  for (const conversation of previous) {
+    if (!conversation?.id) continue;
+    if (
+      deletedAt &&
+      recordTime(conversation.updatedAt) <= deletedAt &&
+      !incoming.some((item) => item.id === conversation.id)
+    ) {
+      continue;
+    }
+    records.set(conversation.id, conversation);
+  }
+  for (const conversation of incoming) {
+    if (!conversation?.id) continue;
+    const existing = records.get(conversation.id);
+    if (!existing) {
+      records.set(conversation.id, conversation);
+      continue;
+    }
+    const useIncoming =
+      recordTime(conversation.updatedAt) >=
+      recordTime(existing.updatedAt);
+    const base = useIncoming ? conversation : existing;
+    const other = useIncoming ? existing : conversation;
+    const messages = new Map();
+    for (const message of other.messages || []) {
+      if (message?.id) messages.set(message.id, message);
+    }
+    for (const message of base.messages || []) {
+      if (!message?.id) continue;
+      const existingMessage = messages.get(message.id);
+      messages.set(
+        message.id,
+        !existingMessage ||
+          String(message.content || "").length >=
+            String(existingMessage.content || "").length
+          ? message
+          : existingMessage
+      );
+    }
+    records.set(conversation.id, {
+      ...base,
+      messages: Array.from(messages.values()).slice(-120)
+    });
+  }
+  return Array.from(records.values())
+    .sort(
+      (left, right) =>
+        recordTime(right.updatedAt) -
+        recordTime(left.updatedAt)
+    )
+    .slice(0, 50);
+}
+
+async function deliverPush(subscription, payload) {
   runtimeMetrics.pushAttempts += 1;
   try {
     await webpush.sendNotification(subscription, JSON.stringify(payload));
     runtimeMetrics.pushDelivered += 1;
-    return true;
+    return { status: "sent" };
   } catch (error) {
     runtimeMetrics.pushFailed += 1;
     if (error?.statusCode === 404 || error?.statusCode === 410) {
       runtimeMetrics.pushInvalid += 1;
-      return false;
+      return { status: "invalid" };
     }
     console.error("Push failed", error?.statusCode || error?.message || error);
+    return {
+      status: "retry",
+      error:
+        error?.statusCode
+          ? `HTTP ${error.statusCode}`
+          : String(error?.message || "push failed").slice(0, 160)
+    };
+  }
+}
+
+function enqueuePushRetry(subscription, payload, error) {
+  const endpoint = String(subscription?.endpoint || "");
+  const dedupeKey = `${payload?.tag || payload?.url || "push"}:${endpoint}`;
+  const existing = database.pushRetryQueue.find(
+    (item) => item.dedupeKey === dedupeKey
+  );
+  const now = Date.now();
+  if (existing) {
+    existing.subscription = subscription;
+    existing.payload = payload;
+    existing.lastError = error;
+    existing.updatedAt = new Date(now).toISOString();
+    return;
+  }
+  database.pushRetryQueue.push({
+    id: `push-retry-${now}-${randomBytes(3).toString("hex")}`,
+    dedupeKey,
+    subscription,
+    payload,
+    attempts: 1,
+    nextAttemptAt: now + 60_000,
+    lastError: error,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString()
+  });
+}
+
+async function sendPush(subscription, payload) {
+  const result = await deliverPush(subscription, payload);
+  if (result.status === "retry") {
+    enqueuePushRetry(
+      subscription,
+      payload,
+      result.error || "temporary failure"
+    );
     return true;
   }
+  if (result.status === "invalid") return false;
+  return true;
+}
+
+async function processPushRetryQueue() {
+  const now = Date.now();
+  const remaining = [];
+  let changed = false;
+  for (const entry of database.pushRetryQueue || []) {
+    if (entry.nextAttemptAt > now) {
+      remaining.push(entry);
+      continue;
+    }
+    changed = true;
+    const result = await deliverPush(
+      entry.subscription,
+      entry.payload
+    );
+    if (result.status === "sent") continue;
+    if (result.status === "invalid") {
+      const endpoint = entry.subscription?.endpoint;
+      for (const family of Object.values(database.families)) {
+        family.subscriptions = (
+          family.subscriptions || []
+        ).filter(
+          (record) =>
+            record.subscription?.endpoint !== endpoint
+        );
+      }
+      continue;
+    }
+    entry.attempts += 1;
+    entry.lastError = result.error || "temporary failure";
+    entry.updatedAt = new Date(now).toISOString();
+    if (entry.attempts <= 3) {
+      const retryDelayMs = [60_000, 300_000, 900_000][
+        Math.max(0, entry.attempts - 1)
+      ];
+      entry.nextAttemptAt = now + retryDelayMs;
+      remaining.push(entry);
+    }
+  }
+  database.pushRetryQueue = remaining;
+  return changed;
 }
 
 function timeParts(date = new Date(), timeZone = "Asia/Shanghai") {
@@ -1458,7 +1682,7 @@ function localizedSosPush(record, snapshot, body) {
 async function checkReminders() {
   runtimeMetrics.reminderRuns += 1;
   runtimeMetrics.lastReminderRunAt = new Date().toISOString();
-  let changed = false;
+  let changed = await processPushRetryQueue();
   for (const [familyCode, family] of Object.entries(database.families)) {
     const snapshot = family.snapshot;
     if (!snapshot?.consent) continue;
@@ -3639,8 +3863,20 @@ function executeAssistantTool(payload, name) {
 async function requestAiAssistant(payload, options = {}) {
   const { baseUrl, model, context, skillFocus, answerStyle, systemPrompt, answerMaxTokens, answerTemperature } =
     buildAssistantRequest(payload);
+  const serverTimeoutByMode = {
+    quick: 10_000,
+    safety: 16_000,
+    detailed: 25_000,
+    "daily-chat": 25_000
+  };
   const timeoutMs =
-    options.timeoutMs || (payload.skill === "daily-chat" ? 25000 : 18000);
+    options.timeoutMs ||
+    serverTimeoutByMode[
+      payload.skill === "daily-chat"
+        ? "daily-chat"
+        : payload.answerMode
+    ] ||
+    16_000;
   const requestSignal = options.signal
     ? AbortSignal.any([
         options.signal,
@@ -6303,13 +6539,93 @@ const server = createServer(async (request, response) => {
       }
       const previousSnapshot = family.snapshot;
       const nextSnapshot = publicSnapshot(body);
+      const shareMedicationSummary =
+        nextSnapshot.consent?.shareMedicationSummary !== false;
+      const shareMissedDose =
+        nextSnapshot.consent?.shareMissedDose !== false;
+      const combinedMedicationChanges = Array.from(
+        new Map(
+          [
+            ...(previousSnapshot?.medicationChanges || []),
+            ...(nextSnapshot.medicationChanges || [])
+          ]
+            .filter((change) => change?.id)
+            .map((change) => [change.id, change])
+        ).values()
+      )
+        .sort(
+          (left, right) =>
+            recordTime(right.createdAt) -
+            recordTime(left.createdAt)
+        )
+        .slice(0, 100);
+      if (shareMedicationSummary) {
+        nextSnapshot.medications = mergeMedicationRecords(
+          previousSnapshot?.medications || [],
+          nextSnapshot.medications || [],
+          combinedMedicationChanges
+        );
+        nextSnapshot.medicationChanges =
+          combinedMedicationChanges;
+      } else {
+        nextSnapshot.medications = [];
+      }
+      if (shareMissedDose) {
+        const availableMedicationIds = new Set(
+          (nextSnapshot.medications || []).map(
+            (medication) => medication.id
+          )
+        );
+        nextSnapshot.doseEvents = mergeDoseEventRecords(
+          previousSnapshot?.doseEvents || [],
+          nextSnapshot.doseEvents || []
+        ).filter(
+          (event) =>
+            !shareMedicationSummary ||
+            availableMedicationIds.has(event.medicationId)
+        );
+      } else {
+        nextSnapshot.doseEvents = [];
+      }
+      if (
+        shareMedicationSummary &&
+        previousSnapshot?.profile &&
+        nextSnapshot.profile
+      ) {
+        const incomingProfileIsNewer =
+          recordTime(nextSnapshot.profile.updatedAt) >=
+          recordTime(previousSnapshot.profile.updatedAt);
+        nextSnapshot.profile = incomingProfileIsNewer
+          ? nextSnapshot.profile
+          : {
+              ...previousSnapshot.profile,
+              name:
+                nextSnapshot.profile.name ||
+                previousSnapshot.profile.name
+            };
+      }
+      nextSnapshot.conversations = mergeConversationRecords(
+        previousSnapshot?.conversations || [],
+        nextSnapshot.conversations || [],
+        nextSnapshot.conversationDeletedAt ||
+          previousSnapshot?.conversationDeletedAt ||
+          ""
+      );
       const previousAlerts = new Map(
         (previousSnapshot?.familyAlerts || []).map((alert) => [alert.id, alert])
       );
-      nextSnapshot.riskChecks = mergeRiskChecks(
+      const mergedRiskChecks = mergeRiskChecks(
         previousSnapshot?.riskChecks || [],
         riskChecksFromSnapshot(nextSnapshot)
       );
+      nextSnapshot.riskChecks =
+        nextSnapshot.consent?.shareHighRisk === false
+          ? mergedRiskChecks.filter(
+              (riskCheck) =>
+                riskCheck.level !== "high" &&
+                riskCheck.level !== "emergency"
+            )
+          : mergedRiskChecks;
       nextSnapshot.familyAlerts = Array.isArray(nextSnapshot.familyAlerts)
         ? nextSnapshot.familyAlerts.map((alert) => {
             const previousHandled = previousAlerts.get(alert.id);

@@ -3040,6 +3040,59 @@ async function main() {
     secondSyncResponse.ok,
     "第二家庭测试摘要同步失败"
   );
+  const staleDeviceSyncResponse = await fetch(
+    `${baseUrl}/api/sync`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secondAccountTokens.elder}`
+      },
+      body: JSON.stringify({
+        familyCode: secondFamilyCode,
+        elderName: "第二家庭老人",
+        updatedAt: new Date().toISOString(),
+        profile: {
+          name: "第二家庭老人",
+          age: 74,
+          conditions: ["高血压"],
+          allergies: [],
+          timeZone: "Asia/Shanghai",
+          healthProfileCompleted: true,
+          updatedAt: secondSnapshotTime
+        },
+        medications: [],
+        conversations: [],
+        consent: {
+          shareMedicationSummary: true,
+          shareHighRisk: true,
+          shareEmergency: true,
+          allowSosContact: true
+        }
+      })
+    }
+  );
+  const mergedElderSnapshot = await fetch(
+    `${baseUrl}/api/family/${secondFamilyCode}`,
+    {
+      headers: {
+        Authorization: `Bearer ${secondAccountTokens.elder}`
+      }
+    }
+  ).then((response) => response.json());
+  assert(
+    staleDeviceSyncResponse.ok &&
+      mergedElderSnapshot.medications?.length === 1 &&
+      mergedElderSnapshot.conversations?.length === 1,
+    `旧设备缺少对象时不应整体覆盖云端药物与对话：${JSON.stringify({
+      medications: mergedElderSnapshot.medications?.length,
+      conversations: mergedElderSnapshot.conversations?.length
+    })}`
+  );
+  record(
+    "同步会按药物、资料、服药记录和对话对象合并，旧设备不会整体覆盖",
+    true
+  );
   const protectedFamilyRequests = await Promise.all([
     fetch(`${baseUrl}/api/family/${secondFamilyCode}`),
     fetch(`${baseUrl}/api/sync`, {
