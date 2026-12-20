@@ -230,7 +230,7 @@ export function parseGuidedOperationReply(
 ): GuidedOperationReply {
   const text = normalize(input);
   if (
-    /^(取消|算了|不了|先不|先不加了|不加了|不要了|不打开|cancel|no|취소|아니)$/.test(
+    /^(?:(?:取消|算了|不了|先不|先不加了|不加了|不要了|不打开|cancel|no|취소|아니))+$/.test(
       text
     )
   ) {
@@ -256,7 +256,7 @@ export function parseGuidedOperationReply(
   }
 
   if (
-    /^(确认|确定|是的|是|对|好的|可以|继续|打开吧|开始吧|确认执行|我确定|confirm|yes|ok|확인|예)$/.test(
+    /^(?:(?:确认|确定|是的|是|对|好的|可以|继续|打开吧|开始吧|确认执行|我确定|没错|没问题|confirm|yes|ok|확인|예))+$/.test(
       text
     )
   ) {

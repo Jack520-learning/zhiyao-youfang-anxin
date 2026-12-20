@@ -139,9 +139,56 @@ describe("high-risk elder commands", () => {
 
   it("distinguishes first confirmation, final confirmation and cancellation", () => {
     expect(parseConfirmationReply("确认")).toBe("confirm");
+    expect(parseConfirmationReply("确认，确认。")).toBe("confirm");
     expect(parseConfirmationReply("确认执行")).toBe("final-confirm");
+    expect(
+      parseConfirmationReply("确认执行，确认执行。")
+    ).toBe("final-confirm");
     expect(parseConfirmationReply("取消")).toBe("cancel");
     expect(parseConfirmationReply("阿司匹林怎么吃")).toBeUndefined();
+  });
+
+  it("supports deleting the first or last medicine by its visible order", () => {
+    const second = {
+      ...medication,
+      id: "med-metformin",
+      name: "二甲双胍片",
+      genericName: "二甲双胍",
+      ingredients: ["二甲双胍"]
+    };
+    expect(
+      parseHighRiskCommand(
+        "我现在要删除用药界面的第一个药",
+        {
+          medications: [medication, second],
+          doseEvents: [],
+          contacts: []
+        }
+      )
+    ).toEqual(
+      expect.objectContaining({
+        kind: "action",
+        action: expect.objectContaining({
+          type: "delete-medication",
+          medicationId: "med-amlodipine"
+        })
+      })
+    );
+    expect(
+      parseHighRiskCommand("删除最后一个药", {
+        medications: [medication, second],
+        doseEvents: [],
+        contacts: []
+      })
+    ).toEqual(
+      expect.objectContaining({
+        kind: "action",
+        action: expect.objectContaining({
+          type: "delete-medication",
+          medicationId: "med-metformin"
+        })
+      })
+    );
   });
 
   it("does not execute medication advice questions", () => {

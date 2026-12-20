@@ -93,6 +93,46 @@ function findMedication(
   });
 }
 
+function parseChineseOrdinal(value: string): number | undefined {
+  if (/^\d+$/.test(value)) {
+    const parsed = Number(value);
+    return parsed > 0 ? parsed : undefined;
+  }
+  const numbers: Record<string, number> = {
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+    十: 10
+  };
+  return numbers[value];
+}
+
+function findOrdinalMedication(
+  text: string,
+  medications: Medication[]
+): Medication | undefined {
+  if (!medications.length) return undefined;
+  if (/(最后|末尾|最末)(?:一|1)?(?:个|种|项|盒)?/.test(text)) {
+    return medications[medications.length - 1];
+  }
+  const match = text.match(
+    /第([0-9一二两三四五六七八九十]+)(?:个|种|项|盒)?/
+  );
+  const ordinal = match
+    ? parseChineseOrdinal(match[1])
+    : undefined;
+  return ordinal && ordinal <= medications.length
+    ? medications[ordinal - 1]
+    : undefined;
+}
+
 function normalizeChineseNumber(value: string): string {
   const numbers: Record<string, string> = {
     半: "0.5",
@@ -186,7 +226,9 @@ export function parseHighRiskCommand(
     };
   }
 
-  const medication = findMedication(text, context.medications);
+  const medication =
+    findMedication(text, context.medications) ??
+    findOrdinalMedication(text, context.medications);
 
   const remainingDoses = extractRemainingDoses(text);
   if (remainingDoses !== undefined) {
@@ -317,21 +359,21 @@ export function parseConfirmationReply(
 ): ConfirmationReply | undefined {
   const text = normalize(input);
   if (
-    /^(取消|算了|不要了|不执行|停止|不联系了|cancel|no|취소|아니)$/.test(
+    /^(?:(?:取消|算了|不要了|不执行|停止|不联系了|cancel|no|취소|아니))+$/.test(
       text
     )
   ) {
     return "cancel";
   }
   if (
-    /^(确认执行|我确定执行|确定执行|再次确认|我确认执行|最终确认|执行|confirmexecute|finalconfirm|최종확인|실행)$/.test(
+    /^(?:(?:确认执行|我确定执行|确定执行|再次确认|我确认执行|最终确认|执行|confirmexecute|finalconfirm|최종확인|실행))+$/.test(
       text
     )
   ) {
     return "final-confirm";
   }
   if (
-    /^(确认|确定|是的|是|对|好的|可以|继续|confirm|yes|ok|확인|예)$/.test(
+    /^(?:(?:确认|确定|是的|是|对|好的|可以|继续|没错|没问题|confirm|yes|ok|확인|예))+$/.test(
       text
     )
   ) {

@@ -109,6 +109,12 @@ describe("guided conversational operations", () => {
       voiceMode: "male",
       stage: "confirm"
     });
+    expect(
+      parseGuidedOperationReply(
+        "确认，确认。",
+        parseGuidedOperation("切换到清晰男声")!
+      )
+    ).toEqual({ kind: "confirm" });
     const chooseVoice = parseGuidedOperation("换个音色");
     expect(chooseVoice).toEqual({
       type: "select-voice",
