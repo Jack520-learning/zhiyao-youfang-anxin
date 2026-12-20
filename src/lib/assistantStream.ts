@@ -1,4 +1,5 @@
 import type { DialogueStateSnapshot } from "./conversationMemory";
+import { sessionAuthHeaders } from "./apiSession";
 
 export interface AssistantStreamPayload {
   query: string;
@@ -75,7 +76,10 @@ export async function streamAssistantAnswer(
   try {
     response = await fetch("/api/assistant/stream", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       body: JSON.stringify(payload),
       signal: handlers.signal
     });

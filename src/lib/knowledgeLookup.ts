@@ -6,6 +6,7 @@ import type {
   RiskCheck
 } from "../types";
 import { nowIso } from "./time";
+import { sessionAuthHeaders } from "./apiSession";
 import {
   analyzeUnavailableQuestion,
   buildUnavailableAnswerFromAnalysis
@@ -74,7 +75,10 @@ export async function lookupPublicKnowledge(
 ): Promise<PublicKnowledgeResult> {
   const response = await fetch("/api/knowledge/query", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...sessionAuthHeaders()
+    },
     body: JSON.stringify({ query, profile: context || {} })
   });
   if (!response.ok) throw new Error("公开资料检索暂时不可用");

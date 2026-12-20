@@ -64,6 +64,7 @@ const adminEventClients = new Set();
 const accountEventClients = new Map();
 const assistantLoginTickets = new Map();
 const sosRateLimits = new Map();
+const rateLimitBuckets = new Map();
 const ASSISTANT_LOGIN_TICKET_TTL_MS = 2 * 60 * 1000;
 const ttsAudioCache = new Map();
 const TTS_AUDIO_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -418,11 +419,135 @@ function connectedAccounts(account) {
 }
 
 function accountSnapshot(account) {
-  return database.families[account.familyCode]?.snapshot || null;
+  return projectSnapshotForAccount(
+    account,
+    database.families[account.familyCode]?.snapshot
+  );
 }
 
 function accountRevision(account) {
   return database.families[account.familyCode]?.revision || 0;
+}
+
+function projectSnapshotForAccount(account, snapshot) {
+  if (!snapshot || account?.role !== "family") {
+    return snapshot || null;
+  }
+  const {
+    conversations: _conversations,
+    conversationGroups: _conversationGroups,
+    intakeDraft: _intakeDraft,
+    preferences,
+    ...shared
+  } = snapshot;
+  return {
+    ...shared,
+    preferences: preferences
+      ? {
+          ...preferences,
+          assistantMemories: [],
+          assistantMemoryTombstones: {},
+          assistantMemoryUpdatedAt: ""
+        }
+      : preferences
+  };
+}
+
+function requestAddress(request) {
+  return String(
+    request.socket?.remoteAddress ||
+      request.headers["x-forwarded-for"] ||
+      "unknown"
+  );
+}
+
+function consumeRateLimit(key, limit, windowMs) {
+  const now = Date.now();
+  const recent = (rateLimitBuckets.get(key) || []).filter(
+    (time) => now - time < windowMs
+  );
+  if (recent.length >= limit) {
+    rateLimitBuckets.set(key, recent);
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((windowMs - (now - recent[0])) / 1000)
+      )
+    };
+  }
+  recent.push(now);
+  rateLimitBuckets.set(key, recent);
+  if (rateLimitBuckets.size > 5000) {
+    for (const [bucketKey, timestamps] of rateLimitBuckets) {
+      if (!timestamps.some((time) => now - time < windowMs)) {
+        rateLimitBuckets.delete(bucketKey);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function clearRateLimit(key) {
+  rateLimitBuckets.delete(key);
+}
+
+function authorizeAiRequest(
+  request,
+  scope,
+  options = {}
+) {
+  const { account } = authenticatedAccount(request);
+  const allowAnonymous = options.allowAnonymous === true;
+  if (!allowAnonymous && !account) {
+    return {
+      ok: false,
+      status: 401,
+      error: "请先登录后再使用智能服务"
+    };
+  }
+  if (
+    options.adminOnly === true &&
+    account?.role !== "admin"
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: "需要后台管理员权限"
+    };
+  }
+  const limit = account
+    ? options.limit ?? 60
+    : options.anonymousLimit ?? 12;
+  const key = `ai:${scope}:${
+    account?.id || requestAddress(request)
+  }`;
+  const result = consumeRateLimit(
+    key,
+    limit,
+    options.windowMs ?? 60_000
+  );
+  if (!result.allowed) {
+    return {
+      ok: false,
+      status: 429,
+      retryAfterSeconds: result.retryAfterSeconds,
+      error: "当前使用次数较多，请稍后再试。"
+    };
+  }
+  return { ok: true, account };
+}
+
+function rejectAiAccess(response, access) {
+  if (access.retryAfterSeconds) {
+    response.setHeader(
+      "Retry-After",
+      String(access.retryAfterSeconds)
+    );
+  }
+  return json(response, access.status || 403, {
+    error: access.error || "当前无法使用智能服务"
+  });
 }
 
 const mcpTools = [
@@ -1422,12 +1547,18 @@ async function checkReminders() {
         const dueMinute = minutesSinceMidnight(time);
         const nowMinute = minutesSinceMidnight(current.time);
         const delta = nowMinute - dueMinute;
-        if (delta !== 0 && delta !== 5) continue;
+        if (delta < 0 || delta > 15) continue;
         const doseId = `${current.dateKey}-${medication.id}-${time}`;
         const dose = (snapshot.doseEvents || []).find((item) => item.id === doseId);
         if (["taken", "skipped", "unsure"].includes(dose?.status)) continue;
-        const reminderKey = `${current.dateKey}:${familyCode}:${medication.id}:${time}:${delta}`;
-        if (database.sentReminders[reminderKey]) continue;
+        const reminderKey = `${current.dateKey}:${familyCode}:${medication.id}:${time}`;
+        if (
+          database.sentReminders[reminderKey] ||
+          database.sentReminders[`${reminderKey}:0`] ||
+          database.sentReminders[`${reminderKey}:5`]
+        ) {
+          continue;
+        }
 
         const elderSubscriptions = (family.subscriptions || []).filter(
           (item) => item.role === "elder"
@@ -1459,7 +1590,7 @@ async function checkReminders() {
         if (medication.reminderEnabled === false) continue;
         for (const time of medication.times || []) {
           const delta = minutesSinceMidnight(current.time) - minutesSinceMidnight(time);
-          if (delta < 90 || delta > 92) continue;
+          if (delta < 90 || delta > 180) continue;
           const doseId = `${current.dateKey}-${medication.id}-${time}`;
           const dose = (snapshot.doseEvents || []).find((item) => item.id === doseId);
           if (dose?.status === "taken" || dose?.status === "skipped") continue;
@@ -4366,6 +4497,12 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/evaluation/compare" &&
       request.method === "POST"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "evaluation-compare",
+        { adminOnly: true, limit: 8 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!isAiConfigured()) {
         return json(response, 501, { error: "模型服务尚未配置" });
       }
@@ -4399,6 +4536,20 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/auth/register" && request.method === "POST") {
+      const registerLimit = consumeRateLimit(
+        `auth:register:${requestAddress(request)}`,
+        20,
+        60 * 60 * 1000
+      );
+      if (!registerLimit.allowed) {
+        response.setHeader(
+          "Retry-After",
+          String(registerLimit.retryAfterSeconds)
+        );
+        return json(response, 429, {
+          error: "注册请求过于频繁，请稍后再试。"
+        });
+      }
       const body = await readJson(request, 128 * 1024);
       const username = normalizeUsername(body.username);
       const password = String(body.password || "");
@@ -4484,6 +4635,23 @@ const server = createServer(async (request, response) => {
           error: "请先选择登录身份"
         });
       }
+      const loginLimitKey = `auth:login:${requestAddress(
+        request
+      )}:${username}:${requestedRole}`;
+      const loginLimit = consumeRateLimit(
+        loginLimitKey,
+        8,
+        5 * 60 * 1000
+      );
+      if (!loginLimit.allowed) {
+        response.setHeader(
+          "Retry-After",
+          String(loginLimit.retryAfterSeconds)
+        );
+        return json(response, 429, {
+          error: "登录尝试次数过多，请稍后再试。"
+        });
+      }
       const account = database.accounts[username];
       const valid =
         account &&
@@ -4494,6 +4662,7 @@ const server = createServer(async (request, response) => {
           error: "账号、密码或登录身份不匹配"
         });
       }
+      clearRateLimit(loginLimitKey);
       const token = issueSession(account.id);
       await saveDatabase();
       return json(response, 200, {
@@ -4531,6 +4700,22 @@ const server = createServer(async (request, response) => {
       if (requestedRole === "admin") {
         return json(response, 403, {
           error: "后台管理员需要使用账号和密码单独登录，不能通过小智自动匹配。"
+        });
+      }
+      const lookupLimit = consumeRateLimit(
+        `auth:assistant-lookup:${requestAddress(
+          request
+        )}:${confirmedIdentity}:${requestedRole}`,
+        12,
+        10 * 60 * 1000
+      );
+      if (!lookupLimit.allowed) {
+        response.setHeader(
+          "Retry-After",
+          String(lookupLimit.retryAfterSeconds)
+        );
+        return json(response, 429, {
+          error: "确认次数过多，请稍后再试。"
         });
       }
       let matches = Object.values(database.accounts).filter(
@@ -4644,6 +4829,27 @@ const server = createServer(async (request, response) => {
         return json(response, 404, {
           error:
             "账号与已确认的姓名或称呼不匹配，密码尚未修改。"
+        });
+      }
+      if (requestedRole === "admin") {
+        return json(response, 403, {
+          error: "后台管理员不能通过公开流程重置密码。"
+        });
+      }
+      const resetLimit = consumeRateLimit(
+        `auth:reset-password:${requestAddress(
+          request
+        )}:${username}:${requestedRole}`,
+        5,
+        10 * 60 * 1000
+      );
+      if (!resetLimit.allowed) {
+        response.setHeader(
+          "Retry-After",
+          String(resetLimit.retryAfterSeconds)
+        );
+        return json(response, 429, {
+          error: "密码重置尝试次数过多，请稍后再试。"
         });
       }
       if (newPassword.length < 6) {
@@ -4940,8 +5146,8 @@ const server = createServer(async (request, response) => {
       // 新密码
       const newPassword = String(body.newPassword || "").trim();
       if (newPassword) {
-        if (newPassword.length < 4) {
-          return json(response, 400, { error: "新密码至少 4 位" });
+        if (newPassword.length < 6) {
+          return json(response, 400, { error: "新密码至少 6 位" });
         }
         const { passwordSalt, passwordHash } = await hashAccountPassword(newPassword);
         target.passwordSalt = passwordSalt;
@@ -6790,7 +6996,10 @@ const server = createServer(async (request, response) => {
           String(family.revision || 0)
         );
         return json(response, 200, {
-          ...family.snapshot,
+          ...projectSnapshotForAccount(
+            account,
+            family.snapshot
+          ),
           familyReplies,
           riskChecks: mergeRiskChecks(
             family.snapshot.riskChecks || [],
@@ -6816,6 +7025,16 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/localize" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "localize",
+        {
+          allowAnonymous: true,
+          anonymousLimit: 20,
+          limit: 120
+        }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       const body = await readJson(request, 256 * 1024);
       const locale =
         body.locale === "ko-KR"
@@ -6860,6 +7079,12 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/assistant/stream" &&
       request.method === "POST"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "assistant-stream",
+        { limit: 30 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!isAiConfigured()) {
         return json(response, 501, {
           error: "未配置大模型，客户端应使用本地安全规则模式"
@@ -6919,6 +7144,12 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/assistant" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "assistant",
+        { limit: 30 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!isAiConfigured()) {
         return json(response, 501, {
           error: "未配置大模型，客户端应使用本地安全规则模式"
@@ -6934,6 +7165,12 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/medication-dose-suggest" &&
       request.method === "POST"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "medication-dose-suggest",
+        { limit: 20 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!isAiConfigured()) {
         return json(response, 503, { error: "自动补充服务尚未配置" });
       }
@@ -6956,6 +7193,12 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/knowledge/query" &&
       request.method === "POST"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "knowledge-query",
+        { limit: 15 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!isAiConfigured()) {
         return json(response, 503, { error: "公开资料检索服务尚未配置" });
       }
@@ -6976,6 +7219,16 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/transcribe" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "transcribe",
+        {
+          allowAnonymous: true,
+          anonymousLimit: 20,
+          limit: 80
+        }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!hasAiKey()) {
         return json(response, 503, {
           error: "智能语音识别尚未配置，请改用文字输入。"
@@ -7016,6 +7269,16 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/tts" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "tts",
+        {
+          allowAnonymous: true,
+          anonymousLimit: 30,
+          limit: 120
+        }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!hasAiKey()) {
         return json(response, 503, { error: "智能语音合成尚未配置" });
       }
@@ -7061,6 +7324,12 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/voice-clone" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "voice-clone-create",
+        { limit: 5 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!hasAiKey()) {
         return json(response, 503, { error: "智能音色复刻尚未配置" });
       }
@@ -7103,6 +7372,12 @@ const server = createServer(async (request, response) => {
       url.pathname.startsWith("/api/voice-clone/") &&
       request.method === "DELETE"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "voice-clone-delete",
+        { limit: 10 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       if (!hasAiKey()) {
         return json(response, 503, { error: "智能音色复刻尚未配置" });
       }
@@ -7135,6 +7410,12 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === "/api/vision-identify" && request.method === "POST") {
+      const access = authorizeAiRequest(
+        request,
+        "vision-identify",
+        { limit: 15 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       const body = await readJson(request, 10 * 1024 * 1024);
       if (
         typeof body.imageDataUrl !== "string" ||
@@ -7177,6 +7458,12 @@ const server = createServer(async (request, response) => {
       url.pathname === "/api/handwriting-identify" &&
       request.method === "POST"
     ) {
+      const access = authorizeAiRequest(
+        request,
+        "handwriting-identify",
+        { limit: 20 }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
       const body = await readJson(request, 10 * 1024 * 1024);
       if (
         typeof body.imageDataUrl !== "string" ||

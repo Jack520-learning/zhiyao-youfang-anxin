@@ -1423,6 +1423,10 @@ const translations: Record<string, TranslationEntry> = {
   "智能识图服务暂时不可用，请稍后重试。": {
     en: "Smart image recognition is temporarily unavailable. Try again later.",
     ko: "스마트 이미지 인식을 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
+  },
+  "有待同步修改": {
+    en: "Changes waiting to sync",
+    ko: "동기화 대기 중인 변경 사항"
   }
 };
 

@@ -2009,11 +2009,31 @@ async function main() {
     )}`
   );
   record("老人端显示简化的专属音色录制入口", true);
+  const voiceLoginResponse = await fetch(
+    `${baseUrl}/api/auth/login`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: accounts.elder.username,
+        password: accounts.elder.password,
+        role: "elder"
+      })
+    }
+  );
+  const voiceLoginPayload =
+    await voiceLoginResponse.json();
+  const voiceAuthToken = voiceLoginPayload.token || "";
   const voiceFailureResponse =
     await client.evaluate(`(async () => {
       const response = await fetch("/api/voice-clone", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: ${JSON.stringify(
+            `Bearer ${voiceAuthToken}`
+          )}
+        },
         body: JSON.stringify({ audioDataUrl: "invalid-audio" })
       });
       const payload = await response.json();
@@ -2980,6 +3000,33 @@ async function main() {
             updatedAt: secondSnapshotTime
           }
         ],
+        conversations: [
+          {
+            id: "second-private-conversation",
+            title: "家庭内部私密对话",
+            createdAt: secondSnapshotTime,
+            updatedAt: secondSnapshotTime,
+            messages: [
+              {
+                id: "second-private-message",
+                role: "user",
+                content: "这是不应返回给家属端的私密对话",
+                createdAt: secondSnapshotTime
+              }
+            ]
+          }
+        ],
+        preferences: {
+          assistantMemories: [
+            {
+              id: "second-private-memory",
+              kind: "note",
+              content: "私密长期记忆",
+              createdAt: secondSnapshotTime,
+              updatedAt: secondSnapshotTime
+            }
+          ]
+        },
         consent: {
           shareMedicationSummary: true,
           shareHighRisk: true,
@@ -3032,6 +3079,75 @@ async function main() {
   );
   record(
     "家庭数据接口已校验登录令牌、家庭归属和写入角色",
+    true
+  );
+  const aiAccessStatuses = await Promise.all([
+    fetch(`${baseUrl}/api/assistant/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }),
+    fetch(`${baseUrl}/api/evaluation/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }),
+    fetch(`${baseUrl}/api/transcribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        audioDataUrl: "invalid"
+      })
+    }),
+    fetch(`${baseUrl}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "" })
+    })
+  ]);
+  assert(
+    aiAccessStatuses[0]?.status === 401 &&
+      aiAccessStatuses[1]?.status === 401 &&
+      aiAccessStatuses[2]?.status === 400 &&
+      aiAccessStatuses[3]?.status === 400,
+    `对话与后台模型接口需登录；登录页语音识别和朗读需保留匿名入口：${aiAccessStatuses
+      .map((response) => response.status)
+      .join(",")}`
+  );
+  record(
+    "AI 接口权限已收紧且保留登录页小智唤醒语音能力",
+    true
+  );
+  const projectedFamilyResponse = await fetch(
+    `${baseUrl}/api/family/${secondFamilyCode}`,
+    {
+      headers: {
+        Authorization: `Bearer ${secondAccountTokens.family}`
+      }
+    }
+  );
+  const projectedFamilySnapshot =
+    await projectedFamilyResponse.json();
+  assert(
+    projectedFamilyResponse.ok &&
+      projectedFamilySnapshot.conversations ===
+        undefined &&
+      projectedFamilySnapshot.conversationGroups ===
+        undefined &&
+      projectedFamilySnapshot.intakeDraft ===
+        undefined &&
+      Array.isArray(
+        projectedFamilySnapshot.preferences
+          ?.assistantMemories
+      ) &&
+      projectedFamilySnapshot.preferences
+        .assistantMemories.length === 0,
+    `家属端接口不应返回对话、草稿和长期记忆：${JSON.stringify(
+      Object.keys(projectedFamilySnapshot)
+    )}`
+  );
+  record(
+    "家属端接口已按角色隐藏对话、草稿和长期记忆",
     true
   );
   record(

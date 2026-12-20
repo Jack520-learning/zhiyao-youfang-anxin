@@ -23,6 +23,7 @@ import {
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedTexts } from "../lib/contentTranslation";
+import { sessionAuthHeaders } from "../lib/apiSession";
 
 const riskLevelLabels: Record<string, string> = {
   emergency: "紧急",
@@ -497,7 +498,10 @@ export function EvaluationPage() {
     try {
       const response = await fetch("/api/evaluation/compare", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...sessionAuthHeaders()
+        },
         body: JSON.stringify({ cases: comparisonCases })
       });
       const payload = (await response.json()) as {

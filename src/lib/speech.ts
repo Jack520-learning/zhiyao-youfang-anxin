@@ -15,6 +15,7 @@ import {
   type ChineseDialect
 } from "./i18n";
 import { formatVoicePreviewSpeech } from "./localizedFallback";
+import { sessionAuthHeaders } from "./apiSession";
 
 interface SpeechRecognitionResultLike {
   readonly transcript: string;
@@ -825,7 +826,10 @@ async function getSpeechAudioUrl(
   const request = (async () => {
     const response = await fetch("/api/tts", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       signal,
       body: JSON.stringify({
         text: spokenText,
@@ -1088,7 +1092,10 @@ export function currentPreferredVoiceMode(): VoiceMode {
 export async function deleteCustomVoiceRemote(voiceId: string): Promise<void> {
   const response = await fetch(
     `/api/voice-clone/${encodeURIComponent(voiceId)}`,
-    { method: "DELETE" }
+    {
+      method: "DELETE",
+      headers: sessionAuthHeaders()
+    }
   );
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {

@@ -40,6 +40,7 @@ import {
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useWakeWord } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
+import { setApiSessionToken } from "../lib/apiSession";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import type { UserRole } from "../types";
 
@@ -140,6 +141,10 @@ export function AuthGate() {
       setLoginAssistantOpen(true);
     }
   });
+
+  useEffect(() => {
+    setApiSessionToken();
+  }, []);
 
   const speech = useQwenSpeechRecognition(
     (transcript, metadata) => {

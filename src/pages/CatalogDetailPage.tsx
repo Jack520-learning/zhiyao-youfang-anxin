@@ -25,6 +25,7 @@ import {
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import { localizeFallbackResponse } from "../lib/localizedFallback";
 import { localizeDrugName } from "../lib/nameLocalization";
+import { sessionAuthHeaders } from "../lib/apiSession";
 
 export function CatalogDetailPage() {
   const { slug } = useParams();
@@ -147,7 +148,10 @@ export function CatalogDetailPage() {
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...sessionAuthHeaders()
+        },
         body: JSON.stringify({
           query: `${localizeDrugName(medicine.displayName)}：${clean}`,
           profile: appProfile,

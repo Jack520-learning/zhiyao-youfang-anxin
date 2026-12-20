@@ -1,5 +1,6 @@
 import { recognizeMedicineImage } from "./ocr";
 import { tr } from "./i18n";
+import { sessionAuthHeaders } from "./apiSession";
 
 export function normalizeHandwritingText(text: string): string {
   const lines = text
@@ -97,7 +98,10 @@ export async function recognizeHandwritingImage(
   try {
     const response = await fetch("/api/handwriting-identify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       body: JSON.stringify({ imageDataUrl })
     });
     const payload = (await response.json()) as {

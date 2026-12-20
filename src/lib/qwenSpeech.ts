@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toChineseErrorMessage } from "./userMessage";
+import { sessionAuthHeaders } from "./apiSession";
 import {
   getAppLocale,
   getChineseDialect,
@@ -218,7 +219,10 @@ export function useQwenSpeechRecognition(
           }
           const response = await fetch("/api/transcribe", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...sessionAuthHeaders()
+            },
             body: JSON.stringify({
               audioDataUrl,
               mimeType: blob.type,

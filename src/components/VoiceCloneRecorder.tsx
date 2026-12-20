@@ -23,6 +23,7 @@ import {
 } from "../lib/voiceDefaults";
 import { tr } from "../lib/i18n";
 import { formatVoiceRecordingSample } from "../lib/localizedFallback";
+import { sessionAuthHeaders } from "../lib/apiSession";
 
 function displayCustomVoiceName(name: string): string {
   const defaultName = name.match(/^我的专属音色\s+(\d+)$/u);
@@ -243,7 +244,10 @@ export function VoiceCloneRecorder({
       const audioDataUrl = await audioBlobToWavDataUrl(blob);
       const response = await fetch("/api/voice-clone", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...sessionAuthHeaders()
+        },
         body: JSON.stringify({ audioDataUrl })
       });
       const payload = (await response.json()) as {

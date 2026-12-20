@@ -6,6 +6,7 @@ import { findHerbsInText } from "../catalog/herbs";
 import { isAsNeededFrequency, splitDosageText } from "./dosage";
 import { suggestDoseFromText } from "./doseAutofill";
 import type { IntakeDraft } from "../types";
+import { sessionAuthHeaders } from "./apiSession";
 
 export interface VisionMedicine {
   position?: string;
@@ -79,7 +80,10 @@ export async function requestVisionIdentification(
   try {
     const response = await fetch("/api/vision-identify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       signal: controller.signal,
       body: JSON.stringify({ imageDataUrl, mode })
     });

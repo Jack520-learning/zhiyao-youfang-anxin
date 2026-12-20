@@ -24,6 +24,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { selectFamilyNotifications } from "../lib/familyNotifications";
+import { setApiSessionToken } from "../lib/apiSession";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
 import { useWakeWord } from "../lib/useWakeWord";
@@ -98,6 +99,12 @@ export function AppShell() {
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
+  const lastSyncedAt = useAppStore(
+    (state) => state.lastSyncedAt
+  );
+  const lastLocalSaveAt = useAppStore(
+    (state) => state.lastLocalSaveAt
+  );
   const familyAlerts = useAppStore(
     (state) => state.familyAlerts
   );
@@ -123,6 +130,10 @@ export function AppShell() {
   const account = accounts.find(
     (item) => item.id === sessionAccountId
   );
+  useEffect(() => {
+    setApiSessionToken(account?.sessionToken);
+    return () => setApiSessionToken("");
+  }, [account?.sessionToken]);
   const familyUnreadCount =
     role === "family"
       ? selectFamilyNotifications({
@@ -138,6 +149,14 @@ export function AppShell() {
   const displayAccountName =
     localizedAccountNames.values[0] ||
     tr("本地账号");
+  const pendingSync =
+    role !== "admin" &&
+    Date.parse(lastLocalSaveAt || "") >
+      Date.parse(lastSyncedAt || "");
+  const syncLabelText =
+    pendingSync && syncStatus === "synced"
+      ? tr("有待同步修改")
+      : syncLabel(syncStatus);
   const wake = useWakeWord({
     enabled:
       hydrated &&
@@ -596,7 +615,7 @@ export function AppShell() {
                 ) : (
                   <Cloud size={17} aria-hidden="true" />
                 )}
-                {syncLabel(syncStatus)}
+                {syncLabelText}
               </span>
               <span
                 className={`sync-dot ${syncStatus}`}
@@ -663,8 +682,8 @@ export function AppShell() {
           <div className="mobile-topbar-actions">
             <span
               className={`mobile-sync-status ${syncStatus}`}
-              aria-label={syncLabel(syncStatus)}
-              title={syncLabel(syncStatus)}
+              aria-label={syncLabelText}
+              title={syncLabelText}
             >
               {syncStatus === "offline" || syncStatus === "error" ? (
                 <CloudOff size={17} aria-hidden="true" />

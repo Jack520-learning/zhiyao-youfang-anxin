@@ -22,6 +22,7 @@ import {
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import { localizeFallbackResponse } from "../lib/localizedFallback";
 import { localizeHerbName } from "../lib/nameLocalization";
+import { sessionAuthHeaders } from "../lib/apiSession";
 
 export function answerHerbQuestion(
   herbName: string,
@@ -161,7 +162,10 @@ export function HerbDetailPage() {
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...sessionAuthHeaders()
+        },
         body: JSON.stringify({
           query: `${localizedHerbName}（中药）：${clean}`,
           profile,

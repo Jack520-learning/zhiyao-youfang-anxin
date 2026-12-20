@@ -5,6 +5,7 @@ import {
   type AppLocale
 } from "./i18n";
 import { translateNameNodeSync } from "./nameDictionaries";
+import { sessionAuthHeaders } from "./apiSession";
 
 export type ContentTranslationKind =
   | "content"
@@ -74,7 +75,10 @@ export async function translateContentOnce(
   try {
     const response = await fetch("/api/localize", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       body: JSON.stringify({ locale, texts: [text], kind })
     });
     if (!response.ok) return null;
@@ -161,7 +165,10 @@ export function useLocalizedTexts(
     });
     void fetch("/api/localize", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...sessionAuthHeaders()
+      },
       signal: controller.signal,
       body: JSON.stringify({ locale, texts: uniqueMissing, kind })
     })

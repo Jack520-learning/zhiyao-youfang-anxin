@@ -1,4 +1,5 @@
 import { splitDosageText, validateDosageText } from "./dosage";
+import { sessionAuthHeaders } from "./apiSession";
 
 export type DoseSuggestionSource = "label" | "catalog" | "ai";
 
@@ -52,7 +53,10 @@ export async function requestDoseSuggestion(payload: {
 }): Promise<DoseSuggestion | null> {
   const response = await fetch("/api/medication-dose-suggest", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...sessionAuthHeaders()
+    },
     body: JSON.stringify(payload)
   });
   if (!response.ok) return null;
