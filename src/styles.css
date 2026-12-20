@@ -961,6 +961,22 @@ body.tap-to-read-active .page :is(h1, h2, h3, h4, p, li, dt, dd, summary, blockq
   margin-bottom: 8px;
 }
 
+html[lang="zh-CN"]
+  body[data-font-size="standard"]
+  .home-page
+  > .page-header
+  .page-title {
+  overflow-wrap: normal;
+  font-size: clamp(
+    calc(22px * var(--font-scale)),
+    calc(3vw * var(--font-scale)),
+    calc(36px * var(--font-scale))
+  );
+  line-height: 1.2;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
 .home-page > .home-grid,
 .home-page > .today-medication-audio-card,
 .home-page > .family-response-panel,

@@ -1105,10 +1105,61 @@ async function main() {
     "document.body.dataset.fontSize === 'large'",
     3000
   );
+  await navigate("/today");
+  await waitFor(
+    "document.querySelector('.home-page > .page-header .page-title') !== null",
+    5000
+  );
+  assert(
+    await client.evaluate(
+      "getComputedStyle(document.querySelector('.home-page > .page-header .page-title')).whiteSpace === 'normal'"
+    ),
+    "大字下今日页标题应继续允许根据空间自动换行"
+  );
+  await navigate("/profile");
+  await waitFor(
+    "location.pathname === '/profile' && document.querySelector('.font-scale-options') !== null",
+    5000
+  );
   await clickText("标准", ".font-scale-options button");
   await waitFor(
     "document.body.dataset.fontSize === 'standard'",
     3000
+  );
+  await navigate("/today");
+  await waitFor(
+    "document.querySelector('.home-page > .page-header .page-title') !== null",
+    5000
+  );
+  const standardHomeTitleLayout =
+    await client.evaluate(`(() => {
+      const title = document.querySelector(
+        ".home-page > .page-header .page-title"
+      );
+      if (!title) return null;
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const tops = new Set(
+        [...range.getClientRects()]
+          .filter((rect) => rect.width > 0 && rect.height > 0)
+          .map((rect) => Math.round(rect.top))
+      );
+      return {
+        lines: tops.size,
+        whiteSpace: getComputedStyle(title).whiteSpace
+      };
+    })()`);
+  assert(
+    standardHomeTitleLayout?.lines === 1 &&
+      standardHomeTitleLayout.whiteSpace === "nowrap",
+    `标准字号下今日页标题应保持一行：${JSON.stringify(
+      standardHomeTitleLayout
+    )}`
+  );
+  await navigate("/profile");
+  await waitFor(
+    "location.pathname === '/profile' && document.querySelector('.font-scale-options') !== null",
+    5000
   );
   await toggleLabeledCheckbox("大字和高对比");
   await waitFor(
