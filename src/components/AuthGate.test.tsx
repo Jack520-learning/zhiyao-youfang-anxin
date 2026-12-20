@@ -254,6 +254,9 @@ describe("AuthGate voice assistant", () => {
       )
     ).not.toBeNull();
     expect(
+      document.querySelector(".auth-submit")?.textContent
+    ).toContain("进入家属端");
+    expect(
       document.querySelector(".auth-identity-gate")
     ).toBeNull();
 
@@ -266,6 +269,18 @@ describe("AuthGate voice assistant", () => {
       document.querySelector(".auth-selected-identity")
         ?.textContent
     ).toContain("后台管理员");
+    expect(
+      document.querySelector(".auth-submit")?.textContent
+    ).toContain("进入后台管理端");
+    await clickButtonByText("更换身份");
+    await clickButtonByText("我是老人");
+    expect(
+      document.querySelector(".auth-submit")?.textContent
+    ).toContain("进入老人端");
+    await clickButtonByText("注册");
+    expect(
+      document.querySelector(".auth-submit")?.textContent
+    ).toContain("创建老人账号并进入");
     await act(async () => root.unmount());
   });
 

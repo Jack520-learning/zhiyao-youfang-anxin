@@ -4958,7 +4958,7 @@ button.medication-card {
 }
 
 .auth-role-choice.auth-role-choice-two > button {
-  min-height: 138px;
+  min-height: 124px;
   align-items: flex-start;
   gap: 12px;
   padding: 16px;
@@ -4999,23 +4999,33 @@ button.medication-card {
   gap: 4px;
 }
 
+.auth-role-choice.auth-role-choice-two
+  .auth-choice-content
+  strong {
+  font-size: calc(19px * var(--font-scale));
+  line-height: 1.2;
+}
+
 .auth-choice-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 5px;
+  gap: 0;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale));
+  line-height: 1.45;
 }
 
 .auth-choice-tags > span {
-  border: 1px solid color-mix(in srgb, var(--primary) 16%, var(--line));
-  border-radius: 999px;
-  padding: 3px 5px;
-  background: color-mix(in srgb, var(--surface) 82%, var(--primary-soft));
-  color: var(--primary);
-  font-size: calc(10px * var(--font-scale));
-  font-weight: 700;
-  line-height: 1.25;
+  color: inherit;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.auth-choice-tags > span + span::before {
+  margin: 0 4px;
+  color: color-mix(in srgb, var(--muted) 58%, transparent);
+  content: "·";
 }
 
 .auth-admin-entry {
@@ -5067,10 +5077,6 @@ button.medication-card {
   padding-right: 18px;
   padding-left: 18px;
   white-space: nowrap;
-}
-
-.auth-admin-entry .auth-choice-tags > span {
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 
 .auth-footnote-visible {

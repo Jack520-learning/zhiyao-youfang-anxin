@@ -490,7 +490,14 @@ async function loginAccount({
     passwordType === "password",
     "登录密码框应默认隐藏"
   );
-  await clickText("进入我的档案", "button[type='submit']");
+  await clickText(
+    role === "elder"
+      ? "进入老人端"
+      : role === "family"
+        ? "进入家属端"
+        : "进入后台管理端",
+    "button[type='submit']"
+  );
   await waitFor(
     `location.pathname === ${JSON.stringify(
       expectedPath
@@ -562,7 +569,14 @@ async function registerAccount({
   } else if (role === "family") {
     await fillLabeledField("老人端的家庭连接码", familyCode);
   }
-  await clickText("创建账号并进入", "button[type='submit']");
+  await clickText(
+    role === "elder"
+      ? "创建老人账号并进入"
+      : role === "family"
+        ? "创建家属账号并进入"
+        : "创建后台账号并进入",
+    "button[type='submit']"
+  );
   const expected =
     role === "elder"
       ? "/today"
@@ -721,6 +735,14 @@ async function main() {
       const adminEntry = document.querySelector(
         ".auth-admin-entry"
       );
+      const tagNodes = [
+        ...document.querySelectorAll(
+          ".auth-choice-tags > span"
+        )
+      ];
+      const roleTitle = document.querySelector(
+        ".auth-role-choice-two .auth-choice-content strong"
+      );
       return {
         trustItems:
           document.querySelectorAll(
@@ -743,12 +765,28 @@ async function main() {
         roleGridWidth:
           roleGrid?.getBoundingClientRect().width || 0,
         adminEntryWidth:
-          adminEntry?.getBoundingClientRect().width || 0
+          adminEntry?.getBoundingClientRect().width || 0,
+        tagPills: tagNodes.filter((node) => {
+          const style = getComputedStyle(node);
+          return (
+            style.borderTopWidth !== "0px" ||
+            style.backgroundColor !==
+              "rgba(0, 0, 0, 0)" ||
+            style.borderRadius !== "0px"
+          );
+        }).length,
+        roleTitleSize: roleTitle
+          ? Number.parseFloat(
+              getComputedStyle(roleTitle).fontSize
+            )
+          : 0
       };
     })()`);
   assert(
     loginFeatureState.trustItems === 3 &&
       loginFeatureState.featureTags >= 9 &&
+      loginFeatureState.tagPills === 0 &&
+      loginFeatureState.roleTitleSize >= 18 &&
       loginFeatureState.roleColumns === 2 &&
       Math.abs(
         loginFeatureState.roleGridWidth -
@@ -3096,7 +3134,7 @@ async function main() {
     "密码",
     accounts.admin.password
   );
-  await clickText("进入我的档案", "button[type='submit']");
+  await clickText("进入家属端", "button[type='submit']");
   await waitFor(
     "document.querySelector('.auth-error')?.textContent?.includes('不匹配') === true",
     8000
@@ -3117,7 +3155,7 @@ async function main() {
     "密码",
     accounts.admin.password
   );
-  await clickText("进入我的档案", "button[type='submit']");
+  await clickText("进入后台管理端", "button[type='submit']");
   await waitFor(
     "location.pathname === '/admin'",
     10000

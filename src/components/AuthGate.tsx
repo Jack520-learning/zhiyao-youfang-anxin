@@ -1723,6 +1723,23 @@ export function AuthGate() {
       : role === "family"
         ? tr("家属端")
         : tr("后台管理员");
+  const submitButtonLabel = busy
+    ? tr("正在处理…")
+    : mode === "login"
+      ? tr(
+          role === "elder"
+            ? "进入老人端"
+            : role === "family"
+              ? "进入家属端"
+              : "进入后台管理端"
+        )
+      : tr(
+          role === "elder"
+            ? "创建老人账号并进入"
+            : role === "family"
+              ? "创建家属账号并进入"
+              : "创建后台账号并进入"
+        );
 
   return (
     <main className="auth-page">
@@ -2073,11 +2090,7 @@ export function AuthGate() {
             </p>
           ) : null}
           <button className="auth-submit" type="submit" disabled={busy}>
-            {busy
-              ? tr("正在处理…")
-              : mode === "login"
-                ? tr("进入我的档案")
-                : tr("创建账号并进入")}
+            {submitButtonLabel}
             <ArrowRight size={21} aria-hidden="true" />
           </button>
         </form>

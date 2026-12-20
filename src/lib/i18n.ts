@@ -1227,6 +1227,30 @@ const translations: Record<string, TranslationEntry> = {
   "姓名或称呼“{name}”已填入密码重置表单。": {
     en: "Name or form of address “{name}” was added to the password reset form.",
     ko: "이름 또는 호칭 “{name}”을(를) 비밀번호 재설정 양식에 입력했습니다."
+  },
+  "进入老人端": {
+    en: "Enter Elder Portal",
+    ko: "어르신 포털 입장"
+  },
+  "进入家属端": {
+    en: "Enter Family Portal",
+    ko: "가족 포털 입장"
+  },
+  "进入后台管理端": {
+    en: "Enter Administration",
+    ko: "관리자 포털 입장"
+  },
+  "创建老人账号并进入": {
+    en: "Create Elder Account and Continue",
+    ko: "어르신 계정 생성 후 입장"
+  },
+  "创建家属账号并进入": {
+    en: "Create Family Account and Continue",
+    ko: "가족 계정 생성 후 입장"
+  },
+  "创建后台账号并进入": {
+    en: "Create Administrator Account and Continue",
+    ko: "관리자 계정 생성 후 입장"
   }
 };
 
