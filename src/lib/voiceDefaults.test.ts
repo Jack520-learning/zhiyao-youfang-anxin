@@ -247,6 +247,47 @@ describe("voice preference behavior", () => {
     expect(merged.notificationsEnabled).toBe(true);
   });
 
+  it("syncs custom voice names and selection between linked devices", () => {
+    const base = createInitialState().preferences;
+    const local = {
+      ...base,
+      speechUpdatedAt: "2026-12-18T08:00:00.000Z",
+      customVoices: []
+    };
+    const remoteVoices = [
+      {
+        id: "qwen-audio-family",
+        name: "女儿声音",
+        createdAt: "2026-12-18T08:05:00.000Z"
+      },
+      {
+        id: "qwen-audio-elder",
+        name: "老人声音",
+        createdAt: "2026-12-18T08:06:00.000Z"
+      }
+    ];
+    const remote = {
+      ...local,
+      speechUpdatedAt: "2026-12-18T08:07:00.000Z",
+      voiceMode: "custom" as const,
+      customVoiceId: "qwen-audio-elder",
+      customVoiceName: "老人声音",
+      customVoices: remoteVoices
+    };
+    const merged = mergeSharedSpeechPreferencesFromCloud(
+      local,
+      remote
+    );
+    expect(merged.customVoices).toEqual(remoteVoices);
+    expect(merged.customVoiceId).toBe(
+      "qwen-audio-elder"
+    );
+    expect(merged.customVoiceName).toBe("老人声音");
+    expect(sharedSpeechPreferences(merged).customVoices).toEqual(
+      remoteVoices
+    );
+  });
+
   it("syncs long-term memories independently with the newest memory timestamp", () => {
     const base = createInitialState().preferences;
     const local = {

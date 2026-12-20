@@ -925,8 +925,12 @@ export function ProfilePage() {
   }
 
   function addCustomVoice(voiceId: string, voiceName: string) {
+    const latestPreferences =
+      useAppStore.getState().preferences;
     const customVoices = [
-      ...preferences.customVoices.filter((voice) => voice.id !== voiceId),
+      ...latestPreferences.customVoices.filter(
+        (voice) => voice.id !== voiceId
+      ),
       { id: voiceId, name: voiceName, createdAt: new Date().toISOString() }
     ];
     updatePreferences({
@@ -942,11 +946,13 @@ export function ProfilePage() {
   function renameCustomVoice(voiceId: string, voiceName: string) {
     const cleanName = voiceName.trim();
     if (!cleanName) return;
+    const latestPreferences =
+      useAppStore.getState().preferences;
     updatePreferences({
-      customVoices: preferences.customVoices.map((voice) =>
+      customVoices: latestPreferences.customVoices.map((voice) =>
         voice.id === voiceId ? { ...voice, name: cleanName } : voice
       ),
-      ...(preferences.customVoiceId === voiceId
+      ...(latestPreferences.customVoiceId === voiceId
         ? { customVoiceName: cleanName }
         : {})
     });
@@ -963,19 +969,29 @@ export function ProfilePage() {
     }
     try {
       await deleteCustomVoiceRemote(voiceId);
-      const customVoices = preferences.customVoices.filter(
+      const latestPreferences =
+        useAppStore.getState().preferences;
+      const customVoices = latestPreferences.customVoices.filter(
         (voice) => voice.id !== voiceId
       );
       const wasSelected =
-        preferences.voiceMode === "custom" &&
-        preferences.customVoiceId === voiceId;
+        latestPreferences.voiceMode === "custom" &&
+        latestPreferences.customVoiceId === voiceId;
       const next = customVoices[0];
       if (wasSelected) stopSpeaking();
       updatePreferences({
         customVoices,
-        customVoiceId: wasSelected ? next?.id : preferences.customVoiceId,
-        customVoiceName: wasSelected ? next?.name : preferences.customVoiceName,
-        voiceMode: wasSelected ? (next ? "custom" : "warm") : preferences.voiceMode
+        customVoiceId: wasSelected
+          ? next?.id
+          : latestPreferences.customVoiceId,
+        customVoiceName: wasSelected
+          ? next?.name
+          : latestPreferences.customVoiceName,
+        voiceMode: wasSelected
+          ? next
+            ? "custom"
+            : "warm"
+          : latestPreferences.voiceMode
       });
       setSpeechPlayback("idle");
       setToast("专属音色已删除");
@@ -1485,7 +1501,7 @@ export function ProfilePage() {
             </h1>
             <p className="page-description">
               {tr(
-                "常用设置和各类健康记录都在这里；账号和专属音色等设置由家人在家属端协助完成。"
+                "常用设置和各类健康记录都在这里；专属音色可以自己选择或录制。"
               )}
             </p>
           </div>
@@ -1696,6 +1712,31 @@ export function ProfilePage() {
                       ? tr("继续朗读")
                       : tr("试听当前音色")}
                 </button>
+                <VoiceCloneRecorder
+                  simple
+                  onCreated={addCustomVoice}
+                  customVoices={
+                    preferences.customVoices
+                  }
+                  selectedVoiceId={
+                    preferences.customVoiceId
+                  }
+                  onSelect={(voiceId, voiceName) => {
+                    stopSpeaking();
+                    updatePreferences({
+                      customVoiceId: voiceId,
+                      customVoiceName: voiceName,
+                      voiceMode: "custom"
+                    });
+                    setSpeechPlayback("idle");
+                    void previewVoice(
+                      "custom",
+                      voiceId
+                    );
+                  }}
+                  onRename={renameCustomVoice}
+                  onDelete={deleteCustomVoice}
+                />
               </div>
             ) : null}
           </section>
@@ -2685,14 +2726,17 @@ export function ProfilePage() {
         </section>
       </div>
 
-      <section className="card card-pad">
+      <section className="card card-pad profile-data-management">
         <div className="section-heading">
           <div>
             <h2>数据管理</h2>
+            <p>
+              {tr("导出档案、注销账号或退出当前登录。")}
+            </p>
           </div>
           <ShieldCheck size={23} color="var(--primary)" aria-hidden="true" />
         </div>
-        <div className="header-actions">
+        <div className="header-actions profile-data-actions">
           <button className="btn" type="button" onClick={downloadData}>
             <Download size={19} aria-hidden="true" />
             导出档案

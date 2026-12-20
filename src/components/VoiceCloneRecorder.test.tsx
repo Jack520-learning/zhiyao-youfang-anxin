@@ -155,4 +155,42 @@ describe("VoiceCloneRecorder custom voice management", () => {
     ).toBe("내 전용 음성 2");
     await act(async () => koreanRoot.unmount());
   });
+
+  it("keeps the elder-side custom voice entry simple", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(
+        <VoiceCloneRecorder
+          simple
+          onCreated={() => undefined}
+          customVoices={[
+            {
+              id: "qwen-audio-one",
+              name: "我的专属音色 1",
+              createdAt: "2026-12-14T10:00:00.000Z"
+            }
+          ]}
+          selectedVoiceId="qwen-audio-one"
+          onSelect={() => undefined}
+          onRename={() => undefined}
+          onDelete={async () => undefined}
+        />
+      );
+    });
+    expect(document.body.textContent).toContain(
+      "朗读下面这句话"
+    );
+    expect(
+      document.querySelector(".custom-voice-pick")
+    ).not.toBeNull();
+    expect(
+      document.querySelector(".custom-voice-edit")
+    ).toBeNull();
+    expect(
+      document.querySelector(".custom-voice-delete")
+    ).toBeNull();
+    await act(async () => root.unmount());
+  });
 });

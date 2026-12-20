@@ -811,9 +811,9 @@ const translations: Record<string, TranslationEntry> = {
     en: "Read the passage below in a quiet place for 10 to 20 seconds.",
     ko: "조용한 곳에서 아래 문장을 10~20초 동안 읽어 주세요."
   },
-  "今天天气很好，我正在使用智药有方核对今天的用药。请按照医生和说明书的安排服药。": {
-    en: "The weather is nice today. I am using Zhiyao Youfang to review my medication. I will take it as directed by my doctor and instructions.",
-    ko: "오늘 날씨가 좋습니다. 저는 지야오유팡으로 오늘의 복약을 확인하고 있습니다. 의사와 설명서에 따라 복용하겠습니다."
+  "小智用药助手，请提醒我按时服药，并帮我核对今天的用药安排。": {
+    en: "Xiaozhi Medication Assistant, please remind me to take my medicine on time and help me review today's medication schedule.",
+    ko: "샤오즈 복약 도우미, 제때 약 먹는 것을 알려 주고 오늘의 복약 일정을 확인하도록 도와주세요."
   },
   "吃药提醒通知": { en: "Medication Reminders", ko: "복약 알림" },
   "系统通知": { en: "System Notifications", ko: "시스템 알림" },
@@ -873,6 +873,10 @@ const translations: Record<string, TranslationEntry> = {
   "常用设置和各类健康记录都在这里；账号和专属音色等设置由家人在家属端协助完成。": {
     en: "Common settings and health records are collected here. Family members can help with account and custom voice settings in the Family Portal.",
     ko: "자주 쓰는 설정과 건강 기록을 이곳에서 확인할 수 있습니다. 계정과 전용 음성 설정은 가족 화면에서 도움을 받을 수 있습니다."
+  },
+  "常用设置和各类健康记录都在这里；专属音色可以自己选择或录制。": {
+    en: "Common settings and health records are collected here. You can select or record a custom voice yourself.",
+    ko: "자주 쓰는 설정과 건강 기록을 이곳에서 확인할 수 있습니다. 전용 음성은 직접 선택하거나 녹음할 수 있습니다."
   },
   "这里集中显示服药、漏服、不适和用药变更记录。": {
     en: "Medication-taking, missed-dose, discomfort and medication-change records are collected here.",
@@ -1251,6 +1255,86 @@ const translations: Record<string, TranslationEntry> = {
   "创建后台账号并进入": {
     en: "Create Administrator Account and Continue",
     ko: "관리자 계정 생성 후 입장"
+  },
+  "导出档案、注销账号或退出当前登录。": {
+    en: "Export records, delete the account or sign out.",
+    ko: "기록을 내보내거나 계정을 삭제하거나 로그아웃합니다."
+  },
+  "朗读下面这句话，录制你的专属声音。": {
+    en: "Read the sentence below to record your custom voice.",
+    ko: "아래 문장을 읽어 전용 음성을 녹음하세요."
+  },
+  "正在生成专属音色…": {
+    en: "Creating your custom voice…",
+    ko: "전용 음성을 생성하는 중…"
+  },
+  "提醒中心": {
+    en: "Notification Center",
+    ko: "알림 센터"
+  },
+  "提醒与未读消息": {
+    en: "Alerts and Unread Messages",
+    ko: "알림 및 읽지 않은 메시지"
+  },
+  "共 {count} 条未读或待处理": {
+    en: "{count} unread or pending items",
+    ko: "읽지 않았거나 처리 대기 중인 항목 {count}개"
+  },
+  "暂无未读提醒": {
+    en: "No unread alerts",
+    ko: "읽지 않은 알림이 없습니다"
+  },
+  "关闭提醒中心": {
+    en: "Close Notification Center",
+    ko: "알림 센터 닫기"
+  },
+  "待处理提醒": {
+    en: "Pending Alerts",
+    ko: "처리 대기 알림"
+  },
+  "去处理": {
+    en: "Handle",
+    ko: "처리하기"
+  },
+  "未读消息": {
+    en: "Unread Messages",
+    ko: "읽지 않은 메시지"
+  },
+  "留言全部标为已读": {
+    en: "Mark All Messages as Read",
+    ko: "모든 메시지 읽음 처리"
+  },
+  "目前没有需要查看的提醒": {
+    en: "There are no alerts to review",
+    ko: "확인할 알림이 없습니다"
+  },
+  "新提醒：{title}": {
+    en: "New alert: {title}",
+    ko: "새 알림: {title}"
+  },
+  "新消息：{message}": {
+    en: "New message: {message}",
+    ko: "새 메시지: {message}"
+  },
+  "老人留言已标为已读，并同步到其他端。": {
+    en: "The messages were marked as read and synced to other devices.",
+    ko: "어르신 메시지를 읽음 처리하고 다른 기기에 동기화했습니다."
+  },
+  "已读状态暂时没有同步，请稍后重试。": {
+    en: "Read status was not synced. Try again later.",
+    ko: "읽음 상태를 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "提醒消息，{count} 条未读": {
+    en: "Alerts, {count} unread",
+    ko: "알림, 읽지 않음 {count}개"
+  },
+  "提醒消息": {
+    en: "Alerts",
+    ko: "알림"
+  },
+  "当前账号尚未登录，无法同步已读状态。": {
+    en: "The current account is not signed in, so read status cannot be synced.",
+    ko: "현재 계정이 로그인되지 않아 읽음 상태를 동기화할 수 없습니다."
   }
 };
 

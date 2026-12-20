@@ -62,11 +62,11 @@ describe("voice preview speech by language scenario", () => {
   it("uses the same recording sample wording as Mandarin in every Chinese dialect", () => {
     configureLanguage("zh-CN", "mandarin");
     const mandarinSample = formatVoiceRecordingSample();
-    expect(mandarinSample).toContain("今天天气很好");
+    expect(mandarinSample).toContain("小智用药助手");
     configureLanguage("en-US", "mandarin");
-    expect(formatVoiceRecordingSample()).toContain("weather is nice");
+    expect(formatVoiceRecordingSample()).toContain("Xiaozhi Medication Assistant");
     configureLanguage("ko-KR", "mandarin");
-    expect(formatVoiceRecordingSample()).toContain("날씨가 좋습니다");
+    expect(formatVoiceRecordingSample()).toContain("샤오즈 복약 도우미");
     configureLanguage("zh-CN", "sichuan");
     expect(formatVoiceRecordingSample()).toBe(mandarinSample);
   });

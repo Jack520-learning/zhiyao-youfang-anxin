@@ -166,4 +166,32 @@ describe("familyInsights", () => {
       distribution.find((item) => item.key === "medium")?.count
     ).toBe(1);
   });
+
+  it("does not count repeated copies of the same risk item", () => {
+    const newest = riskCheck(
+      "repeat-new",
+      "high",
+      "2026-11-16T00:00:00.000Z"
+    );
+    const duplicate = {
+      ...riskCheck(
+        "repeat-old",
+        "high",
+        "2026-11-15T00:00:00.000Z"
+      ),
+      title: newest.title,
+      summary: newest.summary,
+      nextStep: newest.nextStep
+    };
+    const distribution = buildRiskDistribution(
+      [duplicate, newest],
+      {
+        now: new Date("2026-11-16T12:00:00.000Z")
+      }
+    );
+    expect(
+      distribution.find((item) => item.key === "high")
+        ?.count
+    ).toBe(1);
+  });
 });

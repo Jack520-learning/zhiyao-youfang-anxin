@@ -1202,7 +1202,7 @@ export function formatVoicePreviewSpeech(
 }
 
 const VOICE_RECORDING_SAMPLE =
-  "今天天气很好，我正在使用智药有方核对今天的用药。请按照医生和说明书的安排服药。";
+  "小智用药助手，请提醒我按时服药，并帮我核对今天的用药安排。";
 
 export function formatVoiceRecordingSample(): string {
   return tr(VOICE_RECORDING_SAMPLE);

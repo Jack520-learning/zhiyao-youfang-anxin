@@ -92,7 +92,8 @@ export function VoiceCloneRecorder({
   selectedVoiceId,
   onSelect,
   onRename,
-  onDelete
+  onDelete,
+  simple = false
 }: {
   onCreated: (voiceId: string, name: string) => void;
   customVoices: Array<{ id: string; name: string; createdAt: string }>;
@@ -100,6 +101,7 @@ export function VoiceCloneRecorder({
   onSelect: (voiceId: string, name: string) => void;
   onRename: (voiceId: string, name: string) => void;
   onDelete: (voiceId: string) => Promise<void>;
+  simple?: boolean;
 }) {
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -118,6 +120,8 @@ export function VoiceCloneRecorder({
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const voiceStatsRef = useRef(createVoiceActivityStats());
+  const customVoicesRef = useRef(customVoices);
+  customVoicesRef.current = customVoices;
 
   function release() {
     if (timerRef.current) window.clearInterval(timerRef.current);
@@ -249,7 +253,10 @@ export function VoiceCloneRecorder({
       if (!response.ok || !payload.voiceId) {
         throw new Error(payload.error || "专属音色创建失败");
       }
-      onCreated(payload.voiceId, nextCustomVoiceName(customVoices));
+      onCreated(
+        payload.voiceId,
+        nextCustomVoiceName(customVoicesRef.current)
+      );
     } catch (uploadError) {
       setError(
         toChineseErrorMessage(
@@ -290,11 +297,21 @@ export function VoiceCloneRecorder({
   }
 
   return (
-    <section className="voice-clone-recorder">
+    <section
+      className={`voice-clone-recorder ${
+        simple ? "is-simple" : ""
+      }`}
+    >
       <div className="section-heading">
         <div>
           <h3>{tr("创建我的专属音色")}</h3>
-          <p>{tr("请在安静环境朗读下面这段话，建议录制 10 到 20 秒。")}</p>
+          <p>
+            {tr(
+              simple
+                ? "朗读下面这句话，录制你的专属声音。"
+                : "请在安静环境朗读下面这段话，建议录制 10 到 20 秒。"
+            )}
+          </p>
         </div>
         <ShieldCheck size={20} color="var(--primary)" aria-hidden="true" />
       </div>
@@ -303,7 +320,7 @@ export function VoiceCloneRecorder({
         <div className="custom-voice-library">
           <h4>{tr("已创建的专属音色")}</h4>
           {customVoices.map((voice) =>
-            renamingId === voice.id ? (
+            !simple && renamingId === voice.id ? (
               <form
                 className="custom-voice-row"
                 key={voice.id}
@@ -375,44 +392,59 @@ export function VoiceCloneRecorder({
                     <small>{tr("使用中")}</small>
                   ) : null}
                 </button>
-                <button
-                  type="button"
-                  className="custom-voice-edit"
-                  aria-label={tr("重命名音色 {name}", {
-                    name: displayCustomVoiceName(voice.name)
-                  })}
-                  title={tr("修改名称")}
-                  disabled={deletingId === voice.id}
-                  onClick={() => startRename(voice.id, voice.name)}
-                >
-                  <Pencil size={17} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="custom-voice-delete"
-                  aria-label={tr("删除音色 {name}", {
-                    name: displayCustomVoiceName(voice.name)
-                  })}
-                  disabled={deletingId === voice.id}
-                  onClick={async () => {
-                    setDeletingId(voice.id);
-                    try {
-                      await onDelete(voice.id);
-                    } finally {
-                      setDeletingId("");
-                    }
-                  }}
-                >
-                  {deletingId === voice.id ? (
-                    <LoaderCircle
-                      size={17}
-                      className="spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Trash2 size={17} aria-hidden="true" />
-                  )}
-                </button>
+                {!simple ? (
+                  <>
+                    <button
+                      type="button"
+                      className="custom-voice-edit"
+                      aria-label={tr("重命名音色 {name}", {
+                        name: displayCustomVoiceName(voice.name)
+                      })}
+                      title={tr("修改名称")}
+                      disabled={deletingId === voice.id}
+                      onClick={() =>
+                        startRename(
+                          voice.id,
+                          voice.name
+                        )
+                      }
+                    >
+                      <Pencil
+                        size={17}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="custom-voice-delete"
+                      aria-label={tr("删除音色 {name}", {
+                        name: displayCustomVoiceName(voice.name)
+                      })}
+                      disabled={deletingId === voice.id}
+                      onClick={async () => {
+                        setDeletingId(voice.id);
+                        try {
+                          await onDelete(voice.id);
+                        } finally {
+                          setDeletingId("");
+                        }
+                      }}
+                    >
+                      {deletingId === voice.id ? (
+                        <LoaderCircle
+                          size={17}
+                          className="spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Trash2
+                          size={17}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  </>
+                ) : null}
               </div>
             )
           )}
@@ -440,7 +472,11 @@ export function VoiceCloneRecorder({
         {processing ? (
           <span className="voice-record-status">
             <LoaderCircle className="spin" size={18} aria-hidden="true" />
-            {tr("正在分析并生成专属音色，可能需要几十秒")}
+            {tr(
+              simple
+                ? "正在生成专属音色…"
+                : "正在分析并生成专属音色，可能需要几十秒"
+            )}
           </span>
         ) : null}
       </div>
@@ -449,9 +485,13 @@ export function VoiceCloneRecorder({
           {tr(error)}
         </p>
       ) : null}
-      <p className="field-hint">
-        {tr("仅录制本人声音或已获得授权的声音，录音只用于创建当前账号的音色。")}
-      </p>
+      {!simple ? (
+        <p className="field-hint">
+          {tr(
+            "仅录制本人声音或已获得授权的声音，录音只用于创建当前账号的音色。"
+          )}
+        </p>
+      ) : null}
     </section>
   );
 }

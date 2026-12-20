@@ -23,6 +23,7 @@ import {
 import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
+import { selectFamilyNotifications } from "../lib/familyNotifications";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
 import { useWakeWord } from "../lib/useWakeWord";
@@ -97,6 +98,12 @@ export function AppShell() {
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
+  const familyAlerts = useAppStore(
+    (state) => state.familyAlerts
+  );
+  const familyReplies = useAppStore(
+    (state) => state.familyReplies ?? []
+  );
   const logoutAccount = useAppStore(
     (state) => state.logoutAccount
   );
@@ -116,6 +123,15 @@ export function AppShell() {
   const account = accounts.find(
     (item) => item.id === sessionAccountId
   );
+  const familyUnreadCount =
+    role === "family"
+      ? selectFamilyNotifications({
+          familyAlerts,
+          familyReplies,
+          currentAccountId:
+            account?.serverAccountId || account?.id || ""
+        }).unreadCount
+      : 0;
   const localizedAccountNames = useLocalizedPersonNames([
     account?.displayName || ""
   ]);
@@ -420,6 +436,20 @@ export function AppShell() {
       >
         <Icon size={21} aria-hidden="true" />
         {tr(label)}
+        {role === "family" &&
+        to === "/family" &&
+        familyUnreadCount ? (
+          <span
+            className="nav-unread-badge"
+            aria-label={tr("{count} 条未读", {
+              count: familyUnreadCount
+            })}
+          >
+            {familyUnreadCount > 99
+              ? "99+"
+              : familyUnreadCount}
+          </span>
+        ) : null}
       </NavLink>
     ));
   const sidebarAssist =
@@ -720,14 +750,48 @@ export function AppShell() {
                 )}
               </button>
             )}
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={tr("打开紧急求助")}
-              onClick={() => setSosOpen(true)}
-            >
-              <BellRing size={20} />
-            </button>
+            {role === "elder" ? (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr("打开紧急求助")}
+                onClick={() => setSosOpen(true)}
+              >
+                <BellRing size={20} />
+              </button>
+            ) : role === "family" ? (
+              <button
+                type="button"
+                className="icon-btn family-notification-mobile"
+                aria-label={
+                  familyUnreadCount
+                    ? tr("提醒消息，{count} 条未读", {
+                        count: familyUnreadCount
+                      })
+                    : tr("提醒消息")
+                }
+                onClick={() => {
+                  if (location.pathname === "/family") {
+                    window.dispatchEvent(
+                      new Event(
+                        "zhiyao-open-family-notifications"
+                      )
+                    );
+                  } else {
+                    navigate("/family?notifications=1");
+                  }
+                }}
+              >
+                <BellRing size={20} />
+                {familyUnreadCount ? (
+                  <span className="family-notification-badge">
+                    {familyUnreadCount > 99
+                      ? "99+"
+                      : familyUnreadCount}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
           </div>
         </header>
 

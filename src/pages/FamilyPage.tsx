@@ -1,20 +1,22 @@
 import {
   AlertTriangle,
-  BellOff,
   BellRing,
   CalendarCheck,
+  Check,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
   Clock3,
   FileHeart,
-  HeartPulse,
-  PhoneCall,
+  MessageCircleHeart,
   RefreshCw,
   ShieldAlert,
-  UsersRound
+  UsersRound,
+  X
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { markFamilyMessagesReadRemote } from "../lib/cloud";
 import { RiskBadge } from "../components/RiskBadge";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
@@ -30,7 +32,11 @@ import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { discomfortSymptomLabel } from "../lib/discomfort";
 import { missedDoseReasonLabel } from "../lib/missedDose";
 import { useAppStore } from "../store/useAppStore";
-import { trackableRiskChecks } from "../lib/riskTracking";
+import {
+  trackableRiskChecks,
+  uniqueRiskChecksForSummary
+} from "../lib/riskTracking";
+import { selectFamilyNotifications } from "../lib/familyNotifications";
 import {
   getAppLocale,
   listSeparator,
@@ -48,6 +54,16 @@ import {
   useLocalizedPersonNames
 } from "../lib/nameLocalization";
 
+function familyReplyKindLabel(
+  kind: "message" | "callback" | "refill-request" | undefined
+): string {
+  if (kind === "callback") return tr("回电请求");
+  if (kind === "refill-request") {
+    return tr("开药或取药请求");
+  }
+  return tr("家庭消息");
+}
+
 export function FamilyPage() {
   const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
@@ -59,12 +75,32 @@ export function FamilyPage() {
   const consent = useAppStore((state) => state.consent);
   const contacts = useAppStore((state) => state.emergencyContacts);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
+  const familyReplies = useAppStore(
+    (state) => state.familyReplies ?? []
+  );
+  const accounts = useAppStore((state) => state.accounts);
+  const sessionAccountId = useAppStore(
+    (state) => state.sessionAccountId
+  );
+  const markFamilyRepliesRead = useAppStore(
+    (state) => state.markFamilyRepliesRead
+  );
   const storedDiscomfortRecords = useAppStore(
     (state) => state.discomfortRecords
   );
   const lastSyncedAt = useAppStore((state) => state.lastSyncedAt);
-  const preferences = useAppStore((state) => state.preferences);
-  const updatePreferences = useAppStore((state) => state.updatePreferences);
+  const [notificationOpen, setNotificationOpen] =
+    useState(false);
+  const [notificationNotice, setNotificationNotice] =
+    useState("");
+  const [newNotificationNotice, setNewNotificationNotice] =
+    useState("");
+  const seenNotificationIdsRef = useRef<Set<string> | null>(
+    null
+  );
+  const notificationTimerRef = useRef<number | undefined>(
+    undefined
+  );
   const doses = getTodayDoses(
     medications,
     doseEvents,
@@ -81,7 +117,9 @@ export function FamilyPage() {
   const supplyAlerts = consent.shareMedicationSummary
     ? getMedicationSupplyAlerts(medications)
     : [];
-  const unresolvedRisks = trackableRiskChecks(riskChecks).filter(
+  const unresolvedRisks = uniqueRiskChecksForSummary(
+    trackableRiskChecks(riskChecks)
+  ).filter(
     (riskCheck) =>
       riskCheck.level === "high" ||
       riskCheck.level === "medium" ||
@@ -104,7 +142,22 @@ export function FamilyPage() {
         new Date(left.recordedAt || 0).getTime()
     )
     .slice(0, 5);
-  const openAlerts = familyAlerts.filter((alert) => !alert.handledAt);
+  const currentAccount = accounts.find(
+    (account) => account.id === sessionAccountId
+  );
+  const currentAccountLookupId =
+    currentAccount?.serverAccountId ||
+    currentAccount?.id ||
+    "";
+  const {
+    openAlerts,
+    unreadReplies,
+    unreadCount
+  } = selectFamilyNotifications({
+    familyAlerts,
+    familyReplies,
+    currentAccountId: currentAccountLookupId
+  });
   const handledAlerts = familyAlerts.filter((alert) => alert.handledAt);
   const doseMedicationNames = Array.from(
     new Set(doses.map((dose) => dose.medication.name))
@@ -183,6 +236,98 @@ export function FamilyPage() {
           ] || allergy
   );
 
+  useEffect(() => {
+    const openNotifications = () =>
+      setNotificationOpen(true);
+    window.addEventListener(
+      "zhiyao-open-family-notifications",
+      openNotifications
+    );
+    if (
+      role === "family" &&
+      new URLSearchParams(window.location.search).get(
+        "notifications"
+      ) === "1"
+    ) {
+      setNotificationOpen(true);
+    }
+    return () =>
+      window.removeEventListener(
+        "zhiyao-open-family-notifications",
+        openNotifications
+      );
+  }, [role]);
+
+  useEffect(() => {
+    if (role !== "family") return;
+    const currentIds = new Set([
+      ...openAlerts.map((alert) => `alert:${alert.id}`),
+      ...unreadReplies.map((reply) => `reply:${reply.id}`)
+    ]);
+    const seen = seenNotificationIdsRef.current;
+    seenNotificationIdsRef.current = currentIds;
+    if (!seen) return;
+    const newAlert = openAlerts.find(
+      (alert) => !seen.has(`alert:${alert.id}`)
+    );
+    const newReply = unreadReplies.find(
+      (reply) => !seen.has(`reply:${reply.id}`)
+    );
+    if (!newAlert && !newReply) return;
+    const message = newAlert
+      ? tr("新提醒：{title}", {
+          title: localizeFamilyAlertForScenario(newAlert)
+            .title
+        })
+      : tr("新消息：{message}", {
+          message: newReply?.message || ""
+        });
+    setNewNotificationNotice(message);
+    window.clearTimeout(notificationTimerRef.current);
+    notificationTimerRef.current = window.setTimeout(
+      () => setNewNotificationNotice(""),
+      7000
+    );
+  }, [
+    currentAccountLookupId,
+    familyAlerts,
+    familyReplies,
+    role
+  ]);
+
+  useEffect(
+    () => () =>
+      window.clearTimeout(notificationTimerRef.current),
+    []
+  );
+
+  async function markUnreadRepliesRead() {
+    if (!unreadReplies.length) return;
+    setNotificationNotice("");
+    const ids = unreadReplies.map((reply) => reply.id);
+    if (!currentAccount?.sessionToken) {
+      setNotificationNotice(
+        tr("当前账号尚未登录，无法同步已读状态。")
+      );
+      return;
+    }
+    try {
+      await markFamilyMessagesReadRemote(
+        familyCode,
+        ids,
+        currentAccount.sessionToken
+      );
+      markFamilyRepliesRead(ids);
+      setNotificationNotice(
+        tr("老人留言已标为已读，并同步到其他端。")
+      );
+    } catch {
+      setNotificationNotice(
+        tr("已读状态暂时没有同步，请稍后重试。")
+      );
+    }
+  }
+
   if (role !== "family") {
     return (
       <div className="page">
@@ -237,33 +382,225 @@ export function FamilyPage() {
             ) : null}
           </span>
           <button
-            className="icon-btn"
+            className="icon-btn family-notification-button"
             type="button"
             aria-label={
-              preferences.remindersEnabled
-                ? tr("关闭提醒")
-                : tr("开启提醒")
+              unreadCount
+                ? tr("提醒消息，{count} 条未读", {
+                    count: unreadCount
+                  })
+                : tr("提醒消息")
             }
             title={
-              preferences.remindersEnabled
-                ? tr("关闭提醒")
-                : tr("开启提醒")
+              unreadCount
+                ? tr("提醒消息，{count} 条未读", {
+                    count: unreadCount
+                  })
+                : tr("提醒消息")
             }
-            onClick={() =>
-              updatePreferences({
-                remindersEnabled: !preferences.remindersEnabled
-              })
-            }
+            onClick={() => setNotificationOpen(true)}
           >
-            {preferences.remindersEnabled ? (
-              <BellRing size={22} aria-hidden="true" />
-            ) : (
-              <BellOff size={22} aria-hidden="true" />
-            )}
+            <BellRing size={22} aria-hidden="true" />
+            {unreadCount ? (
+              <span className="family-notification-badge">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            ) : null}
           </button>
           <span className="family-code">{familyCode}</span>
         </div>
       </header>
+
+      {newNotificationNotice ? (
+        <div
+          className="family-notification-toast"
+          role="status"
+          aria-live="polite"
+        >
+          <BellRing size={19} aria-hidden="true" />
+          <span>{newNotificationNotice}</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setNewNotificationNotice("");
+              setNotificationOpen(true);
+            }}
+          >
+            {tr("查看")}
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {notificationOpen ? (
+        <div
+          className="family-notification-backdrop"
+          role="presentation"
+          onMouseDown={() => setNotificationOpen(false)}
+        >
+          <aside
+            className="family-notification-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="family-notification-title"
+            onMouseDown={(event) =>
+              event.stopPropagation()
+            }
+          >
+            <header className="family-notification-head">
+              <div>
+                <p className="eyebrow">
+                  {tr("提醒中心")}
+                </p>
+                <h2 id="family-notification-title">
+                  {tr("提醒与未读消息")}
+                </h2>
+                <p>
+                  {unreadCount
+                    ? tr("共 {count} 条未读或待处理", {
+                        count: unreadCount
+                      })
+                    : tr("暂无未读提醒")}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr("关闭提醒中心")}
+                onClick={() =>
+                  setNotificationOpen(false)
+                }
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            {notificationNotice ? (
+              <div className="notice" role="status">
+                <CheckCircle2
+                  size={18}
+                  aria-hidden="true"
+                />
+                {notificationNotice}
+              </div>
+            ) : null}
+            <div className="family-notification-sections">
+              {openAlerts.length ? (
+                <section>
+                  <h3>
+                    <AlertTriangle
+                      size={18}
+                      aria-hidden="true"
+                    />
+                    {tr("待处理提醒")}
+                    <span>{openAlerts.length}</span>
+                  </h3>
+                  {openAlerts.slice(0, 6).map((alert) => {
+                    const copy =
+                      localizeFamilyAlertForScenario(
+                        alert
+                      );
+                    return (
+                      <article
+                        className="family-notification-item alert"
+                        key={alert.id}
+                      >
+                        <div>
+                          <strong>{copy.title}</strong>
+                          <p>{copy.message}</p>
+                          <time dateTime={alert.createdAt}>
+                            {new Date(
+                              alert.createdAt
+                            ).toLocaleString(
+                              getAppLocale(),
+                              {
+                                timeZone:
+                                  profile.timeZone
+                              }
+                            )}
+                          </time>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            setNotificationOpen(false);
+                            navigate("/safety");
+                          }}
+                        >
+                          {tr("去处理")}
+                        </button>
+                      </article>
+                    );
+                  })}
+                </section>
+              ) : null}
+              {unreadReplies.length ? (
+                <section>
+                  <h3>
+                    <MessageCircleHeart
+                      size={18}
+                      aria-hidden="true"
+                    />
+                    {tr("未读消息")}
+                    <span>{unreadReplies.length}</span>
+                  </h3>
+                  {unreadReplies.slice(0, 6).map((reply) => (
+                    <article
+                      className="family-notification-item message"
+                      key={reply.id}
+                    >
+                      <div>
+                        <strong>
+                          {displayPersonName(
+                            reply.sentBy,
+                            tr("老人")
+                          )}{" "}
+                          ·{" "}
+                          {familyReplyKindLabel(
+                            reply.kind
+                          )}
+                        </strong>
+                        <p>{reply.message}</p>
+                        <time dateTime={reply.createdAt}>
+                          {new Date(
+                            reply.createdAt
+                          ).toLocaleString(
+                            getAppLocale(),
+                            {
+                              timeZone:
+                                profile.timeZone
+                            }
+                          )}
+                        </time>
+                      </div>
+                    </article>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn family-mark-read-button"
+                    onClick={() =>
+                      void markUnreadRepliesRead()
+                    }
+                  >
+                    <Check size={17} aria-hidden="true" />
+                    {tr("留言全部标为已读")}
+                  </button>
+                </section>
+              ) : null}
+              {!unreadCount ? (
+                <div className="family-notification-empty">
+                  <CheckCircle2
+                    size={24}
+                    aria-hidden="true"
+                  />
+                  {tr("目前没有需要查看的提醒")}
+                </div>
+              ) : null}
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       <FamilyEldersOverview />
 
@@ -651,22 +988,6 @@ export function FamilyPage() {
               <FileHeart size={18} aria-hidden="true" />
               {tr("打印复诊摘要")}
             </button>
-          </section>
-          <section className="card card-pad">
-            <div className="section-heading">
-              <div>
-                <h2 style={{ fontSize: 19 }}>{tr("紧急联系")}</h2>
-                <p>求助链路不依赖智能回答。</p>
-              </div>
-              <HeartPulse size={22} color="var(--red)" aria-hidden="true" />
-            </div>
-            {contacts.slice(0, 2).map((contact) => (
-              <a className="btn" href={`tel:${contact.phone}`} key={contact.id} style={{ width: "100%", marginTop: 8 }}>
-                <PhoneCall size={18} aria-hidden="true" />
-                {displayPersonName(contact.name)} ·{" "}
-                {tr(contact.relation)}
-              </a>
-            ))}
           </section>
           <section className="card card-pad">
             <div className="notice">

@@ -16,6 +16,35 @@ export function trackableRiskChecks(riskChecks: RiskCheck[]): RiskCheck[] {
   return riskChecks.filter(isTrackableRiskCheck);
 }
 
+function riskSummarySignature(riskCheck: RiskCheck): string {
+  const normalize = (value: string) =>
+    value.trim().replace(/\s+/g, " ");
+  return [
+    riskCheck.level,
+    normalize(riskCheck.title),
+    normalize(riskCheck.summary),
+    normalize(riskCheck.nextStep)
+  ].join("|");
+}
+
+export function uniqueRiskChecksForSummary(
+  riskChecks: RiskCheck[]
+): RiskCheck[] {
+  const seen = new Set<string>();
+  return [...riskChecks]
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt).getTime() -
+        new Date(left.createdAt).getTime()
+    )
+    .filter((riskCheck) => {
+      const signature = riskSummarySignature(riskCheck);
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      return true;
+    });
+}
+
 export function collectTrackableRiskChecks(
   riskChecks: RiskCheck[],
   conversations: Conversation[] = []

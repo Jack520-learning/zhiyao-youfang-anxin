@@ -1916,6 +1916,33 @@ async function main() {
   record("聊天模式可开启、真实回答并退出", true);
 
   await navigate("/profile");
+  await waitFor(
+    "document.querySelector('.voice-clone-recorder.is-simple') !== null",
+    5000
+  );
+  const elderCustomVoiceEntry = await client.evaluate(`(() => {
+    const recorder = document.querySelector(
+      ".voice-clone-recorder.is-simple"
+    );
+    return {
+      sample:
+        recorder?.querySelector("blockquote")?.textContent?.trim() ||
+        "",
+      renameButtons:
+        recorder?.querySelectorAll(".custom-voice-edit").length || 0,
+      deleteButtons:
+        recorder?.querySelectorAll(".custom-voice-delete").length || 0
+    };
+  })()`);
+  assert(
+    elderCustomVoiceEntry.sample.includes("小智用药助手") &&
+      elderCustomVoiceEntry.renameButtons === 0 &&
+      elderCustomVoiceEntry.deleteButtons === 0,
+    `老人端专属音色应使用简化入口和用药助手试读句：${JSON.stringify(
+      elderCustomVoiceEntry
+    )}`
+  );
+  record("老人端显示简化的专属音色录制入口", true);
   await openDetails("健康资料");
   await clickText("编辑健康资料");
   await waitFor(
@@ -1954,16 +1981,16 @@ async function main() {
   );
   await navigate("/medications");
   await waitFor(
-    "document.body.innerText.includes('肾功能异常：当前用药需要重新核对') && document.querySelector('.medication-risk-stack') !== null && document.querySelector('.medication-risk-history-panel') === null",
+    "document.querySelector('.medication-risk-stack') !== null && document.querySelector('.proactive-risk-panel') === null && !document.body.innerText.includes('系统提前发现的风险')",
     8000
   );
   await navigate("/safety");
   await waitFor(
-    "location.pathname === '/medications'",
+    "location.pathname === '/medications' && document.querySelector('.proactive-risk-panel') === null",
     5000
   );
   record("老人端不会进入技术性安全核查记录页", true);
-  record("健康资料变更后仅更新用药分析与风险内容，不显示刷新提示", true);
+  record("健康资料变更后更新后续用药分析，老人端不显示主动风险面板且不出现刷新提示", true);
   await navigate("/chat?group=assistant");
 
   await client.send("Emulation.setDeviceMetricsOverride", {
@@ -2063,6 +2090,18 @@ async function main() {
     )}) || document.body.innerText.includes('苯磺酸氨氯地平片')`,
     15000
   );
+  const familyOverviewEmergencyCard = await client.evaluate(`(() => {
+    return [...document.querySelectorAll("section.card")].some(
+      (section) =>
+        section.querySelector("h2")?.textContent?.trim() ===
+        "紧急联系"
+    );
+  })()`);
+  assert(
+    !familyOverviewEmergencyCard,
+    "家属概览不应显示不适合老人的“紧急联系”快捷联系卡片"
+  );
+  record("家属概览已移除不合适的紧急联系卡片", true);
   record("家属端注册后自动读取并展示老人真实摘要", true);
 
   await navigate("/profile");
@@ -2070,6 +2109,25 @@ async function main() {
     "document.body.innerText.includes('紧急联系人')",
     8000
   );
+  const familyVoiceSample = await client.evaluate(`(() => {
+    const recorder = document.querySelector(
+      ".voice-clone-recorder:not(.is-simple)"
+    );
+    return {
+      exists: recorder !== null,
+      sample:
+        recorder?.querySelector("blockquote")?.textContent?.trim() ||
+        ""
+    };
+  })()`);
+  assert(
+    familyVoiceSample.exists &&
+      familyVoiceSample.sample.includes("小智用药助手"),
+    `家属端专属音色应继续提供完整管理并使用对应用药助手试读句：${JSON.stringify(
+      familyVoiceSample
+    )}`
+  );
+  record("家属端专属音色完整管理与试读文案已更新", true);
   await clickText("编辑紧急联系人");
   await clickText("添加联系人");
   await fillSelector(
@@ -2106,6 +2164,31 @@ async function main() {
   assert(
     duplicateContactRemoved,
     "数据管理区域不应重复显示紧急联系人卡片"
+  );
+  const dataManagementLayout = await client.evaluate(`(() => {
+    const management = [...document.querySelectorAll("section.card")].find(
+      (section) =>
+        section.querySelector("h2")?.textContent?.trim() ===
+        "数据管理"
+    );
+    const actions = management?.querySelector(
+      ".profile-data-actions"
+    );
+    if (!management || !actions) return null;
+    const cardRect = management.getBoundingClientRect();
+    const actionsRect = actions.getBoundingClientRect();
+    return {
+      leftOffset: actionsRect.left - cardRect.left,
+      widthRatio: actionsRect.width / cardRect.width
+    };
+  })()`);
+  assert(
+    dataManagementLayout &&
+      dataManagementLayout.leftOffset < 90 &&
+      dataManagementLayout.widthRatio > 0.7,
+    `数据管理操作区应靠左铺开，避免大量右侧空白：${JSON.stringify(
+      dataManagementLayout
+    )}`
   );
   record("家属端联系人只在紧急联系人区域显示", true);
 
@@ -2470,6 +2553,59 @@ async function main() {
       familyMessageText.includes("开药或取药请求"),
     "家属端应收到回电与开药请求"
   );
+  const notificationEntryState =
+    await client.evaluate(`(() => {
+      const button = document.querySelector(
+        ".family-notification-button"
+      );
+      const sideBadge = document.querySelector(
+        '.side-nav a[href="/family"] .nav-unread-badge'
+      );
+      return {
+        exists: button !== null,
+        label: button?.getAttribute("aria-label") || "",
+        badge:
+          button?.querySelector(
+            ".family-notification-badge"
+          )?.textContent?.trim() || "",
+        sideBadge:
+          sideBadge?.textContent?.trim() || ""
+      };
+    })()`);
+  assert(
+    notificationEntryState.exists &&
+      notificationEntryState.label.includes(
+        "未读"
+      ) &&
+      Number(notificationEntryState.badge) > 0 &&
+      Number(notificationEntryState.sideBadge) > 0,
+    `家属端提醒按钮应显示真实未读数量：${JSON.stringify(
+      notificationEntryState
+    )}`
+  );
+  await clickSelector(
+    ".family-notification-button"
+  );
+  await waitFor(
+    "document.querySelector('.family-notification-panel') !== null",
+    5000
+  );
+  const notificationPanelText =
+    await client.evaluate(
+      "document.querySelector('.family-notification-panel')?.innerText || ''"
+    );
+  assert(
+    notificationPanelText.includes("未读消息") &&
+      notificationPanelText.includes("我下午去复诊"),
+    `提醒中心应显示真实未读留言：${notificationPanelText}`
+  );
+  await clickSelector(
+    "button[aria-label='关闭提醒中心']"
+  );
+  record(
+    "家属端提醒按钮、未读数与真实消息中心已实现",
+    true
+  );
   await fillSelector(
     ".family-message-composer textarea",
     "收到，我下午就回去"
@@ -2483,6 +2619,43 @@ async function main() {
   await waitFor(
     "document.body.innerText.includes('已把老人留言标记为已读') || document.body.innerText.includes('已读')",
     10000
+  );
+  await clickSelector(
+    ".family-notification-button"
+  );
+  await waitFor(
+    "document.querySelector('.family-notification-panel') !== null",
+    5000
+  );
+  const postReadNotificationState =
+    await client.evaluate(`(() => {
+    const panel = document.querySelector(
+      ".family-notification-panel"
+    );
+    return {
+      text: panel?.innerText || "",
+      unreadMessageItems:
+        panel?.querySelectorAll(
+          ".family-notification-item.message"
+        ).length || 0,
+      sectionLabels: [
+        ...(panel?.querySelectorAll("h3") || [])
+      ].map((heading) =>
+        heading.textContent?.replace(/\\d+/g, "").trim() || ""
+      )
+    };
+  })()`);
+  assert(
+    postReadNotificationState.unreadMessageItems === 0 &&
+      !postReadNotificationState.sectionLabels.includes(
+        "未读消息"
+      ),
+    `标记已读后提醒中心不应继续显示未读留言：${JSON.stringify(
+      postReadNotificationState
+    )}`
+  );
+  await clickSelector(
+    "button[aria-label='关闭提醒中心']"
   );
   record("家属端可接收、回复老人消息并同步已读状态", true);
 
@@ -3232,6 +3405,16 @@ async function main() {
           event.params?.entry?.text?.includes(
             "Blocked call to navigator.vibrate"
           )
+        ) &&
+        !(
+          [
+            "/api/admin/overview",
+            "/api/admin/operations",
+            "/api/admin/feedback"
+          ].some((path) =>
+            event.params?.entry?.url?.includes(path)
+          ) &&
+          event.params?.entry?.text?.includes("403")
         ))
   );
   browserErrors.push(...fatal);

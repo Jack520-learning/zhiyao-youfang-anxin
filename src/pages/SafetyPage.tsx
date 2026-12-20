@@ -1,11 +1,14 @@
 import { ArrowLeft, Clock3, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { useAppStore } from "../store/useAppStore";
-import { trackableRiskChecks } from "../lib/riskTracking";
+import {
+  trackableRiskChecks,
+  uniqueRiskChecksForSummary
+} from "../lib/riskTracking";
 import { getAppLocale, tr } from "../lib/i18n";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
 import { chatPathForGroup } from "../lib/conversationGroups";
@@ -16,7 +19,14 @@ export function SafetyPage() {
   const medications = useAppStore((state) => state.medications);
   const role = useAppStore((state) => state.role);
   const consent = useAppStore((state) => state.consent);
-  const trackedRisks = trackableRiskChecks(riskChecks);
+
+  if (role !== "family") {
+    return <Navigate to="/medications" replace />;
+  }
+
+  const trackedRisks = uniqueRiskChecksForSummary(
+    trackableRiskChecks(riskChecks)
+  );
   const risks =
     role === "family" && !consent.shareHighRisk
       ? trackedRisks.filter((riskCheck) => riskCheck.level !== "high")

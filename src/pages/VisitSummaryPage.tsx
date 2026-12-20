@@ -24,7 +24,10 @@ import {
   localizeMedicationValue,
   useLocalizedDrugNames
 } from "../lib/nameLocalization";
-import { trackableRiskChecks } from "../lib/riskTracking";
+import {
+  trackableRiskChecks,
+  uniqueRiskChecksForSummary
+} from "../lib/riskTracking";
 import { useAppStore } from "../store/useAppStore";
 
 export function VisitSummaryPage() {
@@ -69,7 +72,9 @@ export function VisitSummaryPage() {
   );
   const recentDiscomfort = discomfortRecords.slice(0, 6);
   const recentChanges = medicationChanges.slice(0, 8);
-  const recentRisks = trackableRiskChecks(riskChecks).slice(0, 5);
+  const recentRisks = uniqueRiskChecksForSummary(
+    trackableRiskChecks(riskChecks)
+  ).slice(0, 5);
   const generatedAt = new Date().toLocaleString(getAppLocale(), {
     timeZone: profile.timeZone
   });

@@ -16,7 +16,6 @@ import { useState } from "react";
 import { AddMedicationPage } from "./AddMedicationPage";
 import { DosageFormSafetyNotice } from "../components/DosageFormSafetyNotice";
 import { MedicationSupplyCard } from "../components/MedicationSupplyCard";
-import { ProactiveRiskPanel } from "../components/ProactiveRiskPanel";
 import { isAsNeededFrequency } from "../lib/dosage";
 import {
   getMedicationSupplyAlerts,
@@ -419,7 +418,6 @@ export function MedicationsPage() {
             onRequestRefill={requestRefill}
             requestedMedicationIds={pendingRefillIds}
           />
-          <ProactiveRiskPanel />
         </div>
       ) : null}
     </div>

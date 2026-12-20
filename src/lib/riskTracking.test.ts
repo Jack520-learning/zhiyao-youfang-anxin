@@ -3,7 +3,8 @@ import type { Conversation, RiskCheck } from "../types";
 import {
   collectTrackableRiskChecks,
   isTrackableRiskCheck,
-  trackableRiskChecks
+  trackableRiskChecks,
+  uniqueRiskChecksForSummary
 } from "./riskTracking";
 
 function risk(
@@ -43,6 +44,28 @@ describe("risk summary tracking", () => {
     expect(isTrackableRiskCheck(risk("medical", ["src-user-profile"]))).toBe(
       true
     );
+  });
+
+  it("removes repeated identical risk summaries and keeps the newest one", () => {
+    const older = {
+      ...risk("older", ["src-drug-catalog"]),
+      createdAt: "2026-11-16T08:00:00.000Z"
+    };
+    const newer = {
+      ...risk("newer", ["src-drug-catalog"]),
+      createdAt: "2026-11-17T08:00:00.000Z"
+    };
+    const different = {
+      ...risk("different", ["src-drug-catalog"]),
+      summary: "不同的摘要"
+    };
+    expect(
+      uniqueRiskChecksForSummary([
+        older,
+        newer,
+        different
+      ]).map((item) => item.id)
+    ).toEqual(["newer", "different"]);
   });
 
   it("restores risk records omitted from the snapshot summary", () => {
