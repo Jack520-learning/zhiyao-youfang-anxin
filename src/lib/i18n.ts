@@ -1168,17 +1168,17 @@ const translations: Record<string, TranslationEntry> = {
     en: "Off. Select to turn on voice wake.",
     ko: "꺼짐. 선택하면 음성 깨우기를 켭니다."
   },
-  "小智用药助手已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。": {
-    en: "Xiaozhi Medication Assistant is on. Say “Xiaozhi Xiaozhi” to wake it, or select it to turn off.",
-    ko: "샤오즈 복약 도우미가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우거나 선택해 끄세요."
+  "语音唤醒小智已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。": {
+    en: "Voice wake for Xiaozhi is on. Say “Xiaozhi Xiaozhi” to wake it, or select it to turn off.",
+    ko: "샤오즈 음성 깨우기가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우거나 선택해 끄세요."
   },
-  "小智用药助手已关闭": {
-    en: "Xiaozhi Medication Assistant is off.",
-    ko: "샤오즈 복약 도우미가 꺼졌습니다."
+  "语音唤醒小智已关闭。": {
+    en: "Voice wake for Xiaozhi is off.",
+    ko: "샤오즈 음성 깨우기가 꺼졌습니다."
   },
-  "小智用药助手已开启，说“小智小智”即可唤醒": {
-    en: "Xiaozhi Medication Assistant is on. Say “Xiaozhi Xiaozhi” to wake it.",
-    ko: "샤오즈 복약 도우미가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
+  "语音唤醒小智已开启，说“小智小智”即可唤醒。": {
+    en: "Voice wake for Xiaozhi is on. Say “Xiaozhi Xiaozhi” to wake it.",
+    ko: "샤오즈 음성 깨우기가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
   },
   "服药提醒": {
     en: "Dose reminders",

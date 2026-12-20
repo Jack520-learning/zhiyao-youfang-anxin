@@ -200,7 +200,7 @@ describe("AuthGate voice assistant", () => {
       vi.mocked(speakText).mock.calls.some(
         ([text]) =>
           String(text).includes(
-            "小智用药助手已开启"
+            "语音唤醒小智已开启"
           )
       )
     ).toBe(true);
@@ -226,7 +226,7 @@ describe("AuthGate voice assistant", () => {
     ).toBe("0");
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[0]
-    ).toContain("小智用药助手已关闭");
+    ).toContain("语音唤醒小智已关闭。");
     await act(async () => {
       document
         .querySelector<HTMLButtonElement>(
@@ -241,7 +241,7 @@ describe("AuthGate voice assistant", () => {
     ).toBe("1");
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[0]
-    ).toContain("小智用药助手已开启");
+    ).toContain("语音唤醒小智已开启");
 
     await clickButtonByText("我是家属");
     expect(

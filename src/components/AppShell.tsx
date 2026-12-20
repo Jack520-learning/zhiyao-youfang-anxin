@@ -179,7 +179,7 @@ export function AppShell() {
     }
     void speakText(
       tr(
-        "小智用药助手已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
+        "语音唤醒小智已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
       ),
       true,
       state.preferences.voiceMode,
@@ -402,8 +402,8 @@ export function AppShell() {
       void speakText(
         tr(
           next
-            ? "小智用药助手已开启，说“小智小智”即可唤醒"
-            : "小智用药助手已关闭"
+            ? "语音唤醒小智已开启，说“小智小智”即可唤醒。"
+            : "语音唤醒小智已关闭。"
         ),
         true,
         state.preferences.voiceMode,
