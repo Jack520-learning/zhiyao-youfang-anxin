@@ -725,11 +725,16 @@ async function main() {
           wake?.getAttribute("aria-pressed") || "",
         wakeText: wake?.innerText || "",
         wakeWidth:
-          wake?.getBoundingClientRect().width || 0
+          wake?.getBoundingClientRect().width || 0,
+        featureTags:
+          document.querySelectorAll(
+            ".auth-choice-tags > span"
+          ).length
       };
     })()`);
   assert(
     loginFeatureState.trustItems === 3 &&
+      loginFeatureState.featureTags >= 9 &&
       loginFeatureState.wakeText.includes(
         "小智用药助手"
       ) &&

@@ -1175,6 +1175,34 @@ const translations: Record<string, TranslationEntry> = {
   "小智用药助手已开启，说“小智小智”即可唤醒": {
     en: "Xiaozhi Medication Assistant is on. Say “Xiaozhi Xiaozhi” to wake it.",
     ko: "샤오즈 복약 도우미가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
+  },
+  "服药提醒": {
+    en: "Dose reminders",
+    ko: "복약 알림"
+  },
+  "风险核对": {
+    en: "Risk checks",
+    ko: "위험 확인"
+  },
+  "健康摘要": {
+    en: "Health summary",
+    ko: "건강 요약"
+  },
+  "异常提醒": {
+    en: "Alert notifications",
+    ko: "이상 알림"
+  },
+  "协同照护": {
+    en: "Coordinated care",
+    ko: "협력 돌봄"
+  },
+  "账号管理": {
+    en: "Account management",
+    ko: "계정 관리"
+  },
+  "全站统计": {
+    en: "Site-wide analytics",
+    ko: "전체 사이트 통계"
   }
 };
 

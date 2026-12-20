@@ -1773,10 +1773,20 @@ export function AuthGate() {
                   chooseManualIdentity("elder")
                 }
               >
-                <UserRound size={24} aria-hidden="true" />
-                <span>
+                <span
+                  className="auth-choice-icon"
+                  aria-hidden="true"
+                >
+                  <UserRound size={22} />
+                </span>
+                <span className="auth-choice-content">
                   <strong>{tr("我是老人")}</strong>
                   <small>{tr("查药、用药与服药记录")}</small>
+                  <span className="auth-choice-tags">
+                    <span>{tr("拍照识药")}</span>
+                    <span>{tr("服药提醒")}</span>
+                    <span>{tr("风险核对")}</span>
+                  </span>
                 </span>
               </button>
               <button
@@ -1785,19 +1795,39 @@ export function AuthGate() {
                   chooseManualIdentity("family")
                 }
               >
-                <UsersRound size={24} aria-hidden="true" />
-                <span>
+                <span
+                  className="auth-choice-icon"
+                  aria-hidden="true"
+                >
+                  <UsersRound size={22} />
+                </span>
+                <span className="auth-choice-content">
                   <strong>{tr("我是家属")}</strong>
                   <small>{tr("家庭协同与风险提醒")}</small>
+                  <span className="auth-choice-tags">
+                    <span>{tr("健康摘要")}</span>
+                    <span>{tr("异常提醒")}</span>
+                    <span>{tr("协同照护")}</span>
+                  </span>
                 </span>
               </button>
             </div>
             <div className="auth-admin-entry">
-              <span>
-                <Settings2 size={21} aria-hidden="true" />
-                <span>
+              <span className="auth-admin-info">
+                <span
+                  className="auth-choice-icon"
+                  aria-hidden="true"
+                >
+                  <Settings2 size={21} />
+                </span>
+                <span className="auth-admin-copy">
                   <strong>{tr("后台管理独立入口")}</strong>
                   <small>{tr("账号治理与运行分析")}</small>
+                  <span className="auth-choice-tags">
+                    <span>{tr("账号管理")}</span>
+                    <span>{tr("质量评估")}</span>
+                    <span>{tr("全站统计")}</span>
+                  </span>
                 </span>
               </span>
               <button
