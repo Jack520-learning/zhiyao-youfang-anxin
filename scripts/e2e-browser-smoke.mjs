@@ -1126,6 +1126,10 @@ async function main() {
     "document.body.dataset.fontSize === 'standard'",
     3000
   );
+  const standardPageTitleFontSize =
+    await client.evaluate(
+      "getComputedStyle(document.querySelector('.profile-page .page-title')).fontSize"
+    );
   await navigate("/today");
   await waitFor(
     "document.querySelector('.home-page > .page-header .page-title') !== null",
@@ -1146,15 +1150,18 @@ async function main() {
       );
       return {
         lines: tops.size,
+        fontSize: getComputedStyle(title).fontSize,
         whiteSpace: getComputedStyle(title).whiteSpace
       };
     })()`);
   assert(
     standardHomeTitleLayout?.lines === 1 &&
-      standardHomeTitleLayout.whiteSpace === "nowrap",
-    `标准字号下今日页标题应保持一行：${JSON.stringify(
+      standardHomeTitleLayout.whiteSpace === "nowrap" &&
+      standardHomeTitleLayout.fontSize ===
+        standardPageTitleFontSize,
+    `标准字号下今日页标题应与全站字号统一并保持一行：${JSON.stringify(
       standardHomeTitleLayout
-    )}`
+    )}，其他页面标题字号为 ${standardPageTitleFontSize}`
   );
   await navigate("/profile");
   await waitFor(
