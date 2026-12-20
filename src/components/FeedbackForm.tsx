@@ -12,6 +12,7 @@ import {
 } from "../lib/accountApi";
 import { tr } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
+import { toChineseErrorMessage } from "../lib/userMessage";
 
 const categories: Array<{
   value: FeedbackCategory;
@@ -55,9 +56,10 @@ export function FeedbackForm() {
       setSent(true);
     } catch (submitError) {
       setError(
-        submitError instanceof Error
-          ? submitError.message
-          : tr("反馈提交失败，请稍后重试。")
+        toChineseErrorMessage(
+          submitError,
+          "反馈提交失败，请稍后重试。"
+        )
       );
     } finally {
       setBusy(false);

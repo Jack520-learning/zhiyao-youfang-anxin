@@ -1943,6 +1943,32 @@ async function main() {
     )}`
   );
   record("老人端显示简化的专属音色录制入口", true);
+  const voiceFailureResponse =
+    await client.evaluate(`(async () => {
+      const response = await fetch("/api/voice-clone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audioDataUrl: "invalid-audio" })
+      });
+      const payload = await response.json();
+      return {
+        status: response.status,
+        error: payload.error || ""
+      };
+    })()`);
+  assert(
+    voiceFailureResponse.status === 400 &&
+      voiceFailureResponse.error.includes(
+        "请提供 10 到 20 秒"
+      ) &&
+      !/[{}"]|request_id|InternalError|http code/i.test(
+        voiceFailureResponse.error
+      ),
+    `音色创建失败提示不应包含原始 JSON 或技术字段：${JSON.stringify(
+      voiceFailureResponse
+    )}`
+  );
+  record("音色创建失败提示为干净中文且不暴露技术报文", true);
   await openDetails("健康资料");
   await clickText("编辑健康资料");
   await waitFor(
@@ -3415,6 +3441,14 @@ async function main() {
             event.params?.entry?.url?.includes(path)
           ) &&
           event.params?.entry?.text?.includes("403")
+        ) &&
+        !(
+          event.params?.entry?.url?.includes(
+            "/api/voice-clone"
+          ) &&
+          event.params?.entry?.text?.includes(
+            "400"
+          )
         ))
   );
   browserErrors.push(...fatal);

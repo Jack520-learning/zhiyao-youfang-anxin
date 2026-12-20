@@ -291,7 +291,10 @@ export function AuthGate() {
               familyCode: familyCodeInput
             });
       if (!result.ok) {
-        const message = tr(result.error || "操作没有完成，请重试");
+        const message = toChineseErrorMessage(
+          result.error,
+          "操作没有完成，请重试"
+        );
         setError(message);
         return { ok: false, error: message };
       }
@@ -650,10 +653,10 @@ export function AuthGate() {
         await waitForAssistantSpeechToFinish();
       }
       announceLoginAssistant(
-        prepared.error ||
-          tr(
-            "后台没有找到对应账号。请核对姓名或称呼，也可以使用“忘记密码”重置密码。"
-          )
+        toChineseErrorMessage(
+          prepared.error,
+          "后台没有找到对应账号。请核对姓名或称呼，也可以使用“忘记密码”重置密码。"
+        )
       );
       return;
     }
@@ -699,10 +702,10 @@ export function AuthGate() {
       setAssistantAutoLoginPreview(null);
       setAssistantCredentialMode("login");
       announceLoginAssistant(
-        completed.error ||
-          tr(
-            "自动登录没有完成，请重新确认特殊信息。"
-          )
+        toChineseErrorMessage(
+          completed.error,
+          "自动登录没有完成，请重新确认特殊信息。"
+        )
       );
       return;
     }
@@ -1033,8 +1036,10 @@ export function AuthGate() {
       setAssistantBusy(false);
       if (!result.ok) {
         announceLoginAssistant(
-          result.error ||
-            tr("密码重置没有完成，请稍后重试。")
+          toChineseErrorMessage(
+            result.error,
+            "密码重置没有完成，请稍后重试。"
+          )
         );
         return;
       }

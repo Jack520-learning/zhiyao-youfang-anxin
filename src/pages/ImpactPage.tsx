@@ -17,6 +17,7 @@ import {
 } from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
 import { tr } from "../lib/i18n";
+import { toChineseErrorMessage } from "../lib/userMessage";
 
 export function ImpactPage() {
   const navigate = useNavigate();
@@ -55,7 +56,10 @@ export function ImpactPage() {
           return;
         }
         setError(
-          loadError instanceof Error ? loadError.message : "运行数据加载失败"
+          toChineseErrorMessage(
+            loadError,
+            "运行数据加载失败"
+          )
         );
       }
     }

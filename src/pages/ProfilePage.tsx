@@ -687,7 +687,12 @@ export function ProfilePage() {
     );
     if (!deletion.ok) {
       setCancelBusy(false);
-      setCancelError(deletion.error || "账号删除失败，请稍后重试");
+      setCancelError(
+        toChineseErrorMessage(
+          deletion.error,
+          "账号删除失败，请稍后重试"
+        )
+      );
       return;
     }
     setCancelPassword("");

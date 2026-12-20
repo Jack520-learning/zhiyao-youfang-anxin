@@ -30,6 +30,7 @@ import {
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { toChineseErrorMessage } from "../lib/userMessage";
 
 const roleLabels = {
   elder: "老人账号",
@@ -247,7 +248,10 @@ export function AdminPage() {
         return;
       }
       setError(
-        loadError instanceof Error ? loadError.message : "后台数据加载失败"
+        toChineseErrorMessage(
+          loadError,
+          "后台数据加载失败"
+        )
       );
     } finally {
       if (showLoading) setLoading(false);
@@ -305,7 +309,10 @@ export function AdminPage() {
       await loadOverview();
     } catch (toggleError) {
       setError(
-        toggleError instanceof Error ? toggleError.message : "账号状态更新失败"
+        toChineseErrorMessage(
+          toggleError,
+          "账号状态更新失败"
+        )
       );
     } finally {
       setUpdatingId("");
@@ -338,9 +345,10 @@ export function AdminPage() {
       await loadOverview();
     } catch (saveError) {
       setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "反馈状态保存失败"
+        toChineseErrorMessage(
+          saveError,
+          "反馈状态保存失败"
+        )
       );
     } finally {
       setFeedbackBusyId("");

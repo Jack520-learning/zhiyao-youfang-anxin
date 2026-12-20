@@ -119,7 +119,7 @@ export async function syncCloudSnapshot(
     }
   }
   if (!response.ok) {
-    throw new Error(`同步失败：${response.status}`);
+    throw new Error("同步没有完成，请稍后重试。");
   }
   const payload = (await response.json()) as { revision: number };
   return payload.revision;
@@ -144,7 +144,7 @@ export async function syncFamilySharedPreferences(
     }
   );
   if (!response.ok) {
-    throw new Error(`偏好同步失败：${response.status}`);
+    throw new Error("设置同步没有完成，请稍后重试。");
   }
   return (await response.json()) as {
     applied: boolean;
@@ -174,7 +174,9 @@ export async function fetchFamilySnapshotState(
       : undefined
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`读取失败：${response.status}`);
+  if (!response.ok) {
+    throw new Error("读取数据没有完成，请稍后重试。");
+  }
   return {
     snapshot: (await response.json()) as CloudSnapshot,
     revision: Number(response.headers.get("X-Cloud-Revision")) || 0
@@ -187,7 +189,7 @@ export async function deleteCloudFamily(familyCode: string): Promise<void> {
     { method: "DELETE" }
   );
   if (!response.ok && response.status !== 404) {
-    throw new Error(`云端删除失败：${response.status}`);
+    throw new Error("云端数据删除没有完成，请稍后重试。");
   }
 }
 
@@ -203,7 +205,9 @@ export async function updateFamilyEmergencyContacts(
       body: JSON.stringify({ contacts })
     }
   );
-  if (!response.ok) throw new Error(`联系人同步失败：${response.status}`);
+  if (!response.ok) {
+    throw new Error("联系人同步没有完成，请稍后重试。");
+  }
 }
 
 export async function sendFamilyMessageToElder(input: {
@@ -239,7 +243,7 @@ export async function sendFamilyMessageToElder(input: {
     }
   );
   if (!response.ok) {
-    throw new Error(`消息发送失败：${response.status}`);
+    throw new Error("消息发送没有完成，请稍后重试。");
   }
   const payload = (await response.json()) as {
     reply?: FamilyReply;
@@ -282,7 +286,7 @@ export async function sendElderMessageToFamily(input: {
     }
   );
   if (!response.ok) {
-    throw new Error(`消息发送失败：${response.status}`);
+    throw new Error("消息发送没有完成，请稍后重试。");
   }
   const payload = (await response.json()) as {
     reply?: FamilyReply;
@@ -310,7 +314,7 @@ export async function markFamilyMessagesReadRemote(
     }
   );
   if (!response.ok) {
-    throw new Error(`已读状态同步失败：${response.status}`);
+    throw new Error("已读状态同步没有完成，请稍后重试。");
   }
   const payload = (await response.json()) as {
     familyReplies?: FamilyReply[];
@@ -348,7 +352,9 @@ export async function updateFamilyAlertStatus(input: {
       })
     }
   );
-  if (!response.ok) throw new Error(`记录状态同步失败：${response.status}`);
+  if (!response.ok) {
+    throw new Error("记录状态同步没有完成，请稍后重试。");
+  }
   return (await response.json()) as {
     alert: FamilyAlert;
     reply?: FamilyReply;
@@ -375,7 +381,9 @@ export async function updateFamilyRiskReview(input: {
       })
     }
   );
-  if (!response.ok) throw new Error(`核对状态同步失败：${response.status}`);
+  if (!response.ok) {
+    throw new Error("核对状态同步没有完成，请稍后重试。");
+  }
   const payload = (await response.json()) as {
     familyReview: { reviewedAt: string; reviewedBy: string };
   };

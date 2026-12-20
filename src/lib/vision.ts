@@ -89,7 +89,7 @@ export async function requestVisionIdentification(
     if (!response.ok) {
       throw new Error(
         ("error" in payload && payload.error) ||
-          `智能识图服务返回 ${response.status}`
+          "智能识图服务暂时不可用，请稍后重试。"
       );
     }
     return payload as VisionIdentification;

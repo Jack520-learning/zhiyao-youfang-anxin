@@ -2762,8 +2762,19 @@ async function createCustomVoice(audioDataUrl) {
   );
   if (!response.ok) {
     const payload = await response.text();
+    console.error(
+      `[voice-clone] provider rejected creation: status=${response.status} body=${payload.slice(0, 500)}`
+    );
+    if (response.status === 400 || response.status === 422) {
+      throw new Error(
+        "没有听清这段录音，请在安静环境中靠近麦克风后重新录制。"
+      );
+    }
+    if (response.status === 429) {
+      throw new Error("专属音色服务当前较忙，请稍后重试。");
+    }
     throw new Error(
-      `专属音色创建失败（${response.status}）：${payload.slice(0, 200)}`
+      "专属音色服务暂时不可用，请稍后重新录制。"
     );
   }
   const payload = await response.json();
@@ -2791,7 +2802,12 @@ async function createCustomVoice(audioDataUrl) {
     status = queryPayload.output?.status || status;
   }
   if (status !== "OK") {
-    throw new Error(`专属音色仍在部署或创建失败：${status}`);
+    console.error(
+      `[voice-clone] voice did not become ready: status=${status}`
+    );
+    throw new Error(
+      "专属音色暂时没有准备好，请稍后重新录制。"
+    );
   }
   return { voiceId, status, model: CUSTOM_TTS_MODEL };
 }
@@ -2822,8 +2838,11 @@ async function deleteCustomVoice(voiceId) {
         voiceId
       };
     }
+    console.error(
+      `[voice-clone] provider rejected deletion: status=${response.status} body=${payload.slice(0, 500)}`
+    );
     throw new Error(
-      `专属音色删除失败（${response.status}）：${payload.slice(0, 180)}`
+      "专属音色删除服务暂时不可用，请稍后重试。"
     );
   }
   return response.json();
@@ -6837,9 +6856,22 @@ const server = createServer(async (request, response) => {
         const result = await createCustomVoice(audioDataUrl);
         return json(response, 200, result);
       } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "";
+        const publicMessage =
+          /^(没有听清这段录音|专属音色服务当前较忙|专属音色服务暂时不可用|专属音色暂时没有准备好)/.test(
+            message
+          )
+            ? message
+            : "专属音色服务暂时不可用，请稍后重新录制。";
+        if (publicMessage !== message) {
+          console.error(
+            "[voice-clone] unexpected creation error",
+            error
+          );
+        }
         return json(response, 502, {
-          error:
-            error instanceof Error ? error.message : "专属音色创建失败"
+          error: publicMessage
         });
       }
     }
@@ -6861,9 +6893,20 @@ const server = createServer(async (request, response) => {
         await deleteCustomVoice(voiceId);
         return json(response, 200, { ok: true });
       } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "";
+        const publicMessage =
+          /^专属音色删除服务暂时不可用/.test(message)
+            ? message
+            : "专属音色删除服务暂时不可用，请稍后重试。";
+        if (publicMessage !== message) {
+          console.error(
+            "[voice-clone] unexpected deletion error",
+            error
+          );
+        }
         return json(response, 502, {
-          error:
-            error instanceof Error ? error.message : "专属音色删除失败"
+          error: publicMessage
         });
       }
     }
@@ -6948,7 +6991,9 @@ const server = createServer(async (request, response) => {
       if (!response.writableEnded && !response.destroyed) response.end();
       return;
     }
-    return json(response, 500, { error: error?.message || "服务异常" });
+    return json(response, 500, {
+      error: "服务暂时不可用，请稍后重试。"
+    });
   }
 });
 

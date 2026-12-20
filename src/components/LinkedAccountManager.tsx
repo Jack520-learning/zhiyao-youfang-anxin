@@ -18,6 +18,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { UserRole } from "../types";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { toChineseErrorMessage } from "../lib/userMessage";
 
 type AddMode = Extract<UserRole, "elder" | "family">;
 
@@ -135,7 +136,12 @@ export function LinkedAccountManager() {
     });
     setBusy(false);
     if (!result.ok) {
-      setError(tr(result.error || "账号添加失败，请重试"));
+      setError(
+        toChineseErrorMessage(
+          result.error,
+          "账号添加失败，请重试"
+        )
+      );
       return;
     }
     setSuccess(
@@ -196,7 +202,10 @@ export function LinkedAccountManager() {
                         ? tr("已切换到 {name} 的档案", {
                             name: displayElderName(elder)
                           })
-                        : tr(result.error || "切换失败")
+                        : toChineseErrorMessage(
+                            result.error,
+                            "切换失败"
+                          )
                     );
                   }}
                 >

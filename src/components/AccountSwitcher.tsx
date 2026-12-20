@@ -468,7 +468,10 @@ export function AccountSwitcher({
       );
       if (!result.ok) {
         setDeleteError(
-          result.error || "账号删除失败"
+          toChineseErrorMessage(
+            result.error,
+            "账号删除失败"
+          )
         );
         return;
       }

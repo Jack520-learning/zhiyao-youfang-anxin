@@ -1335,6 +1335,94 @@ const translations: Record<string, TranslationEntry> = {
   "当前账号尚未登录，无法同步已读状态。": {
     en: "The current account is not signed in, so read status cannot be synced.",
     ko: "현재 계정이 로그인되지 않아 읽음 상태를 동기화할 수 없습니다."
+  },
+  "专属音色创建失败，请检查网络后重新录制。": {
+    en: "Custom voice creation failed. Check the network and record again.",
+    ko: "전용 음성 생성에 실패했습니다. 네트워크를 확인하고 다시 녹음하세요."
+  },
+  "没有听清这段录音，请在安静环境中靠近麦克风后重新录制。": {
+    en: "We could not hear the recording clearly. Record again near the microphone in a quiet place.",
+    ko: "녹음 내용을 선명하게 듣지 못했습니다. 조용한 곳에서 마이크 가까이 다시 녹음하세요."
+  },
+  "专属音色服务当前较忙，请稍后重试。": {
+    en: "The custom voice service is busy. Try again later.",
+    ko: "전용 음성 서비스가 현재 혼잡합니다. 잠시 후 다시 시도하세요."
+  },
+  "专属音色服务暂时不可用，请稍后重新录制。": {
+    en: "The custom voice service is temporarily unavailable. Record again later.",
+    ko: "전용 음성 서비스를 일시적으로 사용할 수 없습니다. 나중에 다시 녹음하세요."
+  },
+  "专属音色暂时没有准备好，请稍后重新录制。": {
+    en: "The custom voice is not ready yet. Record again later.",
+    ko: "전용 음성이 아직 준비되지 않았습니다. 나중에 다시 녹음하세요."
+  },
+  "专属音色删除服务暂时不可用，请稍后重试。": {
+    en: "The custom voice deletion service is temporarily unavailable. Try again later.",
+    ko: "전용 음성 삭제 서비스를 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
+  },
+  "服务暂时不可用，请稍后重试。": {
+    en: "The service is temporarily unavailable. Try again later.",
+    ko: "서비스를 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
+  },
+  "账号服务暂时不可用，请稍后重试。": {
+    en: "The account service is temporarily unavailable. Try again later.",
+    ko: "계정 서비스를 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
+  },
+  "切换账号没有完成，请稍后重试。": {
+    en: "Account switching did not finish. Try again later.",
+    ko: "계정 전환을 완료하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "账号状态更新失败": {
+    en: "Account status update failed.",
+    ko: "계정 상태를 업데이트하지 못했습니다."
+  },
+  "反馈状态保存失败": {
+    en: "Feedback status could not be saved.",
+    ko: "의견 상태를 저장하지 못했습니다."
+  },
+  "复核结果保存失败": {
+    en: "Review result could not be saved.",
+    ko: "검토 결과를 저장하지 못했습니다."
+  },
+  "同步没有完成，请稍后重试。": {
+    en: "Sync did not finish. Try again later.",
+    ko: "동기화를 완료하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "设置同步没有完成，请稍后重试。": {
+    en: "Settings did not sync. Try again later.",
+    ko: "설정을 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "读取数据没有完成，请稍后重试。": {
+    en: "Data could not be loaded. Try again later.",
+    ko: "데이터를 불러오지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "云端数据删除没有完成，请稍后重试。": {
+    en: "Cloud data deletion did not finish. Try again later.",
+    ko: "클라우드 데이터 삭제를 완료하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "联系人同步没有完成，请稍后重试。": {
+    en: "Contacts did not sync. Try again later.",
+    ko: "연락처를 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "消息发送没有完成，请稍后重试。": {
+    en: "The message was not sent. Try again later.",
+    ko: "메시지를 보내지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "已读状态同步没有完成，请稍后重试。": {
+    en: "Read status did not sync. Try again later.",
+    ko: "읽음 상태를 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "记录状态同步没有完成，请稍后重试。": {
+    en: "Record status did not sync. Try again later.",
+    ko: "기록 상태를 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "核对状态同步没有完成，请稍后重试。": {
+    en: "Review status did not sync. Try again later.",
+    ko: "확인 상태를 동기화하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "智能识图服务暂时不可用，请稍后重试。": {
+    en: "Smart image recognition is temporarily unavailable. Try again later.",
+    ko: "스마트 이미지 인식을 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요."
   }
 };
 

@@ -98,7 +98,7 @@ export async function streamAssistantAnswer(
     } catch {
       // 忽略非 JSON 响应体
     }
-    throw new Error(`${errorMsg}：${response.status}`);
+    throw new Error(errorMsg);
   }
 
   const reader = response.body.getReader();

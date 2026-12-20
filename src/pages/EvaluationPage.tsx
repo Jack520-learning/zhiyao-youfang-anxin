@@ -451,9 +451,10 @@ export function EvaluationPage() {
       setReviewNotice(`已保存复核结果：${item.name}`);
     } catch (reviewError) {
       setReviewNotice(
-        reviewError instanceof Error
-          ? reviewError.message
-          : "复核结果保存失败"
+        toChineseErrorMessage(
+          reviewError,
+          "复核结果保存失败"
+        )
       );
     } finally {
       setReviewBusyKey("");

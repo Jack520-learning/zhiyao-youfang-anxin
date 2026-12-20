@@ -771,7 +771,13 @@ export const useAppStore = create<AppStore>()(
             error instanceof AccountRequestError &&
             error.status === 401
           ) {
-            return { ok: false, error: error.message };
+            return {
+              ok: false,
+              error: toChineseErrorMessage(
+                error,
+                "账号、密码或登录身份不匹配"
+              )
+            };
           }
           serverError = toChineseErrorMessage(
             error,
@@ -1093,7 +1099,10 @@ export const useAppStore = create<AppStore>()(
             if (error instanceof AccountRequestError) {
               return {
                 ok: false,
-                error: error.message
+                error: toChineseErrorMessage(
+                  error,
+                  "切换账号没有完成，请稍后重试。"
+                )
               };
             }
             // Local switching remains available as a temporary offline fallback.

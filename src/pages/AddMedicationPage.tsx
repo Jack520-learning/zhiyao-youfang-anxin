@@ -52,6 +52,7 @@ import { useLocalizedTexts } from "../lib/contentTranslation";
 import { localizeRiskCheckForScenario } from "../lib/localizedFallback";
 import { chatPathForGroup } from "../lib/conversationGroups";
 import { localizeMedicationValueToChinese } from "../lib/nameDictionaries";
+import { toChineseErrorMessage } from "../lib/userMessage";
 import {
   localizeDrugName,
   localizeMedicationValue,
@@ -347,8 +348,10 @@ export function AddMedicationPage({
         "auto",
         50000
       ).catch((error) => {
-        visionError =
-          error instanceof Error ? error.message : "智能识图暂不可用";
+        visionError = toChineseErrorMessage(
+          error,
+          "智能识图暂不可用"
+        );
         return null;
       });
 

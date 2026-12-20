@@ -105,7 +105,7 @@ async function accountRequest<T>(
     };
     if (!response.ok) {
       throw new AccountRequestError(
-        payload.error || `账号服务请求失败：${response.status}`,
+        payload.error || "账号服务暂时不可用，请稍后重试。",
         response.status,
         payload
       );
