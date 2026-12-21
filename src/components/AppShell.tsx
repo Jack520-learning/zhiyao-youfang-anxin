@@ -28,6 +28,7 @@ import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
 import { useWakeWord } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
+import { useElderEntryAnnouncement } from "../lib/useElderEntryAnnouncement";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
@@ -114,6 +115,9 @@ export function AppShell() {
     (state) => state.logoutAccount
   );
   const preferences = useAppStore((state) => state.preferences);
+  const voiceEnabled = useAppStore(
+    (state) => state.profile.voiceEnabled
+  );
   const syncStatus = useCloudSync();
   const navigate = useNavigate();
   const location = useLocation();
@@ -168,54 +172,17 @@ export function AppShell() {
     }
   });
 
-  useEffect(() => {
-    if (
-      !hydrated ||
-      role !== "elder" ||
-      !wakeArmed ||
-      !wake.supported
-    ) {
-      return;
-    }
-    try {
-      if (
-        window.sessionStorage.getItem(
-          "zhiyao-elder-wake-prompt-played"
-        ) === "1"
-      ) {
-        return;
-      }
-    } catch {
-      // Session storage is optional.
-    }
-    const state = useAppStore.getState();
-    if (
-      !state.profile.voiceEnabled ||
-      !state.preferences.soundEnabled
-    ) {
-      return;
-    }
-    void speakText(
-      tr(
-        "语音唤醒小智已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
-      ),
-      true,
-      state.preferences.voiceMode,
-      state.preferences.customVoiceId
-    )
-      .then((started) => {
-        if (!started) return;
-        try {
-          window.sessionStorage.setItem(
-            "zhiyao-elder-wake-prompt-played",
-            "1"
-          );
-        } catch {
-          // Ignore storage restrictions.
-        }
-      })
-      .catch(() => undefined);
-  }, [hydrated, role, wakeArmed, wake.supported]);
+  useElderEntryAnnouncement({
+    hydrated,
+    sessionAccountId,
+    role,
+    wakeArmed,
+    wakeSupported: wake.supported,
+    voiceEnabled,
+    soundEnabled: preferences.soundEnabled,
+    voiceMode: preferences.voiceMode,
+    customVoiceId: preferences.customVoiceId
+  });
 
   useLayoutEffect(() => {
     document.body.dataset.theme = preferences.highContrast

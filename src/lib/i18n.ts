@@ -1185,6 +1185,14 @@ const translations: Record<string, TranslationEntry> = {
     en: "Voice wake for Xiaozhi is on. Say “Xiaozhi Xiaozhi” to wake it.",
     ko: "샤오즈 음성 깨우기가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
   },
+  "您好，我是小智用药助手。语音唤醒已开启，说“小智小智”就能叫我。": {
+    en: "Hello, I am Xiaozhi Medication Assistant. Voice wake is on; say “Xiaozhi Xiaozhi” to call me.",
+    ko: "안녕하세요, 저는 샤오즈 복약 도우미입니다. 음성 깨우기가 켜져 있으며 ‘샤오즈 샤오즈’라고 말하면 부를 수 있습니다."
+  },
+  "您好，我是小智用药助手。您可以点击麦克风，直接和我说话。": {
+    en: "Hello, I am Xiaozhi Medication Assistant. Tap the microphone to talk to me.",
+    ko: "안녕하세요, 저는 샤오즈 복약 도우미입니다. 마이크를 눌러 바로 말씀하세요."
+  },
   "服药提醒": {
     en: "Dose reminders",
     ko: "복약 알림"
