@@ -20,6 +20,9 @@ let wakeCallback: (() => void) | undefined;
 let speechCallback:
   | ((transcript: string, metadata?: { emptyAudio?: boolean }) => void)
   | undefined;
+let speechOptions:
+  | { credentialMode?: boolean }
+  | undefined;
 const loginMock = vi.fn(async () => ({ ok: true }));
 const registerMock = vi.fn(async () => ({ ok: true }));
 const prepareAssistantLoginMock = vi.fn<
@@ -96,9 +99,11 @@ vi.mock("../lib/useWakeWord", () => ({
 
 vi.mock("../lib/qwenSpeech", () => ({
   useQwenSpeechRecognition: (
-    callback: (transcript: string) => void
+    callback: (transcript: string) => void,
+    options?: { credentialMode?: boolean }
   ) => {
     speechCallback = callback;
+    speechOptions = options;
     return {
       supported: true,
       listening: false,
@@ -146,6 +151,7 @@ describe("AuthGate voice assistant", () => {
     window.sessionStorage.clear();
     wakeCallback = undefined;
     speechCallback = undefined;
+    speechOptions = undefined;
     loginMock.mockClear();
     registerMock.mockClear();
     prepareAssistantLoginMock.mockReset();
@@ -547,6 +553,76 @@ describe("AuthGate voice assistant", () => {
     expect(document.body.textContent).toContain(
       "资料已填好"
     );
+    await act(async () => root.unmount());
+  });
+
+  it("recognizes spelled letters and digits for registration credentials", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    await act(async () => speechCallback?.("帮我登录"));
+    await act(async () => speechCallback?.("我是老人"));
+    await act(async () => speechCallback?.("注册"));
+    await act(async () => speechCallback?.("我叫赵叔叔"));
+    await act(async () => speechCallback?.("对"));
+    const confirmRole = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认执行"
+    );
+    await act(async () => confirmRole?.click());
+    expect(speechOptions?.credentialMode).toBe(true);
+
+    await act(async () =>
+      speechCallback?.("账号是诶 比 西 幺 二 三")
+    );
+    expect(document.body.textContent).toContain(
+      "请说密码"
+    );
+    await act(async () =>
+      speechCallback?.("大写A小写b大写C一二三四")
+    );
+    expect(document.body.textContent).toContain(
+      "请再说一次密码"
+    );
+    await act(async () =>
+      speechCallback?.("大写A小写b大写C一二三四")
+    );
+    expect(document.body.textContent).toContain(
+      "请说家庭连接码"
+    );
+    expect(document.body.textContent).not.toContain(
+      "AbC1234"
+    );
+    await act(async () =>
+      speechCallback?.("诶 比 一 二 三 四")
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(previewFamilyMembersMock).toHaveBeenCalledWith(
+      "AB1234"
+    );
+    expect(document.body.textContent).toContain(
+      "资料已填好"
+    );
+
+    await act(async () => speechCallback?.("确认执行"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(registerMock).toHaveBeenCalledWith({
+      username: "abc123",
+      password: "AbC1234",
+      displayName: "赵叔叔",
+      role: "elder",
+      familyCode: "AB1234"
+    });
     await act(async () => root.unmount());
   });
 

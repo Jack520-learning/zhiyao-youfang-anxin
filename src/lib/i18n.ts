@@ -3408,6 +3408,14 @@ Object.assign(translations, {
     en: "Recognized as Mandarin; no dialect needs to be added.",
     ko: "표준 중국어로 인식되어 방언을 추가할 필요가 없습니다."
   },
+  "{name}已删除，已切换到普通话。如果想重新添加，请用家乡话再说几句话。": {
+    en: "{name} has been deleted and switched to Mandarin. To add it again, speak a few sentences in your hometown dialect.",
+    ko: "{name}을(를) 삭제하고 표준 중국어로 전환했습니다. 다시 추가하려면 고향 말로 몇 문장 말해 주세요."
+  },
+  "已删除方言“{name}”": {
+    en: "Deleted dialect “{name}”",
+    ko: "방언 “{name}” 삭제됨"
+  },
   "暂未识别出具体方言，请再说几句话试试。": {
     en: "No specific dialect was recognized yet. Please say a few more sentences and try again.",
     ko: "아직 구체적인 방언이 인식되지 않았습니다. 몇 문장 더 말하고 다시 시도해 주세요."
@@ -4429,16 +4437,19 @@ Object.assign(translations, {
   "密码不要在语音里说，请在密码框输入。": { en: "Do not say the password. Enter it in the password field.", ko: "비밀번호를 말하지 말고 입력란에 입력하세요." },
   "请填写剩余资料，密码请自己输入。": { en: "Fill in the remaining details and enter the password yourself.", ko: "나머지 정보를 입력하고 비밀번호를 직접 입력하세요." },
   "请说您要注册的账号，3 到 24 位。": { en: "Say the username you want to register, 3 to 24 characters.", ko: "가입할 계정을 3~24자로 말해 주세요." },
+  "请说您要注册的账号，3 到 24 位。字母和数字请逐位读，例如 A、B、C、一、二、三。": { en: "Say the username you want to register, 3 to 24 characters. Read letters and numbers one by one, for example A, B, C, one, two, three.", ko: "가입할 계정을 3~24자로 말해 주세요. 영문자와 숫자는 A, B, C, 1, 2, 3처럼 하나씩 읽어 주세요." },
   "资料已填好。请说“确认执行”。": { en: "The details are filled in. Say “confirm execute”.", ko: "정보를 입력했습니다. “확인 실행”이라고 말해 주세요." },
   "这个家庭有{names}。确认加入吗？请说“对”或“不对”。": { en: "This family includes {names}. Join it? Say “yes” or “no”.", ko: "이 가족에는 {names}이(가) 있습니다. 가입할까요? “맞아요” 또는 “아니요”라고 하세요." },
   "暂时查不到家庭成员，请稍后再说连接码。": { en: "Family members cannot be checked right now. Say the code again later.", ko: "지금은 가족 정보를 확인할 수 없습니다. 잠시 후 연결 코드를 다시 말해 주세요." },
   "好的，已取消注册。": { en: "Registration cancelled.", ko: "회원가입을 취소했습니다." },
   "账号需为 3 到 24 位字母、数字或中文，请再说一次。": { en: "The username must be 3–24 characters. Say it again.", ko: "계정은 문자, 숫자 또는 중국어 3~24자여야 합니다. 다시 말해 주세요." },
   "请说密码，至少 6 位。": { en: "Say your password, at least 6 characters.", ko: "비밀번호를 6자 이상 말해 주세요." },
+  "请说密码，至少 6 位。字母和数字请逐位读，大小写请说清楚。": { en: "Say your password, at least 6 characters. Read letters and numbers one by one and state uppercase or lowercase clearly.", ko: "비밀번호를 6자 이상 말해 주세요. 영문자와 숫자는 하나씩 읽고 대소문자를 분명히 말해 주세요." },
   "密码至少 6 位，请再说一次。": { en: "The password must have at least 6 characters. Say it again.", ko: "비밀번호는 6자 이상이어야 합니다. 다시 말해 주세요." },
   "请再说一次密码。": { en: "Say the password again.", ko: "비밀번호를 다시 말해 주세요." },
   "两次密码不一致，请重新说密码。": { en: "The passwords do not match. Say the password again.", ko: "비밀번호가 일치하지 않습니다. 다시 말해 주세요." },
   "请说家庭连接码，6 到 8 位字母或数字。": { en: "Say the family code: 6–8 letters or numbers.", ko: "가족 연결 코드를 6~8자 영문 또는 숫자로 말해 주세요." },
+  "请说家庭连接码，6 到 8 位字母或数字，请逐位读。": { en: "Say the family code: 6–8 letters or numbers, one character at a time.", ko: "가족 연결 코드를 6~8자의 영문자 또는 숫자로 하나씩 말해 주세요." },
   "家庭连接码需要 6 到 8 位字母或数字。": { en: "The family code needs 6–8 letters or numbers.", ko: "가족 코드는 영문 또는 숫자 6~8자여야 합니다." },
   "请重新说家庭连接码。": { en: "Say the family code again.", ko: "가족 연결 코드를 다시 말해 주세요." },
   "请说“对”确认加入，或说“不对”。": { en: "Say “yes” to join, or “no”.", ko: "가입하려면 “맞아요”, 아니면 “아니요”라고 하세요." },

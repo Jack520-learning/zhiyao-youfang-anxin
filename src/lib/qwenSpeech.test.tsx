@@ -44,14 +44,16 @@ class FakeMediaRecorder {
 
 function Harness({
   detectDialect = false,
+  credentialMode = false,
   onResult
 }: {
   detectDialect?: boolean;
+  credentialMode?: boolean;
   onResult?: (text: string, metadata?: QwenSpeechMetadata) => void;
 }) {
   const speech = useQwenSpeechRecognition(
     (text, metadata) => onResult?.(text, metadata),
-    { detectDialect }
+    { detectDialect, credentialMode }
   );
   return (
     <>
@@ -214,6 +216,43 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     expect(results.at(-1)?.metadata?.audioDurationMs).toBeGreaterThanOrEqual(
       0
     );
+    await act(async () => root.unmount());
+  });
+
+  it("passes credential dictation mode for account, password and family code input", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        requests.push(
+          JSON.parse(String(init?.body || "{}")) as Record<string, unknown>
+        );
+        return new Response(JSON.stringify({ text: "A B C 1 2 3" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(<Harness credentialMode />);
+    });
+    const buttons = document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 360));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      autoLanguage: true,
+      credentialMode: true
+    });
     await act(async () => root.unmount());
   });
 

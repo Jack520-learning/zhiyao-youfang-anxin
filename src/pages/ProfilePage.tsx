@@ -43,6 +43,7 @@ import {
   deleteCustomVoiceRemote,
   pauseSpeaking,
   resumeSpeaking,
+  speakText,
   stopSpeaking,
   testVoiceMode,
   type SpeechStatus,
@@ -358,11 +359,40 @@ export function ProfilePage() {
       ...(deletingActive
         ? {
             activeLearnedDialectId: undefined,
-            chineseDialect: entry.baseDialect,
+            chineseDialect: "mandarin",
             customDialectName: undefined
           }
         : {})
     });
+    if (deletingActive) {
+      const message = tr(
+        "{name}已删除，已切换到普通话。如果想重新添加，请用家乡话再说几句话。",
+        { name: entry.name }
+      );
+      setToast(message);
+      if (preferences.soundEnabled && profile.voiceEnabled) {
+        void speakText(
+          message,
+          true,
+          preferences.voiceMode,
+          preferences.customVoiceId,
+          activeLocale === "zh-CN"
+            ? {
+                locale: "zh-CN",
+                dialect: "mandarin",
+                allowBrowserFallback: true
+              }
+            : {
+                locale: activeLocale,
+                allowBrowserFallback: true
+              }
+        ).catch(() => undefined);
+      }
+    } else {
+      setToast(
+        tr("已删除方言“{name}”", { name: entry.name })
+      );
+    }
   }
 
   const dialectEditor = (

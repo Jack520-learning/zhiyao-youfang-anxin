@@ -41,6 +41,7 @@ import {
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { useWakeWord } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
+import { normalizeSpokenCredential } from "../lib/credentialDictation";
 import { setApiSessionToken } from "../lib/apiSession";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
@@ -228,7 +229,10 @@ export function AuthGate() {
     },
     {
       silenceStopMs: 2500,
-      maxDurationMs: 25000
+      maxDurationMs: 25000,
+      credentialMode: Boolean(
+        registrationWizard || assistantCredentialMode
+      )
     }
   );
 
@@ -925,26 +929,10 @@ export function AuthGate() {
     setAssistantPending(null);
     updateRegistrationWizard(next);
     announceLoginAssistant(
-      tr("请说您要注册的账号，3 到 24 位。")
+      tr(
+        "请说您要注册的账号，3 到 24 位。字母和数字请逐位读，例如 A、B、C、一、二、三。"
+      )
     );
-  }
-
-  function normalizeSpokenRegistrationValue(
-    value: string
-  ): string {
-    return value
-      .replace(/零/g, "0")
-      .replace(/幺/g, "1")
-      .replace(/一/g, "1")
-      .replace(/二/g, "2")
-      .replace(/三/g, "3")
-      .replace(/四/g, "4")
-      .replace(/五/g, "5")
-      .replace(/六/g, "6")
-      .replace(/七/g, "7")
-      .replace(/八/g, "8")
-      .replace(/九/g, "9")
-      .trim();
   }
 
   function promptFinalAssistantRegistration(
@@ -1037,10 +1025,9 @@ export function AuthGate() {
       return;
     }
     if (wizard.step === "account") {
-      const candidate = raw
-        .replace(/^(账号是|账号叫|用户名是|注册账号是)/, "")
-        .trim()
-        .toLowerCase();
+      const candidate = normalizeSpokenCredential(raw, {
+        kind: "account"
+      });
       if (!/^[a-z0-9_\u4e00-\u9fa5]{3,24}$/u.test(candidate)) {
         announceLoginAssistant(
           tr("账号需为 3 到 24 位字母、数字或中文，请再说一次。")
@@ -1051,14 +1038,16 @@ export function AuthGate() {
       const next = { ...wizard, username: candidate, step: "password" as const };
       updateRegistrationWizard(next);
       announceLoginAssistant(
-        tr("请说密码，至少 6 位。")
+        tr(
+          "请说密码，至少 6 位。字母和数字请逐位读，大小写请说清楚。"
+        )
       );
       return;
     }
     if (wizard.step === "password") {
-      const candidate = normalizeSpokenRegistrationValue(
-        raw.replace(/^(密码是|密码为|密码)/, "")
-      );
+      const candidate = normalizeSpokenCredential(raw, {
+        kind: "password"
+      });
       if (candidate.length < 6) {
         announceLoginAssistant(
           tr("密码至少 6 位，请再说一次。")
@@ -1078,9 +1067,9 @@ export function AuthGate() {
       return;
     }
     if (wizard.step === "confirmPassword") {
-      const candidate = normalizeSpokenRegistrationValue(
-        raw.replace(/^(密码是|密码为|密码)/, "")
-      );
+      const candidate = normalizeSpokenCredential(raw, {
+        kind: "password"
+      });
       if (candidate !== wizard.password) {
         const next = {
           ...wizard,
@@ -1103,16 +1092,16 @@ export function AuthGate() {
       updateRegistrationWizard(next);
       setConfirmPassword(candidate);
       announceLoginAssistant(
-        tr("请说家庭连接码，6 到 8 位字母或数字。")
+        tr(
+          "请说家庭连接码，6 到 8 位字母或数字，请逐位读。"
+        )
       );
       return;
     }
     if (wizard.step === "familyCode") {
-      const code = normalizeSpokenRegistrationValue(
-        raw.replace(/^(家庭连接码是|家庭码是|连接码是|连接码)/, "")
-      )
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
+      const code = normalizeSpokenCredential(raw, {
+        kind: "familyCode"
+      });
       if (code.length < 6 || code.length > 8) {
         announceLoginAssistant(
           tr("家庭连接码需要 6 到 8 位字母或数字。")
@@ -1671,17 +1660,23 @@ export function AuthGate() {
         return;
       }
       const accountMatch = text.match(
-        /(?:账号是|账号叫|用户名是|用户名)[：:\s]*([A-Za-z0-9_\u4e00-\u9fa5]{3,24})/u
+        /(?:账号是|账号叫|用户名是|用户名|账号)[：:\s]*(.+)$/u
       );
       if (accountMatch?.[1]) {
-        setUsername(accountMatch[1]);
-        announceLoginAssistant(
-          tr(
-            "账号{account}已填好。请再填密码。",
-            { account: accountMatch[1] }
-          )
+        const candidate = normalizeSpokenCredential(
+          accountMatch[1],
+          { kind: "account" }
         );
-        return;
+        if (/^[a-z0-9_\u4e00-\u9fa5]{3,24}$/u.test(candidate)) {
+          setUsername(candidate);
+          announceLoginAssistant(
+            tr(
+              "账号{account}已填好。请再填密码。",
+              { account: candidate }
+            )
+          );
+          return;
+        }
       }
       if (assistantCredentialMode === "reset") {
         const nameMatch = text.match(
@@ -1714,16 +1709,20 @@ export function AuthGate() {
           return;
         }
         const familyCodeMatch = text.match(
-          /(?:家庭连接码是|家庭码是|连接码是)[：:\s]*([A-Za-z0-9]{6,8})/i
+          /(?:家庭连接码是|家庭码是|连接码是|家庭连接码|连接码|家庭码)[：:\s]*(.+)$/iu
         );
         if (familyCodeMatch?.[1]) {
-          setFamilyCodeInput(
-            familyCodeMatch[1].toUpperCase()
+          const code = normalizeSpokenCredential(
+            familyCodeMatch[1],
+            { kind: "familyCode" }
           );
-          announceLoginAssistant(
-            tr("家庭连接码已填入注册助手表单。")
-          );
-          return;
+          if (code.length >= 6 && code.length <= 8) {
+            setFamilyCodeInput(code);
+            announceLoginAssistant(
+              tr("家庭连接码已填入注册助手表单。")
+            );
+            return;
+          }
         }
         if (/我是老人|老人身份/.test(compact)) {
           setRole("elder");

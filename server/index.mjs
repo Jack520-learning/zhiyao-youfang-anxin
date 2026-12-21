@@ -2166,8 +2166,12 @@ function transcriptionInstruction(
   dialect,
   customDialectName,
   autoLanguage = false,
-  wakeWord = false
+  wakeWord = false,
+  credentialMode = false
 ) {
+  if (credentialMode) {
+    return "This audio dictates an account, password, or family code. Transcribe characters literally: spoken English letters as Latin A-Z, digits as 0-9, underscore as _, preserving case from 大写/小写 or capital/lowercase. Convert spoken letter names, NATO words, and number words into letters/digits, e.g. 诶/比/西/一/二/三 → ABC123, alpha bravo charlie one two three → ABC123, 大写A小写b大写C一二三 → AbC123. Do not translate letters or digits into Chinese words and do not add explanations.";
+  }
   const wakeHint = wakeWord
     ? " This is a short voice-wake utterance. Pay special attention to the wake phrase “小智小智”; transcribe it literally and do not translate or replace it with a similar command."
     : "";
@@ -2226,7 +2230,8 @@ async function callQwenTranscription(
     dialect,
     speechOptions.customDialectName,
     speechOptions.autoLanguage === true,
-    speechOptions.wakeWord === true
+    speechOptions.wakeWord === true,
+    speechOptions.credentialMode === true
   );
   const languageCode =
     speechOptions.autoLanguage === true
@@ -7597,7 +7602,8 @@ const server = createServer(async (request, response) => {
             dialect: body.dialect,
             customDialectName: body.customDialectName,
             autoLanguage: body.autoLanguage === true,
-            wakeWord: body.wakeWord === true
+            wakeWord: body.wakeWord === true,
+            credentialMode: body.credentialMode === true
           }),
           body.detectDialect === true
             ? detectSpeechDialect(match[2], match[1]).catch(() => "")

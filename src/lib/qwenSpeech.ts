@@ -38,6 +38,7 @@ export interface QwenSpeechMetadata {
 
 export interface QwenSpeechOptions {
   detectDialect?: boolean;
+  credentialMode?: boolean;
   silenceStopMs?: number;
   maxDurationMs?: number;
 }
@@ -75,6 +76,7 @@ export function useQwenSpeechRecognition(
     optionsRef.current = options;
   }, [
     options.detectDialect,
+    options.credentialMode,
     options.maxDurationMs,
     options.silenceStopMs
   ]);
@@ -231,7 +233,9 @@ export function useQwenSpeechRecognition(
               customDialectName: getCustomDialectName(),
               autoLanguage: true,
               detectDialect:
-                optionsRef.current.detectDialect === true
+                optionsRef.current.detectDialect === true,
+              credentialMode:
+                optionsRef.current.credentialMode === true
             }),
             signal: abortController.signal
           });
