@@ -4209,13 +4209,13 @@ describe("ChatPage guided page commands", () => {
     ).not.toBeNull();
     expect(
       String(speakSpy.mock.calls.at(-1)?.[0])
-    ).toContain("我在，您可以直接问药");
+    ).toContain("我在，连续语音对话已开启");
     expect(
       String(speakSpy.mock.calls.at(-1)?.[0])
-    ).not.toContain("连续语音对话已开启");
+    ).toContain("连续语音对话已开启");
     expect(
       document.querySelector(".ai-voice-status")?.textContent
-    ).toContain("我在，您可以直接问药");
+    ).toContain("我在，连续语音对话已开启");
     await act(async () => root.unmount());
     Reflect.deleteProperty(window, "SpeechRecognition");
     if (originalMediaDevices) {

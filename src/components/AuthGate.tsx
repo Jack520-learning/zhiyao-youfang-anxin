@@ -103,7 +103,11 @@ export function AuthGate() {
   } | null>(null);
   const [confirmedLoginName, setConfirmedLoginName] = useState("");
   const [assistantAccountGate, setAssistantAccountGate] = useState<
-    "ask-account" | "choose-role" | "choose-login-role" | null
+    | "ask-account"
+    | "ask-login-help"
+    | "choose-role"
+    | "choose-login-role"
+    | null
   >(null);
   const [assistantCredentialMode, setAssistantCredentialMode] =
     useState<"login" | "register" | "reset" | null>(null);
@@ -139,12 +143,16 @@ export function AuthGate() {
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const familyCodeInputRef = useRef<HTMLInputElement>(null);
 
-  function resetLoginAssistantFlow() {
+  function resetLoginAssistantFlow(
+    preserveConfirmedIdentity = false
+  ) {
     setAssistantPending(null);
     setAssistantAccountGate(null);
     setAssistantCredentialMode(null);
     setAssistantAutoLoginPreview(null);
-    setConfirmedLoginName("");
+    if (!preserveConfirmedIdentity) {
+      setConfirmedLoginName("");
+    }
     setAssistantNameInput("");
     setAssistantBusy(false);
     setAssistantSpeechNotice("");
@@ -623,6 +631,14 @@ export function AuthGate() {
       void performAssistantAutoLogin(identityName);
       return;
     }
+    if (
+      action.type === "select-role" &&
+      !action.switchToRegister
+    ) {
+      setAssistantPending(null);
+      void executeLoginAssistantAction(action);
+      return;
+    }
     if (action.type === "reset-password") {
       setAssistantPending(null);
       setMode("login");
@@ -771,6 +787,23 @@ export function AuthGate() {
     }
   }
 
+  async function tellManualLoginAndClose(
+    message = tr("请自己输入账号和密码登录。")
+  ) {
+    const started = await announceLoginAssistant(
+      message,
+      false
+    );
+    if (started) {
+      await waitForAssistantSpeechToFinish();
+    } else {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 900)
+      );
+    }
+    closeLoginAssistant();
+  }
+
   function beginLoginIdentityVerification(
     action: LoginAssistantAction
   ) {
@@ -791,7 +824,6 @@ export function AuthGate() {
     setAssistantAccountGate(null);
     setAssistantPending(null);
     setAssistantCredentialMode(null);
-    setConfirmedLoginName("");
     setPassword("");
     setConfirmPassword("");
     setMode("login");
@@ -802,6 +834,14 @@ export function AuthGate() {
       );
       return;
     }
+    if (role !== "elder") {
+      void tellManualLoginAndClose();
+      return;
+    }
+    if (confirmedLoginName) {
+      void performAssistantAutoLogin(confirmedLoginName);
+      return;
+    }
     beginLoginIdentityVerification({
       type: "submit-login"
     });
@@ -810,14 +850,41 @@ export function AuthGate() {
   function beginNewAccountRegistration() {
     setAssistantPending(null);
     setAssistantCredentialMode(null);
-    setConfirmedLoginName("");
-    setDisplayName("");
+    setDisplayName(confirmedLoginName);
     setPassword("");
     setConfirmPassword("");
     setMode("register");
-    setAssistantAccountGate("choose-role");
+    if (!identityChosen) {
+      setAssistantAccountGate("choose-role");
+      announceLoginAssistant(
+        tr("请先选身份：老人、家属或管理员。")
+      );
+      return;
+    }
+    if (role !== "elder") {
+      void tellManualLoginAndClose(
+        tr("请自己填写账号并注册。")
+      );
+      return;
+    }
+    if (confirmedLoginName) {
+      setAssistantCredentialMode("register");
+      announceLoginAssistant(
+        tr("请填写剩余资料，密码请自己输入。")
+      );
+      return;
+    }
+    setAssistantAccountGate(null);
+    setAssistantPending({
+      action: {
+        type: "select-role",
+        role: "elder",
+        switchToRegister: true
+      },
+      phase: "name-input"
+    });
     announceLoginAssistant(
-      tr("请先选身份：老人、家属或管理员。")
+      tr("请先告诉我您的姓名，比如王阿姨。")
     );
   }
 
@@ -848,31 +915,30 @@ export function AuthGate() {
       openPasswordResetForm();
       return;
     }
-    if (selectedRole === "admin") {
-      announceLoginAssistant(
-        tr("管理员请单独输入账号和密码。")
-      );
+    if (selectedRole !== "elder") {
+      void tellManualLoginAndClose();
       return;
     }
-    setAssistantAccountGate("ask-account");
+    setAssistantAccountGate("ask-login-help");
     announceLoginAssistant(
-      tr(
-        selectedRole === "family"
-          ? "已选家属。有账号吗？请说“有”或“没有”。"
-          : "已选老人。有账号吗？请说“有”或“没有”。"
-      )
+      tr("需要我帮您登录吗？请说“要”或“不用”。")
     );
   }
 
   function requestLoginAssistantConfirmation(
     action: LoginAssistantAction
   ) {
-    if (action.type !== "help" && action.type !== "clear-fields") {
-      setConfirmedLoginName("");
-    }
     if (action.type === "account-status") {
       if (action.hasAccount) beginExistingAccountLogin();
       else beginNewAccountRegistration();
+      return;
+    }
+    if (
+      action.type === "select-role" &&
+      !action.switchToRegister &&
+      action.role !== "elder"
+    ) {
+      void executeLoginAssistantAction(action);
       return;
     }
     if (action.type === "submit-login") {
@@ -885,6 +951,10 @@ export function AuthGate() {
         announceLoginAssistant(
           tr("请先选身份：老人、家属或管理员。")
         );
+        return;
+      }
+      if (role !== "elder") {
+        void tellManualLoginAndClose();
         return;
       }
       setAssistantAccountGate("ask-account");
@@ -979,6 +1049,21 @@ export function AuthGate() {
         (action.switchToRegister || mode === "register")
       ) {
         setDisplayName(confirmedLoginName);
+      }
+      if (!action.switchToRegister) {
+        if (action.role !== "elder") {
+          setAssistantCredentialMode(null);
+          await tellManualLoginAndClose();
+          return;
+        }
+        setAssistantCredentialMode(null);
+        setAssistantAccountGate("ask-login-help");
+        announceLoginAssistant(
+          tr(
+            "需要我帮您登录吗？请说“要”或“不用”。"
+          )
+        );
+        return;
       }
       announceLoginAssistant(
         tr(
@@ -1310,6 +1395,37 @@ export function AuthGate() {
       }
       announceLoginAssistant(
         tr("请填写资料。密码请自己在密码框输入。")
+      );
+      return;
+    }
+    if (assistantAccountGate === "ask-login-help") {
+      const normalized = input
+        .toLowerCase()
+        .replace(/[\s，。,.!?！？]/g, "");
+      if (
+        /^(不用|不要|不需要|自己来|自己|不用了|no|아니|아니요)$/.test(
+          normalized
+        )
+      ) {
+        setAssistantAccountGate(null);
+        void tellManualLoginAndClose(
+          tr("好，请自己输入账号和密码。")
+        );
+        return;
+      }
+      if (
+        /^(要|需要|帮我|帮助|帮我登录|帮助登录|好|好的|可以|是|要的|yes|ok|네)$/.test(
+          normalized
+        )
+      ) {
+        setAssistantAccountGate("ask-account");
+        announceLoginAssistant(
+          tr("有账号吗？请说“有”或“没有”。")
+        );
+        return;
+      }
+      announceLoginAssistant(
+        tr("需要我帮您登录吗？请说“要”或“不用”。")
       );
       return;
     }
@@ -1953,7 +2069,7 @@ export function AuthGate() {
             onClick={() => {
               setMode("login");
               setError("");
-              resetLoginAssistantFlow();
+              resetLoginAssistantFlow(true);
               setPassword("");
               setConfirmPassword("");
             }}
@@ -1968,7 +2084,7 @@ export function AuthGate() {
             onClick={() => {
               setMode("register");
               setError("");
-              resetLoginAssistantFlow();
+              resetLoginAssistantFlow(true);
               setPassword("");
               setConfirmPassword("");
             }}

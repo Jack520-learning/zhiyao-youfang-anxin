@@ -325,16 +325,6 @@ describe("AuthGate voice assistant", () => {
 
     await act(async () => speechCallback?.("帮我登录"));
     expect(document.body.textContent).toContain("您有账号吗？");
-    await act(async () => speechCallback?.("有账号"));
-    expect(document.body.textContent).toContain("请说姓名");
-    expect(
-      document.querySelector(".login-assistant-credential-form")
-    ).toBeNull();
-    await act(async () => speechCallback?.("我叫王阿姨"));
-    expect(document.body.textContent).toContain("确认姓名");
-    expect(
-      document.querySelector(".login-assistant-credential-form")
-    ).toBeNull();
     prepareAssistantLoginMock.mockResolvedValueOnce({
       ok: true,
       ticket: "assistant-ticket-1",
@@ -349,11 +339,12 @@ describe("AuthGate voice assistant", () => {
         createdAt: "2026-01-01T00:00:00.000Z"
       }
     });
-    await act(async () => speechCallback?.("对"));
+    await act(async () => speechCallback?.("有账号"));
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    expect(document.body.textContent).not.toContain("请说姓名");
     expect(prepareAssistantLoginMock).toHaveBeenCalledWith({
       displayName: "王阿姨",
       role: "elder"
@@ -402,13 +393,13 @@ describe("AuthGate voice assistant", () => {
       "请先选身份：老人、家属或管理员"
     );
     await act(async () => speechCallback?.("我是老人"));
+    expect(document.body.textContent).toContain(
+      "需要我帮您登录吗"
+    );
+    await act(async () => speechCallback?.("要"));
     expect(document.body.textContent).toContain("您有账号吗？");
 
     await act(async () => speechCallback?.("没有账号"));
-    expect(document.body.textContent).toContain(
-      "您要注册哪种身份"
-    );
-    await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain(
       "请说姓名"
     );
@@ -500,6 +491,36 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
+  it("tells family and admin accounts to sign in manually, then closes the assistant", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    vi.mocked(speakText).mockClear();
+
+    await act(async () => speechCallback?.("我是家属"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[0]
+    ).toContain("请自己输入账号和密码登录");
+    expect(
+      document.querySelector(".login-voice-assistant")
+    ).toBeNull();
+    expect(
+      document.querySelector(".auth-selected-identity")
+        ?.textContent
+    ).toContain("家属端");
+    await act(async () => root.unmount());
+  });
+
   it("clears an unfinished assistant form and requires special-information confirmation again after reopening", async () => {
     const root = createRoot(
       document.getElementById("root")!
@@ -508,9 +529,19 @@ describe("AuthGate voice assistant", () => {
     await act(async () => wakeCallback?.());
     await act(async () => speechCallback?.("帮我登录"));
     await act(async () => speechCallback?.("我是老人"));
-    await act(async () => speechCallback?.("有账号"));
+    await act(async () => speechCallback?.("要"));
+    await act(async () => speechCallback?.("没有账号"));
     await act(async () => speechCallback?.("我叫王阿姨"));
     await act(async () => speechCallback?.("对"));
+    const confirmRegistrationRole = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认执行"
+    );
+    await act(async () =>
+      confirmRegistrationRole?.click()
+    );
 
     const usernameInput =
       document.querySelector<HTMLInputElement>(
@@ -518,7 +549,7 @@ describe("AuthGate voice assistant", () => {
       )!;
     const passwordInput =
       document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[autocomplete="current-password"]'
+        '.login-assistant-credential-form input[type="password"]'
       )!;
     expect(passwordInput.type).toBe("password");
     await act(async () => {

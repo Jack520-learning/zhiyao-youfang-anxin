@@ -1352,7 +1352,7 @@ export function ChatPage() {
       continuousVoiceSource === "wake";
     const prompt = tr(
       activatedByWake
-        ? "我在，您可以直接问药，或者告诉我想做什么。"
+        ? "我在，连续语音对话已开启。您可以直接问药，或者告诉我想做什么。"
         : "连续语音对话已开启。"
     );
     setSpeechNotice(prompt);
@@ -7546,7 +7546,7 @@ export function ChatPage() {
                         ? "正在聆听，说完停顿约 3 秒会自动发送。"
                         : tr(
                             continuousVoiceSource === "wake"
-                              ? "我在，您可以直接问药，或者告诉我想做什么。"
+                              ? "我在，连续语音对话已开启。您可以直接问药，或者告诉我想做什么。"
                               : "连续语音对话已开启。"
                           )
                 : speechNotice

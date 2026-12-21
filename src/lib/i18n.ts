@@ -4256,6 +4256,10 @@ Object.assign(translations, {
     en: "I'm here. You can ask about medicines directly, or tell me what you would like to do.",
     ko: "여기 있어요. 바로 약에 대해 물어보거나 원하는 작업을 말씀해 주세요."
   },
+  "我在，连续语音对话已开启。您可以直接问药，或者告诉我想做什么。": {
+    en: "I'm here, and continuous voice chat is on. You can ask about medicines directly, or tell me what you would like to do.",
+    ko: "여기 있어요. 연속 음성 대화가 켜졌습니다. 바로 약에 대해 물어보거나 원하는 작업을 말씀해 주세요."
+  },
   "正在聆听，不转文字，松开后会直接回答并朗读。": {
     en: "Listening in voice-only mode. Release to answer and read aloud directly.",
     ko: "텍스트 변환 없이 듣고 있습니다. 손을 떼면 바로 답하고 읽어드립니다."
@@ -4390,6 +4394,39 @@ Object.assign(translations, {
   "最新健康资料显示{alcohol}，当前正在使用{count}种药物。": { en: "The latest health data shows {alcohol}; you currently use {count} medicines.", ko: "최신 건강 정보상 {alcohol}이며 현재 {count}종의 약을 복용 중입니다." },
   "经常饮酒": { en: "regular alcohol use", ko: "잦은 음주" },
   "服药期间尽量不饮酒，尤其使用头孢、镇静催眠药、降糖药或抗凝药时，请先让医生或药师核对。": { en: "Avoid alcohol while taking medicines, especially cephalosporins, sedatives, glucose-lowering medicines, or anticoagulants; confirm with a doctor or pharmacist.", ko: "약 복용 중에는 음주를 피하고, 특히 세팔로스포린·진정제·혈당강하제·항응고제를 쓸 때는 의사나 약사에게 확인하세요." }
+});
+
+Object.assign(translations, {
+  "没听清，请再说一次。": { en: "I did not hear clearly. Please say it again.", ko: "잘 듣지 못했습니다. 다시 말씀해 주세요." },
+  "我在。请先选身份：老人、家属或管理员。": { en: "I am here. First choose: older adult, family, or administrator.", ko: "여기 있어요. 먼저 어르신, 가족 또는 관리자를 선택하세요." },
+  "请先选身份：老人、家属或管理员。": { en: "First choose: older adult, family, or administrator.", ko: "먼저 어르신, 가족 또는 관리자를 선택하세요." },
+  "需要我帮您登录吗？请说“要”或“不用”。": { en: "Should I help you log in? Say “yes” or “no”.", ko: "로그인을 도와드릴까요? “네” 또는 “아니요”라고 말하세요." },
+  "有账号吗？请说“有”或“没有”。": { en: "Do you have an account? Say “yes” or “no”.", ko: "계정이 있으신가요? “있어요” 또는 “없어요”라고 말하세요." },
+  "请自己输入账号和密码登录。": { en: "Enter your username and password to log in.", ko: "계정과 비밀번호를 직접 입력해 로그인하세요." },
+  "好，请自己输入账号和密码。": { en: "Okay, enter your username and password yourself.", ko: "좋아요. 계정과 비밀번호를 직접 입력하세요." },
+  "请自己填写账号并注册。": { en: "Enter your account details and register yourself.", ko: "계정 정보를 직접 입력해 가입하세요." },
+  "请先告诉我您的姓名，比如王阿姨。": { en: "First tell me your name, for example, Wang.", ko: "먼저 이름을 말해 주세요. 예: 왕." },
+  "请填写姓名或称呼，比如王阿姨。": { en: "Enter your name or form of address, for example, Wang.", ko: "이름이나 호칭을 입력하세요. 예: 왕." },
+  "是“{name}”吗？": { en: "Is your name “{name}”?", ko: "이름이 “{name}”이(가) 맞나요?" },
+  "是“{name}”吗？请说“对”或“不是”。": { en: "Is your name “{name}”? Say “yes” or “no”.", ko: "이름이 “{name}”이(가) 맞나요? “맞아요” 또는 “아니요”라고 하세요." },
+  "请说姓名": { en: "Say Your Name", ko: "이름 말하기" },
+  "确认姓名": { en: "Confirm Name", ko: "이름 확인" },
+  "当前姓名": { en: "Current Name", ko: "현재 이름" },
+  "当前姓名：{name}。": { en: "Current name: {name}.", ko: "현재 이름: {name}." },
+  "请再说一次姓名。": { en: "Please say your name again.", ko: "이름을 다시 말해 주세요." },
+  "密码不会显示，也不会读出。": { en: "The password is never shown or read aloud.", ko: "비밀번호는 표시하거나 읽지 않습니다." },
+  "账号{account}已填好。请再填密码。": { en: "Account {account} is filled in. Now enter the password.", ko: "계정 {account}을(를) 입력했습니다. 이제 비밀번호를 입력하세요." },
+  "已确认{name}，正在找账号，请稍等。": { en: "Confirmed {name}. Looking for the account.", ko: "{name} 확인 완료. 계정을 찾고 있습니다." },
+  "找到账号{account}，正在登录。": { en: "Found account {account}. Logging in.", ko: "계정 {account}을(를) 찾았습니다. 로그인 중입니다." },
+  "没找到账号，请核对姓名。": { en: "No account found. Check your name.", ko: "계정을 찾지 못했습니다. 이름을 확인하세요." },
+  "登录没完成，请再试一次。": { en: "Login did not finish. Try again.", ko: "로그인이 완료되지 않았습니다. 다시 시도하세요." },
+  "帮您找账号，回答会自动朗读": { en: "Finds your account and reads answers aloud", ko: "계정을 찾고 답변을 읽어드립니다" },
+  "语音监听已关闭，可重新开启。": { en: "Voice listening is off and can be turned on again.", ko: "음성 듣기가 꺼져 있으며 다시 켤 수 있습니다." },
+  "请填写资料。密码请自己在密码框输入。": { en: "Fill in the details. Enter the password yourself.", ko: "정보를 입력하세요. 비밀번호는 직접 입력하세요." },
+  "请先填好账号和密码。密码不要说出来。": { en: "Fill in your username and password. Do not say the password aloud.", ko: "계정과 비밀번호를 입력하세요. 비밀번호를 말하지 마세요." },
+  "请先填好账号和密码。密码请自行输入。": { en: "Fill in your username and password. Enter the password yourself.", ko: "계정과 비밀번호를 입력하세요. 비밀번호는 직접 입력하세요." },
+  "密码不要在语音里说，请在密码框输入。": { en: "Do not say the password. Enter it in the password field.", ko: "비밀번호를 말하지 말고 입력란에 입력하세요." },
+  "请填写剩余资料，密码请自己输入。": { en: "Fill in the remaining details and enter the password yourself.", ko: "나머지 정보를 입력하고 비밀번호를 직접 입력하세요." }
 });
 
 for (const [source, entry] of domainTranslations) {
