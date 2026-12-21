@@ -134,6 +134,14 @@ describe("elder page commands", () => {
       parseElderPageCommand("切换到其他方言")
     ).toBeUndefined();
     expect(
+      parseElderPageCommand("切换到外婆家乡话")
+    ).toEqual({
+      type: "dialect",
+      dialect: "custom",
+      label: "外婆家乡话",
+      customDialectName: "外婆家乡话"
+    });
+    expect(
       parseElderPageCommand("切换到山东话", {
         learnedDialects: [
           {

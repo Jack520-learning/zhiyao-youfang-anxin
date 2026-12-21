@@ -838,7 +838,7 @@ async function main() {
       forgotPasswordView.usernameInputs === 1 &&
       forgotPasswordView.passwordInputs === 2 &&
       forgotPasswordView.text.includes(
-        "请填写账号、姓名或称呼和两次新密码"
+        "请填好账号、姓名和两次新密码"
       ) &&
       !forgotPasswordView.text.includes(
         "重置账号 未填写"

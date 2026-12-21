@@ -137,6 +137,74 @@ describe("ChatPage new conversation", () => {
     await act(async () => root.unmount());
   });
 
+  it("restores the last opened conversation after returning from another page", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "RESTORE88"
+    });
+    const createdAt = "2026-12-21T12:00:00.000Z";
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [
+        {
+          id: "older-opened",
+          title: "上次对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: createdAt,
+          messages: [
+            {
+              id: "older-message",
+              role: "user" as const,
+              content: "上次打开的对话内容",
+              createdAt
+            }
+          ]
+        },
+        {
+          id: "newer-other",
+          title: "较新的其他对话",
+          groupId: "assistant",
+          createdAt,
+          updatedAt: "2026-12-21T13:00:00.000Z",
+          messages: [
+            {
+              id: "newer-message",
+              role: "user" as const,
+              content: "较新的对话内容",
+              createdAt
+            }
+          ]
+        }
+      ],
+      activeConversationId: "older-opened"
+    });
+    sessionStorage.setItem(
+      "chat-open-conversation",
+      "older-opened"
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+
+    expect(
+      useAppStore.getState().activeConversationId
+    ).toBe("older-opened");
+    expect(document.body.textContent).toContain(
+      "上次打开的对话内容"
+    );
+    expect(document.body.textContent).not.toContain(
+      "较新的对话内容"
+    );
+    await act(async () => root.unmount());
+  });
+
   it("groups conversations by module and creates a custom group", async () => {
     const createdAt = "2026-12-15T09:00:00.000Z";
     useAppStore.setState({
@@ -639,6 +707,23 @@ describe("ChatPage new conversation", () => {
     expect(
       useAppStore.getState().preferences.chineseDialect
     ).toBe("cantonese");
+    expect(
+      useAppStore.getState().preferences.learnedDialects
+    ).toHaveLength(1);
+    await sendMessage("切换到温州话");
+    expect(
+      useAppStore.getState().preferences.learnedDialects
+    ).toHaveLength(1);
+    await sendMessage("切换到外婆家乡话");
+    expect(
+      useAppStore
+        .getState()
+        .preferences.learnedDialects?.some(
+          (entry) =>
+            entry.baseDialect === "custom" &&
+            entry.name?.includes("外婆家乡话")
+        ) === true
+    ).toBe(true);
     await act(async () => root.unmount());
   });
 

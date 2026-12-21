@@ -55,6 +55,27 @@ const resetPasswordMock = vi.fn<
     error?: string;
   }>
 >(async () => ({ ok: true }));
+const previewFamilyMembersMock = vi.hoisted(() =>
+  vi.fn(async (familyCode: string) => ({
+    familyCode,
+    members: [] as Array<{
+      id: string;
+      displayName: string;
+      role: "elder" | "family" | "admin";
+    }>
+  }))
+);
+
+vi.mock("../lib/accountApi", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../lib/accountApi")
+    >();
+  return {
+    ...actual,
+    previewFamilyMembers: previewFamilyMembersMock
+  };
+});
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -134,6 +155,13 @@ describe("AuthGate voice assistant", () => {
     });
     completeAssistantLoginMock.mockClear();
     resetPasswordMock.mockClear();
+    previewFamilyMembersMock.mockReset();
+    previewFamilyMembersMock.mockImplementation(
+      async (familyCode: string) => ({
+        familyCode,
+        members: []
+      })
+    );
     vi.mocked(speakText).mockClear();
     vi.mocked(speakText).mockResolvedValue(true);
     vi.mocked(stopSpeaking).mockClear();
@@ -382,7 +410,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
-  it("asks a new elder for role and name, then opens the registration assistant form", async () => {
+  it("asks a new elder whether to log in or register, then fills registration step by step", async () => {
     const root = createRoot(
       document.getElementById("root")!
     );
@@ -394,12 +422,9 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain(
-      "需要我帮您登录吗"
+      "需要我帮您登录，还是帮您注册"
     );
-    await act(async () => speechCallback?.("要"));
-    expect(document.body.textContent).toContain("您有账号吗？");
-
-    await act(async () => speechCallback?.("没有账号"));
+    await act(async () => speechCallback?.("注册"));
     expect(document.body.textContent).toContain(
       "请说姓名"
     );
@@ -418,65 +443,34 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => confirmRole?.click());
 
-    expect(document.body.textContent).toContain("注册信息");
-    expect(
-      document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[autocomplete="name"]'
-      )?.value
-    ).toBe("李叔叔");
-
-    const form = document.querySelector(
-      ".login-assistant-credential-form"
-    )!;
-    const registrationUsername =
-      form.querySelector<HTMLInputElement>(
-        'input[autocomplete="username"]'
-      )!;
-    const registrationPasswords = Array.from(
-      form.querySelectorAll<HTMLInputElement>(
-        'input[autocomplete="new-password"]'
-      )
-    );
-    const familyCodeInput =
-      form.querySelector<HTMLInputElement>(
-        "input:not([autocomplete])"
-      )!;
-    await act(async () => {
-      setInputValue(
-        registrationUsername,
-        "lielde123"
-      );
-      setInputValue(registrationPasswords[0], "secret123");
-      setInputValue(registrationPasswords[1], "secret123");
-      setInputValue(familyCodeInput, "HOME88");
-    });
-    const verifyRegistration = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "核对注册信息"
-    );
-    await act(async () => verifyRegistration?.click());
     expect(document.body.textContent).toContain(
-      "提交老人注册"
+      "请说您要注册的账号"
+    );
+    await act(async () => speechCallback?.("lielde123"));
+    expect(document.body.textContent).toContain("请说密码");
+    await act(async () => speechCallback?.("secret123"));
+    expect(document.body.textContent).toContain(
+      "请再说一次密码"
+    );
+    await act(async () => speechCallback?.("secret123"));
+    expect(document.body.textContent).toContain(
+      "请说家庭连接码"
+    );
+    await act(async () => speechCallback?.("HOME88"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(previewFamilyMembersMock).toHaveBeenCalledWith(
+      "HOME88"
+    );
+    expect(document.body.textContent).toContain(
+      "资料已填好"
     );
     expect(document.body.textContent).not.toContain(
       "secret123"
     );
-    const firstRegistrationConfirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "确认执行"
-    );
-    await act(async () => firstRegistrationConfirm?.click());
-    const finalRegistrationConfirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "最终确认注册"
-    );
-    await act(async () => finalRegistrationConfirm?.click());
+    await act(async () => speechCallback?.("确认执行"));
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -488,6 +482,71 @@ describe("AuthGate voice assistant", () => {
       role: "elder",
       familyCode: "HOME88"
     });
+    await act(async () => root.unmount());
+  });
+
+  it("shows existing family members before joining a shared family code by voice", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    await act(async () => speechCallback?.("帮我登录"));
+    await act(async () => speechCallback?.("我是老人"));
+    await act(async () => speechCallback?.("注册"));
+    await act(async () => speechCallback?.("我叫林叔叔"));
+    await act(async () => speechCallback?.("对"));
+    const confirmRole = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "确认执行"
+    );
+    await act(async () => confirmRole?.click());
+    await act(async () => speechCallback?.("lin_uncle"));
+    await act(async () => speechCallback?.("secret123"));
+    await act(async () => speechCallback?.("secret123"));
+    previewFamilyMembersMock.mockResolvedValueOnce({
+      familyCode: "HOME88",
+      members: [
+        {
+          id: "member-elder",
+          displayName: "林阿姨",
+          role: "elder"
+        }
+      ]
+    });
+
+    await act(async () => speechCallback?.("HOME88"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain("林阿姨");
+    expect(document.body.textContent).toContain("确认加入");
+    await act(async () => speechCallback?.("不对"));
+    expect(document.body.textContent).toContain(
+      "请重新说家庭连接码"
+    );
+    previewFamilyMembersMock.mockResolvedValueOnce({
+      familyCode: "HOME88",
+      members: [
+        {
+          id: "member-elder",
+          displayName: "林阿姨",
+          role: "elder"
+        }
+      ]
+    });
+    await act(async () => speechCallback?.("HOME88"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => speechCallback?.("对"));
+    expect(document.body.textContent).toContain(
+      "资料已填好"
+    );
     await act(async () => root.unmount());
   });
 
@@ -543,19 +602,11 @@ describe("AuthGate voice assistant", () => {
       confirmRegistrationRole?.click()
     );
 
-    const usernameInput =
-      document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[autocomplete="username"]'
-      )!;
-    const passwordInput =
-      document.querySelector<HTMLInputElement>(
-        '.login-assistant-credential-form input[type="password"]'
-      )!;
-    expect(passwordInput.type).toBe("password");
-    await act(async () => {
-      setInputValue(usernameInput, "temporary");
-      setInputValue(passwordInput, "secret123");
-    });
+    await act(async () => speechCallback?.("temporary"));
+    await act(async () => speechCallback?.("secret123"));
+    expect(document.body.textContent).toContain(
+      "已填写，隐藏显示"
+    );
 
     const closeButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="关闭小智用药助手"]'

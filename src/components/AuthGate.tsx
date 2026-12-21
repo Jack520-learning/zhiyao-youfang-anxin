@@ -45,6 +45,10 @@ import { setApiSessionToken } from "../lib/apiSession";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { closeSharedPlaybackAudioContext } from "../lib/playbackAudioContext";
+import {
+  previewFamilyMembers,
+  type FamilyMemberPreview
+} from "../lib/accountApi";
 import type { UserRole } from "../types";
 
 const LOGIN_AUTO_SPEECH_OPTIONS: SpeechScenarioOptions = {
@@ -56,6 +60,22 @@ const LOGIN_MANUAL_SPEECH_OPTIONS: SpeechScenarioOptions = {
   allowBrowserFallback: true,
   resolveBrowserFallbackOnStart: true
 };
+
+type RegistrationWizardStep =
+  | "account"
+  | "password"
+  | "confirmPassword"
+  | "familyCode"
+  | "confirmFamily";
+
+interface RegistrationWizardState {
+  step: RegistrationWizardStep;
+  username: string;
+  password: string;
+  confirmPassword: string;
+  familyCode: string;
+  members: FamilyMemberPreview[];
+}
 
 export function AuthGate() {
   const loginAccount = useAppStore((state) => state.loginAccount);
@@ -78,6 +98,15 @@ export function AuthGate() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [familyCodeInput, setFamilyCodeInput] = useState("");
+  const [familyMembers, setFamilyMembers] = useState<
+    FamilyMemberPreview[]
+  >([]);
+  const [familyPreviewBusy, setFamilyPreviewBusy] =
+    useState(false);
+  const [familyConfirmed, setFamilyConfirmed] =
+    useState(false);
+  const [registrationWizard, setRegistrationWizard] =
+    useState<RegistrationWizardState | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loginAssistantOpen, setLoginAssistantOpen] = useState(false);
@@ -137,6 +166,8 @@ export function AuthGate() {
   );
   const pendingResetAfterRoleRef = useRef(false);
   const assistantListenTimerRef = useRef(0);
+  const registrationWizardRef =
+    useRef<RegistrationWizardState | null>(null);
   const wakeEntryPromptRef = useRef(false);
   const displayNameInputRef = useRef<HTMLInputElement>(null);
   const usernameInputRef = useRef<HTMLInputElement>(null);
@@ -156,6 +187,10 @@ export function AuthGate() {
     setAssistantNameInput("");
     setAssistantBusy(false);
     setAssistantSpeechNotice("");
+    setRegistrationWizard(null);
+    registrationWizardRef.current = null;
+    setFamilyMembers([]);
+    setFamilyConfirmed(false);
     pendingResetAfterRoleRef.current = false;
   }
 
@@ -218,6 +253,57 @@ export function AuthGate() {
       tr("我在。请先选身份：老人、家属或管理员。")
     );
   }, [loginAssistantOpen]);
+
+  useEffect(() => {
+    if (
+      registrationWizard ||
+      mode !== "register" ||
+      role === "admin"
+    ) {
+      if (!registrationWizard) {
+        setFamilyMembers([]);
+        setFamilyConfirmed(false);
+        setFamilyPreviewBusy(false);
+      }
+      return;
+    }
+    const code = familyCodeInput
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+    if (code.length < 6) {
+      setFamilyMembers([]);
+      setFamilyConfirmed(false);
+      setFamilyPreviewBusy(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setFamilyPreviewBusy(true);
+      setFamilyConfirmed(false);
+      try {
+        const result = await previewFamilyMembers(code);
+        if (cancelled) return;
+        setFamilyMembers(result.members);
+        setFamilyConfirmed(result.members.length === 0);
+      } catch {
+        if (cancelled) return;
+        setFamilyMembers([]);
+        setFamilyConfirmed(false);
+      } finally {
+        if (!cancelled) setFamilyPreviewBusy(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    familyCodeInput,
+    mode,
+    registrationWizard,
+    role
+  ]);
 
   useEffect(() => {
     const update = () => {
@@ -307,6 +393,16 @@ export function AuthGate() {
     setError("");
     if (mode === "register" && password !== confirmPassword) {
       const message = tr("两次输入的密码不一致");
+      setError(message);
+      return { ok: false, error: message };
+    }
+    if (
+      mode === "register" &&
+      role !== "admin" &&
+      familyMembers.length > 0 &&
+      !familyConfirmed
+    ) {
+      const message = tr("请先确认家庭成员");
       setError(message);
       return { ok: false, error: message };
     }
@@ -804,6 +900,255 @@ export function AuthGate() {
     closeLoginAssistant();
   }
 
+  function updateRegistrationWizard(
+    next: RegistrationWizardState | null
+  ) {
+    registrationWizardRef.current = next;
+    setRegistrationWizard(next);
+  }
+
+  function startRegistrationWizard() {
+    const next: RegistrationWizardState = {
+      step: "account",
+      username: "",
+      password: "",
+      confirmPassword: "",
+      familyCode: "",
+      members: []
+    };
+    setMode("register");
+    setIdentityChosen(true);
+    setRole("elder");
+    setDisplayName(confirmedLoginName);
+    setAssistantCredentialMode(null);
+    setAssistantAccountGate(null);
+    setAssistantPending(null);
+    updateRegistrationWizard(next);
+    announceLoginAssistant(
+      tr("请说您要注册的账号，3 到 24 位。")
+    );
+  }
+
+  function normalizeSpokenRegistrationValue(
+    value: string
+  ): string {
+    return value
+      .replace(/零/g, "0")
+      .replace(/幺/g, "1")
+      .replace(/一/g, "1")
+      .replace(/二/g, "2")
+      .replace(/三/g, "3")
+      .replace(/四/g, "4")
+      .replace(/五/g, "5")
+      .replace(/六/g, "6")
+      .replace(/七/g, "7")
+      .replace(/八/g, "8")
+      .replace(/九/g, "9")
+      .trim();
+  }
+
+  function promptFinalAssistantRegistration(
+    wizard: RegistrationWizardState
+  ) {
+    setUsername(wizard.username);
+    setPassword(wizard.password);
+    setConfirmPassword(wizard.confirmPassword);
+    setFamilyCodeInput(wizard.familyCode);
+    setDisplayName(confirmedLoginName);
+    updateRegistrationWizard(null);
+    setAssistantPending({
+      action: { type: "submit-register" },
+      phase: "final-confirm",
+      identityName: confirmedLoginName
+    });
+    announceLoginAssistant(
+      tr("资料已填好。请说“确认执行”。")
+    );
+  }
+
+  async function finishRegistrationWizardFamilyCode(
+    wizard: RegistrationWizardState,
+    familyCode: string
+  ) {
+    const next = { ...wizard, familyCode };
+    updateRegistrationWizard(next);
+    setFamilyCodeInput(familyCode);
+    setFamilyPreviewBusy(true);
+    try {
+      const preview = await previewFamilyMembers(familyCode);
+      setFamilyMembers(preview.members);
+      if (preview.members.length) {
+        setFamilyConfirmed(false);
+        updateRegistrationWizard({
+          ...next,
+          step: "confirmFamily",
+          members: preview.members
+        });
+        announceLoginAssistant(
+          tr(
+            "这个家庭有{names}。确认加入吗？请说“对”或“不对”。",
+            {
+              names: preview.members
+                .map((member) => member.displayName)
+                .join("、")
+            }
+          )
+        );
+      } else {
+        setFamilyConfirmed(true);
+        promptFinalAssistantRegistration(next);
+      }
+    } catch {
+      setFamilyMembers([]);
+      setFamilyConfirmed(false);
+      setSpeechNoticeForRegistrationError();
+    } finally {
+      setFamilyPreviewBusy(false);
+    }
+  }
+
+  function setSpeechNoticeForRegistrationError() {
+    updateRegistrationWizard({
+      ...(registrationWizardRef.current || {
+        step: "familyCode",
+        username: "",
+        password: "",
+        confirmPassword: "",
+        familyCode: "",
+        members: []
+      }),
+      step: "familyCode"
+    });
+    announceLoginAssistant(
+      tr("暂时查不到家庭成员，请稍后再说连接码。")
+    );
+  }
+
+  function handleRegistrationWizardInput(
+    wizard: RegistrationWizardState,
+    input: string
+  ) {
+    const raw = input.trim();
+    const compact = raw.replace(/\s+/g, "");
+    if (/^(取消|算了|不注册了)$/.test(compact)) {
+      updateRegistrationWizard(null);
+      setAssistantPending(null);
+      announceLoginAssistant(tr("好的，已取消注册。"));
+      return;
+    }
+    if (wizard.step === "account") {
+      const candidate = raw
+        .replace(/^(账号是|账号叫|用户名是|注册账号是)/, "")
+        .trim()
+        .toLowerCase();
+      if (!/^[a-z0-9_\u4e00-\u9fa5]{3,24}$/u.test(candidate)) {
+        announceLoginAssistant(
+          tr("账号需为 3 到 24 位字母、数字或中文，请再说一次。")
+        );
+        return;
+      }
+      setUsername(candidate);
+      const next = { ...wizard, username: candidate, step: "password" as const };
+      updateRegistrationWizard(next);
+      announceLoginAssistant(
+        tr("请说密码，至少 6 位。")
+      );
+      return;
+    }
+    if (wizard.step === "password") {
+      const candidate = normalizeSpokenRegistrationValue(
+        raw.replace(/^(密码是|密码为|密码)/, "")
+      );
+      if (candidate.length < 6) {
+        announceLoginAssistant(
+          tr("密码至少 6 位，请再说一次。")
+        );
+        return;
+      }
+      const next = {
+        ...wizard,
+        password: candidate,
+        step: "confirmPassword" as const
+      };
+      updateRegistrationWizard(next);
+      setPassword(candidate);
+      announceLoginAssistant(
+        tr("请再说一次密码。")
+      );
+      return;
+    }
+    if (wizard.step === "confirmPassword") {
+      const candidate = normalizeSpokenRegistrationValue(
+        raw.replace(/^(密码是|密码为|密码)/, "")
+      );
+      if (candidate !== wizard.password) {
+        const next = {
+          ...wizard,
+          password: "",
+          confirmPassword: "",
+          step: "password" as const
+        };
+        updateRegistrationWizard(next);
+        setPassword("");
+        announceLoginAssistant(
+          tr("两次密码不一致，请重新说密码。")
+        );
+        return;
+      }
+      const next = {
+        ...wizard,
+        confirmPassword: candidate,
+        step: "familyCode" as const
+      };
+      updateRegistrationWizard(next);
+      setConfirmPassword(candidate);
+      announceLoginAssistant(
+        tr("请说家庭连接码，6 到 8 位字母或数字。")
+      );
+      return;
+    }
+    if (wizard.step === "familyCode") {
+      const code = normalizeSpokenRegistrationValue(
+        raw.replace(/^(家庭连接码是|家庭码是|连接码是|连接码)/, "")
+      )
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+      if (code.length < 6 || code.length > 8) {
+        announceLoginAssistant(
+          tr("家庭连接码需要 6 到 8 位字母或数字。")
+        );
+        return;
+      }
+      void finishRegistrationWizardFamilyCode(wizard, code);
+      return;
+    }
+    if (wizard.step === "confirmFamily") {
+      if (/^(对|是|确认|没错|加入|confirm|yes)/.test(compact)) {
+        setFamilyConfirmed(true);
+        promptFinalAssistantRegistration(wizard);
+        return;
+      }
+      if (/^(不对|不是|错|重新说|不加入|no)/.test(compact)) {
+        const next = {
+          ...wizard,
+          familyCode: "",
+          members: [],
+          step: "familyCode" as const
+        };
+        updateRegistrationWizard(next);
+        setFamilyMembers([]);
+        setFamilyConfirmed(false);
+        announceLoginAssistant(
+          tr("请重新说家庭连接码。")
+        );
+        return;
+      }
+      announceLoginAssistant(
+        tr("请说“对”确认加入，或说“不对”。")
+      );
+    }
+  }
+
   function beginLoginIdentityVerification(
     action: LoginAssistantAction
   ) {
@@ -868,10 +1213,7 @@ export function AuthGate() {
       return;
     }
     if (confirmedLoginName) {
-      setAssistantCredentialMode("register");
-      announceLoginAssistant(
-        tr("请填写剩余资料，密码请自己输入。")
-      );
+      startRegistrationWizard();
       return;
     }
     setAssistantAccountGate(null);
@@ -921,7 +1263,9 @@ export function AuthGate() {
     }
     setAssistantAccountGate("ask-login-help");
     announceLoginAssistant(
-      tr("需要我帮您登录吗？请说“要”或“不用”。")
+      tr(
+        "需要我帮您登录，还是帮您注册？请说“登录”或“注册”。"
+      )
     );
   }
 
@@ -1060,9 +1404,13 @@ export function AuthGate() {
         setAssistantAccountGate("ask-login-help");
         announceLoginAssistant(
           tr(
-            "需要我帮您登录吗？请说“要”或“不用”。"
+            "需要我帮您登录，还是帮您注册？请说“登录”或“注册”。"
           )
         );
+        return;
+      }
+      if (action.role === "elder") {
+        startRegistrationWizard();
         return;
       }
       announceLoginAssistant(
@@ -1288,6 +1636,15 @@ export function AuthGate() {
   }
 
   function handleLoginAssistantUtterance(input: string) {
+    const activeRegistrationWizard =
+      registrationWizardRef.current;
+    if (activeRegistrationWizard) {
+      handleRegistrationWizardInput(
+        activeRegistrationWizard,
+        input
+      );
+      return;
+    }
     if (assistantCredentialMode) {
       const text = input.trim();
       const compact = text.replace(/\s+/g, "");
@@ -1414,7 +1771,16 @@ export function AuthGate() {
         return;
       }
       if (
-        /^(要|需要|帮我|帮助|帮我登录|帮助登录|好|好的|可以|是|要的|yes|ok|네)$/.test(
+        /^(注册|帮我注册|帮助注册|新账号|创建账号|register)$/.test(
+          normalized
+        )
+      ) {
+        setAssistantAccountGate(null);
+        beginNewAccountRegistration();
+        return;
+      }
+      if (
+        /^(登录|帮我登录|帮助登录|要|需要|帮我|帮助|好|好的|可以|是|要的|yes|ok|네)$/.test(
           normalized
         )
       ) {
@@ -1425,7 +1791,9 @@ export function AuthGate() {
         return;
       }
       announceLoginAssistant(
-        tr("需要我帮您登录吗？请说“要”或“不用”。")
+        tr(
+          "需要我帮您登录，还是帮您注册？请说“登录”或“注册”。"
+        )
       );
       return;
     }
@@ -2203,6 +2571,52 @@ export function AuthGate() {
                   />
                 </label>
               )}
+              {role !== "admin" &&
+              familyCodeInput.replace(/[^A-Za-z0-9]/g, "")
+                .length >= 6 ? (
+                <div className="notice" aria-live="polite">
+                  {familyPreviewBusy ? (
+                    <>
+                      <LoaderCircle
+                        size={18}
+                        className="spin"
+                        aria-hidden="true"
+                      />
+                      <span>正在查看家庭成员…</span>
+                    </>
+                  ) : familyMembers.length ? (
+                    <div>
+                      <strong>这个家庭已有成员</strong>
+                      <p>
+                        {familyMembers
+                          .map(
+                            (member) =>
+                              `${member.displayName}（${
+                                member.role === "elder"
+                                  ? "老人"
+                                  : "家属"
+                              }）`
+                          )
+                          .join("、")}
+                      </p>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={familyConfirmed}
+                        onClick={() =>
+                          setFamilyConfirmed(true)
+                        }
+                      >
+                        {familyConfirmed
+                          ? "已确认加入这个家庭"
+                          : "确认加入这个家庭"}
+                      </button>
+                    </div>
+                  ) : (
+                    <span>这是新的家庭连接码，将创建新家庭。</span>
+                  )}
+                </div>
+              ) : null}
             </>
           ) : null}
 
@@ -2411,6 +2825,40 @@ export function AuthGate() {
                   )}
                 </span>
               </div>
+            </div>
+          ) : null}
+          {registrationWizard ? (
+            <div className="login-assistant-credential-form">
+              <div className="login-assistant-form-head">
+                <strong>帮您注册</strong>
+                <small>请按小智提示逐项回答</small>
+              </div>
+              <div className="login-assistant-identity">
+                <span>姓名</span>
+                <strong>{confirmedLoginName || displayName}</strong>
+              </div>
+              <div className="login-assistant-identity">
+                <span>账号</span>
+                <strong>
+                  {registrationWizard.username || "待填写"}
+                </strong>
+              </div>
+              <div className="login-assistant-identity">
+                <span>密码</span>
+                <strong>
+                  {registrationWizard.password
+                    ? "已填写，隐藏显示"
+                    : "待填写"}
+                </strong>
+              </div>
+              {registrationWizard.familyCode ? (
+                <div className="login-assistant-identity">
+                  <span>家庭连接码</span>
+                  <strong>
+                    {registrationWizard.familyCode}
+                  </strong>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {assistantCredentialMode &&

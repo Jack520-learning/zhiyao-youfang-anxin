@@ -351,11 +351,28 @@ function dialectCommand(
         right.term.length - left.term.length
     )
     .find((item) => text.includes(item.term));
-  if (!candidates) return undefined;
+  if (candidates) {
+    return {
+      type: "dialect",
+      dialect: candidates.dialect.id,
+      label: candidates.dialect.labelZh
+    };
+  }
+  const customMatch = text.match(
+    /^(?:切换到?|换成|改成|改用|换用|设置成|设为|用|说|讲)(?:到|成)?([\u4e00-\u9fa5a-z]{1,16}(?:话|方言))$/
+  );
+  const customName = customMatch?.[1]?.trim() || "";
+  if (
+    !customName ||
+    /其他|哪种|什么|某种/.test(customName)
+  ) {
+    return undefined;
+  }
   return {
     type: "dialect",
-    dialect: candidates.dialect.id,
-    label: candidates.dialect.labelZh
+    dialect: "custom",
+    label: customName,
+    customDialectName: customName
   };
 }
 

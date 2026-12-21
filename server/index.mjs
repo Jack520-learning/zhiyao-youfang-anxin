@@ -4747,6 +4747,52 @@ const server = createServer(async (request, response) => {
       }
     }
 
+    if (
+      url.pathname === "/api/auth/family-preview" &&
+      request.method === "POST"
+    ) {
+      const previewLimit = consumeRateLimit(
+        `auth:family-preview:${requestAddress(request)}`,
+        60,
+        60_000
+      );
+      if (!previewLimit.allowed) {
+        response.setHeader(
+          "Retry-After",
+          String(previewLimit.retryAfterSeconds)
+        );
+        return json(response, 429, {
+          error: "查询次数较多，请稍后再试。"
+        });
+      }
+      const body = await readJson(request, 8 * 1024);
+      const familyCode = sanitizeFamilyCode(body.familyCode);
+      if (familyCode.length < 6) {
+        return json(response, 400, {
+          error: "家庭连接码需要 6 到 8 位"
+        });
+      }
+      const members = Object.values(database.accounts)
+        .filter(
+          (account) =>
+            !account.disabled &&
+            account.role !== "admin" &&
+            accountCodes(account).includes(familyCode)
+        )
+        .map((account) => ({
+          id: account.id,
+          displayName: sanitizeDisplayName(
+            account.displayName,
+            account.username
+          ),
+          role: account.role
+        }));
+      return json(response, 200, {
+        familyCode,
+        members
+      });
+    }
+
     if (url.pathname === "/api/auth/register" && request.method === "POST") {
       const registerLimit = consumeRateLimit(
         `auth:register:${requestAddress(request)}`,
@@ -4799,14 +4845,6 @@ const server = createServer(async (request, response) => {
       ) {
         return json(response, 404, {
           error: "没有找到这个家庭连接码对应的老人账号"
-        });
-      }
-      if (
-        role === "elder" &&
-        (codeExists || Boolean(database.families[familyCode]?.snapshot))
-      ) {
-        return json(response, 409, {
-          error: "这个连接码已经对应其他老人，请设置新的连接码"
         });
       }
       const passwordRecord = await hashAccountPassword(password);

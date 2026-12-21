@@ -702,6 +702,13 @@ export function ChatPage() {
   const messagesRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const initialQueryHandled = useRef("");
+  const conversationIdOnMountRef = useRef(
+    typeof window === "undefined"
+      ? ""
+      : sessionStorage.getItem(
+          "chat-open-conversation"
+        ) || ""
+  );
   const learnDialectGuideHandledRef = useRef(false);
   const autoScrollRef = useRef(false);
   const streamTraceRef = useRef<AssistantStage[]>([]);
@@ -1231,20 +1238,38 @@ export function ChatPage() {
       ? ensureConversationGroup(groupId)
       : "";
     const state = useAppStore.getState();
-    const existingConversation = resolvedGroupId
-      ? latestConversationForGroup(
-          state.conversations,
-          resolvedGroupId,
-          state.conversationGroups
-        )
-      : sortConversationGroup(
-          limitRecentConversations(
-            state.conversations.filter(
-              (conversation) =>
-                conversation.groupId === UNGROUPED
-            )
+    const persistedConversationId =
+      conversationIdOnMountRef.current;
+    const restorePersistedConversation =
+      !initialQuery &&
+      searchParams.get("concern") !== "1" &&
+      searchParams.get("wake") !== "1" &&
+      searchParams.get("learnDialect") !== "1" &&
+      Boolean(persistedConversationId) &&
+      state.activeConversationId === persistedConversationId;
+    const persistedConversation =
+      restorePersistedConversation
+        ? state.conversations.find(
+            (conversation) =>
+              conversation.id === persistedConversationId
           )
-        )[0];
+        : undefined;
+    const existingConversation =
+      persistedConversation ||
+      (resolvedGroupId
+        ? latestConversationForGroup(
+            state.conversations,
+            resolvedGroupId,
+            state.conversationGroups
+          )
+        : sortConversationGroup(
+            limitRecentConversations(
+              state.conversations.filter(
+                (conversation) =>
+                  conversation.groupId === UNGROUPED
+              )
+            )
+          )[0]);
     const shouldCreateConversation =
       Boolean(initialQuery) || searchParams.get("concern") === "1";
     const conversationId =
@@ -1262,14 +1287,15 @@ export function ChatPage() {
       .conversations.find(
         (conversation) => conversation.id === conversationId
       );
-    const selectionGroupId =
-      resolvedGroupId ||
-      (target
-        ? effectiveConversationGroupId(
-            target.groupId,
-            useAppStore.getState().conversationGroups
-          )
-        : "");
+    const targetGroupId = target
+      ? effectiveConversationGroupId(
+          target.groupId,
+          useAppStore.getState().conversationGroups
+        )
+      : "";
+    const selectionGroupId = persistedConversation
+      ? targetGroupId
+      : resolvedGroupId || targetGroupId;
     setSelectedGroupId(selectionGroupId);
     if (selectionGroupId && selectionGroupId !== UNGROUPED) {
       setCollapsedGroupIds((current) =>
@@ -1657,6 +1683,37 @@ export function ChatPage() {
             values: { dialect: learned.name },
             dialect: learned.baseDialect,
             dialectName: learned.name
+          };
+        }
+      }
+      if (
+        command.dialect === "custom" &&
+        command.customDialectName
+      ) {
+        const existingLearned =
+          state.preferences.learnedDialects ?? [];
+        const resolved = findOrCreateLearnedDialect(
+          command.customDialectName,
+          existingLearned
+        );
+        if (resolved?.entry) {
+          const alreadySaved = existingLearned.some(
+            (entry) => entry.id === resolved.entry!.id
+          );
+          updatePreferences({
+            learnedDialects: alreadySaved
+              ? existingLearned
+              : [...existingLearned, resolved.entry],
+            chineseDialect: "custom",
+            activeLearnedDialectId: resolved.entry.id,
+            customDialectName: resolved.entry.name
+          });
+          return {
+            responseKey:
+              "好的，已把方言切换到{dialect}。之后的中文回答和朗读会使用这个方言。",
+            values: { dialect: resolved.entry.name },
+            dialect: "custom",
+            dialectName: resolved.entry.name
           };
         }
       }
@@ -2108,17 +2165,26 @@ export function ChatPage() {
     const normalized = normalizeDetectedDialect(detectedDialect);
     const state = useAppStore.getState();
     const existingLearned = state.preferences.learnedDialects ?? [];
+    const explicitDialectCommand = parseElderPageCommand(
+      cleanTranscript,
+      { learnedDialects: existingLearned }
+    );
+    const explicitDialectSwitch =
+      explicitDialectCommand?.type === "dialect";
     let dialectOverride: ChineseDialect | undefined;
     let dialectNameOverride: string | undefined;
 
-    if (normalized?.baseDialect === "mandarin") {
+    if (
+      normalized?.baseDialect === "mandarin" &&
+      !explicitDialectSwitch
+    ) {
       dialectOverride = "mandarin";
       if (learnDialectRequested) {
         setSpeechNotice(
           tr("已识别为普通话，无需新增方言。")
         );
       }
-    } else if (normalized) {
+    } else if (normalized && !explicitDialectSwitch) {
       const resolved = findOrCreateLearnedDialect(
         detectedDialect,
         existingLearned

@@ -1,9 +1,27 @@
-import { HeartPulse, UserRound } from "lucide-react";
+import {
+  Camera,
+  HeartPulse,
+  LoaderCircle,
+  UserRound
+} from "lucide-react";
 import { useState } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { listSeparator, tr } from "../lib/i18n";
 import { canonicalizeHealthTerm } from "../lib/healthTerms";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { CameraCaptureModal } from "./CameraCaptureModal";
+import { recognizeMedicalRecordImage } from "../lib/ocr";
+import {
+  mergeCommaList,
+  parseMedicalRecord
+} from "../lib/medicalRecord";
+import { toChineseErrorMessage } from "../lib/userMessage";
+import type {
+  AlcoholUseStatus,
+  ElderSex,
+  KidneyFunctionStatus,
+  LiverFunctionStatus
+} from "../types";
 
 export function HealthProfilePrompt() {
   const role = useAppStore((state) => state.role);
@@ -23,6 +41,41 @@ export function HealthProfilePrompt() {
       ? profile.allergies.join(listSeparator())
       : ""
   );
+  const [sex, setSex] = useState<ElderSex>(
+    profile.sex ?? "unknown"
+  );
+  const [heightCm, setHeightCm] = useState(
+    profile.heightCm ? String(profile.heightCm) : ""
+  );
+  const [weightKg, setWeightKg] = useState(
+    profile.weightKg ? String(profile.weightKg) : ""
+  );
+  const [kidneyFunction, setKidneyFunction] =
+    useState<KidneyFunctionStatus>(
+      profile.kidneyFunction ?? "unknown"
+    );
+  const [liverFunction, setLiverFunction] =
+    useState<LiverFunctionStatus>(
+      profile.liverFunction ?? "unknown"
+    );
+  const [swallowingDifficulty, setSwallowingDifficulty] =
+    useState(
+      profile.swallowingDifficulty === true
+        ? "yes"
+        : profile.swallowingDifficulty === false
+          ? "no"
+          : ""
+    );
+  const [alcoholUse, setAlcoholUse] =
+    useState<AlcoholUseStatus>(
+      profile.alcoholUse ?? "unknown"
+    );
+  const [medicalRecordSummary, setMedicalRecordSummary] =
+    useState(profile.medicalRecordSummary ?? "");
+  const [showMore, setShowMore] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [recordBusy, setRecordBusy] = useState(false);
+  const [recordProgress, setRecordProgress] = useState("");
   const [error, setError] = useState("");
   const visible =
     role === "elder" &&
@@ -32,6 +85,65 @@ export function HealthProfilePrompt() {
 
   if (!visible) return null;
 
+  async function recognizeRecord(imageDataUrl: string) {
+    setCameraOpen(false);
+    setRecordBusy(true);
+    setRecordProgress("正在准备识别病例图片");
+    setError("");
+    try {
+      const recognized = await recognizeMedicalRecordImage(
+        imageDataUrl,
+        (_progress, label) => setRecordProgress(label)
+      );
+      if (!recognized.text.trim()) {
+        setError("没有识别到清晰文字，请重新拍摄完整病例");
+        return;
+      }
+      const extracted = parseMedicalRecord(recognized.text);
+      if (extracted.name) setName(extracted.name);
+      if (extracted.age) setAge(String(extracted.age));
+      if (extracted.sex !== "unknown") setSex(extracted.sex);
+      if (extracted.heightCm) {
+        setHeightCm(String(extracted.heightCm));
+      }
+      if (extracted.weightKg) {
+        setWeightKg(String(extracted.weightKg));
+      }
+      setConditions((current) =>
+        mergeCommaList(current, extracted.conditions)
+      );
+      setAllergies((current) =>
+        mergeCommaList(current, extracted.allergies)
+      );
+      if (extracted.kidneyFunction !== "unknown") {
+        setKidneyFunction(extracted.kidneyFunction);
+      }
+      if (extracted.liverFunction !== "unknown") {
+        setLiverFunction(extracted.liverFunction);
+      }
+      if (extracted.swallowingDifficulty === true) {
+        setSwallowingDifficulty("yes");
+      }
+      if (extracted.alcoholUse !== "unknown") {
+        setAlcoholUse(extracted.alcoholUse);
+      }
+      if (extracted.summary) {
+        setMedicalRecordSummary(extracted.summary);
+      }
+      setShowMore(true);
+    } catch (recordError) {
+      setError(
+        toChineseErrorMessage(
+          recordError,
+          "病例识别未完成，请换一张清晰完整的病历或检查单照片。"
+        )
+      );
+    } finally {
+      setRecordBusy(false);
+      setRecordProgress("");
+    }
+  }
+
   function save() {
     const parsedAge = Number(age);
     if (!name.trim()) {
@@ -40,6 +152,26 @@ export function HealthProfilePrompt() {
     }
     if (!Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
       setError(tr("请填写 1 到 120 岁之间的年龄"));
+      return;
+    }
+    const parsedHeight = heightCm ? Number(heightCm) : undefined;
+    if (
+      parsedHeight !== undefined &&
+      (!Number.isFinite(parsedHeight) ||
+        parsedHeight < 80 ||
+        parsedHeight > 230)
+    ) {
+      setError(tr("身高需要填写在 80 到 230 厘米之间"));
+      return;
+    }
+    const parsedWeight = weightKg ? Number(weightKg) : undefined;
+    if (
+      parsedWeight !== undefined &&
+      (!Number.isFinite(parsedWeight) ||
+        parsedWeight < 15 ||
+        parsedWeight > 300)
+    ) {
+      setError(tr("体重需要填写在 15 到 300 公斤之间"));
       return;
     }
     updateProfile({
@@ -54,7 +186,21 @@ export function HealthProfilePrompt() {
       allergies: allergies
         .split(/[、,，]/)
         .map((item) => canonicalizeHealthTerm(item))
-        .filter(Boolean)
+        .filter(Boolean),
+      sex,
+      heightCm: parsedHeight,
+      weightKg: parsedWeight,
+      kidneyFunction,
+      liverFunction,
+      swallowingDifficulty:
+        swallowingDifficulty === "yes"
+          ? true
+          : swallowingDifficulty === "no"
+            ? false
+            : undefined,
+      alcoholUse,
+      medicalRecordSummary:
+        medicalRecordSummary.trim() || undefined
     });
   }
 
@@ -117,6 +263,167 @@ export function HealthProfilePrompt() {
               placeholder="例如：青霉素；没有可留空"
             />
           </label>
+          <div className="health-record-tools full">
+            <div>
+              <strong>拍病例或检查单识别</strong>
+              <span>
+                可以拍摄病历、出院小结或检查单，自动填写姓名、年龄、疾病和过敏等信息。
+              </span>
+            </div>
+            <button
+              className="btn"
+              type="button"
+              disabled={recordBusy}
+              onClick={() => setCameraOpen(true)}
+            >
+              {recordBusy ? (
+                <LoaderCircle
+                  size={18}
+                  className="spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Camera size={18} aria-hidden="true" />
+              )}
+              {recordBusy ? "正在识别病例" : "拍照识别"}
+            </button>
+          </div>
+          {recordBusy ? (
+            <p className="field-hint full" role="status">
+              {recordProgress || "正在识别病例文字"}
+            </p>
+          ) : null}
+          <label className="field full">
+            <span className="field-label">
+              病例摘要或其他健康资料（可选）
+            </span>
+            <textarea
+              className="input health-record-textarea"
+              value={medicalRecordSummary}
+              maxLength={2000}
+              placeholder="可以拍照自动识别，也可以填写就诊记录、检查结果等。"
+              onChange={(event) =>
+                setMedicalRecordSummary(event.target.value)
+              }
+            />
+          </label>
+          <div className="field full">
+            <button
+              className="btn"
+              type="button"
+              onClick={() => setShowMore((current) => !current)}
+            >
+              {showMore
+                ? "收起更多健康资料"
+                : "填写更多健康资料（可不填）"}
+            </button>
+          </div>
+          {showMore ? (
+            <>
+              <label className="field">
+                <span className="field-label">性别</span>
+                <select
+                  className="input"
+                  value={sex}
+                  onChange={(event) =>
+                    setSex(event.target.value as ElderSex)
+                  }
+                >
+                  <option value="unknown">未填写</option>
+                  <option value="female">女</option>
+                  <option value="male">男</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">身高（厘米）</span>
+                <input
+                  className="input"
+                  type="number"
+                  value={heightCm}
+                  onChange={(event) =>
+                    setHeightCm(event.target.value)
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">体重（公斤）</span>
+                <input
+                  className="input"
+                  type="number"
+                  value={weightKg}
+                  onChange={(event) =>
+                    setWeightKg(event.target.value)
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">肾功能</span>
+                <select
+                  className="input"
+                  value={kidneyFunction}
+                  onChange={(event) =>
+                    setKidneyFunction(
+                      event.target.value as KidneyFunctionStatus
+                    )
+                  }
+                >
+                  <option value="unknown">未填写</option>
+                  <option value="normal">正常</option>
+                  <option value="mild">轻度异常</option>
+                  <option value="moderate">中度异常</option>
+                  <option value="severe">重度异常</option>
+                  <option value="dialysis">透析中</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">肝功能</span>
+                <select
+                  className="input"
+                  value={liverFunction}
+                  onChange={(event) =>
+                    setLiverFunction(
+                      event.target.value as LiverFunctionStatus
+                    )
+                  }
+                >
+                  <option value="unknown">未填写</option>
+                  <option value="normal">正常</option>
+                  <option value="impaired">异常</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">吞咽情况</span>
+                <select
+                  className="input"
+                  value={swallowingDifficulty}
+                  onChange={(event) =>
+                    setSwallowingDifficulty(event.target.value)
+                  }
+                >
+                  <option value="">未填写</option>
+                  <option value="no">不困难</option>
+                  <option value="yes">有困难</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">饮酒情况</span>
+                <select
+                  className="input"
+                  value={alcoholUse}
+                  onChange={(event) =>
+                    setAlcoholUse(
+                      event.target.value as AlcoholUseStatus
+                    )
+                  }
+                >
+                  <option value="unknown">未填写</option>
+                  <option value="none">不饮酒</option>
+                  <option value="occasional">偶尔饮酒</option>
+                  <option value="regular">经常饮酒</option>
+                </select>
+              </label>
+            </>
+          ) : null}
         </div>
         {error ? (
           <p className="auth-error" style={{ marginTop: 12 }} role="alert">
@@ -139,6 +446,16 @@ export function HealthProfilePrompt() {
           </button>
         </div>
       </section>
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(imageDataUrl) => {
+          void recognizeRecord(imageDataUrl);
+        }}
+        eyebrow="拍病例或资料识别"
+        title="把病历、出院小结或检查单放在画面中间"
+        subjectLabel="病例或检查单"
+      />
     </div>
   );
 }

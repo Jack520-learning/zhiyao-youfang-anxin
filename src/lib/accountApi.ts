@@ -42,6 +42,17 @@ export interface AssistantLoginCandidate {
   role: UserRole;
 }
 
+export interface FamilyMemberPreview {
+  id: string;
+  displayName: string;
+  role: UserRole;
+}
+
+export interface FamilyPreviewResponse {
+  familyCode: string;
+  members: FamilyMemberPreview[];
+}
+
 export class AccountRequestError extends Error {
   status: number;
   code?: string;
@@ -127,6 +138,15 @@ export function registerServerAccount(
   return accountRequest("/api/auth/register", {
     method: "POST",
     body: input
+  });
+}
+
+export function previewFamilyMembers(
+  familyCode: string
+): Promise<FamilyPreviewResponse> {
+  return accountRequest("/api/auth/family-preview", {
+    method: "POST",
+    body: { familyCode }
   });
 }
 
