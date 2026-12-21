@@ -240,6 +240,38 @@ export function useWakeWord(options: {
           analyserTimer = 0;
         }
         stopRecorderSilently();
+        if (
+          keepPlaybackContext &&
+          audioContext &&
+          audioContext.state !== "closed" &&
+          sourceNode &&
+          stream
+        ) {
+          const retainedContext = audioContext;
+          const retainedSource = sourceNode;
+          const retainedStream = stream;
+          audioContext = null;
+          sourceNode = null;
+          stream = null;
+          for (const track of retainedStream.getTracks()) {
+            track.onended = null;
+          }
+          sharePlaybackAudioContext(retainedContext, () => {
+            try {
+              retainedSource.disconnect();
+            } catch {
+              // The wake audio graph may already be disconnected.
+            }
+            for (const track of retainedStream.getTracks()) {
+              track.stop();
+            }
+            if (retainedContext.state !== "closed") {
+              void retainedContext.close().catch(() => undefined);
+            }
+          });
+          setListening(false);
+          return;
+        }
         if (sourceNode) {
           try {
             sourceNode.disconnect();
@@ -249,14 +281,7 @@ export function useWakeWord(options: {
           sourceNode = null;
         }
         if (audioContext) {
-          if (
-            keepPlaybackContext &&
-            audioContext.state !== "closed"
-          ) {
-            sharePlaybackAudioContext(audioContext);
-          } else {
-            void audioContext.close().catch(() => undefined);
-          }
+          void audioContext.close().catch(() => undefined);
           audioContext = null;
         }
         if (stream) {

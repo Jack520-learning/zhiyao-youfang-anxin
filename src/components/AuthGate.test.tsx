@@ -292,15 +292,15 @@ describe("AuthGate voice assistant", () => {
 
     await act(async () => speechCallback?.("我要注册"));
     expect(document.body.textContent).toContain(
-      "注册前请先选择身份"
+      "请先选身份：老人、家属或管理员"
     );
     await act(async () => speechCallback?.("我是老人"));
-    expect(document.body.textContent).toContain("请提供姓名确认");
+    expect(document.body.textContent).toContain("请说姓名");
     await act(async () => speechCallback?.("我叫王阿姨"));
-    expect(document.body.textContent).toContain("请确认姓名或称呼");
+    expect(document.body.textContent).toContain("确认姓名");
     expect(document.body.textContent).toContain("王阿姨");
     await act(async () => speechCallback?.("对"));
-    expect(document.body.textContent).toContain("特殊信息确认");
+    expect(document.body.textContent).toContain("当前姓名");
     expect(document.body.textContent).toContain("切换到注册页面");
     const confirmRegistration = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
@@ -326,12 +326,12 @@ describe("AuthGate voice assistant", () => {
     await act(async () => speechCallback?.("帮我登录"));
     expect(document.body.textContent).toContain("您有账号吗？");
     await act(async () => speechCallback?.("有账号"));
-    expect(document.body.textContent).toContain("请提供姓名确认");
+    expect(document.body.textContent).toContain("请说姓名");
     expect(
       document.querySelector(".login-assistant-credential-form")
     ).toBeNull();
     await act(async () => speechCallback?.("我叫王阿姨"));
-    expect(document.body.textContent).toContain("请确认姓名或称呼");
+    expect(document.body.textContent).toContain("确认姓名");
     expect(
       document.querySelector(".login-assistant-credential-form")
     ).toBeNull();
@@ -363,7 +363,7 @@ describe("AuthGate voice assistant", () => {
     );
     expect(autoLoginPreview?.textContent).toContain("后台自动登录");
     expect(document.body.textContent).toContain(
-      "后台已实时匹配到账号 a_****"
+      "找到账号a_****"
     );
     const autoUsernameInput =
       document.querySelector<HTMLInputElement>(
@@ -377,7 +377,7 @@ describe("AuthGate voice assistant", () => {
     expect(autoPasswordInput.type).toBe("password");
     expect(autoPasswordInput.value).not.toContain("secret");
     expect(document.body.textContent).toContain(
-      "账号和密码已自动填入"
+      "账号和隐藏密码已自动填入"
     );
     await act(async () => {
       await new Promise((resolve) =>
@@ -399,7 +399,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => wakeCallback?.());
     await act(async () => speechCallback?.("帮我登录"));
     expect(document.body.textContent).toContain(
-      "登录前请先选择身份"
+      "请先选身份：老人、家属或管理员"
     );
     await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain("您有账号吗？");
@@ -410,12 +410,12 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => speechCallback?.("我是老人"));
     expect(document.body.textContent).toContain(
-      "请提供姓名确认"
+      "请说姓名"
     );
     await act(async () => speechCallback?.("我叫李叔叔"));
     expect(document.body.textContent).toContain("李叔叔");
     await act(async () => speechCallback?.("对"));
-    expect(document.body.textContent).toContain("特殊信息确认");
+    expect(document.body.textContent).toContain("当前姓名");
     expect(
       document.querySelector(".login-assistant-credential-form")
     ).toBeNull();
@@ -467,7 +467,7 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => verifyRegistration?.click());
     expect(document.body.textContent).toContain(
-      "提交老人注册申请"
+      "提交老人注册"
     );
     expect(document.body.textContent).not.toContain(
       "secret123"
@@ -538,7 +538,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => speechCallback?.("帮我登录"));
     await act(async () => speechCallback?.("有账号"));
     expect(document.body.textContent).toContain(
-      "请提供姓名确认"
+      "请说姓名"
     );
     expect(
       document.querySelector(".login-assistant-credential-form")
@@ -558,7 +558,7 @@ describe("AuthGate voice assistant", () => {
     );
     await act(async () => confirmNameButton?.click());
     expect(document.body.textContent).toContain(
-      "请确认姓名或称呼"
+      "确认姓名"
     );
     expect(
       document.querySelector(".login-assistant-credential-form")
@@ -648,7 +648,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
-  it("reads every assistant answer aloud and can turn listening off", async () => {
+  it("reads assistant answers automatically and provides auto-read and listening switches", async () => {
     const root = createRoot(
       document.getElementById("root")!
     );
@@ -657,7 +657,7 @@ describe("AuthGate voice assistant", () => {
     expect(speakText).toHaveBeenCalled();
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[0]
-    ).toContain("请先选择老人、家属或后台管理员身份");
+    ).toContain("请先选身份：老人、家属或管理员");
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[4]
     ).toMatchObject({
@@ -665,6 +665,38 @@ describe("AuthGate voice assistant", () => {
       resolveBrowserFallbackOnStart: true,
       preferSharedAudioContext: true
     });
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>("button")
+      ).some(
+        (button) =>
+          button.textContent?.trim() === "朗读回答"
+      )
+    ).toBe(false);
+
+    const disableAutoRead = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "不自动朗读"
+    );
+    vi.mocked(speakText).mockClear();
+    await act(async () => disableAutoRead?.click());
+    expect(speakText).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(
+      "自动朗读已关闭"
+    );
+    const enableAutoRead = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "开启自动朗读"
+    );
+    expect(enableAutoRead).toBeTruthy();
+    await act(async () => enableAutoRead?.click());
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[0]
+    ).toContain("请先选身份：老人、家属或管理员");
 
     const stopListening = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
@@ -676,14 +708,6 @@ describe("AuthGate voice assistant", () => {
     expect(document.body.textContent).toContain(
       "语音监听已关闭"
     );
-    const readAnswer = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find(
-      (button) =>
-        button.textContent?.trim() === "朗读回答"
-    );
-    await act(async () => readAnswer?.click());
-    expect(vi.mocked(speakText)).toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 

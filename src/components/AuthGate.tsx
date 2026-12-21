@@ -44,12 +44,17 @@ import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { setApiSessionToken } from "../lib/apiSession";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import { closeSharedPlaybackAudioContext } from "../lib/playbackAudioContext";
 import type { UserRole } from "../types";
 
-const LOGIN_SPEECH_OPTIONS: SpeechScenarioOptions = {
+const LOGIN_AUTO_SPEECH_OPTIONS: SpeechScenarioOptions = {
   allowBrowserFallback: true,
   resolveBrowserFallbackOnStart: true,
   preferSharedAudioContext: true
+};
+const LOGIN_MANUAL_SPEECH_OPTIONS: SpeechScenarioOptions = {
+  allowBrowserFallback: true,
+  resolveBrowserFallbackOnStart: true
 };
 
 export function AuthGate() {
@@ -112,12 +117,15 @@ export function AuthGate() {
   const [assistantNameInput, setAssistantNameInput] = useState("");
   const [assistantListeningEnabled, setAssistantListeningEnabled] =
     useState(true);
+  const [assistantAutoReadEnabled, setAssistantAutoReadEnabled] =
+    useState(true);
   const [assistantSpeaking, setAssistantSpeaking] = useState(false);
   const [assistantSpeechNotice, setAssistantSpeechNotice] =
     useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const assistantOpenRef = useRef(false);
   const assistantListeningEnabledRef = useRef(true);
+  const assistantAutoReadEnabledRef = useRef(true);
   const listeningAfterSpeechRef = useRef(false);
   const discardSpeechResultRef = useRef(false);
   const assistantEntryActionRef = useRef<LoginAssistantAction | null>(
@@ -169,9 +177,7 @@ export function AuthGate() {
       if (!assistantListeningEnabledRef.current) return;
       if (metadata?.emptyAudio || !transcript.trim()) {
         announceLoginAssistant(
-          tr(
-            "没有听清。请再说一次要操作的登录功能，或者在小智表单中填写资料。"
-          )
+          tr("没听清，请再说一次。")
         );
         return;
       }
@@ -201,9 +207,7 @@ export function AuthGate() {
       return;
     }
     announceLoginAssistant(
-      tr(
-        "我在。请先选择老人、家属或后台管理员身份；家庭账号确认姓名或称呼后会从后台实时匹配，后台管理员需要单独输入账号和密码。密码默认隐藏，回答会自动朗读。"
-      )
+      tr("我在。请先选身份：老人、家属或管理员。")
     );
   }, [loginAssistantOpen]);
 
@@ -259,7 +263,7 @@ export function AuthGate() {
       true,
       state.preferences.voiceMode,
       state.preferences.customVoiceId,
-      LOGIN_SPEECH_OPTIONS
+      LOGIN_AUTO_SPEECH_OPTIONS
     )
       .then((started) => {
         if (!started) return;
@@ -284,6 +288,7 @@ export function AuthGate() {
       discardSpeechResultRef.current = false;
       assistantEntryActionRef.current = null;
       stopSpeaking();
+      closeSharedPlaybackAudioContext();
     },
     []
   );
@@ -406,20 +411,37 @@ export function AuthGate() {
   ): Promise<boolean> {
     setAssistantMessage(message);
     setAssistantSpeechNotice("");
-    listeningAfterSpeechRef.current =
-      listenAfter && assistantListeningEnabledRef.current;
+    if (!assistantAutoReadEnabledRef.current) {
+      listeningAfterSpeechRef.current =
+        listenAfter && assistantListeningEnabledRef.current;
+      setAssistantSpeaking(false);
+      setAssistantSpeechNotice(
+        tr("自动朗读已关闭。")
+      );
+      if (listeningAfterSpeechRef.current) {
+        listeningAfterSpeechRef.current = false;
+        scheduleLoginAssistantListen(120);
+      }
+      return Promise.resolve(false);
+    }
     if (speech.listening) {
       discardSpeechResultRef.current = true;
       speech.stop();
     }
     const preferences = useAppStore.getState().preferences;
-    return speakText(
+    listeningAfterSpeechRef.current = false;
+    const speechPromise = speakText(
       message,
       true,
       preferences.voiceMode,
       preferences.customVoiceId,
-      LOGIN_SPEECH_OPTIONS
-    ).then((started) => {
+      LOGIN_AUTO_SPEECH_OPTIONS
+    );
+    // speakText 启动时会先停止上一段朗读并广播一次 idle；此时朗读尚未
+    // 真正开始，不能把这次 idle 当成朗读结束而提前恢复录音。
+    listeningAfterSpeechRef.current =
+      listenAfter && assistantListeningEnabledRef.current;
+    return speechPromise.then((started) => {
       setAssistantSpeaking(started);
       if (!started) {
         setAssistantSpeechNotice(
@@ -468,19 +490,21 @@ export function AuthGate() {
     if (!assistantMessage.trim()) return;
     const preferences = useAppStore.getState().preferences;
     setAssistantSpeechNotice("");
-    listeningAfterSpeechRef.current =
-      assistantListeningEnabledRef.current;
     if (speech.listening) {
       discardSpeechResultRef.current = true;
       speech.stop();
     }
-    void speakText(
+    listeningAfterSpeechRef.current = false;
+    const speechPromise = speakText(
       assistantMessage,
       true,
       preferences.voiceMode,
       preferences.customVoiceId,
-      LOGIN_SPEECH_OPTIONS
-    ).then((started) => {
+      LOGIN_MANUAL_SPEECH_OPTIONS
+    );
+    listeningAfterSpeechRef.current =
+      assistantListeningEnabledRef.current;
+    void speechPromise.then((started) => {
       setAssistantSpeaking(started);
       if (!started) {
         setAssistantSpeechNotice(
@@ -492,6 +516,32 @@ export function AuthGate() {
         }
       }
     });
+  }
+
+  function toggleAssistantAutoRead() {
+    const next = !assistantAutoReadEnabledRef.current;
+    assistantAutoReadEnabledRef.current = next;
+    setAssistantAutoReadEnabled(next);
+    if (!next) {
+      listeningAfterSpeechRef.current = false;
+      stopSpeaking();
+      setAssistantSpeaking(false);
+      setAssistantSpeechNotice(
+        tr("自动朗读已关闭。")
+      );
+      if (assistantListeningEnabledRef.current) {
+        scheduleLoginAssistantListen(120);
+      }
+      return;
+    }
+    setAssistantSpeechNotice(
+      tr("自动朗读已开启。")
+    );
+    if (assistantMessage.trim()) {
+      replayAssistantMessage();
+    } else if (assistantListeningEnabledRef.current) {
+      scheduleLoginAssistantListen(120);
+    }
   }
 
   function loginAssistantActionLabel(
@@ -519,14 +569,10 @@ export function AuthGate() {
     }
     if (action.type === "focus-field") {
       if (action.field === "password") {
-        return tr(
-          "定位到密码输入框。语音只负责定位，不会接收或朗读密码"
-        );
+        return tr("定位到密码输入框");
       }
       if (action.field === "username") {
-        return tr(
-          "定位到账号输入框。可输入账号，也可说出“账号是……”"
-        );
+        return tr("定位到账号输入框");
       }
       if (action.field === "displayName") {
         return tr("定位到称呼输入框");
@@ -538,23 +584,15 @@ export function AuthGate() {
     }
     if (action.type === "reset-password") {
       return username.trim()
-        ? tr(
-            "重置账号 {account} 的密码。新密码默认隐藏，不会朗读",
-            {
-              account: maskLoginUsername(
-                username
-              )
-            }
-          )
-        : tr(
-            "重置密码。新密码默认隐藏，不会朗读"
-          );
+        ? tr("重置账号 {account} 的密码", {
+            account: maskLoginUsername(username)
+          })
+        : tr("重置密码");
     }
     if (action.type === "submit-login") {
-      return tr(
-        "提交账号 {account} 的登录申请。密码已填写，不会显示或朗读",
-        { account: maskLoginUsername(username) }
-      );
+      return tr("用账号 {account} 登录", {
+        account: maskLoginUsername(username)
+      });
     }
     if (action.type === "submit-register") {
       const roleLabel =
@@ -564,7 +602,7 @@ export function AuthGate() {
             ? tr("家属")
             : tr("后台管理员");
       return tr(
-        "提交{role}注册申请：账号 {account}。密码已填写，不会显示或朗读",
+        "提交{role}注册：账号 {account}",
         {
           role: roleLabel,
           account: maskLoginUsername(username)
@@ -592,7 +630,7 @@ export function AuthGate() {
       setAssistantCredentialMode("reset");
       announceLoginAssistant(
         tr(
-          "特殊信息已确认：{name}。请在密码重置助手中填写账号和新密码；新密码默认隐藏，不会朗读。",
+          "已确认{name}。请填写账号和新密码，密码不会读出。",
           { name: identityName }
         )
       );
@@ -606,7 +644,7 @@ export function AuthGate() {
     if (action.type === "submit-register") {
       announceLoginAssistant(
         tr(
-          "确认操作人：{name}。即将提交注册：账号 {account}，密码已填写且不会显示或朗读。请核对后说“确认”，或点击确认按钮。",
+          "即将为{name}注册账号{account}。请说“确认”。",
           {
             name: identityName,
             account: maskLoginUsername(username),
@@ -617,7 +655,7 @@ export function AuthGate() {
     }
     announceLoginAssistant(
       tr(
-        "操作人已确认：{name}。请特殊信息确认：{action}。确认后才会执行，不想操作请说“取消”。",
+        "已确认{name}。请确认是否{action}。",
         {
           name: identityName,
           action: loginAssistantActionLabel(action)
@@ -637,9 +675,7 @@ export function AuthGate() {
       setAssistantCredentialMode("login");
       setMode("login");
       announceLoginAssistant(
-        tr(
-          "后台管理员需要单独输入管理员账号和密码登录，不能按姓名自动填入或登录。"
-        )
+        tr("管理员请单独输入账号和密码。")
       );
       return;
     }
@@ -652,10 +688,9 @@ export function AuthGate() {
     });
     const openingStarted = await announceLoginAssistant(
       openingMessage ||
-        tr(
-          "特殊信息已确认：{name}。正在从后台实时匹配对应账号，请稍等。",
-          { name: identityName }
-        ),
+        tr("已确认{name}，正在找账号，请稍等。", {
+          name: identityName
+        }),
       false
     );
     const prepared = await prepareAssistantLogin({
@@ -676,7 +711,7 @@ export function AuthGate() {
       announceLoginAssistant(
         toChineseErrorMessage(
           prepared.error,
-          "后台没有找到对应账号。请核对姓名或称呼，也可以使用“忘记密码”重置密码。"
+          "没找到账号，请核对姓名。"
         )
       );
       return;
@@ -695,7 +730,7 @@ export function AuthGate() {
     }
     const matchedStarted = await announceLoginAssistant(
       tr(
-        "后台已实时匹配到账号 {account}。账号和密码已自动填入，正在为您登录。",
+        "找到账号{account}，正在登录。",
         {
           account: maskLoginUsername(
             prepared.account.username
@@ -725,7 +760,7 @@ export function AuthGate() {
       announceLoginAssistant(
         toChineseErrorMessage(
           completed.error,
-          "自动登录没有完成，请重新确认特殊信息。"
+          "登录没完成，请再试一次。"
         )
       );
       return;
@@ -748,10 +783,7 @@ export function AuthGate() {
       phase: "name-input"
     });
     announceLoginAssistant(
-      tr(
-        "在执行“{action}”前，请先告诉我您的姓名或称呼，用于确认是您本人操作。例如可以说“我叫王阿姨”。",
-        { action: loginAssistantActionLabel(action) }
-      )
+      tr("请先告诉我您的姓名，比如“我叫王阿姨”。")
     );
   }
 
@@ -766,9 +798,7 @@ export function AuthGate() {
     if (!identityChosen) {
       setAssistantAccountGate("choose-login-role");
       announceLoginAssistant(
-        tr(
-          "登录前请先选择身份：老人、家属，还是后台管理员？"
-        )
+        tr("请先选身份：老人、家属或管理员。")
       );
       return;
     }
@@ -787,9 +817,7 @@ export function AuthGate() {
     setMode("register");
     setAssistantAccountGate("choose-role");
     announceLoginAssistant(
-      tr(
-        "没有账号的话，我来帮您注册。您要注册老人、家属还是后台管理员？"
-      )
+      tr("请先选身份：老人、家属或管理员。")
     );
   }
 
@@ -822,9 +850,7 @@ export function AuthGate() {
     }
     if (selectedRole === "admin") {
       announceLoginAssistant(
-        tr(
-          "已进入后台管理员登录。后台账号需要单独输入账号和密码，小智不会按姓名自动匹配或填入。"
-        )
+        tr("管理员请单独输入账号和密码。")
       );
       return;
     }
@@ -832,8 +858,8 @@ export function AuthGate() {
     announceLoginAssistant(
       tr(
         selectedRole === "family"
-          ? "已选择家属身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。"
-          : "已选择老人身份。您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。"
+          ? "已选家属。有账号吗？请说“有”或“没有”。"
+          : "已选老人。有账号吗？请说“有”或“没有”。"
       )
     );
   }
@@ -857,17 +883,13 @@ export function AuthGate() {
       if (!identityChosen) {
         setAssistantAccountGate("choose-login-role");
         announceLoginAssistant(
-          tr(
-            "登录前请先选择身份：老人、家属，还是后台管理员？后台管理员需要单独密码登录。"
-          )
+          tr("请先选身份：老人、家属或管理员。")
         );
         return;
       }
       setAssistantAccountGate("ask-account");
       announceLoginAssistant(
-        tr(
-          "您有账号吗？有账号请说“有账号”，没有账号请说“没有账号”。我会根据您的选择继续帮助登录或注册。"
-        )
+        tr("有账号吗？请说“有”或“没有”。")
       );
       return;
     }
@@ -878,9 +900,7 @@ export function AuthGate() {
           "choose-login-role"
         );
         announceLoginAssistant(
-          tr(
-            "重置密码前请先选择身份：老人、家属，还是后台管理员？"
-          )
+          tr("请先选身份：老人、家属或管理员。")
         );
         return;
       }
@@ -896,9 +916,7 @@ export function AuthGate() {
       setMode("register");
       setAssistantAccountGate("choose-role");
       announceLoginAssistant(
-        tr(
-          "注册前请先选择身份：老人、家属，还是后台管理员？"
-        )
+        tr("请先选身份：老人、家属或管理员。")
       );
       return;
     }
@@ -914,9 +932,7 @@ export function AuthGate() {
 
     if (action.type === "help") {
       announceLoginAssistant(
-        tr(
-          "我可以先确认您的姓名或称呼，再帮您在登录或注册助手里统一填写资料。密码位于默认隐藏的安全输入框，我绝不会朗读密码。"
-        )
+        tr("请说您的姓名，我帮您登录或注册。密码不会被读出。")
       );
       return;
     }
@@ -934,9 +950,7 @@ export function AuthGate() {
           setAssistantCredentialMode(null);
           setAssistantAccountGate("choose-role");
           announceLoginAssistant(
-            tr(
-              "注册前请先选择身份：老人、家属，还是后台管理员？"
-            )
+            tr("请先选身份：老人、家属或管理员。")
           );
           return;
         }
@@ -947,8 +961,8 @@ export function AuthGate() {
       announceLoginAssistant(
         tr(
           action.mode === "login"
-            ? "已切换到登录页面。请在登录助手的资料区域填写账号和密码，密码默认隐藏。"
-            : "已切换到注册页面。请在注册助手的资料区域填写账号、密码和所需信息，密码默认隐藏。"
+            ? "已到登录页，请填写账号和密码。"
+            : "已到注册页，请填写资料。"
         )
       );
       return;
@@ -1016,8 +1030,8 @@ export function AuthGate() {
       announceLoginAssistant(
         tr(
           action.field === "password"
-            ? "已定位到密码输入框。密码默认隐藏，我不会读取或朗读密码。"
-            : "已定位到输入框，可输入资料，也可按提示说出非敏感信息。"
+            ? "已到密码框。密码不会显示，也不会读出。"
+            : "已到输入框，请填写资料。"
         )
       );
       return;
@@ -1028,9 +1042,7 @@ export function AuthGate() {
       if (!identityChosen) {
         setAssistantAccountGate("choose-login-role");
         announceLoginAssistant(
-          tr(
-            "重置密码前请先选择身份。后台管理员需要单独进入后台登录入口，不能使用家庭账号入口。"
-          )
+          tr("请先选身份：老人、家属或管理员。")
         );
         return;
       }
@@ -1041,9 +1053,7 @@ export function AuthGate() {
         password !== confirmPassword
       ) {
         announceLoginAssistant(
-          tr(
-            "请核对账号、已确认的姓名和两次新密码后再重置。"
-          )
+          tr("请先填好账号、姓名和两次新密码。")
         );
         return;
       }
@@ -1112,9 +1122,7 @@ export function AuthGate() {
     }
     if (pending.phase === "name-input") {
       announceLoginAssistant(
-        tr(
-          "请先说您的姓名或称呼，例如“我叫王阿姨”。"
-        )
+          tr("请说您的姓名，比如王阿姨。")
       );
       return;
     }
@@ -1125,7 +1133,7 @@ export function AuthGate() {
           phase: "name-input"
         });
         announceLoginAssistant(
-          tr("请重新说一次您的姓名或称呼。")
+          tr("请再说一次姓名。")
         );
         return;
       }
@@ -1151,8 +1159,8 @@ export function AuthGate() {
           announceLoginAssistant(
             tr(
               isReset
-                ? "请先在小智密码重置表单中填写账号和两次一致的新密码。密码默认隐藏。"
-                : "请先在小智表单中填写账号和密码。密码默认隐藏，语音不会收集密码，填写后再让我确认。"
+                ? "请填好账号和两次新密码。"
+                : "请先填好账号和密码。密码请自行输入。"
             )
           );
           return;
@@ -1163,7 +1171,7 @@ export function AuthGate() {
         });
         announceLoginAssistant(
           tr(
-            "姓名已确认。第一次{type}确认已收到，请最后再说一次“确认执行”，或点击最终确认按钮。",
+            "{type}确认已收到，请再说一次“确认执行”。",
             {
               type: tr(
                 pending.action.type === "submit-login"
@@ -1187,9 +1195,7 @@ export function AuthGate() {
     ) {
       setAssistantPending(pending);
       announceLoginAssistant(
-        tr(
-          "还需要最后一次明确确认。请说“确认执行”，或者点击最终确认按钮。"
-        )
+        tr("请再说一次“确认执行”。")
       );
       return;
     }
@@ -1202,9 +1208,7 @@ export function AuthGate() {
       const compact = text.replace(/\s+/g, "");
       if (/密码|password|비밀번호/i.test(text)) {
         announceLoginAssistant(
-          tr(
-            "密码不能用语音填写。请在小智表单的安全密码框中输入，密码默认隐藏，不会朗读或显示。"
-          )
+          tr("密码不要在语音里说，请在密码框输入。")
         );
         return;
       }
@@ -1231,7 +1235,7 @@ export function AuthGate() {
         setUsername(accountMatch[1]);
         announceLoginAssistant(
           tr(
-            "账号“{account}”已填入小智表单。密码请输入到默认隐藏的安全密码框。",
+            "账号{account}已填好。请再填密码。",
             { account: accountMatch[1] }
           )
         );
@@ -1305,9 +1309,7 @@ export function AuthGate() {
         }
       }
       announceLoginAssistant(
-        tr(
-          "请在小智表单中填写资料。账号可说“账号是……”；密码请输入到默认隐藏的安全密码框中。"
-        )
+        tr("请填写资料。密码请自己在密码框输入。")
       );
       return;
     }
@@ -1341,9 +1343,7 @@ export function AuthGate() {
         return;
       }
       announceLoginAssistant(
-        tr(
-          "请回答“有账号”或“没有账号”，我会继续帮助您。"
-        )
+        tr("请说“有”或“没有”。")
       );
       return;
     }
@@ -1364,9 +1364,7 @@ export function AuthGate() {
         return;
       }
       announceLoginAssistant(
-        tr(
-          "请选择注册身份：老人、家属，还是后台管理员？"
-        )
+        tr("请选身份：老人、家属或管理员。")
       );
       return;
     }
@@ -1387,9 +1385,7 @@ export function AuthGate() {
         return;
       }
       announceLoginAssistant(
-        tr(
-          "请回答“老人”“家属”或“后台管理员”来选择登录身份。"
-        )
+        tr("请说“老人”“家属”或“管理员”。")
       );
       return;
     }
@@ -1413,7 +1409,7 @@ export function AuthGate() {
           phase: "name-input"
         });
         announceLoginAssistant(
-          tr("好的，请重新说一次您的姓名或称呼。")
+          tr("请再说一次姓名。")
         );
         return;
       }
@@ -1429,9 +1425,7 @@ export function AuthGate() {
         return;
       }
       announceLoginAssistant(
-        tr(
-          "请回答“对”确认姓名，或说“不是”重新说一次。"
-        )
+        tr("请说“对”或“不是”。")
       );
       return;
     }
@@ -1450,9 +1444,7 @@ export function AuthGate() {
     const action = parseLoginAssistantCommand(input);
     if (!action) {
       announceLoginAssistant(
-        tr(
-          "我没有识别到具体操作。请在小智表单中填写资料，密码默认隐藏；也可以说“帮助”。"
-        )
+        tr("没听明白，请再说一次。")
       );
       return;
     }
@@ -1474,9 +1466,7 @@ export function AuthGate() {
     const name = extractLoginAssistantName(input);
     if (!name) {
       announceLoginAssistant(
-        tr(
-          "请只说您的姓名或称呼，例如“王阿姨”。请不要说出密码或其他敏感信息。"
-        )
+        tr("请说姓名，比如王阿姨。不要说密码。")
       );
       return;
     }
@@ -1487,10 +1477,7 @@ export function AuthGate() {
       identityName: name
     });
     announceLoginAssistant(
-      tr(
-        "请确认：您的姓名或称呼是“{name}”，对吗？请说“对”或“不是”，也可以点击确认按钮。",
-        { name }
-      )
+      tr("是“{name}”吗？请说“对”或“不是”。", { name })
     );
   }
 
@@ -1504,9 +1491,7 @@ export function AuthGate() {
     setMode("login");
     setAssistantCredentialMode("reset");
     announceLoginAssistant(
-      tr(
-        "请填写账号、姓名或称呼和两次新密码；填写后点击“核对密码重置”。密码默认隐藏。"
-      )
+      tr("请填好账号、姓名和两次新密码。")
     );
   }
 
@@ -1554,9 +1539,7 @@ export function AuthGate() {
     stopSpeaking();
     if (!username.trim() || !password) {
       announceLoginAssistant(
-        tr(
-          "请在小智表单中填写账号和密码。密码位于默认隐藏的安全密码框，不要通过语音说出。"
-        )
+        tr("请先填好账号和密码。密码不要说出来。")
       );
       return;
     }
@@ -1576,7 +1559,7 @@ export function AuthGate() {
     });
     announceLoginAssistant(
       tr(
-        "确认操作人：{name}。即将使用小智表单中的账号登录，密码已填写且不会显示或朗读。请核对后说“确认”，或点击确认按钮。",
+        "将用{name}的账号登录。请说“确认”。",
         {
           name: identityName
         }
@@ -1591,9 +1574,7 @@ export function AuthGate() {
       confirmedLoginName || displayName.trim();
     if (!identityName) {
       announceLoginAssistant(
-        tr(
-          "请填写与账号对应的姓名或称呼，用于确认是您本人操作。"
-        )
+        tr("请填写账号对应的姓名。")
       );
       return;
     }
@@ -1605,9 +1586,7 @@ export function AuthGate() {
     }
     if (password.length < 6) {
       announceLoginAssistant(
-        tr(
-          "请在默认隐藏的安全密码框中输入至少 6 位新密码。"
-        )
+        tr("新密码至少 6 位。")
       );
       return;
     }
@@ -1624,7 +1603,7 @@ export function AuthGate() {
     });
     announceLoginAssistant(
       tr(
-        "确认操作人：{name}。即将重置账号 {account} 的密码，新密码不会显示或朗读。请核对后说“确认”，或点击确认按钮。",
+        "即将重置{account}的密码。请说“确认”。",
         {
           name: identityName,
           account: maskLoginUsername(username)
@@ -1638,7 +1617,7 @@ export function AuthGate() {
     stopSpeaking();
     if (!displayName.trim()) {
       announceLoginAssistant(
-        tr("请填写称呼，用于确认是您本人注册。")
+        tr("请填写姓名或称呼。")
       );
       return;
     }
@@ -1650,7 +1629,7 @@ export function AuthGate() {
     }
     if (!password || password.length < 6) {
       announceLoginAssistant(
-        tr("请在默认隐藏的安全密码框中输入至少 6 位密码。请勿使用语音说出密码。")
+        tr("密码至少 6 位，请自己输入，不要说出来。")
       );
       return;
     }
@@ -1721,7 +1700,7 @@ export function AuthGate() {
         true,
         state.preferences.voiceMode,
         state.preferences.customVoiceId,
-        LOGIN_SPEECH_OPTIONS
+        LOGIN_MANUAL_SPEECH_OPTIONS
       ).catch(() => undefined);
     };
     if (wakePreferenceEnabled) {
@@ -2147,7 +2126,7 @@ export function AuthGate() {
                   {tr("小智用药助手")}
                 </strong>
                 <small>
-                  {tr("后台实时匹配账号，密码默认隐藏，回答自动朗读")}
+                  {tr("帮您找账号，回答会自动朗读")}
                 </small>
               </span>
             </span>
@@ -2492,23 +2471,20 @@ export function AuthGate() {
                 <strong>
                   {tr(
                     assistantPending.phase === "name-input"
-                      ? "请提供姓名确认"
+                      ? "请说姓名"
                       : assistantPending.phase ===
                           "name-confirm"
-                        ? "请确认姓名或称呼"
-                        : "特殊信息确认"
+                        ? "确认姓名"
+                        : "请确认"
                   )}
                 </strong>
               </div>
               <p>
                 {assistantPending.phase === "name-input"
-                  ? tr(
-                      "请说出您的姓名或称呼，用于确认是您本人操作。例如：“我叫王阿姨”。"
-                    )
+                  ? tr("请填写姓名或称呼，比如王阿姨。")
                   : assistantPending.phase ===
                       "name-confirm"
-                    ? tr(
-                        "您确认姓名或称呼是“{name}”吗？",
+                    ? tr("是“{name}”吗？",
                         {
                           name:
                             assistantPending.identityName ||
@@ -2562,7 +2538,7 @@ export function AuthGate() {
                 assistantPending.phase ===
                   "final-confirm") ? (
                 <div className="login-assistant-identity">
-                  <span>{tr("确认操作人")}</span>
+                  <span>{tr("当前姓名")}</span>
                   <strong>
                     {assistantPending.identityName}
                   </strong>
@@ -2573,7 +2549,7 @@ export function AuthGate() {
               assistantPending.identityName ? (
                 <small>
                   {tr(
-                    "确认后的称呼：{name}。该信息仅用于确认本人操作，不用于验证账号身份。",
+                    "当前姓名：{name}。",
                     {
                       name: assistantPending.identityName
                     }
@@ -2587,7 +2563,7 @@ export function AuthGate() {
               assistantPending.phase !== "name-confirm" ? (
                 <small>
                   {tr(
-                    "密码已填写，但不会显示、朗读或通过语音收集。"
+                    "密码不会显示，也不会读出。"
                   )}
                 </small>
               ) : null}
@@ -2640,9 +2616,7 @@ export function AuthGate() {
                         phase: "name-input"
                       });
                       announceLoginAssistant(
-                        tr(
-                          "好的，请重新说一次您的姓名或称呼。"
-                        )
+                        tr("请再说一次姓名。")
                       );
                     }}
                   >
@@ -2672,7 +2646,7 @@ export function AuthGate() {
               <>
                 <MicOff size={16} aria-hidden="true" />
                 {tr(
-                  "语音监听已关闭；仍可用表单和按钮操作，也可重新开启监听"
+                  "语音监听已关闭，可重新开启。"
                 )}
               </>
             ) : speech.processing ? (
@@ -2719,13 +2693,20 @@ export function AuthGate() {
             <button
               type="button"
               className="btn"
-              disabled={!assistantMessage.trim()}
-              onClick={replayAssistantMessage}
+              aria-pressed={assistantAutoReadEnabled}
+              onClick={toggleAssistantAutoRead}
             >
-              <Volume2 size={17} aria-hidden="true" />
-              {assistantSpeaking
-                ? tr("重新朗读回答")
-                : tr("朗读回答")}
+              {assistantAutoReadEnabled ? (
+                <>
+                  <Volume2 size={17} aria-hidden="true" />
+                  {tr("不自动朗读")}
+                </>
+              ) : (
+                <>
+                  <Volume2 size={17} aria-hidden="true" />
+                  {tr("开启自动朗读")}
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -2750,7 +2731,7 @@ export function AuthGate() {
             </button>
             <small>
               {tr(
-                "密码默认隐藏；语音不会收集、显示或朗读密码。"
+                "密码不会显示，也不会读出。"
               )}
             </small>
           </div>

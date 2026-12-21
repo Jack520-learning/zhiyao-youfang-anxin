@@ -1,16 +1,22 @@
 let sharedPlaybackAudioContext: AudioContext | null = null;
+let sharedPlaybackCleanup: (() => void) | null = null;
 let unloadListenerInstalled = false;
 
 function closeCurrentPlaybackAudioContext(): void {
   const context = sharedPlaybackAudioContext;
+  const cleanup = sharedPlaybackCleanup;
   sharedPlaybackAudioContext = null;
-  if (context && context.state !== "closed") {
+  sharedPlaybackCleanup = null;
+  if (cleanup) {
+    cleanup();
+  } else if (context && context.state !== "closed") {
     void context.close().catch(() => undefined);
   }
 }
 
 export function sharePlaybackAudioContext(
-  context: AudioContext
+  context: AudioContext,
+  cleanup?: () => void
 ): void {
   if (context.state === "closed") return;
   if (
@@ -20,6 +26,7 @@ export function sharePlaybackAudioContext(
     closeCurrentPlaybackAudioContext();
   }
   sharedPlaybackAudioContext = context;
+  sharedPlaybackCleanup = cleanup || null;
   if (
     !unloadListenerInstalled &&
     typeof window !== "undefined"
