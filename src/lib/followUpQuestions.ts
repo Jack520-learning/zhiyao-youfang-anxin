@@ -66,6 +66,14 @@ function isInteractionQuestion(value: string): boolean {
   );
 }
 
+function isSpecificInteractionFollowUp(
+  value: string
+): boolean {
+  return /一起吃要注意什么|间隔多久|需要错开多久/.test(
+    normalize(value)
+  );
+}
+
 function isSideEffectsOverviewQuestion(value: string): boolean {
   const text = normalize(value);
   return (
@@ -79,7 +87,7 @@ function isSideEffectsOverviewQuestion(value: string): boolean {
 function isDosageOverviewQuestion(value: string): boolean {
   const text = normalize(value);
   return (
-    /怎么吃|怎么服用|怎么用药|吃多少|一次吃多少|每次应该吃多少|每天怎么吃|每次吃多少|吃几片|一天吃几次|剂量|用量/.test(
+    /怎么吃|怎么服用|怎么用药|吃多少|一次吃多少|每次(?:应该|需要)?吃多少|每天怎么吃|每次吃多少|吃几片|吃几粒|一天吃几次|每天吃几次|每日吃几次|(?:剂量|用量)(?:是多少|多少|多大|怎么|如何|要多少)/.test(
       text
     ) && !/饭前|饭后|空腹|随餐|睡前|什么时候吃|几点吃/.test(text)
   );
@@ -95,6 +103,145 @@ function isMissedDoseQuestion(value: string): boolean {
   return /漏服|漏吃|忘了吃|忘记吃|忘了服药|忘记服药|补服/.test(
     normalize(value)
   );
+}
+
+const SIDE_EFFECT_TERMS = [
+  "面部潮红",
+  "踝部水肿",
+  "下肢水肿",
+  "水肿",
+  "浮肿",
+  "头痛",
+  "头晕",
+  "心慌",
+  "心悸",
+  "恶心",
+  "呕吐",
+  "腹泻",
+  "便秘",
+  "胃部不适",
+  "胃痛",
+  "腹痛",
+  "干咳",
+  "咳嗽",
+  "皮疹",
+  "瘙痒",
+  "乏力",
+  "失眠",
+  "口干",
+  "黑便",
+  "出血",
+  "肝损伤",
+  "肾损伤",
+  "低血压",
+  "低血糖",
+  "体重增加",
+  "食欲不振",
+  "味觉异常",
+  "肌肉酸痛",
+  "关节痛"
+];
+
+function parseDoseCount(value: string): number | undefined {
+  if (/^\d+$/.test(value)) return Number(value);
+  const digits: Record<string, number> = {
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9
+  };
+  if (value === "十") return 10;
+  if (/^十[一二三四五六七八九]$/.test(value)) {
+    return 10 + digits[value[1]];
+  }
+  if (/^[一二三四五六七八九]十$/.test(value)) {
+    return digits[value[0]] * 10;
+  }
+  if (/^[一二三四五六七八九]十[一二三四五六七八九]$/.test(value)) {
+    return digits[value[0]] * 10 + digits[value[2]];
+  }
+  return digits[value];
+}
+
+function extractDailyFrequency(
+  text: string
+): number | undefined {
+  const match =
+    text.match(
+      /(?:每日|每天|一天|一日|每\s*日)\s*(?:服用|吃|用药|口服|使用)?\s*(\d+|[一二两三四五六七八九十]+)\s*次/u
+    ) ||
+    text.match(
+      /(\d+|[一二两三四五六七八九十]+)\s*次\s*[/／]\s*(?:日|天)/u
+    );
+  if (!match) return undefined;
+  return parseDoseCount(match[1]);
+}
+
+function hasExplicitSchedule(text: string): boolean {
+  return /(?:[0-2]?\d[:：][0-5]\d|\d+\s*点|早上|早晨|上午|中午|下午|傍晚|晚上|睡前|临睡|晨起|早[、,，]?晚|每\s*\d+\s*小时)/.test(
+    text
+  );
+}
+
+function extractMentionedSideEffects(
+  text: string
+): string[] {
+  const found: string[] = [];
+  for (const term of SIDE_EFFECT_TERMS) {
+    if (!text.includes(term)) continue;
+    if (
+      found.some((existing) => existing.includes(term))
+    ) {
+      continue;
+    }
+    found.push(term);
+    if (found.length >= 2) break;
+  }
+  return found;
+}
+
+function extractDosageForm(name: string): string {
+  return (
+    name.match(
+      /分散片|缓释片|控释片|肠溶片|泡腾片|咀嚼片|含片|滴丸|口服液|糖浆|混悬液|喷雾剂|乳膏|软膏|贴剂|注射剂|胶囊|颗粒/
+    )?.[0] || ""
+  );
+}
+
+function isCrushRelevantDosageForm(form: string): boolean {
+  return /分散片|缓释片|控释片|肠溶片|泡腾片|咀嚼片/.test(
+    form
+  );
+}
+
+function mentionsDoseDiscrepancy(text: string): boolean {
+  return (
+    /说明书|药盒/.test(text) &&
+    /不同|不一致|不一样|为准|特别调整/.test(text) &&
+    /档案|医嘱|医生|说明书|药盒/.test(text)
+  );
+}
+
+function otherMedicationsMentionedInAnswer(
+  answer: string,
+  activeMedicationNames: string[],
+  targetMedication: string
+): string[] {
+  if (!targetMedication) return [];
+  return activeMedicationNames
+    .filter(
+      (name) =>
+        Boolean(name) &&
+        !sameMedicationName(name, targetMedication) &&
+        medicationMentionedInText(name, answer)
+    )
+    .slice(0, 2);
 }
 
 function mentionedMedicines(
@@ -166,7 +313,11 @@ function uniqueQuestions(
         question,
         medicineNames
       );
-      if (isInteraction && currentIsInteraction) {
+      if (
+        isInteraction &&
+        currentIsInteraction &&
+        !isSpecificInteractionFollowUp(question)
+      ) {
         const sameMedicine =
           currentMedicines.length === 0 ||
           candidateMedicines.some((candidate) =>
@@ -178,6 +329,7 @@ function uniqueQuestions(
       }
       if (
         isInteraction &&
+        !isSpecificInteractionFollowUp(question) &&
         candidateMedicines.length &&
         historyQuestions.some(
           (askedQuestion) =>
@@ -288,6 +440,100 @@ export function buildFollowUpQuestions(input: {
     /副作用|不良反应|水肿|潮红|头痛|心慌|恶心|腹泻|便秘/.test(
       answer
     );
+  const dailyFrequency = extractDailyFrequency(answer);
+  const hasSchedule =
+    answerMentionsTiming || hasExplicitSchedule(answer);
+  const mentionedSideEffects =
+    extractMentionedSideEffects(answer);
+  const dosageForm = extractDosageForm(targetMedication);
+  const hasDoseDiscrepancy =
+    mentionsDoseDiscrepancy(answer);
+  const mentionsArchive = /档案|健康资料/.test(answer);
+  const mentionedOtherMedications =
+    otherMedicationsMentionedInAnswer(
+      answer,
+      activeMedicationNames,
+      targetMedication
+    );
+  const frequencyPrompt =
+    targetMedication && dailyFrequency && !hasSchedule
+      ? dailyFrequency >= 2
+        ? t("{name}每天{count}次分别在什么时间吃？", {
+            name: targetMedication,
+            count: dailyFrequency
+          })
+        : t("{name}每天固定几点吃比较合适？", {
+            name: targetMedication
+          })
+      : "";
+  const discrepancyPrompt =
+    targetMedication && hasDoseDiscrepancy
+      ? mentionsArchive
+        ? t(
+            "如果药盒说明书和档案剂量不一样，以哪个为准？"
+          )
+        : t(
+            "如果药盒说明书和医生交代的剂量不一样，以哪个为准？"
+          )
+      : "";
+  const archivePrompt =
+    targetMedication &&
+    mentionsArchive &&
+    !hasDoseDiscrepancy
+      ? t("怎么修改档案里的用药信息？")
+      : "";
+  const dosageFormPrompt =
+    targetMedication &&
+    (isCrushRelevantDosageForm(dosageForm) ||
+      /掰开|嚼碎|碾碎|整片|吞服|分散|温水/.test(
+        answer
+      ))
+      ? t("{name}可以掰开或嚼碎吗？", {
+          name: targetMedication
+        })
+      : "";
+  const mentionsDuration =
+    /长期|疗程|吃多久|用多久|服多久|维持|几天|几周|几个月|停药/.test(
+      answer
+    );
+  const durationPrompt =
+    targetMedication &&
+    (queryIsDosage || answerMentionsDose) &&
+    !mentionsDuration
+      ? t("{name}需要长期吃吗？", {
+          name: targetMedication
+        })
+      : "";
+  const specificSideEffectPrompt =
+    targetMedication && mentionedSideEffects.length
+      ? t("{name}出现{symptom}时该怎么办？", {
+          name: targetMedication,
+          symptom: mentionedSideEffects[0]
+        })
+      : "";
+  const otherMedicationPrompt =
+    targetMedication && mentionedOtherMedications.length
+      ? t("{name}和{other}一起吃要注意什么？", {
+          name: targetMedication,
+          other: mentionedOtherMedications[0]
+        })
+      : "";
+  const spacingPrompt =
+    targetMedication && /间隔|错开/.test(answer)
+      ? t("{name}和其他药需要间隔多久吃？", {
+          name: targetMedication
+        })
+      : "";
+  const dynamicMedicationPrompts = [
+    frequencyPrompt,
+    discrepancyPrompt,
+    archivePrompt,
+    dosageFormPrompt,
+    durationPrompt,
+    specificSideEffectPrompt,
+    otherMedicationPrompt,
+    spacingPrompt
+  ].filter(Boolean);
   const medicineNames = Array.from(
     new Set(
       [
@@ -356,8 +602,54 @@ export function buildFollowUpQuestions(input: {
         t("怎么判断药物之间有没有冲突？")
       );
     } else if (
-      /聊天模式|陪我聊|聊聊天|说说话|想聊|心情|情绪|心里|担心|焦虑|害怕|不安|天气|孤独|孤单|寂寞|无聊|睡觉|睡不好/.test(
-        query
+      /睡不着|失眠|睡得不好|半夜醒|睡不好/.test(
+        normalizedCombined
+      )
+    ) {
+      questions.push(
+        t("我最近总睡不着怎么办？"),
+        t("睡不好会影响血压吗？"),
+        t("怎么开启聊天模式？")
+      );
+    } else if (
+      /孩子|孙子|孙女|老伴|家人|女儿|儿子/.test(
+        normalizedCombined
+      )
+    ) {
+      questions.push(
+        t("我该怎么和家人说自己的担心？"),
+        t("我想聊聊以前家里的事"),
+        t("怎么开启聊天模式？")
+      );
+    } else if (
+      /难过|不高兴|心情|烦|委屈|孤单|孤独|无聊|心里|担心|焦虑|害怕|不安/.test(
+        normalizedCombined
+      )
+    ) {
+      questions.push(
+        t("我心里烦闷时能怎么缓解？"),
+        t("我总担心自己的健康怎么办？"),
+        t("怎么开启聊天模式？")
+      );
+    } else if (
+      /天气|下雨|太阳|冷|热/.test(normalizedCombined)
+    ) {
+      questions.push(
+        t("今天这种天气适合出门散步吗？"),
+        t("天冷时我该怎么注意保暖？"),
+        t("怎么开启聊天模式？")
+      );
+    } else if (
+      /开心|高兴|花都开了|公园/.test(normalizedCombined)
+    ) {
+      questions.push(
+        t("开心的事怎么和家人分享？"),
+        t("公园散步要注意什么？"),
+        t("怎么开启聊天模式？")
+      );
+    } else if (
+      /聊天模式|陪我聊|聊聊天|说说话|想聊/.test(
+        normalizedCombined
       )
     ) {
       questions.push(
@@ -370,14 +662,6 @@ export function buildFollowUpQuestions(input: {
         t("怎么开启聊天模式？"),
         t("你能帮我做什么？"),
         t("今天这些药怎么安排？")
-      );
-    } else if (
-      /天气|下雨|太阳|冷|热/.test(query)
-    ) {
-      questions.push(
-        t("怎么开启聊天模式？"),
-        t("今天这些药怎么安排？"),
-        t("你能帮我做什么？")
       );
     } else if (
       input.hasCurrentMedications
@@ -578,6 +862,7 @@ export function buildFollowUpQuestions(input: {
           ? "{name}和我现在吃的其他药有冲突吗？"
           : "{name}和我现在吃的药有冲突吗？";
       const photoMedicinePrompts = [
+        ...dynamicMedicationPrompts,
         t("{name}每天怎么吃？", { name: medicineName }),
         t("{name}漏服了怎么办？", { name: medicineName }),
         hasOnlySingleCurrentMedication(medicineName)
@@ -590,7 +875,7 @@ export function buildFollowUpQuestions(input: {
             : t("{name}有哪些需要当心的副作用？", {
                 name: medicineName
               })
-      ];
+      ].filter(Boolean);
       questions.push(...photoMedicinePrompts);
       return finalize(
         questions,
@@ -639,6 +924,10 @@ export function buildFollowUpQuestions(input: {
       const otherMedication =
         hasOtherCurrentMedication(targetMedication);
       const sideEffectPrompts = [
+        specificSideEffectPrompt,
+        ...dynamicMedicationPrompts.filter(
+          (item) => item !== specificSideEffectPrompt
+        ),
         t("{name}出现这些不良反应时该怎么处理？", {
           name: targetMedication
         }),
@@ -655,7 +944,7 @@ export function buildFollowUpQuestions(input: {
         t("{name}饭前还是饭后吃？", {
           name: targetMedication
         })
-      ];
+      ].filter(Boolean);
       questions.push(...sideEffectPrompts);
       return finalize(
         questions,
@@ -677,6 +966,13 @@ export function buildFollowUpQuestions(input: {
   } else if (queryIsInteraction) {
     if (targetMedication) {
       const interactionFollowUps = [
+        otherMedicationPrompt,
+        spacingPrompt,
+        ...dynamicMedicationPrompts.filter(
+          (item) =>
+            item !== otherMedicationPrompt &&
+            item !== spacingPrompt
+        ),
         t("{name}漏服了怎么办？", {
           name: targetMedication
         }),
@@ -689,7 +985,7 @@ export function buildFollowUpQuestions(input: {
         t("{name}每次应该吃多少？", {
           name: targetMedication
         })
-      ];
+      ].filter(Boolean);
       questions.push(...interactionFollowUps);
       return finalize(
         questions,
@@ -723,8 +1019,9 @@ export function buildFollowUpQuestions(input: {
         }),
         t("{name}属于需要谨慎处理漏服的药物吗？", {
           name: targetMedication
-        })
-      ];
+        }),
+        ...dynamicMedicationPrompts
+      ].filter(Boolean);
       questions.push(...missedDosePrompts);
       return finalize(questions, missedDosePrompts);
     } else {
@@ -749,8 +1046,9 @@ export function buildFollowUpQuestions(input: {
         }),
         t("{name}有哪些常见不良反应？", {
           name: targetMedication
-        })
-      ];
+        }),
+        ...dynamicMedicationPrompts
+      ].filter(Boolean);
       questions.push(...reminderPrompts);
       return finalize(questions, reminderPrompts);
     }
@@ -767,7 +1065,9 @@ export function buildFollowUpQuestions(input: {
         queryIsTiming || answerMentionsTiming;
       const otherMedication =
         hasOtherCurrentMedication(targetMedication);
-      const dosagePrompts: string[] = [];
+      const dosagePrompts: string[] = [
+        ...dynamicMedicationPrompts
+      ];
       if (!timingCovered) {
         dosagePrompts.push(
           t("{name}饭前还是饭后吃？", {
@@ -834,7 +1134,8 @@ export function buildFollowUpQuestions(input: {
         ? "{name}和我现在吃的其他药有冲突吗？"
         : "{name}和我现在吃的药有冲突吗？";
     const medicinePrompts: string[] = [];
-    if (!answerMentionsTiming) {
+    medicinePrompts.push(...dynamicMedicationPrompts);
+    if (!hasSchedule) {
       medicinePrompts.push(
         t("{name}饭前还是饭后吃？", {
           name: medicineName
@@ -874,6 +1175,7 @@ export function buildFollowUpQuestions(input: {
       focusedCurrentMedication
     );
     const focusedPrompts = [
+      ...dynamicMedicationPrompts,
       t("{name}漏服了怎么办？", { name: focusedCurrentMedication }),
       otherMedication
         ? t("{name}和我现在吃的其他药有冲突吗？", {
@@ -892,7 +1194,7 @@ export function buildFollowUpQuestions(input: {
       t("{name}饭前还是饭后吃？", {
         name: focusedCurrentMedication
       })
-    ];
+    ].filter(Boolean);
     questions.push(...focusedPrompts);
     return finalize(
       questions,
@@ -902,6 +1204,7 @@ export function buildFollowUpQuestions(input: {
     if (activeMedicationNames.length === 1) {
       const onlyMedication = activeMedicationNames[0];
       const singlePrompts = [
+        ...dynamicMedicationPrompts,
         t("{name}有哪些常见不良反应？", {
           name: onlyMedication
         }),
@@ -911,7 +1214,7 @@ export function buildFollowUpQuestions(input: {
         t("{name}每次应该吃多少？", {
           name: onlyMedication
         })
-      ];
+      ].filter(Boolean);
       questions.push(...singlePrompts);
       return finalize(questions, singlePrompts);
     } else {

@@ -25,6 +25,16 @@ describe("general knowledge questions", () => {
 
   it("keeps health questions in the medical flow", () => {
     expect(isGeneralKnowledgeQuestion("阿司匹林怎么吃")).toBe(false);
+    expect(
+      isGeneralKnowledgeQuestion(
+        "益心酮分散片每次应该吃多少？"
+      )
+    ).toBe(false);
+    expect(
+      isGeneralKnowledgeQuestion(
+        "益心酮分散片一天吃几次？"
+      )
+    ).toBe(false);
     expect(isGeneralKnowledgeQuestion("高血压该注意什么")).toBe(false);
     expect(
       isGeneralKnowledgeQuestion("现在现在能喝酒吗？")

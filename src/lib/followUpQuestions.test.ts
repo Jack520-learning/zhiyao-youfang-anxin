@@ -377,4 +377,61 @@ describe("contextual follow-up questions", () => {
       ]).size
     ).toBe(3);
   });
+
+  it("derives follow-ups from the exact dose, warnings and side effects in the answer", () => {
+    const doseQuestions = buildFollowUpQuestions({
+      query: "益心酮分散片每次应该吃多少？",
+      answer:
+        "益心酮分散片每次应服用2片，每日2次。这个剂量是依据您档案中确认的药品信息给出的。如果您手头的药盒说明书标注不同，或医生有特别调整，请以最新医嘱或实际药盒说明为准。",
+      currentMedicationNames: [
+        "益心酮分散片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(doseQuestions).toEqual([
+      "益心酮分散片每天2次分别在什么时间吃？",
+      "如果药盒说明书和档案剂量不一样，以哪个为准？",
+      "益心酮分散片可以掰开或嚼碎吗？"
+    ]);
+
+    const sideEffectQuestions = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片有什么副作用？",
+      answer:
+        "苯磺酸氨氯地平片常见不良反应有踝部水肿、面部潮红和头痛。",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(sideEffectQuestions[0]).toBe(
+      "苯磺酸氨氯地平片出现面部潮红时该怎么办？"
+    );
+
+    const interactionQuestions = buildFollowUpQuestions({
+      query:
+        "苯磺酸氨氯地平片和阿托伐他汀钙片能一起吃吗？",
+      answer:
+        "苯磺酸氨氯地平片与阿托伐他汀钙片通常可以合用，但需要留意肌肉酸痛等不良反应，并遵医嘱。",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(interactionQuestions[0]).toBe(
+      "苯磺酸氨氯地平片和阿托伐他汀钙片一起吃要注意什么？"
+    );
+    expect(
+      new Set([
+        doseQuestions.join("|"),
+        sideEffectQuestions.join("|"),
+        interactionQuestions.join("|")
+      ]).size
+    ).toBe(3);
+  });
 });

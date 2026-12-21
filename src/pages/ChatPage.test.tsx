@@ -3834,6 +3834,117 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("keeps medicine dosage questions in the medical flow without the unrelated-topic notice", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DOSAGE88"
+    });
+    const yixintong = medicationFixture(
+      "med-yixintong",
+      "益心酮分散片",
+      "益心酮"
+    );
+    yixintong.dosage = "2片";
+    yixintong.frequency = "每日2次";
+    yixintong.relation = "饭后";
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [yixintong]
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setter?.call(
+        textarea,
+        "益心酮分散片每次应该吃多少？"
+      );
+      textarea.dispatchEvent(
+        new Event("input", { bubbles: true })
+      );
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true
+        })
+      );
+    });
+    let reply:
+      | {
+          content: string;
+          pending?: boolean;
+        }
+      | undefined;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 100)
+        );
+      });
+      reply = useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter(
+          (message) =>
+            message.role === "assistant" &&
+            message.id !== "welcome-message"
+        )
+        .at(-1);
+      if (reply && !reply.pending && reply.content) break;
+    }
+    expect(reply?.content).toContain("益心酮分散片");
+    expect(reply?.content).not.toContain(
+      "这个问题与健康用药无关"
+    );
+    expect(reply?.content).not.toContain("一般常识参考");
+    const assistantArticles = document.querySelectorAll(
+      ".message.assistant"
+    );
+    const followUps = Array.from(
+      assistantArticles[
+        assistantArticles.length - 1
+      ]?.querySelectorAll(".answer-followups button") || []
+    ).map((button) => button.textContent || "");
+    expect(followUps.length).toBeGreaterThanOrEqual(1);
+    expect(followUps.length).toBeLessThanOrEqual(3);
+    expect(
+      followUps.some((text) =>
+        text.includes("益心酮分散片")
+      )
+    ).toBe(true);
+    expect(
+      followUps.some((text) =>
+        text.includes("一般常识") ||
+        text.includes("你能帮我做什么")
+      )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it("keeps the later topic state when regenerating an earlier answer and refreshes its follow-ups", async () => {
     const initial = createInitialState({
       role: "elder",
