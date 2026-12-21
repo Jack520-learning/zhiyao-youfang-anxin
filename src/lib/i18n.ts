@@ -3412,10 +3412,6 @@ Object.assign(translations, {
     en: "{name} has been deleted and switched to Mandarin. To add it again, speak a few sentences in your hometown dialect.",
     ko: "{name}을(를) 삭제하고 표준 중국어로 전환했습니다. 다시 추가하려면 고향 말로 몇 문장 말해 주세요."
   },
-  "已删除方言“{name}”": {
-    en: "Deleted dialect “{name}”",
-    ko: "방언 “{name}” 삭제됨"
-  },
   "暂未识别出具体方言，请再说几句话试试。": {
     en: "No specific dialect was recognized yet. Please say a few more sentences and try again.",
     ko: "아직 구체적인 방언이 인식되지 않았습니다. 몇 문장 더 말하고 다시 시도해 주세요."

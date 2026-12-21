@@ -3671,6 +3671,288 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("shows accurate follow-up prompts for the actual current medicines", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FOLLOW88"
+    });
+    const amlodipine = medicationFixture(
+      "med-follow-amlodipine",
+      "苯磺酸氨氯地平片",
+      "氨氯地平"
+    );
+    const statin = medicationFixture(
+      "med-follow-statin",
+      "阿托伐他汀钙片",
+      "阿托伐他汀"
+    );
+    const createdAt = "2026-12-21T20:10:00.000Z";
+    const singleMedicationConversation = {
+      id: "followup-single-medication",
+      title: "苯磺酸氨氯地平片怎么吃",
+      groupId: initial.conversationGroups[0]?.id,
+      createdAt,
+      updatedAt: createdAt,
+      messages: [
+        {
+          id: "follow-user-1",
+          role: "user" as const,
+          content: "苯磺酸氨氯地平片怎么吃？",
+          createdAt
+        },
+        {
+          id: "follow-assistant-1",
+          role: "assistant" as const,
+          content:
+            "苯磺酸氨氯地平片请按医嘱每天服用，注意监测血压。",
+          createdAt: "2026-12-21T20:10:01.000Z",
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [amlodipine],
+      conversations: [singleMedicationConversation],
+      activeConversationId: singleMedicationConversation.id
+    });
+    let root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const singlePrompts = Array.from(
+      document.querySelectorAll(
+        ".message.assistant .answer-followups button"
+      )
+    ).map((button) => button.textContent || "");
+    expect(singlePrompts.length).toBeGreaterThanOrEqual(1);
+    expect(singlePrompts.length).toBeLessThanOrEqual(3);
+    expect(
+      singlePrompts.some((text) => text.includes("其他药"))
+    ).toBe(false);
+    expect(
+      singlePrompts.some((text) => text.includes("有冲突"))
+    ).toBe(false);
+    await act(async () => root.unmount());
+
+    const multiMedicationConversation = {
+      id: "followup-multi-medication",
+      title: "多药追问",
+      groupId: initial.conversationGroups[0]?.id,
+      createdAt,
+      updatedAt: createdAt,
+      messages: [
+        {
+          id: "follow-multi-user-1",
+          role: "user" as const,
+          content: "苯磺酸氨氯地平片怎么吃？",
+          createdAt
+        },
+        {
+          id: "follow-multi-assistant-1",
+          role: "assistant" as const,
+          content: "苯磺酸氨氯地平片请按医嘱每天服用。",
+          createdAt: "2026-12-21T20:10:01.000Z",
+          followUpContext: "medicine" as const
+        },
+        {
+          id: "follow-multi-user-2",
+          role: "user" as const,
+          content:
+            "苯磺酸氨氯地平片和我现在吃的其他药有冲突吗？",
+          createdAt: "2026-12-21T20:11:00.000Z"
+        },
+        {
+          id: "follow-multi-assistant-2",
+          role: "assistant" as const,
+          content: "请由医生或药师结合具体药名核对。",
+          createdAt: "2026-12-21T20:11:01.000Z",
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [amlodipine, statin],
+      conversations: [multiMedicationConversation],
+      activeConversationId: multiMedicationConversation.id
+    });
+    const secondHost = document.createElement("div");
+    document.body.appendChild(secondHost);
+    root = createRoot(secondHost);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const assistantArticles = document.querySelectorAll(
+      ".message.assistant"
+    );
+    const firstAssistantPrompts = Array.from(
+      assistantArticles[0]?.querySelectorAll(
+        ".answer-followups button"
+      ) || []
+    ).map((button) => button.textContent || "");
+    const secondAssistantPrompts = Array.from(
+      assistantArticles[1]?.querySelectorAll(
+        ".answer-followups button"
+      ) || []
+    ).map((button) => button.textContent || "");
+    expect(
+      firstAssistantPrompts.some((text) =>
+        text.includes("冲突")
+      )
+    ).toBe(false);
+    expect(
+      secondAssistantPrompts.some((text) =>
+        text.includes("冲突")
+      )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("keeps the later topic state when regenerating an earlier answer and refreshes its follow-ups", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "REGENF88"
+    });
+    const amlodipine = medicationFixture(
+      "med-regen-follow",
+      "苯磺酸氨氯地平片",
+      "氨氯地平"
+    );
+    const createdAt = "2026-12-21T20:15:00.000Z";
+    const conversation = {
+      id: "conversation-regenerate-followups",
+      title: "重新生成追问",
+      groupId: initial.conversationGroups[0]?.id,
+      createdAt,
+      updatedAt: createdAt,
+      topicState: {
+        subject: "self" as const,
+        medicineNames: ["苯磺酸氨氯地平片"],
+        lastUserQuestion: "今天这些药怎么安排？",
+        lastAssistantConclusion: "最新回答",
+        updatedAt: createdAt
+      },
+      messages: [
+        {
+          id: "regen-follow-user-1",
+          role: "user" as const,
+          content: "苯磺酸氨氯地平片怎么吃？",
+          createdAt
+        },
+        {
+          id: "regen-follow-assistant-1",
+          role: "assistant" as const,
+          content: "旧回答",
+          createdAt: "2026-12-21T20:15:01.000Z",
+          followUpContext: "medicine" as const
+        },
+        {
+          id: "regen-follow-user-2",
+          role: "user" as const,
+          content: "今天这些药怎么安排？",
+          createdAt: "2026-12-21T20:16:00.000Z"
+        },
+        {
+          id: "regen-follow-assistant-2",
+          role: "assistant" as const,
+          content: "最新回答",
+          createdAt: "2026-12-21T20:16:01.000Z",
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [amlodipine],
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const firstAssistant = document.querySelectorAll(
+      ".message.assistant"
+    )[0];
+    const regenerateButton =
+      firstAssistant?.querySelector<HTMLButtonElement>(
+        'button[title="重新生成回答"]'
+      );
+    expect(regenerateButton).toBeTruthy();
+    await act(async () => {
+      regenerateButton?.click();
+    });
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 100)
+        );
+      });
+      const current = useAppStore
+        .getState()
+        .conversations[0]?.messages[1];
+      if (
+        current &&
+        !current.pending &&
+        current.content &&
+        current.content !== "旧回答"
+      ) {
+        break;
+      }
+    }
+    const stored = useAppStore.getState().conversations[0];
+    expect(stored.messages).toHaveLength(4);
+    expect(stored.messages[1].id).toBe(
+      "regen-follow-assistant-1"
+    );
+    expect(stored.messages[1].content).not.toBe("旧回答");
+    expect(stored.topicState?.lastUserQuestion).toBe(
+      "今天这些药怎么安排？"
+    );
+    expect(stored.topicState?.lastAssistantConclusion).toBe(
+      "最新回答"
+    );
+    const regeneratedPrompts = Array.from(
+      document.querySelectorAll(
+        ".message.assistant"
+      )[0]?.querySelectorAll(
+        ".answer-followups button"
+      ) || []
+    ).map((button) => button.textContent || "");
+    expect(regeneratedPrompts.length).toBeGreaterThanOrEqual(1);
+    expect(regeneratedPrompts.length).toBeLessThanOrEqual(3);
+    expect(
+      regeneratedPrompts.some(
+        (text) =>
+          text.includes("其他药") ||
+          text.includes("有冲突")
+      )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it("deletes messages directly and returns to the empty chat home after deleting the last message", async () => {
     const initial = createInitialState({
       role: "elder",

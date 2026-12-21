@@ -139,6 +139,10 @@ describe("ProfilePage learned dialect deletion", () => {
     expect(preferences.learnedDialects).toEqual([
       learnedDialects[1]
     ]);
+    expect(document.querySelector(".toast")).toBeNull();
+    expect(document.body.textContent).not.toContain(
+      "已切换到普通话"
+    );
     expect(speakText).toHaveBeenCalledTimes(1);
     expect(vi.mocked(speakText).mock.calls[0][0]).toContain(
       "四川话（我的语音）已删除"

@@ -40,18 +40,111 @@ function medicationMentionedInText(
   return false;
 }
 
-function uniqueQuestions(questions: string[], history: ChatMessage[]): string[] {
-  const asked = new Set(
-    history
-      .filter((message) => message.role === "user")
-      .map((message) => normalize(message.content))
+function compactMedicineName(value: string): string {
+  return normalize(value).replace(
+    /(片|胶囊|颗粒|口服液|肠溶片|缓释片|控释片|缓释胶囊|散|丸|注射剂|软膏|滴眼液)$/u,
+    ""
   );
+}
+
+function sameMedicationName(left: string, right: string): boolean {
+  const leftName = compactMedicineName(left);
+  const rightName = compactMedicineName(right);
+  if (!leftName || !rightName) return false;
+  return (
+    leftName === rightName ||
+    (leftName.length >= 4 &&
+      rightName.length >= 4 &&
+      (leftName.includes(rightName) ||
+        rightName.includes(leftName)))
+  );
+}
+
+function isInteractionQuestion(value: string): boolean {
+  return /冲突|相互作用|一起吃|合用|重复成分|重复用药|同服/.test(
+    normalize(value)
+  );
+}
+
+function mentionedMedicines(
+  text: string,
+  medicineNames: string[]
+): string[] {
+  return medicineNames.filter((name) =>
+    medicationMentionedInText(name, text)
+  );
+}
+
+function uniqueQuestions(
+  questions: string[],
+  history: ChatMessage[],
+  options: {
+    currentQuery?: string;
+    medicineNames?: string[];
+  } = {}
+): string[] {
+  const userHistory = history.filter(
+    (message) => message.role === "user"
+  );
+  const asked = new Set(
+    userHistory.map((message) =>
+      normalize(message.voiceTranscript || message.content)
+    )
+  );
+  const medicineNames = options.medicineNames || [];
+  const currentQuery = options.currentQuery || "";
+  const currentIsInteraction =
+    isInteractionQuestion(currentQuery);
+  if (currentQuery.trim()) {
+    asked.add(normalize(currentQuery));
+  }
+  const currentMedicines = mentionedMedicines(
+    currentQuery,
+    medicineNames
+  );
+  const historyQuestions = userHistory.map((message) => {
+    const text = message.voiceTranscript || message.content;
+    return {
+      isInteraction: isInteractionQuestion(text),
+      medicines: mentionedMedicines(text, medicineNames)
+    };
+  });
   const seen = new Set<string>();
   return questions
     .map((question) => question.trim())
     .filter((question) => {
       const key = normalize(question);
       if (!key || seen.has(key) || asked.has(key)) return false;
+      const isInteraction = isInteractionQuestion(question);
+      const candidateMedicines = mentionedMedicines(
+        question,
+        medicineNames
+      );
+      if (isInteraction && currentIsInteraction) {
+        const sameMedicine =
+          currentMedicines.length === 0 ||
+          candidateMedicines.some((candidate) =>
+            currentMedicines.some((current) =>
+              sameMedicationName(current, candidate)
+            )
+          );
+        if (sameMedicine) return false;
+      }
+      if (
+        isInteraction &&
+        candidateMedicines.length &&
+        historyQuestions.some(
+          (askedQuestion) =>
+            askedQuestion.isInteraction &&
+            askedQuestion.medicines.some((prior) =>
+              candidateMedicines.some((candidate) =>
+                sameMedicationName(prior, candidate)
+              )
+            )
+        )
+      ) {
+        return false;
+      }
       seen.add(key);
       return true;
     })
@@ -61,11 +154,15 @@ function uniqueQuestions(questions: string[], history: ChatMessage[]): string[] 
 function finalizeQuestions(
   questions: string[],
   history: ChatMessage[],
-  fallback: string[]
+  fallback: string[],
+  options: {
+    currentQuery?: string;
+    medicineNames?: string[];
+  } = {}
 ): string[] {
-  const unique = uniqueQuestions(questions, history);
+  const unique = uniqueQuestions(questions, history, options);
   if (unique.length) return unique;
-  return uniqueQuestions(fallback, []).slice(0, 3);
+  return uniqueQuestions(fallback, [], options).slice(0, 3);
 }
 
 export function buildFollowUpQuestions(input: {
@@ -94,6 +191,51 @@ export function buildFollowUpQuestions(input: {
   const focusedCurrentMedication =
     input.currentMedicationNames?.find((name) =>
       medicationMentionedInText(name, combined)
+    );
+  const activeMedicationNames = Array.from(
+    new Set(
+      (input.currentMedicationNames || [])
+        .map((name) => name.trim())
+        .filter(Boolean)
+    )
+  );
+  const hasKnownCurrentMedicationList =
+    activeMedicationNames.length > 0;
+  const isKnownCurrentMedicine = (name: string) =>
+    activeMedicationNames.some((candidate) =>
+      sameMedicationName(candidate, name)
+    );
+  const hasOtherCurrentMedication = (name: string) => {
+    if (!hasKnownCurrentMedicationList) {
+      return input.hasCurrentMedications === true;
+    }
+    return activeMedicationNames.some(
+      (candidate) => !sameMedicationName(candidate, name)
+    );
+  };
+  const hasOnlySingleCurrentMedication = (name: string) =>
+    hasKnownCurrentMedicationList &&
+    isKnownCurrentMedicine(name) &&
+    !hasOtherCurrentMedication(name);
+  const medicineNames = Array.from(
+    new Set(
+      [
+        medicineName,
+        focusedCurrentMedication || "",
+        herb?.name || "",
+        ...activeMedicationNames
+      ].filter(Boolean)
+    )
+  );
+  const finalize = (candidates: string[], fallback: string[]) =>
+    finalizeQuestions(
+      candidates,
+      input.history || [],
+      fallback,
+      {
+        currentQuery: query,
+        medicineNames
+      }
     );
   const questions: string[] = [];
   const normalizedCombined = normalize(combined);
@@ -145,9 +287,8 @@ export function buildFollowUpQuestions(input: {
         t("怎么录入正在吃的药？")
       );
     }
-    return finalizeQuestions(
+    return finalize(
       questions,
-      input.history || [],
       [
         t("你能帮我做什么？"),
         t("今天这些药怎么安排？"),
@@ -180,11 +321,11 @@ export function buildFollowUpQuestions(input: {
     if (!questions.length && /正在打开|已打开|已完成/.test(answer)) {
       return [];
     }
-    return finalizeQuestions(
-      questions,
-      input.history || [],
-      [t("拍照加药"), t("打开用药清单"), t("取消")]
-    );
+    return finalize(questions, [
+      t("拍照加药"),
+      t("打开用药清单"),
+      t("取消")
+    ]);
   }
 
   if (input.followUpContext === "confirmation") {
@@ -199,11 +340,11 @@ export function buildFollowUpQuestions(input: {
       );
     }
     if (/已停止生成|没有完成/.test(answer)) return [];
-    return finalizeQuestions(
-      questions,
-      input.history || [],
-      [t("打开今日"), t("打开用药清单"), t("取消")]
-    );
+    return finalize(questions, [
+      t("打开今日"),
+      t("打开用药清单"),
+      t("取消")
+    ]);
   }
 
   if (
@@ -253,15 +394,11 @@ export function buildFollowUpQuestions(input: {
         t("我心里烦闷时能怎么调节？")
       );
     }
-    return finalizeQuestions(
-      questions,
-      input.history || [],
-      [
-        t("我最近睡眠不太好怎么办？"),
-        t("我总担心自己的健康怎么办？"),
-        t("我心里烦闷时能怎么调节？")
-      ]
-    );
+    return finalize(questions, [
+      t("我最近睡眠不太好怎么办？"),
+      t("我总担心自己的健康怎么办？"),
+      t("我心里烦闷时能怎么调节？")
+    ]);
   }
 
   if (input.followUpContext === "page-command") {
@@ -294,11 +431,11 @@ export function buildFollowUpQuestions(input: {
       );
     }
     if (/正在打开|已打开/.test(answer)) return [];
-    return finalizeQuestions(
-      questions,
-      input.history || [],
-      [t("打开今日"), t("打开用药清单"), t("你能帮我做什么？")]
-    );
+    return finalize(questions, [
+      t("打开今日"),
+      t("打开用药清单"),
+      t("你能帮我做什么？")
+    ]);
   }
 
   if (/你是谁|你叫什么|你能做什么|你能干什么|你会做什么|你有什么功能|你会哪些功能/.test(query)) {
@@ -315,12 +452,23 @@ export function buildFollowUpQuestions(input: {
         t("这种中药材和我现在吃的西药有冲突吗？")
       );
     } else if (medicineName) {
+      const interactionQuestion =
+        isKnownCurrentMedicine(medicineName)
+          ? "{name}和我现在吃的其他药有冲突吗？"
+          : "{name}和我现在吃的药有冲突吗？";
       questions.push(
         t("{name}每天怎么吃？", { name: medicineName }),
         t("{name}漏服了怎么办？", { name: medicineName }),
-        input.hasCurrentMedications
-          ? t("{name}和我现在吃的药有冲突吗？", { name: medicineName })
-          : t("{name}有哪些需要当心的副作用？", { name: medicineName })
+        hasOnlySingleCurrentMedication(medicineName)
+          ? t("{name}有哪些需要当心的副作用？", {
+              name: medicineName
+            })
+          : input.hasCurrentMedications ||
+              hasKnownCurrentMedicationList
+            ? t(interactionQuestion, { name: medicineName })
+            : t("{name}有哪些需要当心的副作用？", {
+                name: medicineName
+              })
       );
     } else {
       questions.push(
@@ -380,29 +528,55 @@ export function buildFollowUpQuestions(input: {
       t("这种中药材和我现在吃的西药有冲突吗？")
     );
   } else if (medicineName) {
+    const interactionQuestion =
+      isKnownCurrentMedicine(medicineName)
+        ? "{name}和我现在吃的其他药有冲突吗？"
+        : "{name}和我现在吃的药有冲突吗？";
     questions.push(
       t("{name}每次应该吃多少？", { name: medicineName }),
       t("{name}漏服了怎么办？", { name: medicineName }),
-      input.hasCurrentMedications
-        ? t("{name}和我现在吃的药有冲突吗？", { name: medicineName })
-        : t("{name}饭前还是饭后吃？", { name: medicineName })
+      hasOnlySingleCurrentMedication(medicineName)
+        ? t("{name}饭前还是饭后吃？", { name: medicineName })
+        : input.hasCurrentMedications ||
+            hasKnownCurrentMedicationList
+          ? t(interactionQuestion, { name: medicineName })
+          : t("{name}饭前还是饭后吃？", { name: medicineName })
     );
   } else if (focusedCurrentMedication) {
     questions.push(
       t("{name}漏服了怎么办？", { name: focusedCurrentMedication }),
-      t("{name}和我现在吃的其他药有冲突吗？", {
-        name: focusedCurrentMedication
-      }),
+      hasOtherCurrentMedication(focusedCurrentMedication)
+        ? t("{name}和我现在吃的其他药有冲突吗？", {
+            name: focusedCurrentMedication
+          })
+        : t("{name}饭前还是饭后吃？", {
+            name: focusedCurrentMedication
+          }),
       t("{name}有哪些常见不良反应？", {
         name: focusedCurrentMedication
       })
     );
   } else if (input.hasCurrentMedications) {
-    questions.push(
-      t("核对我现在吃的药有没有重复成分或相互作用"),
-      t("今天这些药具体怎么安排？"),
-      t("出现不舒服时，怎样判断是不是药物引起的？")
-    );
+    if (activeMedicationNames.length === 1) {
+      const onlyMedication = activeMedicationNames[0];
+      questions.push(
+        t("{name}有哪些常见不良反应？", {
+          name: onlyMedication
+        }),
+        t("{name}漏服了怎么办？", {
+          name: onlyMedication
+        }),
+        t("{name}每次应该吃多少？", {
+          name: onlyMedication
+        })
+      );
+    } else {
+      questions.push(
+        t("核对我现在吃的药有没有重复成分或相互作用"),
+        t("今天这些药具体怎么安排？"),
+        t("出现不舒服时，怎样判断是不是药物引起的？")
+      );
+    }
   } else {
     questions.push(
       t("帮我识别药盒照片"),
@@ -417,13 +591,9 @@ export function buildFollowUpQuestions(input: {
     );
   }
 
-  return finalizeQuestions(
-    questions,
-    input.history || [],
-    [
-      t("你能帮我做什么？"),
-      t("今天这些药怎么安排？"),
-      t("怎么核对我现在吃的药？")
-    ]
-  );
+  return finalize(questions, [
+    t("你能帮我做什么？"),
+    t("今天这些药怎么安排？"),
+    t("怎么核对我现在吃的药？")
+  ]);
 }

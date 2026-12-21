@@ -3135,6 +3135,11 @@ export function ChatPage() {
           regenerateMessageId!
         )
       : null;
+    const regenerationTargetIsLatest =
+      !isRegeneration ||
+      !regeneration ||
+      regeneration.targetIndex ===
+        (currentConversation?.messages.length ?? 0) - 1;
     const currentProfileSignature =
       healthProfileSignature(profile);
     const profileChangedSinceConversation =
@@ -3201,8 +3206,9 @@ export function ChatPage() {
         ))
         ? undefined
         : draftCandidate;
-    const rawTopicState =
-      currentConversation?.topicState;
+    const rawTopicState = regenerationTargetIsLatest
+      ? currentConversation?.topicState
+      : undefined;
     const topicState = currentListQuestion
       ? undefined
       : rawTopicState
@@ -4292,22 +4298,24 @@ export function ChatPage() {
         );
       }
     }
-    setConversationTopicState(
-      {
-        subject: effectiveSubject.kind,
-        ...(effectiveSubject.label
-          ? { subjectLabel: effectiveSubject.label }
-          : {}),
-        medicineNames: dialogueState.activeMedicineNames,
-        lastUserQuestion: clean,
-        lastAssistantConclusion: finalMessageContent
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 1000),
-        updatedAt: nowIso()
-      },
-      targetConversationId
-    );
+    if (regenerationTargetIsLatest) {
+      setConversationTopicState(
+        {
+          subject: effectiveSubject.kind,
+          ...(effectiveSubject.label
+            ? { subjectLabel: effectiveSubject.label }
+            : {}),
+          medicineNames: dialogueState.activeMedicineNames,
+          lastUserQuestion: clean,
+          lastAssistantConclusion: finalMessageContent
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 1000),
+          updatedAt: nowIso()
+        },
+        targetConversationId
+      );
+    }
     autoSpeakAnswer(
       assistantMessageId,
       finalMessageContent,
@@ -6099,7 +6107,7 @@ export function ChatPage() {
               previousUserMessage?.content ||
               "",
             answer: message.content,
-            history: messages.slice(0, messageIndex),
+            history: messages,
             medicineName:
               usableConversationMedicineContextName ||
               undefined,

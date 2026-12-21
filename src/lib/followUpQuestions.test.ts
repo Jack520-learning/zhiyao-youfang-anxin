@@ -210,4 +210,87 @@ describe("contextual follow-up questions", () => {
       })
     ).toEqual(["明亮女声", "清晰男声", "沉稳男声"]);
   });
+
+  it("does not suggest clashing with other medicines when only one medicine is in use", () => {
+    const questions = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片怎么吃",
+      answer: "苯磺酸氨氯地平片请按医嘱服用。",
+      currentMedicationNames: ["苯磺酸氨氯地平片"],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(questions.length).toBeGreaterThanOrEqual(1);
+    expect(questions.length).toBeLessThanOrEqual(3);
+    expect(
+      questions.some(
+        (question) =>
+          question.includes("其他药") ||
+          question.includes("有冲突")
+      )
+    ).toBe(false);
+    expect(questions).toContain(
+      "苯磺酸氨氯地平片漏服了怎么办？"
+    );
+  });
+
+  it("offers the real other-medicine interaction prompt only when another medicine exists", () => {
+    const questions = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片怎么吃",
+      answer: "苯磺酸氨氯地平片请按医嘱服用。",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(questions).toContain(
+      "苯磺酸氨氯地平片和我现在吃的其他药有冲突吗？"
+    );
+  });
+
+  it("does not repeat the same interaction question right after it was asked", () => {
+    const questions = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片和我现在吃的药有冲突吗？",
+      answer:
+        "苯磺酸氨氯地平片和其他药是否冲突，需要由医生或药师结合具体药名核对。",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(
+      questions.some((question) => question.includes("冲突"))
+    ).toBe(false);
+    expect(questions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("uses voice transcripts when hiding already asked follow-up questions", () => {
+    const questions = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片怎么吃",
+      answer: "苯磺酸氨氯地平片请按医嘱服用。",
+      currentMedicationNames: [
+        "苯磺酸氨氯地平片",
+        "阿托伐他汀钙片"
+      ],
+      hasCurrentMedications: true,
+      followUpContext: "medicine",
+      history: [
+        {
+          id: "voice-question",
+          role: "user",
+          content: "语音输入（不转文字）",
+          voiceOnly: true,
+          voiceTranscript:
+            "苯磺酸氨氯地平片漏服了怎么办？",
+          createdAt: "2026-12-21T20:00:00.000Z"
+        }
+      ]
+    });
+    expect(questions).not.toContain(
+      "苯磺酸氨氯地平片漏服了怎么办？"
+    );
+  });
 });

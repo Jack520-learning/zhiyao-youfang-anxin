@@ -369,7 +369,6 @@ export function ProfilePage() {
         "{name}已删除，已切换到普通话。如果想重新添加，请用家乡话再说几句话。",
         { name: entry.name }
       );
-      setToast(message);
       if (preferences.soundEnabled && profile.voiceEnabled) {
         void speakText(
           message,
@@ -388,10 +387,6 @@ export function ProfilePage() {
               }
         ).catch(() => undefined);
       }
-    } else {
-      setToast(
-        tr("已删除方言“{name}”", { name: entry.name })
-      );
     }
   }
 
