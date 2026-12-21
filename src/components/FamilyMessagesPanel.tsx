@@ -19,13 +19,45 @@ import { nowIso } from "../lib/time";
 import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type {
-  FamilyReply
+  EmergencyContact,
+  FamilyReply,
+  LocalAccount
 } from "../types";
 
 function messageKindLabel(kind: FamilyReply["kind"]): string {
   if (kind === "callback") return tr("回电请求");
   if (kind === "refill-request") return tr("开药或取药请求");
   return tr("家庭消息");
+}
+
+function normalizedContactName(value: string | undefined): string {
+  return String(value || "").trim().toLowerCase();
+}
+
+function accountMatchesContact(
+  account: LocalAccount,
+  contact: EmergencyContact | undefined
+): boolean {
+  if (!contact) return false;
+  if (
+    contact.linkedAccountId &&
+    (account.serverAccountId === contact.linkedAccountId ||
+      account.id === contact.linkedAccountId)
+  ) {
+    return true;
+  }
+  const contactName = normalizedContactName(contact.name);
+  const accountName = normalizedContactName(
+    account.displayName
+  );
+  const username = normalizedContactName(account.username);
+  return Boolean(
+    contactName &&
+      (contactName === accountName ||
+        contactName === username ||
+        accountName.includes(contactName) ||
+        contactName.includes(accountName))
+  );
 }
 
 export function FamilyMessagesPanel() {
@@ -51,9 +83,38 @@ export function FamilyMessagesPanel() {
   const markFamilyRepliesRead = useAppStore(
     (state) => state.markFamilyRepliesRead
   );
-  const familyContacts = contacts.filter(
+  const currentAccount = accounts.find(
+    (account) => account.id === sessionAccountId
+  );
+  const linkedFamilyAccounts = accounts.filter(
+    (account) =>
+      account.role === "family" &&
+      getLinkedFamilyCodes(account).includes(
+        familyCode.toUpperCase()
+      )
+  );
+  const explicitFamilyContacts = contacts.filter(
     (contact) => contact.kind === "family" || contact.kind === "caregiver"
   );
+  const familyContacts = [
+    ...explicitFamilyContacts,
+    ...linkedFamilyAccounts
+      .filter(
+        (account) =>
+          !explicitFamilyContacts.some((contact) =>
+            accountMatchesContact(account, contact)
+          )
+      )
+      .map((account) => ({
+        id: `linked-family:${account.id}`,
+        name: account.displayName || account.username,
+        relation: "家属",
+        phone: "",
+        kind: "family" as const,
+        linkedAccountId:
+          account.serverAccountId || account.id
+      }))
+  ];
   const [recipientId, setRecipientId] = useState(
     familyContacts[0]?.id || ""
   );
@@ -65,38 +126,14 @@ export function FamilyMessagesPanel() {
   const selectedContact =
     familyContacts.find((contact) => contact.id === recipientId) ||
     familyContacts[0];
-  const currentAccount = accounts.find(
-    (account) => account.id === sessionAccountId
-  );
   const sessionToken = currentAccount?.sessionToken || "";
-  const linkedFamilyAccounts = accounts.filter(
-    (account) =>
-      account.role === "family" &&
-      getLinkedFamilyCodes(account).includes(
-        familyCode.toUpperCase()
-      )
-  );
   const selectedContactAccount =
-    linkedFamilyAccounts.find((account) => {
-      if (
-        selectedContact?.linkedAccountId &&
-        (account.serverAccountId ===
-          selectedContact.linkedAccountId ||
-          account.id ===
-            selectedContact.linkedAccountId)
-      ) {
-        return true;
-      }
-      const contactName =
-        selectedContact?.name.trim().toLowerCase() || "";
-      return Boolean(
-        contactName &&
-          (account.displayName.trim().toLowerCase() ===
-            contactName ||
-            account.username.trim().toLowerCase() ===
-              contactName)
-      );
-    });
+    linkedFamilyAccounts.find((account) =>
+      accountMatchesContact(account, selectedContact)
+    ) ||
+    (linkedFamilyAccounts.length === 1
+      ? linkedFamilyAccounts[0]
+      : undefined);
   const visibleReplies = replies
     .filter((reply) => {
       if (
@@ -558,7 +595,7 @@ export function FamilyMessagesPanel() {
               </select>
             </label>
             <div className="family-message-quick-actions">
-              {selectedContact ? (
+              {selectedContact?.phone.trim() ? (
                 <a
                   className="btn btn-primary"
                   href={`tel:${selectedContact.phone}`}

@@ -3595,6 +3595,21 @@ button.medication-card {
   gap: var(--space-section);
 }
 
+.profile-card-stack {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-section);
+}
+
+.family-profile-settings-grid {
+  align-items: stretch;
+}
+
+.family-profile-settings-grid > .card {
+  height: 100%;
+}
+
 .profile-shared-settings-grid {
   grid-template-columns: minmax(0, 1fr);
 }

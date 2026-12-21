@@ -1781,7 +1781,8 @@ export const useAppStore = create<AppStore>()(
                 }`
               ),
               ...state.auditEvents
-            ].slice(0, 100)
+            ].slice(0, 100),
+            lastLocalSaveAt: updatedAt
           };
         }),
       deleteMedication: (id) =>

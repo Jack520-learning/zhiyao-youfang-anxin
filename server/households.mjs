@@ -163,11 +163,22 @@ function sameStringList(left, right) {
   );
 }
 
-function compactIdentity(value) {
-  return String(value || "")
-    .trim()
-    .toLocaleLowerCase("zh-CN")
-    .replace(/\s+/g, "");
+function snapshotHasHealthData(snapshot) {
+  if (!snapshot) return false;
+  const profile = snapshot.profile || {};
+  return Boolean(
+    Number(profile.age) > 0 ||
+      (profile.conditions || []).length ||
+      (profile.allergies || []).length ||
+      (snapshot.medications || []).length ||
+      (snapshot.doseEvents || []).length ||
+      (snapshot.riskChecks || []).length ||
+      (snapshot.emergencyContacts || []).length ||
+      (snapshot.discomfortRecords || []).length ||
+      (snapshot.medicationChanges || []).length ||
+      (snapshot.familyAlerts || []).length ||
+      (snapshot.familyReplies || []).length
+  );
 }
 
 export function migrateHouseholdModel(
@@ -248,8 +259,6 @@ export function migrateHouseholdModel(
 
     for (const [dataCode, sharedElders] of buckets) {
       if (sharedElders.length <= 1) continue;
-      const snapshot = database.families[dataCode]?.snapshot;
-      const snapshotName = compactIdentity(snapshot?.elderName);
       const ordered = [...sharedElders].sort((left, right) => {
         const leftTime = Date.parse(left.createdAt || "") || 0;
         const rightTime = Date.parse(right.createdAt || "") || 0;
@@ -259,14 +268,32 @@ export function migrateHouseholdModel(
           "zh-CN"
         );
       });
-      const keeper =
-        (snapshotName &&
-          ordered.find(
-            (account) =>
-              compactIdentity(account.displayName) ===
-              snapshotName
-          )) ||
-        ordered[0];
+      const keeper = ordered[0];
+      const keeperSnapshot =
+        database.families[dataCode]?.snapshot;
+      if (
+        keeperSnapshot &&
+        snapshotHasHealthData(keeperSnapshot)
+      ) {
+        if (
+          keeperSnapshot.elderName !==
+          (keeper.displayName || "")
+        ) {
+          keeperSnapshot.elderName =
+            keeper.displayName || "";
+          markChanged();
+        }
+        const profile = keeperSnapshot.profile;
+        if (
+          profile &&
+          (Number(profile.age) > 0 ||
+            (profile.conditions || []).length ||
+            (profile.allergies || []).length)
+        ) {
+          profile.healthProfileCompleted = true;
+          profile.healthProfilePromptSeen = true;
+        }
+      }
       for (const duplicate of ordered) {
         if (duplicate.id === keeper.id) continue;
         const isolatedCode = generateElderDataCode(
@@ -288,6 +315,72 @@ export function migrateHouseholdModel(
             subscriptions: []
           };
         }
+        markChanged();
+      }
+    }
+
+    const orderedElders = [...elders].sort((left, right) => {
+      const leftTime = Date.parse(left.createdAt || "") || 0;
+      const rightTime = Date.parse(right.createdAt || "") || 0;
+      if (leftTime !== rightTime) return leftTime - rightTime;
+      return String(left.username || "").localeCompare(
+        String(right.username || ""),
+        "zh-CN"
+      );
+    });
+    const oldestElder = orderedElders[0];
+    const primaryElder = elders.find(
+      (account) =>
+        normalizeHouseholdCode(account.familyCode) ===
+        householdCode
+    );
+    if (
+      oldestElder &&
+      primaryElder &&
+      oldestElder.id !== primaryElder.id
+    ) {
+      const oldestCode = normalizeHouseholdCode(
+        oldestElder.familyCode
+      );
+      const primarySnapshot =
+        database.families[householdCode]?.snapshot;
+      const oldestSnapshot =
+        database.families[oldestCode]?.snapshot;
+      if (
+        oldestCode &&
+        snapshotHasHealthData(primarySnapshot) &&
+        !snapshotHasHealthData(oldestSnapshot)
+      ) {
+        oldestElder.familyCode = householdCode;
+        primaryElder.familyCode = oldestCode;
+        primarySnapshot.familyCode = householdCode;
+        primarySnapshot.elderName =
+          oldestElder.displayName || "";
+        if (primarySnapshot.profile) {
+          const profile = primarySnapshot.profile;
+          if (
+            Number(profile.age) > 0 ||
+            (profile.conditions || []).length ||
+            (profile.allergies || []).length
+          ) {
+            profile.healthProfileCompleted = true;
+            profile.healthProfilePromptSeen = true;
+          }
+        }
+        const timestamp = now();
+        database.families[oldestCode] = {
+          ...(database.families[oldestCode] || {}),
+          snapshot: createEmptyFamilySnapshot(
+            oldestCode,
+            primaryElder.displayName,
+            timestamp
+          ),
+          revision:
+            database.families[oldestCode]?.revision || 0,
+          updatedAt: timestamp,
+          subscriptions:
+            database.families[oldestCode]?.subscriptions || []
+        };
         markChanged();
       }
     }

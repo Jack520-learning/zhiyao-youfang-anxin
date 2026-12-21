@@ -62,6 +62,49 @@ describe("FamilyMessagesPanel", () => {
     document.body.innerHTML = "";
   });
 
+  it("automatically lists linked family accounts when a new elder has no emergency contacts yet", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILY1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [
+        elderAccount,
+        {
+          ...daughterAccount,
+          displayName: "刘女士"
+        }
+      ],
+      sessionAccountId: elderAccount.id,
+      emergencyContacts: []
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(<FamilyMessagesPanel />)
+    );
+
+    const text = document.body.textContent || "";
+    expect(text).toContain("刘女士");
+    expect(text).not.toContain("暂无家属联系人");
+    const options = Array.from(
+      document.querySelectorAll<HTMLOptionElement>(
+        ".family-message-composer select option"
+      )
+    );
+    expect(options).toHaveLength(1);
+    expect(options[0]?.textContent).toContain("刘女士");
+    const callbackButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("请尽快回电话")
+    );
+    expect(callbackButton?.disabled).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it("lets the older adult send a direct message to a family contact", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

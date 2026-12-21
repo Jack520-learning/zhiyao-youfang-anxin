@@ -15,7 +15,7 @@ function sequenceRandomBytes() {
 }
 
 describe("multi-elder household model", () => {
-  it("splits duplicate elder data codes without copying health data to the second elder", () => {
+  it("splits duplicate elder data codes and lets the oldest account keep the original health archive", () => {
     const database = {
       accounts: {
         elder_a: {
@@ -70,14 +70,14 @@ describe("multi-elder household model", () => {
     const elderA = database.accounts.elder_a;
     const elderB = database.accounts.elder_b;
     const family = database.accounts.family_a;
-    expect(elderB.familyCode).toBe("123321");
-    expect(elderA.familyCode).not.toBe("123321");
-    expect(elderA.linkedFamilyCodes).toEqual([
-      elderA.familyCode
+    expect(elderA.familyCode).toBe("123321");
+    expect(elderB.familyCode).not.toBe("123321");
+    expect(elderB.linkedFamilyCodes).toEqual([
+      elderB.familyCode
     ]);
-    expect(database.families[elderA.familyCode].snapshot).toEqual(
+    expect(database.families[elderB.familyCode].snapshot).toEqual(
       expect.objectContaining({
-        elderName: "李阿姨",
+        elderName: "刘叔叔",
         medications: [],
         riskChecks: [],
         profile: expect.objectContaining({
@@ -88,11 +88,113 @@ describe("multi-elder household model", () => {
     expect(database.families["123321"].snapshot.medications).toEqual([
       { id: "med-1" }
     ]);
+    expect(database.families["123321"].snapshot.elderName).toBe(
+      "李阿姨"
+    );
     expect(family.householdCode).toBe("123321");
     expect(family.linkedFamilyCodes).toEqual(
-      expect.arrayContaining(["123321", elderA.familyCode])
+      expect.arrayContaining(["123321", elderB.familyCode])
     );
     expect(family.linkedFamilyCodes).toHaveLength(2);
+  });
+
+  it("repairs a previous split when the newer elder accidentally held the household archive", () => {
+    const database = {
+      accounts: {
+        elder_a: {
+          id: "elder-a",
+          username: "elder_a",
+          displayName: "李阿姨",
+          role: "elder",
+          householdCode: "123321",
+          familyCode: "ISOLATED",
+          linkedFamilyCodes: ["ISOLATED"],
+          createdAt: "2026-11-16T00:00:00.000Z"
+        },
+        elder_b: {
+          id: "elder-b",
+          username: "elder_b",
+          displayName: "刘叔叔",
+          role: "elder",
+          householdCode: "123321",
+          familyCode: "123321",
+          linkedFamilyCodes: ["123321"],
+          createdAt: "2026-12-21T00:00:00.000Z"
+        },
+        family_a: {
+          id: "family-a",
+          username: "family_a",
+          displayName: "刘女士",
+          role: "family",
+          householdCode: "123321",
+          familyCode: "123321",
+          linkedFamilyCodes: ["123321", "ISOLATED"],
+          createdAt: "2026-11-16T00:00:01.000Z"
+        }
+      },
+      families: {
+        "123321": {
+          snapshot: {
+            familyCode: "123321",
+            elderName: "刘叔叔",
+            profile: {
+              age: 76,
+              conditions: ["高血压"],
+              allergies: ["牛奶"],
+              healthProfileCompleted: false
+            },
+            medications: [{ id: "med-1" }],
+            riskChecks: [{ id: "risk-1" }]
+          },
+          revision: 8
+        },
+        ISOLATED: {
+          snapshot: {
+            familyCode: "ISOLATED",
+            elderName: "李阿姨",
+            profile: {
+              age: 0,
+              conditions: [],
+              allergies: [],
+              healthProfileCompleted: false
+            },
+            medications: [],
+            riskChecks: []
+          },
+          revision: 1
+        }
+      }
+    };
+
+    expect(
+      migrateHouseholdModel(database, {
+        randomBytesFn: sequenceRandomBytes(),
+        now: () => "2026-12-21T22:30:00.000Z"
+      })
+    ).toBe(true);
+
+    expect(database.accounts.elder_a.familyCode).toBe(
+      "123321"
+    );
+    expect(database.accounts.elder_b.familyCode).toBe(
+      "ISOLATED"
+    );
+    expect(database.families["123321"].snapshot.elderName).toBe(
+      "李阿姨"
+    );
+    expect(
+      database.families["123321"].snapshot.profile
+        .healthProfileCompleted
+    ).toBe(true);
+    expect(database.families.ISOLATED.snapshot.elderName).toBe(
+      "刘叔叔"
+    );
+    expect(database.families.ISOLATED.snapshot.medications).toEqual(
+      []
+    );
+    expect(database.families.ISOLATED.snapshot.riskChecks).toEqual(
+      []
+    );
   });
 
   it("keeps elders isolated while family accounts can access every elder profile", () => {

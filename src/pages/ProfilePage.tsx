@@ -2492,27 +2492,33 @@ export function ProfilePage() {
 
       <LinkedAccountManager />
 
-      <div className="settings-grid">
-        <section className="card card-pad">
-          <div className="section-heading">
-            <div>
-              <h2>家庭连接</h2>
-              <p>两台设备输入同一个连接码即可同步摘要。</p>
+      <div className="settings-grid family-profile-settings-grid">
+        <div className="profile-card-stack">
+          <section className="card card-pad">
+            <div className="section-heading">
+              <div>
+                <h2>家庭连接</h2>
+                <p>两台设备输入同一个连接码即可同步摘要。</p>
+              </div>
+              <KeyRound size={23} color="var(--primary)" aria-hidden="true" />
             </div>
-            <KeyRound size={23} color="var(--primary)" aria-hidden="true" />
-          </div>
-          <div className="family-code">
-            <span style={{ flex: 1 }}>{householdCode}</span>
-            <button className="icon-btn" type="button" aria-label="复制家庭连接码" onClick={copyCode}>
-              <Copy size={19} />
-            </button>
-          </div>
-          <p className="field-hint" style={{ marginTop: "var(--space-field)" }}>
-            {tr(
-              "家庭连接码只用于关联已授权的老人与家属。需要增加老人或家属账号时，请使用“家庭账号”管理；每位老人都有独立健康档案。"
-            )}
-          </p>
-        </section>
+            <div className="family-code">
+              <span style={{ flex: 1 }}>{householdCode}</span>
+              <button className="icon-btn" type="button" aria-label="复制家庭连接码" onClick={copyCode}>
+                <Copy size={19} />
+              </button>
+            </div>
+            <p className="field-hint" style={{ marginTop: "var(--space-field)" }}>
+              {tr(
+                "家庭连接码只用于关联已授权的老人与家属。需要增加老人或家属账号时，请使用“家庭账号”管理；每位老人都有独立健康档案。"
+              )}
+            </p>
+          </section>
+
+          <section className="card card-pad">
+            {emergencyContactEditor}
+          </section>
+        </div>
 
         <section className="card card-pad">
           <div className="section-heading">
@@ -2575,10 +2581,6 @@ export function ProfilePage() {
           </div>
         </section>
       </div>
-
-      <section className="card card-pad">
-        {emergencyContactEditor}
-      </section>
 
       <div className="settings-grid profile-shared-settings-grid">
         <section className="card card-pad">
