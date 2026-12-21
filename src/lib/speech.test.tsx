@@ -15,6 +15,10 @@ import {
   useSpeechRecognition
 } from "./speech";
 import { configureLanguage } from "./i18n";
+import {
+  closeSharedPlaybackAudioContext,
+  sharePlaybackAudioContext
+} from "./playbackAudioContext";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -101,6 +105,7 @@ describe("useSpeechRecognition hold behavior", () => {
 describe("speech playback start", () => {
   afterEach(() => {
     stopSpeaking();
+    closeSharedPlaybackAudioContext();
     configureLanguage("zh-CN", "mandarin", "");
     vi.unstubAllGlobals();
   });
@@ -1306,6 +1311,91 @@ describe("speech playback start", () => {
     );
     expect(getSpeechStatus()).toBe("speaking");
     spokenUtterance?.onend?.();
+    expect(getSpeechStatus()).toBe("idle");
+  });
+
+  it("plays login wake speech through the running wake audio context without autoplay", async () => {
+    let startedSources = 0;
+    const finishCallbacks: Array<() => void> = [];
+    let constructedAudio = 0;
+    class FailingAudio {
+      constructor() {
+        constructedAudio += 1;
+      }
+      play() {
+        return Promise.reject(
+          new DOMException("autoplay blocked", "NotAllowedError")
+        );
+      }
+      pause() {}
+    }
+    class FakeSource {
+      buffer: unknown = null;
+      onended: (() => void) | null = null;
+      connect() {}
+      disconnect() {}
+      start() {
+        startedSources += 1;
+        finishCallbacks.push(() => this.onended?.());
+      }
+      stop() {}
+    }
+    const fakeContext = {
+      state: "running",
+      destination: {},
+      createBufferSource: () => new FakeSource(),
+      decodeAudioData: async () => ({ length: 1 }),
+      suspend: async () => undefined,
+      resume: async () => undefined,
+      close: async () => undefined
+    } as unknown as AudioContext;
+    sharePlaybackAudioContext(fakeContext);
+    vi.stubGlobal("Audio", FailingAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/tts-audio")) {
+          return new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { "Content-Type": "audio/mpeg" }
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/login.wav",
+            voice: "longanhuan_v3.1"
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      })
+    );
+
+    await expect(
+      speakText(
+        "我在。请先选择登录身份。",
+        true,
+        "warm",
+        undefined,
+        {
+          locale: "zh-CN",
+          dialect: "mandarin",
+          preferSharedAudioContext: true
+        }
+      )
+    ).resolves.toBe(true);
+    expect(startedSources).toBe(1);
+    expect(constructedAudio).toBe(0);
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) =>
+        String(url).startsWith("/api/tts-audio?url=")
+      )
+    ).toBe(true);
+    expect(getSpeechStatus()).toBe("speaking");
+    finishCallbacks[0]?.();
     expect(getSpeechStatus()).toBe("idle");
   });
 

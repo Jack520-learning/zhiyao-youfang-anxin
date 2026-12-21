@@ -6,6 +6,7 @@ import {
   getCustomDialectName,
   tr
 } from "./i18n";
+import { sharePlaybackAudioContext } from "./playbackAudioContext";
 
 interface WakeRecognitionResult {
   readonly isFinal: boolean;
@@ -153,6 +154,7 @@ export function isWakeWordEnabledByDefault(
 export function useWakeWord(options: {
   enabled: boolean;
   onWake: () => void;
+  preservePlaybackContext?: boolean;
 }) {
   const callbackRef = useRef(options.onWake);
   const [listening, setListening] = useState(false);
@@ -177,6 +179,8 @@ export function useWakeWord(options: {
 
     let disposed = false;
     let detected = false;
+    const preservePlaybackContext =
+      options.preservePlaybackContext === true;
 
     if (serverWakeSupported) {
       let connecting = false;
@@ -229,7 +233,7 @@ export function useWakeWord(options: {
         }
       };
 
-      const releaseMedia = () => {
+      const releaseMedia = (keepPlaybackContext = false) => {
         clearRecorderCycle();
         if (analyserTimer) {
           window.clearInterval(analyserTimer);
@@ -245,7 +249,14 @@ export function useWakeWord(options: {
           sourceNode = null;
         }
         if (audioContext) {
-          void audioContext.close().catch(() => undefined);
+          if (
+            keepPlaybackContext &&
+            audioContext.state !== "closed"
+          ) {
+            sharePlaybackAudioContext(audioContext);
+          } else {
+            void audioContext.close().catch(() => undefined);
+          }
           audioContext = null;
         }
         if (stream) {
@@ -306,7 +317,7 @@ export function useWakeWord(options: {
         clearRetry();
         requestController?.abort();
         requestController = null;
-        releaseMedia();
+        releaseMedia(preservePlaybackContext);
         setError("");
         callbackRef.current();
       };
@@ -804,7 +815,12 @@ export function useWakeWord(options: {
       }
       setListening(false);
     };
-  }, [options.enabled, serverWakeSupported, supported]);
+  }, [
+    options.enabled,
+    options.preservePlaybackContext,
+    serverWakeSupported,
+    supported
+  ]);
 
   return {
     supported,

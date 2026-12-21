@@ -7580,6 +7580,104 @@ const server = createServer(async (request, response) => {
       }
     }
 
+    if (
+      url.pathname === "/api/tts-audio" &&
+      request.method === "GET"
+    ) {
+      const access = authorizeAiRequest(
+        request,
+        "tts-audio",
+        {
+          allowAnonymous: true,
+          anonymousLimit: 120,
+          limit: 240
+        }
+      );
+      if (!access.ok) return rejectAiAccess(response, access);
+      const source = url.searchParams.get("url") || "";
+      let sourceUrl;
+      try {
+        sourceUrl = new URL(source);
+      } catch {
+        return json(response, 400, { error: "音频地址无效" });
+      }
+      const allowedHost =
+        sourceUrl.protocol === "https:" &&
+        (sourceUrl.hostname.endsWith(".aliyuncs.com") ||
+          sourceUrl.hostname === "aliyuncs.com" ||
+          sourceUrl.hostname.endsWith(".aliyuncs.com.cn"));
+      if (!allowedHost) {
+        return json(response, 400, {
+          error: "不支持该音频来源"
+        });
+      }
+      try {
+        const upstream = await fetch(sourceUrl, {
+          signal: AbortSignal.timeout(20_000)
+        });
+        if (!upstream.ok) {
+          return json(response, 502, {
+            error: "音频读取失败，请稍后重试"
+          });
+        }
+        const audioBuffer = Buffer.from(
+          await upstream.arrayBuffer()
+        );
+        if (!audioBuffer.length || audioBuffer.length > 8 * 1024 * 1024) {
+          return json(response, 502, {
+            error: "音频内容不可用"
+          });
+        }
+        if (
+          audioBuffer.length >= 44 &&
+          audioBuffer.toString("ascii", 0, 4) === "RIFF" &&
+          audioBuffer.toString("ascii", 8, 12) === "WAVE"
+        ) {
+          const actualRiffSize = audioBuffer.length - 8;
+          if (audioBuffer.readUInt32LE(4) > actualRiffSize) {
+            audioBuffer.writeUInt32LE(actualRiffSize, 4);
+          }
+          let chunkOffset = 12;
+          while (chunkOffset + 8 <= audioBuffer.length) {
+            const chunkId = audioBuffer.toString(
+              "ascii",
+              chunkOffset,
+              chunkOffset + 4
+            );
+            const chunkSize = audioBuffer.readUInt32LE(chunkOffset + 4);
+            if (chunkId === "data") {
+              const actualDataSize =
+                audioBuffer.length - chunkOffset - 8;
+              if (chunkSize > actualDataSize) {
+                audioBuffer.writeUInt32LE(
+                  actualDataSize,
+                  chunkOffset + 4
+                );
+              }
+              break;
+            }
+            const nextOffset =
+              chunkOffset + 8 + chunkSize + (chunkSize % 2);
+            if (nextOffset <= chunkOffset) break;
+            chunkOffset = nextOffset;
+          }
+        }
+        response.writeHead(200, {
+          "Content-Type":
+            upstream.headers.get("content-type") ||
+            "audio/mpeg",
+          "Content-Length": String(audioBuffer.length),
+          "Cache-Control": "private, max-age=300"
+        });
+        response.end(audioBuffer);
+        return;
+      } catch {
+        return json(response, 502, {
+          error: "音频读取失败，请稍后重试"
+        });
+      }
+    }
+
     if (url.pathname === "/api/tts" && request.method === "POST") {
       const access = authorizeAiRequest(
         request,

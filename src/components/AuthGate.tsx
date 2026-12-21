@@ -48,7 +48,8 @@ import type { UserRole } from "../types";
 
 const LOGIN_SPEECH_OPTIONS: SpeechScenarioOptions = {
   allowBrowserFallback: true,
-  resolveBrowserFallbackOnStart: true
+  resolveBrowserFallbackOnStart: true,
+  preferSharedAudioContext: true
 };
 
 export function AuthGate() {
@@ -147,6 +148,7 @@ export function AuthGate() {
       wakePreferenceEnabled &&
       !wakeSuppressed &&
       !loginAssistantOpen,
+    preservePlaybackContext: true,
     onWake: () => {
       setWakeSuppressed(true);
       setLoginAssistantOpen(true);

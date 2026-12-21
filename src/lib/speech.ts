@@ -16,6 +16,7 @@ import {
 } from "./i18n";
 import { formatVoicePreviewSpeech } from "./localizedFallback";
 import { sessionAuthHeaders } from "./apiSession";
+import { getRunningPlaybackAudioContext } from "./playbackAudioContext";
 
 interface SpeechRecognitionResultLike {
   readonly transcript: string;
@@ -188,6 +189,7 @@ export interface SpeechScenarioOptions {
   customDialectName?: string;
   allowBrowserFallback?: boolean;
   resolveBrowserFallbackOnStart?: boolean;
+  preferSharedAudioContext?: boolean;
 }
 
 interface ResolvedSpeechScenario {
@@ -202,10 +204,13 @@ interface ResolvedSpeechScenario {
   isDefaultChinese: boolean;
   allowBrowserFallback: boolean;
   resolveBrowserFallbackOnStart: boolean;
+  preferSharedAudioContext: boolean;
 }
 
 let preferredVoiceMode: VoiceMode = DEFAULT_VOICE_MODE;
 let currentAudio: HTMLAudioElement | null = null;
+let currentBufferSource: AudioBufferSourceNode | null = null;
+let currentBufferContext: AudioContext | null = null;
 let speechRequestVersion = 0;
 let speechPending = false;
 let speechSequenceActive = false;
@@ -283,7 +288,9 @@ function resolveSpeechScenario(
     allowBrowserFallback:
       options?.allowBrowserFallback === true,
     resolveBrowserFallbackOnStart:
-      options?.resolveBrowserFallbackOnStart === true
+      options?.resolveBrowserFallbackOnStart === true,
+    preferSharedAudioContext:
+      options?.preferSharedAudioContext === true
   };
 }
 
@@ -533,6 +540,10 @@ export async function speakText(
   speechAbortController = abortController;
   speechPending = true;
   emitSpeechState();
+  const sharedPlaybackContext =
+    scenario.preferSharedAudioContext
+      ? getRunningPlaybackAudioContext()
+      : null;
   const cached = getCachedSpeechAudio(
     text,
     voiceMode,
@@ -540,6 +551,17 @@ export async function speakText(
     scenario
   );
   try {
+    if (sharedPlaybackContext) {
+      return await playServerAudioViaContext(
+        text,
+        voiceMode,
+        customVoiceId,
+        requestVersion,
+        abortController.signal,
+        scenario,
+        sharedPlaybackContext
+      );
+    }
     if (cached) {
       return await playAudioUrl(
         cached.audioUrl,
@@ -803,6 +825,140 @@ async function playServerAudio(
   }
 }
 
+function sameOriginPlaybackUrl(audioUrl: string): string {
+  return /^https?:\/\//i.test(audioUrl)
+    ? `/api/tts-audio?url=${encodeURIComponent(audioUrl)}`
+    : audioUrl;
+}
+
+async function playServerAudioViaContext(
+  text: string,
+  voiceMode: VoiceMode,
+  customVoiceId: string | undefined,
+  requestVersion: number,
+  signal: AbortSignal,
+  scenario: ResolvedSpeechScenario,
+  context: AudioContext
+): Promise<boolean> {
+  const isRunning = () =>
+    String(context.state) === "running";
+  if (!isRunning()) {
+    await Promise.race([
+      context.resume().catch(() => undefined),
+      new Promise((resolve) =>
+        window.setTimeout(resolve, 800)
+      )
+    ]);
+    if (!isRunning()) {
+      throw new Error("唤醒音频上下文尚未就绪");
+    }
+  }
+  const chunks = splitSpeechChunks(
+    text,
+    96,
+    scenario,
+    firstSpeechChunkLimit(scenario)
+  );
+
+  function releaseSource(source: AudioBufferSourceNode) {
+    source.onended = null;
+    if (currentBufferSource === source) {
+      currentBufferSource = null;
+      currentBufferContext = null;
+    }
+    try {
+      source.disconnect();
+    } catch {
+      // The source may already be disconnected after stopping.
+    }
+  }
+
+  async function playChunk(
+    index: number,
+    preparedUrl?: Promise<{ audioUrl: string; voice: string }>
+  ): Promise<boolean> {
+    const payload = await (
+      preparedUrl ||
+      getSpeechAudioUrl(
+        chunks[index],
+        voiceMode,
+        customVoiceId,
+        signal,
+        scenario
+      )
+    );
+    if (requestVersion !== speechRequestVersion) return false;
+    const audioResponse = await fetch(
+      sameOriginPlaybackUrl(payload.audioUrl),
+      { signal }
+    );
+    if (!audioResponse.ok) {
+      throw new Error("登录页语音音频读取失败");
+    }
+    const encodedAudio = await audioResponse.arrayBuffer();
+    if (requestVersion !== speechRequestVersion) return false;
+    const decodedAudio = await context.decodeAudioData(
+      encodedAudio.slice(0)
+    );
+    if (
+      requestVersion !== speechRequestVersion ||
+      !decodedAudio.length
+    ) {
+      return false;
+    }
+    const nextPrepared =
+      index + 1 < chunks.length
+        ? getSpeechAudioUrl(
+            chunks[index + 1],
+            voiceMode,
+            customVoiceId,
+            signal,
+            scenario
+          )
+        : undefined;
+    if (nextPrepared) {
+      void nextPrepared.catch(() => undefined);
+    }
+    const source = context.createBufferSource();
+    source.buffer = decodedAudio;
+    source.connect(context.destination);
+    currentBufferSource = source;
+    currentBufferContext = context;
+    source.onended = () => {
+      releaseSource(source);
+      if (requestVersion !== speechRequestVersion) return;
+      if (index + 1 >= chunks.length) {
+        finishSpeechSequence();
+        return;
+      }
+      void playChunk(index + 1, nextPrepared).catch(() => {
+        if (requestVersion === speechRequestVersion) {
+          finishSpeechSequence();
+        }
+      });
+    };
+    try {
+      source.start();
+    } catch (error) {
+      releaseSource(source);
+      throw error;
+    }
+    if (requestVersion !== speechRequestVersion) {
+      try {
+        source.stop();
+      } catch {
+        // Ignore shutdown after a newer speech request replaced this one.
+      }
+      releaseSource(source);
+      return false;
+    }
+    emitSpeechState();
+    return true;
+  }
+
+  return playChunk(0);
+}
+
 async function getSpeechAudioUrl(
   text: string,
   voiceMode: VoiceMode,
@@ -976,6 +1132,11 @@ export async function preloadSpeech(
 }
 
 export function getSpeechPlaybackState(): SpeechPlaybackState {
+  if (currentBufferSource) {
+    return currentBufferContext?.state === "suspended"
+      ? "paused"
+      : "speaking";
+  }
   if (currentAudio) return currentAudio.paused ? "paused" : "speaking";
   if (
     browserSpeechActive &&
@@ -996,6 +1157,16 @@ export function getSpeechStatus(): SpeechStatus {
 }
 
 export function pauseSpeaking(): boolean {
+  if (
+    currentBufferSource &&
+    currentBufferContext?.state === "running"
+  ) {
+    void currentBufferContext
+      .suspend()
+      .then(() => emitSpeechState())
+      .catch(() => undefined);
+    return true;
+  }
   if (currentAudio) {
     try {
       currentAudio.pause();
@@ -1022,6 +1193,19 @@ export function pauseSpeaking(): boolean {
 }
 
 export async function resumeSpeaking(): Promise<boolean> {
+  if (
+    currentBufferSource &&
+    currentBufferContext?.state === "suspended"
+  ) {
+    try {
+      await currentBufferContext.resume();
+      emitSpeechState();
+      return true;
+    } catch {
+      emitSpeechState();
+      return false;
+    }
+  }
   if (currentAudio?.paused) {
     try {
       await currentAudio.play();
@@ -1063,6 +1247,22 @@ export function stopSpeaking() {
       // Ignore browser speech-synthesis shutdown errors.
     }
     browserSpeechActive = false;
+  }
+  if (currentBufferSource) {
+    const source = currentBufferSource;
+    currentBufferSource = null;
+    currentBufferContext = null;
+    source.onended = null;
+    try {
+      source.stop();
+    } catch {
+      // Ignore an already stopped audio buffer source.
+    }
+    try {
+      source.disconnect();
+    } catch {
+      // Ignore an already disconnected audio buffer source.
+    }
   }
   if (currentAudio) {
     try {

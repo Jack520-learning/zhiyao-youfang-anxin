@@ -662,7 +662,8 @@ describe("AuthGate voice assistant", () => {
       vi.mocked(speakText).mock.calls.at(-1)?.[4]
     ).toMatchObject({
       allowBrowserFallback: true,
-      resolveBrowserFallbackOnStart: true
+      resolveBrowserFallbackOnStart: true,
+      preferSharedAudioContext: true
     });
 
     const stopListening = Array.from(
