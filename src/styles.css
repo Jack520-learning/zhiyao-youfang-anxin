@@ -8450,6 +8450,39 @@ button.medication-card {
   font-size: calc(12px * var(--font-scale));
 }
 
+.family-elder-profile {
+  display: grid;
+  gap: 3px;
+  border-radius: 12px;
+  padding: 9px 10px;
+  background: var(--surface-soft);
+}
+
+.family-elder-profile strong {
+  font-size: calc(13px * var(--font-scale));
+}
+
+.family-elder-profile small {
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.family-elder-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+}
+
+.family-elder-risk.risk {
+  color: var(--red);
+}
+
+.family-elder-risk.calm {
+  color: var(--primary);
+}
+
 .family-elder-alert {
   display: inline-flex;
   align-items: center;

@@ -29,6 +29,25 @@ export function normalizeFamilyCode(value: string): string {
     .slice(0, 8);
 }
 
+export function getHouseholdCode(
+  account: Pick<LocalAccount, "householdCode" | "familyCode">
+): string {
+  return normalizeFamilyCode(
+    account.householdCode || account.familyCode
+  );
+}
+
+export function accountsShareHousehold(
+  left: Pick<LocalAccount, "householdCode" | "familyCode">,
+  right: Pick<LocalAccount, "householdCode" | "familyCode">
+): boolean {
+  const householdCode = getHouseholdCode(left);
+  return (
+    Boolean(householdCode) &&
+    householdCode === getHouseholdCode(right)
+  );
+}
+
 export function getLinkedFamilyCodes(account: LocalAccount): string[] {
   const storedCodes = Array.isArray(account.linkedFamilyCodes)
     ? account.linkedFamilyCodes

@@ -189,7 +189,7 @@ export function useCloudSync() {
       !sessionAccountId ||
       !sessionToken ||
       !familyCode ||
-      role === "admin"
+      role !== "elder"
     ) {
       return;
     }
@@ -557,6 +557,9 @@ export function useCloudSync() {
           lastFamilyUpdateRef.current = snapshot.updatedAt;
           useAppStore.getState().mergeFamilySummary(snapshot);
         }
+        initialSyncDoneRef.current[
+          `${sessionAccountId}:${familyCode}`
+        ] = true;
         lastFamilyPreferenceStampRef.current =
           snapshot.preferences?.speechUpdatedAt || "";
         useAppStore.getState().markSynced(remote.revision);

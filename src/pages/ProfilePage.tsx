@@ -4,7 +4,6 @@ import {
   Brain,
   Camera,
   Check,
-  Cloud,
   Copy,
   Download,
   Eye,
@@ -70,7 +69,10 @@ import {
   updateLongTermMemoryItem
 } from "../lib/longTermMemory";
 import { deviceLanguageLabel } from "../lib/deviceLocale";
-import { getLinkedFamilyCodes } from "../lib/workspaces";
+import {
+  accountsShareHousehold,
+  getHouseholdCode
+} from "../lib/workspaces";
 import {
   CHINESE_DIALECTS,
   SELECTABLE_CHINESE_DIALECTS,
@@ -145,9 +147,13 @@ export function ProfilePage() {
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore((state) => state.sessionAccountId);
-  const currentSessionToken = accounts.find(
+  const currentAccount = accounts.find(
     (account) => account.id === sessionAccountId
-  )?.sessionToken;
+  );
+  const currentSessionToken = currentAccount?.sessionToken;
+  const householdCode = currentAccount
+    ? getHouseholdCode(currentAccount)
+    : familyCode;
   const profile = useAppStore((state) => state.profile);
   const medications = useAppStore((state) => state.medications);
   const doseEvents = useAppStore((state) => state.doseEvents);
@@ -165,7 +171,6 @@ export function ProfilePage() {
     (state) => state.updateEmergencyContacts
   );
   const logoutAccount = useAppStore((state) => state.logoutAccount);
-  const setFamilyCode = useAppStore((state) => state.setFamilyCode);
   const verifyCurrentPassword = useAppStore(
     (state) => state.verifyCurrentPassword
   );
@@ -174,7 +179,6 @@ export function ProfilePage() {
   );
   const exportSnapshot = useAppStore((state) => state.exportSnapshot);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
-  const [codeInput, setCodeInput] = useState(familyCode);
   const [toast, setToast] = useState("");
   const [cancelAccountOpen, setCancelAccountOpen] = useState(false);
   const [cancelPassword, setCancelPassword] = useState("");
@@ -206,9 +210,8 @@ export function ProfilePage() {
   const linkedFamilyAccounts = accounts.filter(
     (account) =>
       account.role === "family" &&
-      getLinkedFamilyCodes(account).includes(
-        familyCode.toUpperCase()
-      )
+      currentAccount !== undefined &&
+      accountsShareHousehold(currentAccount, account)
   );
   const [healthDraft, setHealthDraft] = useState({
     name: profile.name,
@@ -573,10 +576,6 @@ export function ProfilePage() {
   }, [preferences.notificationsEnabled]);
 
   useEffect(() => {
-    setCodeInput(familyCode);
-  }, [familyCode]);
-
-  useEffect(() => {
     setContactDraft(contacts.map((contact) => ({ ...contact })));
   }, [contacts]);
 
@@ -629,10 +628,12 @@ export function ProfilePage() {
 
   async function copyCode() {
     try {
-      await navigator.clipboard.writeText(familyCode);
+      await navigator.clipboard.writeText(householdCode);
       setToast(tr("家庭连接码已复制"));
     } catch {
-      setToast(tr("家庭连接码：{code}", { code: familyCode }));
+      setToast(
+        tr("家庭连接码：{code}", { code: householdCode })
+      );
     }
   }
 
@@ -640,10 +641,6 @@ export function ProfilePage() {
     if (role === "admin") return;
     setNotificationState("loading");
     try {
-      const currentAccount = accounts.find(
-        (account) =>
-          account.id === sessionAccountId
-      );
       const granted = await subscribeToPush(
         familyCode,
         role,
@@ -1067,17 +1064,6 @@ export function ProfilePage() {
         )
       );
     }
-  }
-
-  function changeFamilyCode() {
-    const clean = codeInput.trim().toUpperCase();
-    if (!clean) {
-      setToast("家庭连接码不能为空");
-      return;
-    }
-    setFamilyCode(clean);
-    addAuditEvent("settings-updated", "更新家庭连接码");
-    setToast("家庭连接码已保存，数据会自动同步");
   }
 
   function saveHealthProfile() {
@@ -1904,7 +1890,7 @@ export function ProfilePage() {
             <summary>
               <KeyRound size={24} aria-hidden="true" />
               连接家人
-              <span>{familyCode}</span>
+              <span>{householdCode}</span>
             </summary>
             <p className="field-hint">
               把连接码告诉家人，让他们在自己的设备上打开家属端。
@@ -2516,21 +2502,15 @@ export function ProfilePage() {
             <KeyRound size={23} color="var(--primary)" aria-hidden="true" />
           </div>
           <div className="family-code">
-            <span style={{ flex: 1 }}>{familyCode}</span>
+            <span style={{ flex: 1 }}>{householdCode}</span>
             <button className="icon-btn" type="button" aria-label="复制家庭连接码" onClick={copyCode}>
               <Copy size={19} />
             </button>
           </div>
-          <label className="field" style={{ marginTop: "var(--space-field)" }}>
-            <span className="field-label">加入其他家庭</span>
-            <input className="input" value={codeInput} onChange={(event) => setCodeInput(event.target.value)} />
-          </label>
-          <button className="btn btn-primary" type="button" style={{ marginTop: "var(--space-compact)" }} onClick={changeFamilyCode}>
-            <Cloud size={18} aria-hidden="true" />
-            保存家庭连接码
-          </button>
           <p className="field-hint" style={{ marginTop: "var(--space-field)" }}>
-            家庭连接码只用于关联已授权的老人与家属，请只告诉可信任的家人。
+            {tr(
+              "家庭连接码只用于关联已授权的老人与家属。需要增加老人或家属账号时，请使用“家庭账号”管理；每位老人都有独立健康档案。"
+            )}
           </p>
         </section>
 

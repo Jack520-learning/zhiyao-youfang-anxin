@@ -20,9 +20,18 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as webpush from "web-push";
 import { mergeConversationRecords } from "./conversationMerge.mjs";
+import {
+  accountDataCodes,
+  createEmptyFamilySnapshot,
+  generateElderDataCode,
+  householdCodeOf,
+  householdMemberAccounts,
+  migrateHouseholdModel,
+  syncHouseholdLinks
+} from "./households.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const runtimeDir = join(root, "data", "runtime");
+const runtimeDir = process.env.ZHIYAO_RUNTIME_DIR || join(root, "data", "runtime");
 const dataPath = join(runtimeDir, "store.json");
 const databaseBackupPath = join(runtimeDir, "store.backup.json");
 const dynamicKnowledgePath = join(runtimeDir, "dynamic-knowledge.json");
@@ -34,7 +43,7 @@ const shouldServeStatic = process.argv.includes("--serve");
 await mkdir(runtimeDir, { recursive: true });
 
 const initialDatabase = {
-  version: 2,
+  version: 3,
   families: {},
   accounts: {},
   sessions: {},
@@ -144,6 +153,16 @@ function broadcastAccount(accountId, payload) {
     } catch {
       clients.delete(response);
     }
+  }
+}
+
+function broadcastHousehold(householdCode, payload) {
+  const members = householdMemberAccounts(
+    Object.values(database.accounts),
+    householdCode
+  );
+  for (const member of members) {
+    broadcastAccount(member.id, payload);
   }
 }
 
@@ -306,6 +325,7 @@ function publicAccount(account) {
     username: account.username,
     displayName: account.displayName,
     role: account.role,
+    householdCode: householdCodeOf(account),
     familyCode: account.familyCode,
     linkedFamilyCodes: account.linkedFamilyCodes,
     disabled: Boolean(account.disabled),
@@ -350,13 +370,7 @@ function authenticatedAccount(request) {
 }
 
 function accountCodes(account) {
-  return Array.from(
-    new Set(
-      [account?.familyCode, ...(account?.linkedFamilyCodes || [])]
-        .map(sanitizeFamilyCode)
-        .filter(Boolean)
-    )
-  );
+  return accountDataCodes(account);
 }
 
 function authorizeFamilyAccess(
@@ -390,27 +404,19 @@ function accountsShareFamily(left, right) {
   return accountCodes(right).some((code) => leftCodes.has(code));
 }
 
-function accountsShareActiveFamily(account, candidate) {
-  const activeFamilyCode = sanitizeFamilyCode(
-    account?.familyCode
-  );
-  return (
-    Boolean(activeFamilyCode) &&
-    accountCodes(candidate).includes(activeFamilyCode)
-  );
-}
-
 function connectedAccounts(account) {
   if (account.role === "admin") {
     return [publicAccount(account)];
   }
+  const householdCode = householdCodeOf(account);
   return Object.values(database.accounts)
     .filter(
       (candidate) =>
         candidate.role !== "admin" &&
         (
           candidate.id === account.id ||
-          accountsShareActiveFamily(account, candidate)
+          (Boolean(householdCode) &&
+            householdCodeOf(candidate) === householdCode)
         )
     )
     .sort((left, right) => {
@@ -4714,6 +4720,10 @@ async function serveStatic(request, response) {
   }
 }
 
+if (migrateHouseholdModel(database)) {
+  await saveDatabase();
+}
+
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://${request.headers.host}`);
@@ -4794,7 +4804,7 @@ const server = createServer(async (request, response) => {
           (account) =>
             !account.disabled &&
             account.role !== "admin" &&
-            accountCodes(account).includes(familyCode)
+            householdCodeOf(account) === familyCode
         )
         .map((account) => ({
           id: account.id,
@@ -4834,7 +4844,7 @@ const server = createServer(async (request, response) => {
           : body.role === "family"
             ? "family"
             : "elder";
-      const familyCode =
+      const householdCode =
         role === "admin" ? "" : sanitizeFamilyCode(body.familyCode);
       if (!usernamePattern.test(username)) {
         return json(response, 400, {
@@ -4844,41 +4854,100 @@ const server = createServer(async (request, response) => {
       if (password.length < 6) {
         return json(response, 400, { error: "密码至少需要 6 位" });
       }
-      if (role !== "admin" && familyCode.length < 6) {
+      if (role !== "admin" && householdCode.length < 6) {
         return json(response, 400, { error: "家庭连接码需要 6 到 8 位" });
       }
       if (database.accounts[username]) {
         return json(response, 409, { error: "这个账号已经注册，请直接登录" });
       }
-      const codeExists = Object.values(database.accounts).some(
-        (account) =>
-          account.role === "elder" &&
-          accountCodes(account).includes(familyCode)
+      const householdMembers = householdMemberAccounts(
+        Object.values(database.accounts),
+        householdCode
       );
-      if (
-        role === "family" &&
-        !codeExists &&
-        !database.families[familyCode]?.snapshot
-      ) {
+      const householdElders = householdMembers.filter(
+        (account) => account.role === "elder"
+      );
+      if (role === "family" && householdElders.length === 0) {
         return json(response, 404, {
           error: "没有找到这个家庭连接码对应的老人账号"
         });
       }
+      const existingDataCodes = Array.from(
+        new Set(
+          householdElders
+            .map((account) =>
+              sanitizeFamilyCode(account.familyCode)
+            )
+            .filter(Boolean)
+        )
+      );
+      const elderDataCode =
+        role === "elder"
+          ? householdElders.length > 0
+            ? generateElderDataCode(
+                Object.values(database.accounts),
+                database.families
+              )
+            : householdCode
+          : existingDataCodes.includes(householdCode)
+            ? householdCode
+            : existingDataCodes[0] || "";
       const passwordRecord = await hashAccountPassword(password);
       const account = {
         id: randomUUID(),
         username,
         displayName: sanitizeDisplayName(body.displayName, username),
         role,
-        familyCode,
-        linkedFamilyCodes: role === "admin" ? [] : [familyCode],
+        householdCode,
+        familyCode: role === "admin" ? "" : elderDataCode,
+        linkedFamilyCodes:
+          role === "admin"
+            ? []
+            : role === "elder"
+              ? [elderDataCode]
+              : existingDataCodes,
         disabled: false,
         ...passwordRecord,
         createdAt: new Date().toISOString()
       };
       database.accounts[username] = account;
+      if (
+        role === "elder" &&
+        elderDataCode &&
+        !database.families[elderDataCode]?.snapshot
+      ) {
+        const timestamp = new Date().toISOString();
+        database.families[elderDataCode] = {
+          ...(database.families[elderDataCode] || {}),
+          snapshot: createEmptyFamilySnapshot(
+            elderDataCode,
+            account.displayName,
+            timestamp
+          ),
+          revision:
+            database.families[elderDataCode]?.revision || 0,
+          updatedAt:
+            database.families[elderDataCode]?.updatedAt ||
+            timestamp,
+          subscriptions:
+            database.families[elderDataCode]?.subscriptions || []
+        };
+      }
+      if (role !== "admin") {
+        syncHouseholdLinks(
+          Object.values(database.accounts),
+          householdCode
+        );
+      }
       const token = issueSession(account.id);
       await saveDatabase();
+      if (role !== "admin") {
+        broadcastHousehold(householdCode, {
+          type: "household-accounts-updated",
+          householdCode,
+          updatedAt: new Date().toISOString()
+        });
+      }
       return json(response, 201, {
         token,
         account: publicAccount(account),
@@ -5235,58 +5304,112 @@ const server = createServer(async (request, response) => {
           error: "只有家属账号可以新建老人档案"
         });
       }
-      const originalCodes = accountCodes(currentAccount);
-      const familyCode =
-        role === "family"
-          ? currentAccount.familyCode
-          : sanitizeFamilyCode(body.familyCode);
-      if (familyCode.length < 6) {
-        return json(response, 400, { error: "新老人档案需要家庭连接码" });
+      const householdCode = householdCodeOf(currentAccount);
+      if (householdCode.length < 6) {
+        return json(response, 400, {
+          error: "当前账号尚未绑定家庭连接码"
+        });
       }
-      if (
-        role === "elder" &&
-        Object.values(database.accounts).some(
-          (account) =>
-            account.role === "elder" &&
-            accountCodes(account).includes(familyCode)
-        )
-      ) {
-        return json(response, 409, {
-          error: "这个连接码已经对应其他老人"
+      const elderDataCode =
+        role === "elder"
+          ? generateElderDataCode(
+              Object.values(database.accounts),
+              database.families
+            )
+          : sanitizeFamilyCode(currentAccount.familyCode);
+      if (role === "family" && !elderDataCode) {
+        return json(response, 400, {
+          error: "当前家庭还没有可查看的老人档案"
         });
       }
       const passwordRecord = await hashAccountPassword(password);
-      const linkedCodes =
-        role === "family"
-          ? Array.from(new Set([...accountCodes(currentAccount), familyCode]))
-          : [familyCode];
       const linkedAccount = {
         id: randomUUID(),
         username,
         displayName: sanitizeDisplayName(body.displayName, username),
         role,
-        familyCode,
-        linkedFamilyCodes: linkedCodes,
+        householdCode,
+        familyCode: elderDataCode,
+        linkedFamilyCodes:
+          role === "elder"
+            ? [elderDataCode]
+            : [...accountCodes(currentAccount)],
         ...passwordRecord,
         createdAt: new Date().toISOString()
       };
       database.accounts[username] = linkedAccount;
-      const familyGroupAccounts = Object.values(database.accounts).filter(
-        (account) =>
-          account.id === currentAccount.id ||
-          (account.role === "family" &&
-            accountCodes(account).some((code) => originalCodes.includes(code)))
-      );
-      for (const account of familyGroupAccounts) {
-        account.linkedFamilyCodes = Array.from(
-          new Set([...accountCodes(account), ...accountCodes(currentAccount), familyCode])
-        );
+      if (role === "elder") {
+        const timestamp = new Date().toISOString();
+        database.families[elderDataCode] = {
+          ...(database.families[elderDataCode] || {}),
+          snapshot: createEmptyFamilySnapshot(
+            elderDataCode,
+            linkedAccount.displayName,
+            timestamp
+          ),
+          revision:
+            database.families[elderDataCode]?.revision || 0,
+          updatedAt:
+            database.families[elderDataCode]?.updatedAt ||
+            timestamp,
+          subscriptions:
+            database.families[elderDataCode]?.subscriptions || []
+        };
       }
-      currentAccount.familyCode = currentAccount.familyCode || familyCode;
+      syncHouseholdLinks(
+        Object.values(database.accounts),
+        householdCode
+      );
       await saveDatabase();
+      broadcastHousehold(householdCode, {
+        type: "household-accounts-updated",
+        householdCode,
+        updatedAt: new Date().toISOString()
+      });
       return json(response, 201, {
         account: publicAccount(linkedAccount),
         accounts: connectedAccounts(currentAccount)
+      });
+    }
+
+    if (
+      url.pathname === "/api/auth/select-elder" &&
+      request.method === "POST"
+    ) {
+      const { account: currentAccount } =
+        authenticatedAccount(request);
+      if (!currentAccount) {
+        return json(response, 401, { error: "请先登录" });
+      }
+      if (currentAccount.role !== "family") {
+        return json(response, 403, {
+          error: "只有家属账号可以选择要查看的老人档案"
+        });
+      }
+      const body = await readJson(request, 16 * 1024);
+      const selectedCode = sanitizeFamilyCode(
+        body.familyCode
+      );
+      if (
+        !selectedCode ||
+        !accountCodes(currentAccount).includes(selectedCode)
+      ) {
+        return json(response, 403, {
+          error: "当前家庭没有这位老人的档案"
+        });
+      }
+      currentAccount.familyCode = selectedCode;
+      await saveDatabase();
+      broadcastAccount(currentAccount.id, {
+        type: "account-updated",
+        accountId: currentAccount.id,
+        familyCode: selectedCode,
+        updatedAt: new Date().toISOString()
+      });
+      return json(response, 200, {
+        account: publicAccount(currentAccount),
+        snapshot: accountSnapshot(currentAccount),
+        revision: accountRevision(currentAccount)
       });
     }
 
@@ -5437,6 +5560,13 @@ const server = createServer(async (request, response) => {
           username: target.username,
           updatedAt: new Date().toISOString()
         });
+        if (target.role !== "admin") {
+          broadcastHousehold(householdCodeOf(target), {
+            type: "household-accounts-updated",
+            householdCode: householdCodeOf(target),
+            updatedAt: new Date().toISOString()
+          });
+        }
       }
       return json(response, 200, { ok: true, changes });
     }
@@ -5462,6 +5592,7 @@ const server = createServer(async (request, response) => {
       if (!(await verifyAccountPassword(String(body.password || ""), target))) {
         return json(response, 401, { error: "密码不正确，账号尚未删除" });
       }
+      const affectedHouseholdCode = householdCodeOf(target);
       if (target.role === "elder") {
         const deletedCode = target.familyCode;
         delete database.families[deletedCode];
@@ -5488,6 +5619,13 @@ const server = createServer(async (request, response) => {
         accountId: target.id,
         updatedAt: new Date().toISOString()
       });
+      if (affectedHouseholdCode) {
+        broadcastHousehold(affectedHouseholdCode, {
+          type: "household-accounts-updated",
+          householdCode: affectedHouseholdCode,
+          updatedAt: new Date().toISOString()
+        });
+      }
       return json(response, 200, { ok: true });
     }
 
@@ -5539,13 +5677,16 @@ const server = createServer(async (request, response) => {
       const elderAccounts = allAccounts.filter(
         (item) => item.role === "elder"
       );
+      const householdCodes = new Set(
+        allAccounts
+          .filter((item) => item.role !== "admin")
+          .map(householdCodeOf)
+          .filter(Boolean)
+      );
       const familyCodes = new Set(
-        [
-          ...allAccounts.flatMap((item) =>
-            accountCodes(item)
-          ),
-          ...Object.keys(database.families || {})
-        ]
+        allAccounts
+          .filter((item) => item.role !== "admin")
+          .flatMap((item) => accountCodes(item))
           .map(sanitizeFamilyCode)
           .filter(Boolean)
       );
@@ -5555,6 +5696,22 @@ const server = createServer(async (request, response) => {
       const snapshots = familyRecords
         .map((family) => family.snapshot)
         .filter(Boolean);
+      const syncedHouseholdCount = Array.from(
+        householdCodes
+      ).filter((householdCode) =>
+        householdMemberAccounts(
+          allAccounts,
+          householdCode
+        ).some(
+          (item) =>
+            item.role === "elder" &&
+            Boolean(
+              database.families[
+                sanitizeFamilyCode(item.familyCode)
+              ]?.snapshot
+            )
+        )
+      ).length;
       const activeMedicationRecords = snapshots.reduce(
         (total, snapshot) =>
           total +
@@ -5610,8 +5767,8 @@ const server = createServer(async (request, response) => {
           adminAccounts: allAccounts.filter((item) => item.role === "admin")
             .length,
           disabledAccounts: allAccounts.filter((item) => item.disabled).length,
-          linkedFamilies: familyCodes.size,
-          syncedFamilies: snapshots.length,
+          linkedFamilies: householdCodes.size,
+          syncedFamilies: syncedHouseholdCount,
           medicationRecords: snapshots.reduce(
             (total, snapshot) => total + (snapshot.medications?.length || 0),
             0
@@ -5628,8 +5785,7 @@ const server = createServer(async (request, response) => {
           ),
           completedHealthProfiles: snapshots.filter(
             (snapshot) =>
-              snapshot.profile?.healthProfileCompleted ||
-              Boolean(snapshot.elderName && snapshot.elderName.trim())
+              snapshot.profile?.healthProfileCompleted === true
           ).length,
           medicalRecordSummaries: snapshots.filter(
             (snapshot) =>
@@ -5804,6 +5960,13 @@ const server = createServer(async (request, response) => {
         accountId: target.id,
         updatedAt: new Date().toISOString()
       });
+      if (target.role !== "admin") {
+        broadcastHousehold(householdCodeOf(target), {
+          type: "household-accounts-updated",
+          householdCode: householdCodeOf(target),
+          updatedAt: new Date().toISOString()
+        });
+      }
       return json(response, 200, { ok: true, accountId: target.id });
     }
 

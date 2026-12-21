@@ -3,7 +3,10 @@ import { createInitialState } from "../data/seed";
 import { createPasswordRecord } from "../lib/auth";
 import type { ServerAccount } from "../lib/accountApi";
 import { UNGROUPED_CONVERSATION_GROUP_ID } from "../lib/conversationGroups";
-import { createBlankWorkspace } from "../lib/workspaces";
+import {
+  createBlankWorkspace,
+  workspaceKey
+} from "../lib/workspaces";
 import { healthProfileSignature } from "../lib/healthProfileContext";
 import type {
   LocalAccount,
@@ -561,6 +564,138 @@ describe("assistant backend login", () => {
       expect(JSON.stringify(state)).not.toContain(
         "plaintext-password"
       );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("isolated account registration", () => {
+  it("uses the server-assigned elder data key instead of inheriting the previously open profile", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "HOME88"
+    });
+    initial.profile.name = "旧账号老人";
+    initial.profile.age = 82;
+    initial.profile.medicalRecordSummary =
+      "不应复制到新账号的旧病历";
+    initial.medications = [
+      {
+        id: "old-med",
+        name: "旧账号药物",
+        genericName: "",
+        ingredients: [],
+        dosage: "1片",
+        frequency: "每日 1 次",
+        times: ["08:00"],
+        relation: "饭后",
+        instructions: "",
+        startDate: "2026-01-01",
+        status: "active",
+        reminderEnabled: true,
+        source: {
+          type: "medicine-label",
+          title: "旧档案",
+          capturedAt: "2026-01-01T00:00:00.000Z",
+          confirmed: true
+        },
+        confidence: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z"
+      }
+    ];
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [],
+      sessionAccountId: undefined
+    });
+    const serverAccount = {
+      id: "server-new-elder",
+      username: "new_elder",
+      displayName: "新老人",
+      role: "elder",
+      householdCode: "HOME88",
+      familyCode: "NEWELDER",
+      linkedFamilyCodes: ["NEWELDER"],
+      createdAt: "2026-12-21T00:00:00.000Z"
+    };
+    const snapshot = {
+      version: 1,
+      familyCode: "NEWELDER",
+      updatedAt: "2026-12-21T00:00:00.000Z",
+      elderName: "新老人",
+      profile: {
+        age: 0,
+        conditions: [],
+        allergies: [],
+        timeZone: "Asia/Shanghai",
+        visionPreference: "standard",
+        healthProfileCompleted: false,
+        healthProfilePromptSeen: false,
+        voiceEnabled: true,
+        sex: "unknown"
+      },
+      consent: initial.consent,
+      medications: [],
+      doseEvents: [],
+      riskChecks: [],
+      emergencyContacts: []
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            token: "new-session",
+            account: serverAccount,
+            accounts: [serverAccount],
+            snapshot,
+            revision: 0
+          }),
+          {
+            status: 201,
+            headers: {
+              "Content-Type": "application/json"
+            }
+          }
+        )
+      )
+    );
+
+    try {
+      const result = await useAppStore
+        .getState()
+        .registerAccount({
+          username: "new_elder",
+          password: "secret123",
+          displayName: "新老人",
+          role: "elder",
+          familyCode: "HOME88"
+        });
+      expect(result.ok).toBe(true);
+      const state = useAppStore.getState();
+      expect(state.familyCode).toBe("NEWELDER");
+      expect(state.profile.name).toBe("新老人");
+      expect(state.profile.medicalRecordSummary).toBe(
+        undefined
+      );
+      expect(state.medications).toEqual([]);
+      expect(
+        state.accounts.find(
+          (account) =>
+            account.id === state.sessionAccountId
+        )?.householdCode
+      ).toBe("HOME88");
+      expect(
+        state.workspaces[
+          workspaceKey(
+            state.sessionAccountId || "",
+            "NEWELDER"
+          )
+        ]?.medications
+      ).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1341,6 +1476,82 @@ describe("account switching and self-only management", () => {
     expect(useAppStore.getState().sessionAccountId).toBe(
       current.id
     );
+  });
+
+  it("moves a migrated elder to a clean isolated workspace when the server assigns a new data key", () => {
+    const current = makeAccount({
+      id: "elder-a",
+      username: "elder_a",
+      displayName: "刘叔叔",
+      role: "elder",
+      serverAccountId: "server-a",
+      householdCode: "123321",
+      familyCode: "123321",
+      linkedFamilyCodes: ["123321"]
+    });
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "123321"
+    });
+    initial.profile.name = "刘叔叔";
+    initial.medications = [
+      {
+        id: "inherited-med",
+        name: "阿司匹林",
+        genericName: "阿司匹林",
+        ingredients: ["阿司匹林"],
+        dosage: "100mg",
+        frequency: "每日 1 次",
+        times: ["08:00"],
+        relation: "饭后",
+        instructions: "",
+        startDate: "2026-01-01",
+        status: "active",
+        reminderEnabled: true,
+        source: {
+          type: "medicine-label",
+          title: "旧共享数据",
+          capturedAt: "2026-01-01T00:00:00.000Z",
+          confirmed: true
+        },
+        confidence: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z"
+      }
+    ];
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [current],
+      sessionAccountId: current.id,
+      workspaces: {}
+    });
+
+    useAppStore.getState().syncServerAccounts(
+      [
+        {
+          id: "server-a",
+          username: "elder_a",
+          displayName: "李阿姨",
+          role: "elder",
+          householdCode: "123321",
+          familyCode: "ELDERA01",
+          linkedFamilyCodes: ["ELDERA01"],
+          createdAt: "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "session-a"
+    );
+
+    const state = useAppStore.getState();
+    expect(state.familyCode).toBe("ELDERA01");
+    expect(state.profile.name).toBe("李阿姨");
+    expect(state.medications).toEqual([]);
+    expect(
+      state.workspaces[
+        workspaceKey(current.id, "ELDERA01")
+      ]
+    ).toBeDefined();
   });
 
   it("rejects password verification and deletion for any non-current family account", async () => {

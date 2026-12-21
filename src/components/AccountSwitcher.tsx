@@ -20,7 +20,10 @@ import { updateServerAccount } from "../lib/accountApi";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
 import { toChineseErrorMessage } from "../lib/userMessage";
-import { getLinkedFamilyCodes } from "../lib/workspaces";
+import {
+  accountsShareHousehold,
+  getHouseholdCode
+} from "../lib/workspaces";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import type { LocalAccount, UserRole } from "../types";
@@ -89,7 +92,10 @@ export function AccountSwitcher({
     open && Boolean(currentAccount),
     closeSwitcher
   );
-  const activeFamilyCode = (
+  const householdCode = currentAccount
+    ? getHouseholdCode(currentAccount)
+    : "";
+  const activeDataCode = (
     currentAccount?.familyCode || ""
   )
     .trim()
@@ -106,12 +112,7 @@ export function AccountSwitcher({
           }
           return (
             account.id === currentAccount.id ||
-            Boolean(
-              activeFamilyCode &&
-                getLinkedFamilyCodes(account).includes(
-                  activeFamilyCode
-                )
-            )
+            accountsShareHousehold(currentAccount, account)
           );
         })
       : [];
@@ -465,7 +466,7 @@ export function AccountSwitcher({
         return;
       }
       await unsubscribeFromPush(
-        activeFamilyCode,
+        activeDataCode,
         signedInAccount.sessionToken
       ).catch(() => undefined);
       const result = await deleteLinkedAccount(
@@ -527,7 +528,7 @@ export function AccountSwitcher({
         <h2 id="account-switcher-title">切换账号</h2>
         <div className="account-switch-family-badge">
           <span>{tr("当前家庭连接码")}</span>
-          <strong>{activeFamilyCode || tr("未绑定")}</strong>
+          <strong>{householdCode || tr("未绑定")}</strong>
         </div>
         <div className="account-switch-columns">
           {groups.map((group) => (

@@ -21,6 +21,7 @@ import {
   prepareServerAssistantLogin,
   registerServerAccount,
   resetServerAccountPassword,
+  selectServerFamilyElder,
   switchServerAccount,
   verifyServerAccountPassword,
   type AccountSessionResponse,
@@ -81,6 +82,7 @@ import {
 import {
   captureWorkspace,
   createBlankWorkspace,
+  getHouseholdCode,
   getLinkedFamilyCodes,
   normalizeFamilyCode,
   saveActiveWorkspace,
@@ -177,6 +179,7 @@ function actorName(state: AppState): string {
 function normalizeAccount(account: LocalAccount): LocalAccount {
   return {
     ...account,
+    householdCode: getHouseholdCode(account),
     linkedFamilyCodes: getLinkedFamilyCodes(account)
   };
 }
@@ -221,6 +224,8 @@ function accountFromServer(
     username: serverAccount.username,
     displayName: serverAccount.displayName,
     role: serverAccount.role,
+    householdCode:
+      serverAccount.householdCode || serverAccount.familyCode,
     familyCode: serverAccount.familyCode,
     linkedFamilyCodes: serverAccount.linkedFamilyCodes,
     serverAccountId: serverAccount.id,
@@ -461,14 +466,79 @@ export const useAppStore = create<AppStore>()(
           const currentAccount = state.accounts.find(
             (account) => account.id === state.sessionAccountId
           );
-          return {
-            accounts: mergeServerAccounts(
-              state.accounts,
-              serverAccounts,
-              currentAccount?.serverAccountId || "",
-              token
-            )
-          };
+          const accounts = mergeServerAccounts(
+            state.accounts,
+            serverAccounts,
+            currentAccount?.serverAccountId || "",
+            token
+          );
+          const updatedCurrent = accounts.find(
+            (account) =>
+              account.id === state.sessionAccountId
+          );
+          if (!currentAccount || !updatedCurrent) {
+            return { accounts };
+          }
+
+          if (
+            currentAccount.role === "family" &&
+            updatedCurrent.role === "family"
+          ) {
+            const selectedCode = normalizeFamilyCode(
+              state.familyCode
+            );
+            if (
+              selectedCode &&
+              getLinkedFamilyCodes(updatedCurrent).includes(
+                selectedCode
+              )
+            ) {
+              return {
+                accounts: accounts.map((account) =>
+                  account.id === updatedCurrent.id
+                    ? {
+                        ...account,
+                        familyCode: selectedCode
+                      }
+                    : account
+                )
+              };
+            }
+            return { accounts };
+          }
+
+          if (
+            currentAccount.role === "elder" &&
+            updatedCurrent.familyCode !==
+              currentAccount.familyCode
+          ) {
+            const targetKey = workspaceKey(
+              updatedCurrent.id,
+              updatedCurrent.familyCode
+            );
+            const targetWorkspace =
+              state.workspaces[targetKey] ??
+              createBlankWorkspace(
+                updatedCurrent.familyCode,
+                state.preferences
+              );
+            if (!targetWorkspace.profile.name) {
+              targetWorkspace.profile = {
+                ...targetWorkspace.profile,
+                name: updatedCurrent.displayName
+              };
+            }
+            return {
+              accounts,
+              ...workspacePatch(targetWorkspace),
+              workspaces: {
+                ...state.workspaces,
+                [targetKey]: targetWorkspace
+              }
+            };
+          }
+
+          return { accounts };
         }),
       registerAccount: async ({
         username,
@@ -541,28 +611,33 @@ export const useAppStore = create<AppStore>()(
           displayName: cleanDisplayName
         };
         const latest = getState();
+        const storedDataCode = normalizeFamilyCode(
+          serverSession.account.familyCode ||
+            cleanFamilyCode
+        );
         const blankWorkspace = serverSession.snapshot
           ? workspaceFromCloud(
               serverSession.snapshot,
               serverSession.revision,
-              latest.preferences,
-              role === "elder" ? latest.profile : undefined
+              latest.preferences
             )
           : createBlankWorkspace(
-              cleanFamilyCode,
+              storedDataCode,
               latest.preferences
             );
         if (role === "elder") {
           blankWorkspace.profile = {
             ...blankWorkspace.profile,
-            name: cleanDisplayName,
-            healthProfileCompleted: false,
+            name:
+              blankWorkspace.profile.name ||
+              cleanDisplayName,
             healthProfilePromptSeen: false
           };
         }
         const workspaces = {
           ...saveActiveWorkspace(latest),
-          [workspaceKey(account.id, cleanFamilyCode)]: blankWorkspace
+          [workspaceKey(account.id, storedDataCode)]:
+            blankWorkspace
         };
         const registrationAudit = auditEvent(
           "settings-updated",
@@ -600,8 +675,7 @@ export const useAppStore = create<AppStore>()(
         username,
         password,
         displayName,
-        role,
-        familyCode
+        role
       }) => {
         const normalizedUsername = username.trim().toLowerCase();
         if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{3,24}$/u.test(normalizedUsername)) {
@@ -633,27 +707,13 @@ export const useAppStore = create<AppStore>()(
             error: "只有家属账号可以新建老人档案"
           };
         }
-        const targetFamilyCode =
-          role === "family"
-            ? currentAccount.familyCode
-            : normalizeFamilyCode(familyCode || "");
-        if (targetFamilyCode.length < 6) {
+        const targetHouseholdCode = getHouseholdCode(
+          currentAccount
+        );
+        if (targetHouseholdCode.length < 6) {
           return {
             ok: false,
-            error: "新老人档案需要设置 6 到 8 位家庭连接码"
-          };
-        }
-        if (
-          role === "elder" &&
-          state.accounts.some(
-            (account) =>
-              getLinkedFamilyCodes(account).includes(targetFamilyCode) &&
-              account.role === "elder"
-          )
-        ) {
-          return {
-            ok: false,
-            error: "这个连接码已经对应其他老人，请换一个连接码"
+            error: "当前账号尚未绑定 6 到 8 位家庭连接码"
           };
         }
         if (!currentAccount.sessionToken) {
@@ -674,7 +734,7 @@ export const useAppStore = create<AppStore>()(
               password,
               displayName: displayName.trim() || normalizedUsername,
               role,
-              familyCode: targetFamilyCode
+              familyCode: targetHouseholdCode
             }
           );
         } catch (error) {
@@ -708,7 +768,7 @@ export const useAppStore = create<AppStore>()(
         let workspaces = state.workspaces;
         if (role === "elder") {
           const blankWorkspace = createBlankWorkspace(
-            targetFamilyCode,
+            account.familyCode,
             state.preferences
           );
           blankWorkspace.profile = {
@@ -717,7 +777,10 @@ export const useAppStore = create<AppStore>()(
           };
           workspaces = {
             ...workspaces,
-            [workspaceKey(account.id, targetFamilyCode)]: blankWorkspace
+            [workspaceKey(
+              account.id,
+              account.familyCode
+            )]: blankWorkspace
           };
         }
         setState({
@@ -727,7 +790,10 @@ export const useAppStore = create<AppStore>()(
             auditEvent(
               "settings-updated",
               `新增${role === "elder" ? "老人档案" : "家属账号"}：${cleanDisplayName}`,
-              { familyCode: targetFamilyCode }
+              {
+                householdCode: targetHouseholdCode,
+                familyCode: account.familyCode
+              }
             ),
             ...state.auditEvents
           ].slice(0, 100)
@@ -1324,6 +1390,12 @@ export const useAppStore = create<AppStore>()(
             ...targetWorkspace.auditEvents
           ].slice(0, 100)
         });
+        if (account.sessionToken) {
+          void selectServerFamilyElder(
+            account.sessionToken,
+            clean
+          ).catch(() => undefined);
+        }
         return { ok: true };
       },
       logoutAccount: () => {
@@ -1442,7 +1514,13 @@ export const useAppStore = create<AppStore>()(
           const account = state.accounts
             .map(normalizeAccount)
             .find((item) => item.id === state.sessionAccountId);
-          if (!account) return state;
+          if (
+            !account ||
+            !clean ||
+            !getLinkedFamilyCodes(account).includes(clean)
+          ) {
+            return state;
+          }
           const workspaces = saveActiveWorkspace(state);
           const targetKey = workspaceKey(account.id, clean);
           const targetWorkspace =
@@ -3008,7 +3086,7 @@ export const useAppStore = create<AppStore>()(
             ...state.profile,
             name: hasPendingLocalElderChanges
               ? state.profile.name
-              : snapshot.elderName,
+              : snapshot.elderName || state.profile.name,
             age: hasPendingLocalElderChanges
               ? state.profile.age
               : snapshot.profile.age,

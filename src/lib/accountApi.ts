@@ -5,6 +5,7 @@ export interface ServerAccount {
   username: string;
   displayName: string;
   role: UserRole;
+  householdCode?: string;
   familyCode: string;
   linkedFamilyCodes: string[];
   createdAt: string;
@@ -212,6 +213,21 @@ export function createServerLinkedAccount(
     method: "POST",
     token,
     body: input
+  });
+}
+
+export function selectServerFamilyElder(
+  token: string,
+  familyCode: string
+): Promise<{
+  account: ServerAccount;
+  snapshot?: CloudSnapshot | null;
+  revision?: number;
+}> {
+  return accountRequest("/api/auth/select-elder", {
+    method: "POST",
+    token,
+    body: { familyCode }
   });
 }
 

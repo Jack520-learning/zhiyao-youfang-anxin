@@ -4473,7 +4473,83 @@ Object.assign(translations, {
   "正在识别病例": { en: "Recognizing Medical Record", ko: "진료 기록 인식 중" },
   "病例摘要或其他健康资料（可选）": { en: "Medical Summary or Other Health Information (Optional)", ko: "진료 요약 또는 기타 건강 정보(선택)" },
   "收起更多健康资料": { en: "Hide More Health Information", ko: "추가 건강 정보 접기" },
-  "填写更多健康资料（可不填）": { en: "Enter More Health Information (Optional)", ko: "추가 건강 정보 입력(선택)" }
+  "填写更多健康资料（可不填）": { en: "Enter More Health Information (Optional)", ko: "추가 건강 정보 입력(선택)" },
+  "当前家庭连接码：{code}。不同老人使用各自独立的用药档案，不会复制或混合药物、风险、对话与过敏信息。": {
+    en: "Household code: {code}. Each older adult has an independent medication record; medicines, risks, conversations, and allergies are never copied or mixed between them.",
+    ko: "가족 연결 코드: {code}. 각 어르신은 독립된 복약 기록을 사용하며 약, 위험, 대화, 알레르기 정보는 서로 복사되거나 섞이지 않습니다."
+  },
+  "独立老人健康档案": {
+    en: "Independent elder health record",
+    ko: "독립 어르신 건강 기록"
+  },
+  "新账号将加入当前家庭 {code}，可查看已授权老人摘要。": {
+    en: "The new account will join household {code} and can view authorized elder summaries.",
+    ko: "새 계정은 가족 {code}에 가입하고 승인된 어르신 요약을 볼 수 있습니다."
+  },
+  "新老人将加入当前家庭 {code}，并建立独立健康档案。": {
+    en: "The new elder will join household {code} with an independent health record.",
+    ko: "새 어르신은 가족 {code}에 가입하며 독립된 건강 기록을 갖게 됩니다."
+  },
+  "家属账号加入后自动关联当前家庭，并同步所有已授权老人的摘要。": {
+    en: "A family account joins this household automatically and syncs every authorized elder summary.",
+    ko: "가족 계정은 이 가족에 자동 연결되며 승인된 모든 어르신 요약을 동기화합니다."
+  },
+  "系统会自动分配独立的老人档案键；其他老人无法查看这份健康数据。": {
+    en: "The system assigns an independent elder record key, so other elders cannot view this health data.",
+    ko: "시스템이 독립된 어르신 기록 키를 자동 배정하므로 다른 어르신은 이 건강 데이터를 볼 수 없습니다."
+  },
+  "家庭连接码只用于关联已授权的老人与家属。需要增加老人或家属账号时，请使用“家庭账号”管理；每位老人都有独立健康档案。": {
+    en: "The household code only links authorized elders and family members. Add more accounts through Family Accounts; each elder has an independent health record.",
+    ko: "가족 연결 코드는 승인된 어르신과 가족을 연결하는 용도입니다. 계정 추가는 가족 계정에서 하며 각 어르신은 독립된 건강 기록을 갖습니다."
+  },
+  "加入后只查看已授权老人摘要，可在家庭账号中查看多位老人。": {
+    en: "After joining, you can view authorized elder summaries and multiple older adults in Family Accounts.",
+    ko: "가입 후에는 승인된 어르신 요약을 보고 가족 계정에서 여러 어르신을 확인할 수 있습니다."
+  },
+  "输入已有连接码会加入该家庭并建立独立健康档案；输入新连接码会创建新家庭。": {
+    en: "An existing code joins that household with an independent health record; a new code creates a new household.",
+    ko: "기존 코드는 독립된 건강 기록으로 해당 가족에 가입하고 새 코드는 새 가족을 만듭니다."
+  },
+  "年龄待补充": {
+    en: "Age not added",
+    ko: "나이 미입력"
+  },
+  "尚未同步健康档案": {
+    en: "Health record not synced",
+    ko: "건강 기록 미동기화"
+  },
+  "{age} 岁": {
+    en: "{age} years old",
+    ko: "{age}세"
+  },
+  "过敏：{items}": {
+    en: "Allergies: {items}",
+    ko: "알레르기: {items}"
+  },
+  "暂无已知过敏记录": {
+    en: "No known allergies",
+    ko: "알려진 알레르기 없음"
+  },
+  "等待风险摘要同步": {
+    en: "Waiting for risk summary sync",
+    ko: "위험 요약 동기화 대기 중"
+  },
+  "{count} 项风险需关注": {
+    en: "{count} risks need attention",
+    ko: "주의가 필요한 위험 {count}건"
+  },
+  "{count} 项风险需关注：{title}": {
+    en: "{count} risks need attention: {title}",
+    ko: "주의가 필요한 위험 {count}건: {title}"
+  },
+  "需查看详情": {
+    en: "View details",
+    ko: "세부 정보 보기"
+  },
+  "暂无待处理风险": {
+    en: "No pending risks",
+    ko: "대기 중인 위험 없음"
+  }
 });
 
 for (const [source, entry] of domainTranslations) {

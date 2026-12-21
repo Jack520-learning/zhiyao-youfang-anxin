@@ -16,6 +16,10 @@ import {
 } from "../lib/nameLocalization";
 import { formatTime, getNextDose } from "../lib/time";
 import { getLinkedFamilyCodes } from "../lib/workspaces";
+import {
+  trackableRiskChecks,
+  uniqueRiskChecksForSummary
+} from "../lib/riskTracking";
 import { useAppStore } from "../store/useAppStore";
 import type { CloudSnapshot } from "../types";
 
@@ -105,6 +109,51 @@ export function FamilyEldersOverview() {
     };
   }, [accounts, codes, tick]);
 
+  useEffect(() => {
+    if (
+      codes.length <= 1 ||
+      !account?.sessionToken
+    ) {
+      return;
+    }
+    const refresh = () =>
+      setTick((value) => value + 1);
+    const sources = codes.map((code) => {
+      const source = new EventSource(
+        `/api/family/${encodeURIComponent(
+          code.toUpperCase()
+        )}/events?token=${encodeURIComponent(
+          account.sessionToken || ""
+        )}`
+      );
+      source.onmessage = refresh;
+      return source;
+    });
+    const interval = window.setInterval(refresh, 15_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        refresh();
+      }
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener(
+      "visibilitychange",
+      refreshWhenVisible
+    );
+    return () => {
+      for (const source of sources) source.close();
+      window.clearInterval(interval);
+      window.removeEventListener(
+        "focus",
+        refreshWhenVisible
+      );
+      document.removeEventListener(
+        "visibilitychange",
+        refreshWhenVisible
+      );
+    };
+  }, [account?.sessionToken, codes]);
+
   if (codes.length <= 1) return null;
 
   return (
@@ -140,6 +189,25 @@ export function FamilyEldersOverview() {
           const openAlerts = (snapshot?.familyAlerts || []).filter(
             (alert) => !alert.handledAt
           );
+          const profile = snapshot?.profile;
+          const conditionText = (
+            profile?.conditions || []
+          ).slice(0, 2);
+          const allergyText = (
+            profile?.allergies || []
+          ).slice(0, 2);
+          const unresolvedRisks = snapshot
+            ? uniqueRiskChecksForSummary(
+                trackableRiskChecks(
+                  snapshot.riskChecks || []
+                )
+              ).filter((riskCheck) =>
+                ["medium", "high", "emergency"].includes(
+                  riskCheck.level
+                )
+              )
+            : [];
+          const riskCount = unresolvedRisks.length;
           const hasUrgent = openAlerts.some(
             (alert) =>
               alert.type === "sos" ||
@@ -209,6 +277,51 @@ export function FamilyEldersOverview() {
                   </span>
                 </span>
               )}
+              <span className="family-elder-profile">
+                <strong>
+                  {snapshot
+                    ? profile?.age
+                      ? tr("{age} 岁", {
+                          age: profile.age
+                        })
+                      : tr("年龄待补充")
+                    : tr("尚未同步健康档案")}
+                  {snapshot &&
+                  conditionText.length > 0
+                    ? ` · ${conditionText.join("、")}`
+                    : ""}
+                </strong>
+                <small>
+                  {snapshot
+                    ? allergyText.length
+                      ? tr("过敏：{items}", {
+                          items:
+                            allergyText.join("、")
+                        })
+                      : tr("暂无已知过敏记录")
+                    : ""}
+                </small>
+              </span>
+              <span
+                className={`family-elder-risk ${
+                  riskCount ? "risk" : "calm"
+                }`}
+              >
+                <AlertTriangle
+                  size={16}
+                  aria-hidden="true"
+                />
+                {snapshot
+                  ? riskCount
+                    ? tr("{count} 项风险需关注：{title}", {
+                        count: riskCount,
+                        title:
+                          unresolvedRisks[0]?.title ||
+                          tr("需查看详情")
+                      })
+                    : tr("暂无待处理风险")
+                  : tr("等待风险摘要同步")}
+              </span>
               {openAlerts.length ? (
                 <span className="family-elder-alert">
                   <AlertTriangle size={16} aria-hidden="true" />

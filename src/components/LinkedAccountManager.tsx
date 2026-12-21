@@ -7,10 +7,10 @@ import {
   X
 } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
-import { createFamilyCode } from "../lib/ids";
 import {
+  accountsShareHousehold,
+  getHouseholdCode,
   getLinkedFamilyCodes,
-  normalizeFamilyCode,
   workspaceKey
 } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
@@ -36,14 +36,18 @@ export function LinkedAccountManager() {
   const currentAccount = accounts.find(
     (account) => account.id === sessionAccountId
   );
-  const currentCodes = currentAccount
+  const householdCode = currentAccount
+    ? getHouseholdCode(currentAccount)
+    : "";
+  const currentCodes =
+    currentAccount?.role === "family"
     ? getLinkedFamilyCodes(currentAccount)
     : [];
-  const linkedAccounts = accounts.filter((account) =>
-    getLinkedFamilyCodes(account).some((code) => currentCodes.includes(code))
-  );
-  const linkedFamilyAccounts = linkedAccounts.filter(
-    (account) => account.role === "family"
+  const linkedFamilyAccounts = accounts.filter(
+    (account) =>
+      account.role === "family" &&
+      currentAccount !== undefined &&
+      accountsShareHousehold(currentAccount, account)
   );
   const elderProfiles = useMemo(() => {
     if (currentAccount?.role !== "family") return [];
@@ -76,7 +80,6 @@ export function LinkedAccountManager() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [newFamilyCode, setNewFamilyCode] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
@@ -107,7 +110,6 @@ export function LinkedAccountManager() {
     setUsername("");
     setPassword("");
     setConfirmPassword("");
-    setNewFamilyCode(mode === "elder" ? createFamilyCode() : familyCode);
     setError("");
     setSuccess("");
   }
@@ -130,8 +132,7 @@ export function LinkedAccountManager() {
       username,
       password,
       displayName,
-      role: addMode,
-      familyCode: newFamilyCode
+      role: addMode
     });
     setBusy(false);
     if (!result.ok) {
@@ -171,7 +172,10 @@ export function LinkedAccountManager() {
         </span>
       </summary>
       <p className="field-hint">
-        添加的账号会保留家庭关联。不同老人使用各自独立的用药档案，不会混合药物和过敏信息。
+        {tr(
+          "当前家庭连接码：{code}。不同老人使用各自独立的用药档案，不会复制或混合药物、风险、对话与过敏信息。",
+          { code: householdCode }
+        )}
       </p>
 
       {currentAccount.role === "family" ? (
@@ -211,8 +215,8 @@ export function LinkedAccountManager() {
                   <span>
                     <strong>{displayElderName(elder)}</strong>
                     <small>
-                      {tr("连接码 {code}", { code: elder.code })}
-                      {elder.username ? ` · ${elder.username}` : ""}
+                      {elder.username ||
+                        tr("独立老人健康档案")}
                     </small>
                   </span>
                   {active ? (
@@ -231,7 +235,7 @@ export function LinkedAccountManager() {
         <div className="linked-account-section-head">
           <div>
             <h3>家属账号</h3>
-            <p>同一个老人可以绑定多个家属账号。</p>
+            <p>同一个家庭可以关联多个家属账号。</p>
           </div>
           <span>
             {tr("{count} 个账号", {
@@ -297,10 +301,12 @@ export function LinkedAccountManager() {
               </h3>
               <p>
                 {addMode === "family"
-                  ? tr("新账号将关联当前老人连接码 {code}。", {
-                      code: familyCode
+                  ? tr("新账号将加入当前家庭 {code}，可查看已授权老人摘要。", {
+                      code: householdCode
                     })
-                  : tr("为另一位老人建立独立连接码和用药档案。")}
+                  : tr("新老人将加入当前家庭 {code}，并建立独立健康档案。", {
+                      code: householdCode
+                    })}
               </p>
             </div>
             <button
@@ -365,26 +371,16 @@ export function LinkedAccountManager() {
               />
             </label>
             <label className="field full">
-              <span className="field-label">
-                {addMode === "family" ? "家庭连接码" : "新老人连接码"}
-              </span>
+              <span className="field-label">当前家庭连接码</span>
               <input
                 className="input"
-                value={newFamilyCode}
-                readOnly={addMode === "family"}
-                minLength={6}
-                maxLength={8}
-                onChange={(event) =>
-                  setNewFamilyCode(
-                    normalizeFamilyCode(event.target.value)
-                  )
-                }
-                required
+                value={householdCode}
+                readOnly
               />
               <span className="field-hint">
                 {addMode === "family"
-                  ? tr("家属使用这个连接码查看当前老人的授权摘要。")
-                  : tr("每位老人必须使用不同连接码，避免健康档案混在一起。")}
+                  ? tr("家属账号加入后自动关联当前家庭，并同步所有已授权老人的摘要。")
+                  : tr("系统会自动分配独立的老人档案键；其他老人无法查看这份健康数据。")}
               </span>
             </label>
           </div>

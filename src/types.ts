@@ -159,6 +159,7 @@ export interface LocalAccount {
   username: string;
   displayName: string;
   role: UserRole;
+  householdCode?: string;
   familyCode: string;
   linkedFamilyCodes: string[];
   serverAccountId?: string;

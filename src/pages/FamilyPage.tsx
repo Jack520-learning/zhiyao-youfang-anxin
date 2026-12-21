@@ -53,6 +53,7 @@ import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
 } from "../lib/nameLocalization";
+import { getHouseholdCode } from "../lib/workspaces";
 import { useDialogFocus } from "../lib/useDialogFocus";
 
 function familyReplyKindLabel(
@@ -151,6 +152,9 @@ export function FamilyPage() {
   const currentAccount = accounts.find(
     (account) => account.id === sessionAccountId
   );
+  const householdCode = currentAccount
+    ? getHouseholdCode(currentAccount)
+    : familyCode;
   const currentAccountLookupId =
     currentAccount?.serverAccountId ||
     currentAccount?.id ||
@@ -413,7 +417,7 @@ export function FamilyPage() {
               </span>
             ) : null}
           </button>
-          <span className="family-code">{familyCode}</span>
+          <span className="family-code">{householdCode}</span>
         </div>
       </header>
 

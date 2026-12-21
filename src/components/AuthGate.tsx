@@ -2548,6 +2548,11 @@ export function AuthGate() {
                     placeholder={tr("由老人账号提供")}
                     required
                   />
+                  <span className="field-hint">
+                    {tr(
+                      "加入后只查看已授权老人摘要，可在家庭账号中查看多位老人。"
+                    )}
+                  </span>
                 </label>
               ) : (
                 <label className="auth-field">
@@ -2568,6 +2573,11 @@ export function AuthGate() {
                     maxLength={8}
                     required
                   />
+                  <span className="field-hint">
+                    {tr(
+                      "输入已有连接码会加入该家庭并建立独立健康档案；输入新连接码会创建新家庭。"
+                    )}
+                  </span>
                 </label>
               )}
               {role !== "admin" &&

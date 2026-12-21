@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createInitialState } from "../data/seed";
 import type { CloudSnapshot, LocalAccount } from "../types";
 import {
+  accountsShareHousehold,
   captureWorkspace,
+  getHouseholdCode,
   getLinkedFamilyCodes,
   normalizeFamilyCode,
   workspaceFromCloud,
@@ -23,6 +25,39 @@ const account: LocalAccount = {
 };
 
 describe("account workspace helpers", () => {
+  it("keeps the household link code separate from each elder data key", () => {
+    const elderA: LocalAccount = {
+      ...account,
+      id: "elder-a",
+      role: "elder",
+      householdCode: "HOME88",
+      familyCode: "ELDERA01",
+      linkedFamilyCodes: ["ELDERA01"]
+    };
+    const elderB: LocalAccount = {
+      ...elderA,
+      id: "elder-b",
+      familyCode: "ELDERB02",
+      linkedFamilyCodes: ["ELDERB02"]
+    };
+    const family: LocalAccount = {
+      ...account,
+      householdCode: "HOME88",
+      familyCode: "ELDERA01",
+      linkedFamilyCodes: ["ELDERA01", "ELDERB02"]
+    };
+
+    expect(getHouseholdCode(elderA)).toBe("HOME88");
+    expect(getHouseholdCode(elderB)).toBe("HOME88");
+    expect(accountsShareHousehold(family, elderB)).toBe(true);
+    expect(accountsShareHousehold(elderA, elderB)).toBe(true);
+    expect(getLinkedFamilyCodes(elderA)).toEqual(["ELDERA01"]);
+    expect(getLinkedFamilyCodes(family)).toEqual([
+      "ELDERA01",
+      "ELDERB02"
+    ]);
+  });
+
   it("normalizes family codes and keeps every linked elder", () => {
     expect(normalizeFamilyCode(" ab-c123 ")).toBe("ABC123");
     expect(getLinkedFamilyCodes(account)).toEqual(["ABC123", "DEF456"]);

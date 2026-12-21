@@ -251,4 +251,71 @@ describe("AccountSwitcher", () => {
     ).toBe(true);
     await act(async () => root.unmount());
   });
+
+  it("lists every elder and family account in the same household even when elder data keys differ", async () => {
+    const elderA = account({
+      id: "elder-a",
+      username: "elder_a",
+      displayName: "李阿姨",
+      role: "elder",
+      householdCode: "123321",
+      familyCode: "ELDERA01",
+      linkedFamilyCodes: ["ELDERA01"]
+    });
+    useAppStore.setState({
+      ...createInitialState({
+        role: "elder",
+        familyCode: "ELDERA01"
+      }),
+      hydrated: true,
+      sessionAccountId: elderA.id,
+      accounts: [
+        elderA,
+        account({
+          id: "elder-b",
+          username: "elder_b",
+          displayName: "刘叔叔",
+          role: "elder",
+          householdCode: "123321",
+          familyCode: "ELDERB02",
+          linkedFamilyCodes: ["ELDERB02"]
+        }),
+        account({
+          id: "family-a",
+          username: "family_a",
+          displayName: "刘女士",
+          role: "family",
+          householdCode: "123321",
+          familyCode: "ELDERA01",
+          linkedFamilyCodes: [
+            "ELDERA01",
+            "ELDERB02"
+          ]
+        })
+      ]
+    });
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <AccountSwitcher
+            open
+            onClose={() => undefined}
+          />
+        </MemoryRouter>
+      )
+    );
+
+    const text = document.body.textContent || "";
+    expect(text).toContain("李阿姨");
+    expect(text).toContain("刘叔叔");
+    expect(text).toContain("刘女士");
+    expect(text).toContain("123321");
+    expect(
+      document.querySelectorAll(".account-switch-row")
+    ).toHaveLength(3);
+    await act(async () => root.unmount());
+  });
 });

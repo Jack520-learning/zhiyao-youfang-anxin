@@ -31,6 +31,7 @@ import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import { getHouseholdCode } from "../lib/workspaces";
 
 const roleLabels = {
   elder: "老人账号",
@@ -773,7 +774,9 @@ export function AdminPage() {
                   {account.role === "admin"
                     ? null
                     : ` · ${tr("家庭码 {code}", {
-                        code: account.familyCode || tr("无")
+                        code:
+                          getHouseholdCode(account) ||
+                          tr("无")
                       })}`}
                 </small>
               </span>
