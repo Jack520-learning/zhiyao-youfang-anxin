@@ -184,6 +184,7 @@ export function useWakeWord(options: {
 
     if (serverWakeSupported) {
       let connecting = false;
+      let hasStartedListening = false;
       let retryAfterGesture = false;
       let retryTimer = 0;
       let recorderCycleTimer = 0;
@@ -295,16 +296,17 @@ export function useWakeWord(options: {
       };
 
       const handleConnectionFailure = (
-        connectionError: unknown
+        connectionError: unknown,
+        keepListening = false
       ) => {
         if (disposed || detected) return;
         const name = wakeErrorName(connectionError);
-        setListening(false);
         if (
           name === "NotAllowedError" ||
           name === "PermissionDeniedError" ||
           name === "SecurityError"
         ) {
+          setListening(false);
           retryAfterGesture = true;
           setError(
             tr("麦克风权限未开启，无法监听“小智小智”。")
@@ -315,6 +317,7 @@ export function useWakeWord(options: {
           name === "NotFoundError" ||
           name === "DevicesNotFoundError"
         ) {
+          setListening(false);
           setError(
             tr("没有找到可用的麦克风，无法监听语音唤醒。")
           );
@@ -324,9 +327,8 @@ export function useWakeWord(options: {
           );
           return;
         }
-        setError(
-          tr("语音唤醒暂时中断，正在重新监听。")
-        );
+        setError("");
+        setListening(keepListening);
         retryTimer = window.setTimeout(
           connectMicrophone,
           name === "NotReadableError" ||
@@ -398,9 +400,6 @@ export function useWakeWord(options: {
           ) {
             return;
           }
-          setError(
-            tr("语音唤醒暂时中断，正在重新监听。")
-          );
         } finally {
           window.clearTimeout(timeout);
           if (requestController === controller) {
@@ -450,10 +449,9 @@ export function useWakeWord(options: {
               : undefined
           );
         } catch {
-          setError(
-            tr("语音唤醒暂时中断，正在重新监听。")
-          );
+          setError("");
           releaseMedia();
+          if (hasStartedListening) setListening(true);
           retryTimer = window.setTimeout(
             connectMicrophone,
             1400
@@ -473,9 +471,6 @@ export function useWakeWord(options: {
         };
         currentRecorder.onerror = () => {
           if (recorder !== currentRecorder) return;
-          setError(
-            tr("语音唤醒暂时中断，正在重新监听。")
-          );
           requestRecorderStop(currentRecorder);
         };
         currentRecorder.onstop = () => {
@@ -493,10 +488,8 @@ export function useWakeWord(options: {
             startRecorder();
             return;
           }
-          setListening(false);
           void transcribeWakeAudio(blob).finally(() => {
             if (disposed || detected) return;
-            setListening(true);
             startRecorder();
           });
         };
@@ -505,10 +498,9 @@ export function useWakeWord(options: {
           currentRecorder.start();
         } catch {
           if (recorder === currentRecorder) recorder = null;
-          setError(
-            tr("语音唤醒暂时中断，正在重新监听。")
-          );
+          setError("");
           releaseMedia();
+          if (hasStartedListening) setListening(true);
           retryTimer = window.setTimeout(
             connectMicrophone,
             1400
@@ -564,10 +556,9 @@ export function useWakeWord(options: {
             if (track) {
               track.onended = () => {
                 if (disposed || detected) return;
-                setError(
-                  tr("语音唤醒暂时中断，正在重新监听。")
-                );
+                setError("");
                 releaseMedia();
+                if (hasStartedListening) setListening(true);
                 retryTimer = window.setTimeout(
                   connectMicrophone,
                   1800
@@ -648,13 +639,18 @@ export function useWakeWord(options: {
                 requestRecorderStop(recorder);
               }
             }, 80);
+            hasStartedListening = true;
             setListening(true);
             setError("");
             retryAfterGesture = false;
             startRecorder();
           } catch (connectionError) {
+            const keepListening = hasStartedListening;
             releaseMedia();
-            handleConnectionFailure(connectionError);
+            handleConnectionFailure(
+              connectionError,
+              keepListening
+            );
           } finally {
             connecting = false;
           }
