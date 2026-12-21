@@ -2,35 +2,6 @@ const SELF_REFERENTIAL_ADDRESSING =
   /不喊您|不叫您.*就叫您|像老邻居|像邻居.*亲/;
 const NORMAL_MODE_ONLY_DISALLOWED =
   /拉家常|唠家常|我陪着您慢慢来|我陪您慢慢来|用药小帮手/;
-const LEGACY_STOPPED_MARKER =
-  /_{0,2}\s*\(?Generation stopped(?:; local safety answer retained)?\.?\)?_{0,2}/i;
-const LEGACY_STOPPED_MARKER_GLOBAL =
-  /_{0,2}\s*\(?Generation stopped(?:; local safety answer retained)?\.?\)?_{0,2}/gi;
-const DEFAULT_INTERRUPTED_NOTICE =
-  "回答已停止，可点击“重新生成”继续。";
-
-export function normalizeLegacyInterruptedAnswer(
-  content: string,
-  replacement = DEFAULT_INTERRUPTED_NOTICE
-): string {
-  return content
-    .replace(LEGACY_STOPPED_MARKER_GLOBAL, replacement)
-    .replaceAll(DEFAULT_INTERRUPTED_NOTICE, replacement)
-    .replaceAll(
-      "응답이 중지되었습니다. 계속하려면 ‘다시 생성’을 누르세요.",
-      replacement
-    )
-    .replace(/\n{3,}/g, "\n\n");
-}
-
-export function isLegacyInterruptedAnswerOnly(
-  content: string
-): boolean {
-  if (!LEGACY_STOPPED_MARKER.test(content)) return false;
-  return !content
-    .replace(LEGACY_STOPPED_MARKER_GLOBAL, "")
-    .replace(/[\s_()[\]（）【】]/g, "");
-}
 
 function removeDisallowedPersonaSentences(
   content: string,
@@ -91,15 +62,9 @@ function removeExactDuplicateParagraphs(content: string): string {
 
 export function cleanAnswerForChat(
   content: string,
-  options: {
-    allowCompanionTone?: boolean;
-    interruptedNotice?: string;
-  } = {}
+  options: { allowCompanionTone?: boolean } = {}
 ): string {
-  const cleaned = normalizeLegacyInterruptedAnswer(
-    content,
-    options.interruptedNotice
-  )
+  const cleaned = content
     .replace(/^#{1,6}\s+[^\n]+(?:\r?\n)+/, "")
     .replace(/^\*\*[^*\n]+\*\*\s*(?:\r?\n)+/, "")
     .replace(

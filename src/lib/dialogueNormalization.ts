@@ -39,8 +39,6 @@ const PROTECTED_REPEATED_EXPRESSIONS = [
   "吃吃看",
   "去去就来"
 ];
-const NON_SEMANTIC_INTERJECTION =
-  /^(?:(?:唉|哎|哎呀|哎哟|唉哟|唉声叹气|呃|额|唔)[\s，,、。.!！?？…~～-]*)+$/u;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -125,22 +123,4 @@ export function normalizeDialogueInput(value: string): string {
     .replace(/\s+([，。！？；：,.!?;:])/g, "$1")
     .replace(/([，。！？；：,.!?;:])\1+/g, "$1")
     .trim();
-}
-
-/**
- * 只拦住叹气、迟疑或纯标点，不拦截“药”“疼”“嗯”等可能是有效回答的内容。
- */
-export function isNonSemanticDialogueInput(
-  value: string
-): boolean {
-  const normalized = normalizeDialogueInput(value);
-  if (!normalized) return true;
-  const withoutPunctuation = normalized.replace(
-    /[\s，,、。.!！?？…~～-]/g,
-    ""
-  );
-  return (
-    !withoutPunctuation ||
-    NON_SEMANTIC_INTERJECTION.test(normalized)
-  );
 }

@@ -147,10 +147,7 @@ import {
 } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { useDialogFocus } from "../lib/useDialogFocus";
-import {
-  isNonSemanticDialogueInput,
-  normalizeDialogueInput
-} from "../lib/dialogueNormalization";
+import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
   subjectAwareProfile
@@ -186,10 +183,7 @@ import {
   withGeneralKnowledgeNotice
 } from "../lib/generalKnowledge";
 import { useAppStore } from "../store/useAppStore";
-import {
-  cleanAnswerForChat,
-  isLegacyInterruptedAnswerOnly
-} from "../lib/chatAnswer";
+import { cleanAnswerForChat } from "../lib/chatAnswer";
 import { resolveChatRegeneration } from "../lib/chatRegeneration";
 import {
   beginChatGeneration,
@@ -763,8 +757,8 @@ export function ChatPage() {
       "上一次回答没有完成，请点击“重新生成”重试。",
       locale
     );
-    const interruptedNotice = translateStaticText(
-      "回答已停止，可点击“重新生成”继续。",
+    const interruptedSuffix = translateStaticText(
+      "（回答已中断，可点击“重新生成”继续）",
       locale
     );
     for (const conversation of state.conversations) {
@@ -780,46 +774,11 @@ export function ChatPage() {
             pending: false,
             followUpContext: "none",
             content: partial
-              ? `${partial}\n\n${interruptedNotice}`
+              ? `${partial}\n\n_${interruptedSuffix}_`
               : retryMessage
           },
           conversation.id
         );
-      }
-      const invalidMessageIds = new Set<string>();
-      for (
-        let index = 0;
-        index < conversation.messages.length;
-        index += 1
-      ) {
-        const message = conversation.messages[index];
-        if (
-          message.role === "user" &&
-          isNonSemanticDialogueInput(
-            message.voiceTranscript || message.content
-          )
-        ) {
-          invalidMessageIds.add(message.id);
-          const followingMessage =
-            conversation.messages[index + 1];
-          if (
-            followingMessage?.role === "assistant" &&
-            !followingMessage.pending
-          ) {
-            invalidMessageIds.add(followingMessage.id);
-            index += 1;
-          }
-          continue;
-        }
-        if (
-          message.role === "assistant" &&
-          isLegacyInterruptedAnswerOnly(message.content)
-        ) {
-          invalidMessageIds.add(message.id);
-        }
-      }
-      for (const messageId of invalidMessageIds) {
-        state.deleteChatMessage(messageId, conversation.id);
       }
     }
   }, [hydrated]);
@@ -2144,22 +2103,6 @@ export function ChatPage() {
       submitEmptyVoiceInput(audioDataUrl, audioDurationMs);
       return;
     }
-    if (isNonSemanticDialogueInput(cleanTranscript)) {
-      const reply = tr(
-        "我在，您想说什么，慢慢说就行。"
-      );
-      setSpeechNotice(reply);
-      setInput("");
-      autoSpeakAnswer(
-        "",
-        reply,
-        activeLocale,
-        activeDialect,
-        undefined,
-        true
-      );
-      return;
-    }
     setSpeechNotice("");
     const normalized = normalizeDetectedDialect(detectedDialect);
     const state = useAppStore.getState();
@@ -2323,7 +2266,7 @@ export function ChatPage() {
       if (conversation && pending) {
         const partial = pending.content.trim();
         const content = partial
-          ? `${partial}\n\n${fallback}`
+          ? `${partial}\n\n_${fallback}_`
           : fallback;
         state.replaceChatMessage(
           pending.id,
@@ -2410,21 +2353,6 @@ export function ChatPage() {
     if (!clean || sending) return;
     const regenerateMessageId = options?.regenerateMessageId;
     const isRegeneration = Boolean(regenerateMessageId);
-    if (isNonSemanticDialogueInput(clean)) {
-      if (!isRegeneration) {
-        const reply = tr(
-          "我在，您想说什么，慢慢说就行。"
-        );
-        setSpeechNotice(reply);
-        autoSpeakAnswer(
-          "",
-          reply,
-          activeLocale,
-          activeDialect
-        );
-      }
-      return;
-    }
     const regenerationSeed = isRegeneration
       ? (regenerationVariationRef.current += 1)
       : 0;
@@ -4047,10 +3975,10 @@ export function ChatPage() {
               : fallbackMessage;
           const finalContent = timedOut
             ? formattedFallback
-            : `${formattedFallback}\n\n${translateStaticText(
-                "回答已停止，可点击“重新生成”继续。",
-                activeLocale
-              )}`;
+            : `${formattedFallback}\n\n_${translateStaticText(
+                "（已停止生成，保留本地规则回答）",
+                responseLanguage
+              )}_`;
           const cleanedFinalContent = cleanAnswerForChat(
             finalContent,
             {
@@ -5870,18 +5798,14 @@ export function ChatPage() {
         (message) => message.id === pendingId
       );
       if (pendingMessage) {
-        const stopNotice = translateStaticText(
-          "回答已停止，可点击“重新生成”继续。",
-          activeLocale
-        );
-        const partial = pendingMessage.content.trim();
         replaceChatMessage(
           pendingId,
           {
             ...pendingMessage,
-            content: partial
-              ? `${partial}\n\n${stopNotice}`
-              : stopNotice,
+            content: `${pendingMessage.content}\n\n_${translateStaticText(
+              "（已停止生成）",
+              pendingMessage.language ?? activeLocale
+            )}_`,
             pending: false,
             followUpContext: "none"
           },
@@ -5894,10 +5818,7 @@ export function ChatPage() {
         {
           id: createId("chat"),
           role: "assistant",
-          content: translateStaticText(
-            "回答已停止，可点击“重新生成”继续。",
-            activeLocale
-          ),
+          content: translateStaticText("已停止生成。", activeLocale),
           createdAt: nowIso(),
           answerMode: "quick",
           followUpContext: "none"
@@ -5976,11 +5897,7 @@ export function ChatPage() {
       message.role === "assistant"
         ? cleanAnswerForChat(rawDisplayMessageContent, {
             allowCompanionTone:
-              message.followUpContext === "daily",
-            interruptedNotice: translateStaticText(
-              "回答已停止，可点击“重新生成”继续。",
-              activeLocale
-            )
+              message.followUpContext === "daily"
           })
         : rawDisplayMessageContent;
     const responseMode = message.answerMode ?? "safety";

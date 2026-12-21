@@ -2811,6 +2811,7 @@ Object.assign(translations, {
   "重试摄像头": { en: "Retry Camera", ko: "카메라 다시 시도" },
   "频次 *": { en: "Frequency *", ko: "빈도 *" },
   "饭前还是饭后 *": { en: "Before or After Meals *", ko: "식전 또는 식후 *" },
+  "（已停止生成，保留本地规则回答）": { en: "(Generation stopped; local safety answer retained)", ko: "(생성을 중지하고 로컬 안전 답변을 유지했습니다)" },
   "（约 {days} 天）": { en: " (about {days} days)", ko: " (약 {days}일분)" }
 });
 
@@ -3411,13 +3412,13 @@ Object.assign(translations, {
     en: "No specific dialect was recognized yet. Please say a few more sentences and try again.",
     ko: "아직 구체적인 방언이 인식되지 않았습니다. 몇 문장 더 말하고 다시 시도해 주세요."
   },
-  "回答已停止，可点击“重新生成”继续。": {
-    en: "Response stopped. Tap Regenerate to continue.",
-    ko: "응답이 중지되었습니다. 계속하려면 ‘다시 생성’을 누르세요."
+  "（已停止生成）": {
+    en: "(Generation stopped)",
+    ko: "(생성 중지됨)"
   },
-  "我在，您想说什么，慢慢说就行。": {
-    en: "I'm here. Take your time and tell me what you would like to say.",
-    ko: "여기 있어요. 천천히 하고 싶은 말씀을 해 주세요."
+  "已停止生成。": {
+    en: "Generation stopped.",
+    ko: "생성을 중지했습니다."
   }
 });
 

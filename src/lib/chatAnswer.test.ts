@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  cleanAnswerForChat,
-  isLegacyInterruptedAnswerOnly,
-  normalizeLegacyInterruptedAnswer
-} from "./chatAnswer";
+import { cleanAnswerForChat } from "./chatAnswer";
 
 describe("chat answer cleanup", () => {
   it("removes generic headings and risk labels while keeping useful content", () => {
@@ -88,34 +84,5 @@ describe("chat answer cleanup", () => {
         `先核对药名和剂量。\n\n${caution}\n\n${caution}`
       )
     ).toBe(`先核对药名和剂量。\n\n${caution}`);
-  });
-
-  it("replaces persisted English interruption markers with the interface language", () => {
-    expect(
-      normalizeLegacyInterruptedAnswer(
-        "先核对药名和剂量。\n\n_(Generation stopped)_"
-      )
-    ).toBe(
-      "先核对药名和剂量。\n\n回答已停止，可点击“重新生成”继续。"
-    );
-    expect(
-      cleanAnswerForChat(
-        "\n\n_(Generation stopped)_",
-        {
-          interruptedNotice:
-            "Response stopped. Tap Regenerate to continue."
-        }
-      )
-    ).toBe("Response stopped. Tap Regenerate to continue.");
-    expect(
-      isLegacyInterruptedAnswerOnly(
-        "\n\n_(Generation stopped)_"
-      )
-    ).toBe(true);
-    expect(
-      isLegacyInterruptedAnswerOnly(
-        "先核对药名。\n\n_(Generation stopped)_"
-      )
-    ).toBe(false);
   });
 });
