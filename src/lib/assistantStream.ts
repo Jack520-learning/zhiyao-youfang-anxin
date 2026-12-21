@@ -36,6 +36,7 @@ export interface AssistantStreamPayload {
   locale?: string;
   dialect?: string;
   customDialectName?: string;
+  modelToolPlanning?: boolean;
   agentTrace?: Array<{
     id: string;
     label: string;

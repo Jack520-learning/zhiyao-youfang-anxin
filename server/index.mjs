@@ -3902,8 +3902,16 @@ async function requestAiAssistant(payload, options = {}) {
       ])
     : AbortSignal.timeout(timeoutMs);
   const locale = normalizeSpeechLocale(payload.locale);
-  const userMessage =
-    locale === "en-US"
+  const toolPlanningOnly = options.toolPlanningOnly === true;
+  const toolPlanningInstruction = options.tools?.length
+    ? "\n\n当前处于工具规划阶段：只允许调用提供的四个只读工具，不允许直接回答。请根据当前问题自主选择最相关的工具；如果问题涉及当前药物、个人风险档案、安全证据或服药日程，至少调用一个相关工具。工具返回后如需补充数据，可继续下一轮；数据足够时停止调用。"
+    : "";
+  const systemPromptWithTools = `${systemPrompt}${toolPlanningInstruction}`;
+  const userMessage = toolPlanningOnly
+    ? `请先完成只读工具规划，不要直接回答。当前问题：${String(
+        payload.query || ""
+      ).slice(0, 1000)}`
+    : locale === "en-US"
       ? [
           `Safety context: ${JSON.stringify(context)}`,
           `Question intent: ${context.questionIntent}`,
@@ -3941,7 +3949,7 @@ async function requestAiAssistant(payload, options = {}) {
       messages: [
         {
           role: "system",
-          content: systemPrompt
+          content: systemPromptWithTools
         },
         {
           role: "user",
@@ -4613,11 +4621,15 @@ const assistantToolLabels = {
 
 async function prepareAssistantToolCalls(payload, sendEvent, signal) {
   const extraMessages = [];
-  for (let round = 0; round < 3; round += 1) {
+  const planningTimeoutMs =
+    payload.answerMode === "quick" ? 4000 : 6000;
+  for (let round = 0; round < 2; round += 1) {
     const response = await requestAiAssistant(payload, {
       tools: assistantTools,
       extraMessages,
-      signal
+      signal,
+      timeoutMs: planningTimeoutMs,
+      toolPlanningOnly: true
     });
     if (!response.ok) return extraMessages;
     const data = await response.json();
@@ -7447,10 +7459,29 @@ const server = createServer(async (request, response) => {
           });
         }
       }
-      // The locally prepared context already contains the profile, medication
-      // schedule and grounded evidence. Avoid an extra model round before the
-      // actual answer so short questions do not appear stuck for several seconds.
-      const functionMessages = [];
+      // 先让模型从只读工具白名单中规划所需数据，再把工具结果带入最终回答。
+      // 任何规划超时、格式错误或未知工具都会回退到前端确定性上下文，
+      // 不会阻塞或改变本地安全结论。
+      let functionMessages = [];
+      if (body.modelToolPlanning === true) {
+        sendEvent("stage", {
+          id: "model-tool-planning",
+          label: "正在规划只读工具"
+        });
+        try {
+          functionMessages = await prepareAssistantToolCalls(
+            body,
+            sendEvent,
+            abortController.signal
+          );
+        } catch {
+          functionMessages = [];
+          sendEvent("stage", {
+            id: "model-tool-fallback",
+            label: "已回退到本地安全上下文"
+          });
+        }
+      }
       sendEvent("stage", {
         id: "generating",
         label: "正在生成受控回答"

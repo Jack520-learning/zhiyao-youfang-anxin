@@ -16,9 +16,11 @@
     "launch": "node scripts/launch.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs --serve",
     "check:secrets": "node scripts/check-secrets.mjs",
+    "lint": "biome lint src server scripts",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
     "test": "vitest run",
     "test:browser": "node scripts/e2e-browser-smoke.mjs",
+    "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
@@ -34,11 +36,13 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^10.0.7",
     "isomorphic-git": "^1.44.14",
     "jsdom": "^31.0.1",

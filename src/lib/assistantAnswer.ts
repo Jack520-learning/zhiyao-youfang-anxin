@@ -420,7 +420,6 @@ export function isAnswerModeCompliant(
 ): boolean {
   const text = candidate.trim();
   if (!text) return false;
-  const headingCount = (text.match(/^#{2,4}\s+\S+/gm) || []).length;
   const listCount = (text.match(/^\s*(?:[-*]|\d+[.)、])\s+\S+/gm) || [])
     .length;
   const paragraphCount = text

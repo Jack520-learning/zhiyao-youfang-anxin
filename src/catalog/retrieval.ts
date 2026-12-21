@@ -101,7 +101,7 @@ export function matchMedicines(query: string, limit = 8): MedicineMatch[] {
         ...medicine.aliases.map((alias) => ({
           value: alias,
           field: "别名" as const,
-          weight: 1.06
+          weight: 1.2
         })),
         { value: medicine.dosageForm, field: "剂型", weight: 0.72 },
         { value: medicine.category, field: "分类", weight: 0.56 },
@@ -152,14 +152,29 @@ export function matchMedicines(query: string, limit = 8): MedicineMatch[] {
 
       return {
         medicine,
+        rawScore: bestScore,
+        exactIdentity:
+          normalizedQuery ===
+            normalize(medicine.displayName) ||
+          medicine.aliases.some(
+            (alias) => normalize(alias) === normalizedQuery
+          )
+            ? 1
+            : 0,
         score: Math.min(1, bestScore),
         matchedAlias,
         matchedField
       };
     })
     .filter((item) => item.score >= 0.24)
-    .sort((left, right) => right.score - left.score)
-    .slice(0, limit);
+    .sort(
+      (left, right) =>
+        right.rawScore - left.rawScore ||
+        right.exactIdentity - left.exactIdentity ||
+        right.score - left.score
+    )
+    .slice(0, limit)
+    .map(({ rawScore: _rawScore, exactIdentity: _exactIdentity, ...item }) => item);
 }
 
 export function findBestMedicine(query: string): MedicineMatch | null {

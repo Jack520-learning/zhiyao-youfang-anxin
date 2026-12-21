@@ -8,7 +8,6 @@ import {
   getAppLocale,
   getChineseDialect,
   getCustomDialectName,
-  getDialectDefinition,
   getSpeechScenarioLabel,
   tr,
   type AppLocale,
@@ -73,7 +72,7 @@ interface DialectProfile {
   };
 }
 
-const DIALECT_PROFILES: Partial<
+const _DIALECT_PROFILES: Partial<
   Record<ChineseDialect, Partial<DialectProfile>>
 > = {
   northeastern: {
@@ -243,7 +242,7 @@ const DIALECT_PROFILES: Partial<
   }
 };
 
-const DIALECT_PROFILE_ALIASES: Partial<Record<ChineseDialect, ChineseDialect>> = {
+const _DIALECT_PROFILE_ALIASES: Partial<Record<ChineseDialect, ChineseDialect>> = {
   beijing: "northeastern",
   hebei: "northeastern",
   shanxi: "shaanxi",

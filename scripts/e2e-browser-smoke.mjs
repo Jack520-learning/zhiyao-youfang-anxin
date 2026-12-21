@@ -527,15 +527,6 @@ async function sendChat(text, timeout = 30000) {
   })()`);
 }
 
-async function currentState() {
-  return client.evaluate(`({
-    url: location.href,
-    text: document.body.innerText.slice(0, 2500),
-    buttons: [...document.querySelectorAll("button")].map((item) => item.textContent?.replace(/\\s+/g, " ").trim()).filter(Boolean).slice(0, 100),
-    fields: [...document.querySelectorAll("input,textarea,select")].map((item) => ({ tag: item.tagName, type: item.type, placeholder: item.placeholder, label: item.getAttribute("aria-label") })).slice(0, 80)
-  })`);
-}
-
 async function registerAccount({
   role,
   displayName,

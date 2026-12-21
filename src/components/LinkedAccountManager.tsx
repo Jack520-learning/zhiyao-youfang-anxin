@@ -3,7 +3,6 @@ import {
   Check,
   KeyRound,
   Plus,
-  UserRound,
   UsersRound,
   X
 } from "lucide-react";

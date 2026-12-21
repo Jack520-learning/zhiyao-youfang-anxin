@@ -1,7 +1,4 @@
-import {
-  findBestMedicine,
-  findCatalogMedicineForRecognition
-} from "../catalog/retrieval";
+import { findCatalogMedicineForRecognition } from "../catalog/retrieval";
 import { findHerbsInText } from "../catalog/herbs";
 import { isAsNeededFrequency, splitDosageText } from "./dosage";
 import { suggestDoseFromText } from "./doseAutofill";

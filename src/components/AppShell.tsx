@@ -1,7 +1,6 @@
 import {
   ArrowLeftRight,
   BellRing,
-  Camera,
   CircleUserRound,
   Cloud,
   CloudOff,
@@ -429,9 +428,6 @@ export function AppShell() {
         state.preferences.customVoiceId
       ).catch(() => undefined);
     }
-  }
-  function navClass({ isActive }: { isActive: boolean }) {
-    return isActive ? "active" : "";
   }
   const elderSideNav =
     role === "elder"

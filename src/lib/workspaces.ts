@@ -1,7 +1,6 @@
 import { createInitialState } from "../data/seed";
 import { collectTrackableRiskChecks } from "./riskTracking";
 import {
-  isLocalSpeechSettingNewer,
   mergeSharedSpeechPreferencesFromCloud,
   sanitizeVoicePreferences
 } from "./voiceDefaults";
@@ -169,10 +168,6 @@ export function workspaceFromCloud(
 ): AccountWorkspace {
   const workspace = createBlankWorkspace(snapshot.familyCode);
   const devicePreferences = localPreferences ?? workspace.preferences;
-  const keepLocalSpeechSetting = isLocalSpeechSettingNewer(
-    snapshot.preferences?.speechUpdatedAt,
-    devicePreferences.speechUpdatedAt
-  );
   const conversationGroups = mergeConversationGroups(
     workspace.conversationGroups,
     snapshot.conversationGroups

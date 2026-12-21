@@ -6,9 +6,7 @@ import {
   BookOpenText,
   Camera,
   ChevronRight,
-  CheckCircle2,
   ChevronDown,
-  CircleHelp,
   Copy,
   ExternalLink,
   FileText,
@@ -26,8 +24,6 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
   Volume2,
   VolumeX,
@@ -44,7 +40,6 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { CameraCaptureModal } from "../components/CameraCaptureModal";
-import { DiscoveryNav } from "../components/DiscoveryNav";
 import { VoiceMessagePlayer } from "../components/VoiceMessagePlayer";
 import { createId } from "../lib/ids";
 import { answerWithRules, checkNewMedication } from "../lib/riskEngine";
@@ -553,7 +548,6 @@ export function ChatPage() {
   const [input, setInput] = useState(searchParams.get("q") ?? "");
   const [sending, setSending] = useState(false);
   const [stages, setStages] = useState<AssistantStage[]>([]);
-  const [mode, setMode] = useState<"rules" | "llm">("rules");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoProgress, setPhotoProgress] = useState("");
   const [photoNotice, setPhotoNotice] = useState("");
@@ -3687,7 +3681,6 @@ export function ChatPage() {
       }
       setStreamingMessageId(streamedAssistantMessageId);
       streamingMessageIdRef.current = streamedAssistantMessageId;
-      let fullText = "";
       let speechPreloadStarted = false;
       let timedOut = false;
       const streamTimeoutMs = dailyConversation
@@ -3773,6 +3766,11 @@ export function ChatPage() {
             locale: responseLanguage,
             dialect: responseDialect,
             customDialectName: responseCustomDialectName,
+            modelToolPlanning:
+              plannedTools.length > 0 &&
+              !conversationOnlyTurn &&
+              !generalKnowledgeQuery &&
+              !responseHerb,
             agentTrace,
             history: historyMessages
               .filter(
@@ -3793,7 +3791,6 @@ export function ChatPage() {
           },
           {
             onDelta: (_delta, nextFullText) => {
-              fullText = nextFullText;
               if (
                 !speechPreloadStarted &&
                 shouldPreloadSpeech
@@ -4113,7 +4110,6 @@ export function ChatPage() {
         )
       };
     }
-    setMode(response.mode);
     const finalMessageContent = cleanAnswerForChat(
       generalKnowledgeQuery
         ? formatGeneralKnowledgeAnswer(

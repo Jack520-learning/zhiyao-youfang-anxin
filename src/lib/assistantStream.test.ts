@@ -27,14 +27,15 @@ describe("assistant streaming", () => {
         controller.close();
       }
     });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
+    const fetchMock = vi.fn().mockResolvedValue(
         new Response(body, {
           status: 200,
           headers: { "Content-Type": "text/event-stream" }
         })
-      )
+      );
+    vi.stubGlobal(
+      "fetch",
+      fetchMock
     );
     const deltas: string[] = [];
     const stages: string[] = [];
@@ -48,6 +49,7 @@ describe("assistant streaming", () => {
         riskLevel: "low",
         groundingText: "按说明书使用",
         answerMode: "safety",
+        modelToolPlanning: true,
         history: []
       },
       {
@@ -59,5 +61,9 @@ describe("assistant streaming", () => {
     expect(answer).toBe("结论：请按说明书");
     expect(deltas.at(-1)).toBe(answer);
     expect(stages).toEqual(["已载入资料"]);
+    const requestBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body || "{}")
+    );
+    expect(requestBody.modelToolPlanning).toBe(true);
   });
 });
