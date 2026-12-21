@@ -186,6 +186,9 @@ function assert(condition, message) {
 let client;
 
 async function navigate(path = "/") {
+  // 测试通过整页跳转模拟刷新；先等待异步持久化落盘，避免在保存完成前
+  // 强行卸载页面而读到旧状态。真实页面内的路由切换不会触发整页卸载。
+  await sleep(500);
   await client.send("Page.navigate", {
     url: `${baseUrl}${path}`
   });
@@ -2103,6 +2106,10 @@ async function main() {
     buttons.at(-1)?.click();
   })()`);
   await waitFor(
+    "document.querySelector('.message.assistant.streaming .streaming-placeholder')?.textContent?.includes('正在完整思考并核对回答') === true",
+    5000
+  );
+  await waitFor(
     `document.querySelectorAll('.message.assistant:not(.streaming)').length === ${assistantCountBeforeRegenerate} && document.querySelector("button[aria-label='发送']") !== null && ([...document.querySelectorAll('.message.assistant:not(.streaming)')].at(-1)?.querySelector('.message-bubble')?.innerText || '') !== ${JSON.stringify(
       regenerateSourceAnswer
     )}`,
@@ -2117,6 +2124,14 @@ async function main() {
         regeneratedAnswer
       ),
     `重新生成应改写原回答语句并保留关键事实：${regeneratedAnswer}`
+  );
+  await sleep(1800);
+  const persistedRegeneratedAnswer = await client.evaluate(
+    "[...document.querySelectorAll('.message.assistant:not(.streaming)')].at(-1)?.querySelector('.message-bubble')?.innerText || ''"
+  );
+  assert(
+    persistedRegeneratedAnswer === regeneratedAnswer,
+    `重新生成结果在同步后不应闪退回旧回答：${persistedRegeneratedAnswer}`
   );
   record("重新生成在原位置更新而不新增消息", true);
 
@@ -2175,6 +2190,7 @@ async function main() {
     `重复确认应延续上一项音色操作，而不是丢失上下文：${repeatedVoiceConfirm}`
   );
   record("重复语音确认会延续待确认操作上下文", true);
+  await sleep(400);
 
   await navigate("/profile");
   await waitFor(

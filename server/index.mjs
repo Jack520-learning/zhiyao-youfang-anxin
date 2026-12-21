@@ -19,6 +19,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as webpush from "web-push";
+import { mergeConversationRecords } from "./conversationMerge.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const runtimeDir = join(root, "data", "runtime");
@@ -924,66 +925,6 @@ function mergeDoseEventRecords(previous = [], incoming = []) {
         recordTime(left.scheduledAt)
     )
     .slice(0, 500);
-}
-
-function mergeConversationRecords(
-  previous = [],
-  incoming = [],
-  deletionTime = ""
-) {
-  const deletedAt = recordTime(deletionTime);
-  const records = new Map();
-  for (const conversation of previous) {
-    if (!conversation?.id) continue;
-    if (
-      deletedAt &&
-      recordTime(conversation.updatedAt) <= deletedAt &&
-      !incoming.some((item) => item.id === conversation.id)
-    ) {
-      continue;
-    }
-    records.set(conversation.id, conversation);
-  }
-  for (const conversation of incoming) {
-    if (!conversation?.id) continue;
-    const existing = records.get(conversation.id);
-    if (!existing) {
-      records.set(conversation.id, conversation);
-      continue;
-    }
-    const useIncoming =
-      recordTime(conversation.updatedAt) >=
-      recordTime(existing.updatedAt);
-    const base = useIncoming ? conversation : existing;
-    const other = useIncoming ? existing : conversation;
-    const messages = new Map();
-    for (const message of other.messages || []) {
-      if (message?.id) messages.set(message.id, message);
-    }
-    for (const message of base.messages || []) {
-      if (!message?.id) continue;
-      const existingMessage = messages.get(message.id);
-      messages.set(
-        message.id,
-        !existingMessage ||
-          String(message.content || "").length >=
-            String(existingMessage.content || "").length
-          ? message
-          : existingMessage
-      );
-    }
-    records.set(conversation.id, {
-      ...base,
-      messages: Array.from(messages.values()).slice(-120)
-    });
-  }
-  return Array.from(records.values())
-    .sort(
-      (left, right) =>
-        recordTime(right.updatedAt) -
-        recordTime(left.updatedAt)
-    )
-    .slice(0, 50);
 }
 
 async function deliverPush(subscription, payload) {

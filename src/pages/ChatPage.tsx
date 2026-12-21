@@ -2454,6 +2454,26 @@ export function ChatPage() {
       options?.previousAnswer ||
       regenerationTargetMessage?.content ||
       "";
+    if (
+      isRegeneration &&
+      regenerateMessageId &&
+      regenerationTargetMessage
+    ) {
+      replaceChatMessage(
+        regenerateMessageId,
+        {
+          ...regenerationTargetMessage,
+          content: "",
+          riskCheck: undefined,
+          pending: true,
+          followUpContext: "none"
+        },
+        targetConversationId
+      );
+      setStreamingMessageId(regenerateMessageId);
+      streamingMessageIdRef.current =
+        regenerateMessageId;
+    }
     const commitAssistantMessage = (
       message: ChatMessage,
       conversationId: string

@@ -3706,7 +3706,17 @@ describe("ChatPage guided page commands", () => {
     await act(async () => {
       regenerate!.click();
       await new Promise((resolve) =>
-        window.setTimeout(resolve, 800)
+        window.setTimeout(resolve, 20)
+      );
+    });
+    expect(
+      document.querySelector(
+        ".message.assistant.streaming .streaming-placeholder"
+      )?.textContent
+    ).toContain("正在完整思考并核对回答");
+    await act(async () => {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 780)
       );
     });
 
@@ -3795,12 +3805,8 @@ describe("ChatPage guided page commands", () => {
     expect(messages[1].id).toBe(
       "stop-regenerate-assistant"
     );
-    expect(
-      messages.some(
-        (message) =>
-          message.content === "已停止生成。"
-      )
-    ).toBe(false);
+    expect(messages[1].content).toBe("已停止生成。");
+    expect(messages[1].pending).toBe(false);
     await act(async () => root.unmount());
   });
 
