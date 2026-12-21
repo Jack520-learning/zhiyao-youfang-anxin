@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { tr } from "./i18n";
+import { sessionAuthHeaders } from "./apiSession";
+import {
+  getAppLocale,
+  getChineseDialect,
+  getCustomDialectName,
+  tr
+} from "./i18n";
 
 interface WakeRecognitionResult {
   readonly isFinal: boolean;
@@ -29,6 +35,18 @@ interface WakeRecognition {
 }
 
 type WakeRecognitionConstructor = new () => WakeRecognition;
+type AudioContextConstructor = typeof AudioContext;
+
+const WAKE_AUDIO_MIME_TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/webm",
+  "audio/mp4"
+];
+const WAKE_NO_SPEECH_CYCLE_MS = 6000;
+const WAKE_MAX_UTTERANCE_MS = 5500;
+const WAKE_SILENCE_STOP_MS = 900;
+const WAKE_MIN_SPEECH_MS = 220;
+const WAKE_REQUEST_TIMEOUT_MS = 12000;
 
 function getWakeRecognitionConstructor():
   | WakeRecognitionConstructor
@@ -42,6 +60,50 @@ function getWakeRecognitionConstructor():
     speechWindow.SpeechRecognition ||
     speechWindow.webkitSpeechRecognition
   );
+}
+
+function getAudioContextConstructor():
+  | AudioContextConstructor
+  | undefined {
+  if (typeof window === "undefined") return undefined;
+  const audioWindow = window as typeof window & {
+    webkitAudioContext?: AudioContextConstructor;
+  };
+  return (
+    window.AudioContext || audioWindow.webkitAudioContext
+  );
+}
+
+function supportsServerWake(): boolean {
+  return Boolean(
+    typeof navigator !== "undefined" &&
+      typeof navigator.mediaDevices?.getUserMedia ===
+        "function" &&
+      getAudioContextConstructor() &&
+      typeof MediaRecorder !== "undefined" &&
+      typeof MediaRecorder.prototype?.start === "function"
+  );
+}
+
+function wakeErrorName(error: unknown): string {
+  if (
+    error &&
+    typeof error === "object" &&
+    "name" in error &&
+    typeof error.name === "string"
+  ) {
+    return error.name;
+  }
+  return "";
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function normalizeWakeText(value: string): string {
@@ -95,7 +157,12 @@ export function useWakeWord(options: {
   const callbackRef = useRef(options.onWake);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
-  const supported = Boolean(getWakeRecognitionConstructor());
+  const serverWakeSupported = supportsServerWake();
+  const legacyWakeSupported = Boolean(
+    getWakeRecognitionConstructor()
+  );
+  const supported =
+    serverWakeSupported || legacyWakeSupported;
 
   useEffect(() => {
     callbackRef.current = options.onWake;
@@ -107,10 +174,527 @@ export function useWakeWord(options: {
       if (!options.enabled) setError("");
       return;
     }
-    const Constructor = getWakeRecognitionConstructor();
-    if (!Constructor) return;
+
     let disposed = false;
     let detected = false;
+
+    if (serverWakeSupported) {
+      let connecting = false;
+      let retryAfterGesture = false;
+      let retryTimer = 0;
+      let recorderCycleTimer = 0;
+      let analyserTimer = 0;
+      let stream: MediaStream | null = null;
+      let audioContext: AudioContext | null = null;
+      let sourceNode: MediaStreamAudioSourceNode | null =
+        null;
+      let recorder: MediaRecorder | null = null;
+      let requestController: AbortController | null =
+        null;
+      let recorderStartedAt = 0;
+      let speechStarted = false;
+      let speechStartedAt = 0;
+      let lastVoiceAt = 0;
+      let noiseFloor = 0.012;
+      let speechFrames = 0;
+
+      const clearRecorderCycle = () => {
+        if (recorderCycleTimer) {
+          window.clearTimeout(recorderCycleTimer);
+          recorderCycleTimer = 0;
+        }
+      };
+
+      const clearRetry = () => {
+        if (retryTimer) {
+          window.clearTimeout(retryTimer);
+          retryTimer = 0;
+        }
+      };
+
+      const stopRecorderSilently = () => {
+        clearRecorderCycle();
+        const activeRecorder = recorder;
+        recorder = null;
+        if (!activeRecorder) return;
+        activeRecorder.ondataavailable = null;
+        activeRecorder.onstop = null;
+        activeRecorder.onerror = null;
+        try {
+          if (activeRecorder.state !== "inactive") {
+            activeRecorder.stop();
+          }
+        } catch {
+          // The recorder may already have stopped.
+        }
+      };
+
+      const releaseMedia = () => {
+        clearRecorderCycle();
+        if (analyserTimer) {
+          window.clearInterval(analyserTimer);
+          analyserTimer = 0;
+        }
+        stopRecorderSilently();
+        if (sourceNode) {
+          try {
+            sourceNode.disconnect();
+          } catch {
+            // The audio graph may already be disconnected.
+          }
+          sourceNode = null;
+        }
+        if (audioContext) {
+          void audioContext.close().catch(() => undefined);
+          audioContext = null;
+        }
+        if (stream) {
+          for (const track of stream.getTracks()) {
+            track.onended = null;
+            track.stop();
+          }
+          stream = null;
+        }
+        setListening(false);
+      };
+
+      const handleConnectionFailure = (
+        connectionError: unknown
+      ) => {
+        if (disposed || detected) return;
+        const name = wakeErrorName(connectionError);
+        setListening(false);
+        if (
+          name === "NotAllowedError" ||
+          name === "PermissionDeniedError" ||
+          name === "SecurityError"
+        ) {
+          retryAfterGesture = true;
+          setError(
+            tr("麦克风权限未开启，无法监听“小智小智”。")
+          );
+          return;
+        }
+        if (
+          name === "NotFoundError" ||
+          name === "DevicesNotFoundError"
+        ) {
+          setError(
+            tr("没有找到可用的麦克风，无法监听语音唤醒。")
+          );
+          retryTimer = window.setTimeout(
+            connectMicrophone,
+            3000
+          );
+          return;
+        }
+        setError(
+          tr("语音唤醒暂时中断，正在重新监听。")
+        );
+        retryTimer = window.setTimeout(
+          connectMicrophone,
+          name === "NotReadableError" ||
+            name === "TrackStartError"
+            ? 2200
+            : 1400
+        );
+      };
+
+      const detectWake = () => {
+        if (disposed || detected) return;
+        detected = true;
+        clearRetry();
+        requestController?.abort();
+        requestController = null;
+        releaseMedia();
+        setError("");
+        callbackRef.current();
+      };
+
+      const transcribeWakeAudio = async (blob: Blob) => {
+        const controller = new AbortController();
+        requestController = controller;
+        const timeout = window.setTimeout(
+          () => controller.abort(),
+          WAKE_REQUEST_TIMEOUT_MS
+        );
+        try {
+          const audioDataUrl = await blobToDataUrl(blob);
+          if (disposed || detected) return;
+          const response = await fetch("/api/transcribe", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...sessionAuthHeaders()
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              audioDataUrl,
+              mimeType: blob.type,
+              locale: getAppLocale(),
+              dialect: getChineseDialect(),
+              customDialectName: getCustomDialectName(),
+              autoLanguage: true,
+              detectDialect: false,
+              wakeWord: true
+            })
+          });
+          const payload = (await response
+            .json()
+            .catch(() => null)) as {
+            text?: string;
+          } | null;
+          if (disposed || detected) return;
+          if (!response.ok) {
+            throw new Error("voice wake transcription failed");
+          }
+          const transcript = String(payload?.text || "");
+          if (containsWakePhrase(transcript)) {
+            detectWake();
+            return;
+          }
+          setError("");
+        } catch {
+          if (
+            disposed ||
+            detected ||
+            controller.signal.aborted
+          ) {
+            return;
+          }
+          setError(
+            tr("语音唤醒暂时中断，正在重新监听。")
+          );
+        } finally {
+          window.clearTimeout(timeout);
+          if (requestController === controller) {
+            requestController = null;
+          }
+        }
+      };
+
+      const requestRecorderStop = (
+        currentRecorder: MediaRecorder
+      ) => {
+        if (recorder !== currentRecorder) return;
+        clearRecorderCycle();
+        try {
+          if (currentRecorder.state !== "inactive") {
+            currentRecorder.stop();
+          }
+        } catch {
+          if (recorder === currentRecorder) {
+            recorder = null;
+          }
+          window.setTimeout(startRecorder, 250);
+        }
+      };
+
+      function startRecorder() {
+        if (
+          disposed ||
+          detected ||
+          !stream ||
+          recorder
+        ) {
+          return;
+        }
+        let recorderMimeType: string | undefined;
+        if (typeof MediaRecorder.isTypeSupported === "function") {
+          recorderMimeType = WAKE_AUDIO_MIME_TYPES.find(
+            (type) => MediaRecorder.isTypeSupported(type)
+          );
+        }
+        let currentRecorder: MediaRecorder;
+        try {
+          currentRecorder = new MediaRecorder(
+            stream,
+            recorderMimeType
+              ? { mimeType: recorderMimeType }
+              : undefined
+          );
+        } catch {
+          setError(
+            tr("语音唤醒暂时中断，正在重新监听。")
+          );
+          releaseMedia();
+          retryTimer = window.setTimeout(
+            connectMicrophone,
+            1400
+          );
+          return;
+        }
+        recorder = currentRecorder;
+        recorderStartedAt = Date.now();
+        speechStarted = false;
+        speechStartedAt = 0;
+        lastVoiceAt = 0;
+        speechFrames = 0;
+        const chunks: Blob[] = [];
+
+        currentRecorder.ondataavailable = (event) => {
+          if (event.data.size) chunks.push(event.data);
+        };
+        currentRecorder.onerror = () => {
+          if (recorder !== currentRecorder) return;
+          setError(
+            tr("语音唤醒暂时中断，正在重新监听。")
+          );
+          requestRecorderStop(currentRecorder);
+        };
+        currentRecorder.onstop = () => {
+          if (recorder !== currentRecorder) return;
+          recorder = null;
+          clearRecorderCycle();
+          if (disposed || detected) return;
+          const blob = new Blob(chunks, {
+            type:
+              currentRecorder.mimeType ||
+              recorderMimeType ||
+              "audio/webm"
+          });
+          if (!speechStarted || !blob.size) {
+            startRecorder();
+            return;
+          }
+          setListening(false);
+          void transcribeWakeAudio(blob).finally(() => {
+            if (disposed || detected) return;
+            setListening(true);
+            startRecorder();
+          });
+        };
+
+        try {
+          currentRecorder.start();
+        } catch {
+          if (recorder === currentRecorder) recorder = null;
+          setError(
+            tr("语音唤醒暂时中断，正在重新监听。")
+          );
+          releaseMedia();
+          retryTimer = window.setTimeout(
+            connectMicrophone,
+            1400
+          );
+          return;
+        }
+        recorderCycleTimer = window.setTimeout(() => {
+          if (recorder === currentRecorder && !speechStarted) {
+            requestRecorderStop(currentRecorder);
+          }
+        }, WAKE_NO_SPEECH_CYCLE_MS);
+      }
+
+      function connectMicrophone() {
+        if (
+          disposed ||
+          detected ||
+          connecting ||
+          stream
+        ) {
+          return;
+        }
+        connecting = true;
+        void (async () => {
+          try {
+            const nextStream =
+              await navigator.mediaDevices.getUserMedia({
+                audio: {
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true
+                },
+                video: false
+              });
+            if (disposed || detected) {
+              nextStream
+                .getTracks()
+                .forEach((track) => track.stop());
+              return;
+            }
+            const Context = getAudioContextConstructor();
+            if (!Context) {
+              nextStream
+                .getTracks()
+                .forEach((track) => track.stop());
+              throw new DOMException(
+                "AudioContext unavailable",
+                "NotSupportedError"
+              );
+            }
+            stream = nextStream;
+            const track = nextStream.getAudioTracks()[0];
+            if (track) {
+              track.onended = () => {
+                if (disposed || detected) return;
+                setError(
+                  tr("语音唤醒暂时中断，正在重新监听。")
+                );
+                releaseMedia();
+                retryTimer = window.setTimeout(
+                  connectMicrophone,
+                  1800
+                );
+              };
+            }
+            audioContext = new Context();
+            sourceNode =
+              audioContext.createMediaStreamSource(
+                nextStream
+              );
+            const analyser =
+              audioContext.createAnalyser();
+            analyser.fftSize = 1024;
+            analyser.smoothingTimeConstant = 0.2;
+            sourceNode.connect(analyser);
+            await audioContext.resume().catch(() => undefined);
+            if (disposed || detected) {
+              releaseMedia();
+              return;
+            }
+            const samples = new Uint8Array(
+              analyser.fftSize
+            );
+            noiseFloor = 0.012;
+            speechFrames = 0;
+            analyserTimer = window.setInterval(() => {
+              if (
+                disposed ||
+                detected ||
+                !recorder ||
+                !recorderStartedAt
+              ) {
+                return;
+              }
+              analyser.getByteTimeDomainData(samples);
+              let energy = 0;
+              for (const sample of samples) {
+                const normalized =
+                  (sample - 128) / 128;
+                energy += normalized * normalized;
+              }
+              const rms = Math.sqrt(
+                energy / samples.length
+              );
+              const threshold = Math.max(
+                0.016,
+                Math.min(0.08, noiseFloor * 2.7)
+              );
+              const now = Date.now();
+              if (!speechStarted) {
+                if (rms < threshold * 0.65) {
+                  noiseFloor =
+                    noiseFloor * 0.92 + rms * 0.08;
+                }
+                speechFrames =
+                  rms >= threshold
+                    ? speechFrames + 1
+                    : 0;
+                if (speechFrames >= 2) {
+                  speechStarted = true;
+                  speechStartedAt = now;
+                  lastVoiceAt = now;
+                }
+                return;
+              }
+              if (rms >= threshold * 0.6) {
+                lastVoiceAt = now;
+              }
+              const speechDuration =
+                now - speechStartedAt;
+              if (
+                (speechDuration >= WAKE_MIN_SPEECH_MS &&
+                  now - lastVoiceAt >=
+                    WAKE_SILENCE_STOP_MS) ||
+                speechDuration >= WAKE_MAX_UTTERANCE_MS
+              ) {
+                requestRecorderStop(recorder);
+              }
+            }, 80);
+            setListening(true);
+            setError("");
+            retryAfterGesture = false;
+            startRecorder();
+          } catch (connectionError) {
+            releaseMedia();
+            handleConnectionFailure(connectionError);
+          } finally {
+            connecting = false;
+          }
+        })();
+      }
+
+      const retryFromGesture = () => {
+        if (disposed || detected) return;
+        if (audioContext?.state === "suspended") {
+          void audioContext
+            .resume()
+            .catch(() => undefined);
+        }
+        if (!retryAfterGesture) return;
+        retryAfterGesture = false;
+        clearRetry();
+        setError("");
+        connectMicrophone();
+      };
+
+      const reconnectForDeviceChange = () => {
+        if (
+          disposed ||
+          detected ||
+          stream ||
+          connecting ||
+          retryAfterGesture
+        ) {
+          return;
+        }
+        clearRetry();
+        connectMicrophone();
+      };
+
+      window.addEventListener(
+        "pointerdown",
+        retryFromGesture,
+        true
+      );
+      window.addEventListener(
+        "keydown",
+        retryFromGesture,
+        true
+      );
+      navigator.mediaDevices.addEventListener?.(
+        "devicechange",
+        reconnectForDeviceChange
+      );
+      connectMicrophone();
+
+      return () => {
+        disposed = true;
+        clearRetry();
+        requestController?.abort();
+        requestController = null;
+        window.removeEventListener(
+          "pointerdown",
+          retryFromGesture,
+          true
+        );
+        window.removeEventListener(
+          "keydown",
+          retryFromGesture,
+          true
+        );
+        navigator.mediaDevices.removeEventListener?.(
+          "devicechange",
+          reconnectForDeviceChange
+        );
+        releaseMedia();
+      };
+    }
+
+    const Constructor =
+      getWakeRecognitionConstructor();
+    if (!Constructor) return;
     let fatal = false;
     let restartTimer = 0;
     const recognition = new Constructor();
@@ -180,7 +764,7 @@ export function useWakeWord(options: {
       scheduleRestart();
     };
 
-    const retryAfterGesture = () => {
+    const retryFromGesture = () => {
       if (disposed || detected || !fatal) return;
       fatal = false;
       window.clearTimeout(restartTimer);
@@ -191,8 +775,8 @@ export function useWakeWord(options: {
         scheduleRestart();
       }
     };
-    window.addEventListener("pointerdown", retryAfterGesture, true);
-    window.addEventListener("keydown", retryAfterGesture, true);
+    window.addEventListener("pointerdown", retryFromGesture, true);
+    window.addEventListener("keydown", retryFromGesture, true);
 
     try {
       recognition.start();
@@ -205,12 +789,12 @@ export function useWakeWord(options: {
       window.clearTimeout(restartTimer);
       window.removeEventListener(
         "pointerdown",
-        retryAfterGesture,
+        retryFromGesture,
         true
       );
       window.removeEventListener(
         "keydown",
-        retryAfterGesture,
+        retryFromGesture,
         true
       );
       try {
@@ -220,7 +804,7 @@ export function useWakeWord(options: {
       }
       setListening(false);
     };
-  }, [options.enabled, supported]);
+  }, [options.enabled, serverWakeSupported, supported]);
 
   return {
     supported,

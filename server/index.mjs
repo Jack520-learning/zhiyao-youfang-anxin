@@ -2224,8 +2224,12 @@ function transcriptionInstruction(
   locale,
   dialect,
   customDialectName,
-  autoLanguage = false
+  autoLanguage = false,
+  wakeWord = false
 ) {
+  const wakeHint = wakeWord
+    ? " This is a short voice-wake utterance. Pay special attention to the wake phrase “小智小智”; transcribe it literally and do not translate or replace it with a similar command."
+    : "";
   if (autoLanguage) {
     const dialectLabel =
       dialect === "custom"
@@ -2236,19 +2240,19 @@ function transcriptionInstruction(
       dialect !== "mandarin"
         ? ` If the speech is Chinese, preserve any dialect words from “${dialectLabel}”.`
         : "";
-    return `Transcribe the audio exactly in the language actually spoken: Chinese, English, or Korean. Preserve the speaker's original wording, medicine names, numbers, and units. Do not translate it into another language, do not force the interface language, and do not add unstated details.${dialectHint}`;
+    return `Transcribe the audio exactly in the language actually spoken: Chinese, English, or Korean. Preserve the speaker's original wording, medicine names, numbers, and units. Do not translate it into another language, do not force the interface language, and do not add unstated details.${dialectHint}${wakeHint}`;
   }
   if (locale === "en-US") {
-    return "Transcribe the audio exactly in English. Preserve the user's meaning and do not translate.";
+    return `Transcribe the audio exactly in English. Preserve the user's meaning and do not translate.${wakeHint}`;
   }
   if (locale === "ko-KR") {
-    return "Transcribe the audio exactly in Korean. Preserve the user's meaning and do not translate.";
+    return `Transcribe the audio exactly in Korean. Preserve the user's meaning and do not translate.${wakeHint}`;
   }
   const dialectLabel =
     dialect === "custom"
       ? String(customDialectName || "").trim().slice(0, 24) || "用户指定方言"
       : DIALECT_PROMPT_LABELS[dialect] || "普通话";
-  return `请按“${dialectLabel}”原样转写语音，保留方言词句和药名，不要自动翻译成普通话或英语，也不要替用户补全未说出的药物信息。`;
+  return `请按“${dialectLabel}”原样转写语音，保留方言词句和药名，不要自动翻译成普通话或英语，也不要替用户补全未说出的药物信息。${wakeHint}`;
 }
 
 function asrLanguageCode(locale) {
@@ -2280,7 +2284,8 @@ async function callQwenTranscription(
     locale,
     dialect,
     speechOptions.customDialectName,
-    speechOptions.autoLanguage === true
+    speechOptions.autoLanguage === true,
+    speechOptions.wakeWord === true
   );
   const languageCode =
     speechOptions.autoLanguage === true
@@ -7612,7 +7617,8 @@ const server = createServer(async (request, response) => {
             locale: body.locale,
             dialect: body.dialect,
             customDialectName: body.customDialectName,
-            autoLanguage: body.autoLanguage === true
+            autoLanguage: body.autoLanguage === true,
+            wakeWord: body.wakeWord === true
           }),
           body.detectDialect === true
             ? detectSpeechDialect(match[2], match[1]).catch(() => "")
