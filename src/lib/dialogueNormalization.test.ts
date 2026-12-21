@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDialogueInput } from "./dialogueNormalization";
+import {
+  isNonSemanticDialogueInput,
+  normalizeDialogueInput
+} from "./dialogueNormalization";
 
 describe("dialogue input normalization", () => {
   it("removes speech-recognition duplication at the start of a question", () => {
@@ -52,5 +55,14 @@ describe("dialogue input normalization", () => {
     expect(
       normalizeDialogueInput("阿司匹林和氨氯地平能一起吃吗？")
     ).toBe("阿司匹林和氨氯地平能一起吃吗？");
+  });
+
+  it("filters lone sighs and punctuation without dropping meaningful short answers", () => {
+    expect(isNonSemanticDialogueInput("唉。")).toBe(true);
+    expect(isNonSemanticDialogueInput("哎呀……")).toBe(true);
+    expect(isNonSemanticDialogueInput("。。。")).toBe(true);
+    expect(isNonSemanticDialogueInput("嗯")).toBe(false);
+    expect(isNonSemanticDialogueInput("头晕")).toBe(false);
+    expect(isNonSemanticDialogueInput("这个药怎么吃？")).toBe(false);
   });
 });
