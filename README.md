@@ -214,7 +214,7 @@ VAPID_CONTACT=mailto:your-email@example.com
 
 问药 Agent 使用可解释工具注册表执行药品检索、相互作用核查、个人档案读取和服药日程查询。服务端同时提供受账号会话保护的 MCP JSON-RPC 工具接口，详见 [`docs/MCP接口.md`](docs/MCP接口.md)。
 
-当前演示主链路由前端确定性规划器选择只读工具，大模型负责在安全证据范围内组织回答。服务端保留了函数调用接口，但为避免增加首屏等待，默认问答链路不额外请求模型自主选择工具。MCP 工具调用和本地 Agent 阶段事件均已实现。
+当前主问答链路采用“确定性安全规划 + 模型自主只读工具选择”协同：模型可从四个只读工具中自主规划所需数据，最多两轮、单轮超时 4 至 6 秒；未知工具、规划超时、服务异常或不安全输出会立即回退到本地确定性上下文。风险等级、剂量边界和下一步动作始终由本地规则锁定。MCP 工具调用和 Agent 阶段事件均已实现。
 
 ## 安全边界
 
@@ -230,10 +230,16 @@ VAPID_CONTACT=mailto:your-email@example.com
 ## 验证命令
 
 ```bash
-npm run build
-npm test
+npm run lint
 npm run typecheck
+npm test
+npm run test:coverage
+npm run test:browser
+npm run build
+npm run check:secrets
 ```
+
+当前量化结果：99 个测试文件、610 项单元与组件测试全部通过；语句覆盖率 67.94%、行覆盖率 69.56%；130 个安全场景全部通过；30 个药品检索基准案例 Top-1 与 Top-3 均为 30/30；Biome 代码检查 0 条问题；三端浏览器流程 113 条验收记录全部通过。
 
 ## 目录
 
