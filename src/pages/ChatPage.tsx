@@ -2545,7 +2545,7 @@ export function ChatPage() {
       conversationId: string
     ): string => {
       const preparedMessage =
-        isRegeneration && !needsLocalizedTurn
+        isRegeneration && responseLanguage === "zh-CN"
           ? {
               ...message,
               content: varyRegeneratedAnswer(
@@ -3629,7 +3629,7 @@ export function ChatPage() {
     }
     if (
       isRegeneration &&
-      !needsLocalizedTurn &&
+      responseLanguage === "zh-CN" &&
       localResponse.groundingOnly
     ) {
       localResponse = {
@@ -4038,7 +4038,7 @@ export function ChatPage() {
           );
         const variedStream =
           isRegeneration &&
-          !needsLocalizedTurn &&
+          responseLanguage === "zh-CN" &&
           !modelAlreadyChanged
             ? varyRegeneratedAnswer(
                 streamed,
@@ -4203,7 +4203,6 @@ export function ChatPage() {
     if (
       isRegeneration &&
       responseLanguage === "zh-CN" &&
-      !needsLocalizedTurn &&
       !hasMeaningfulAnswerVariation(
         previousAnswerForRegeneration,
         response.message
@@ -6107,7 +6106,7 @@ export function ChatPage() {
               previousUserMessage?.content ||
               "",
             answer: message.content,
-            history: messages,
+            history: messages.slice(0, messageIndex),
             medicineName:
               usableConversationMedicineContextName ||
               undefined,

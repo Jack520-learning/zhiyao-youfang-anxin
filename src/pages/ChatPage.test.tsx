@@ -18,6 +18,7 @@ import { createInitialState } from "../data/seed";
 import type { Medication } from "../types";
 import * as speechModule from "../lib/speech";
 import { healthProfileSignature } from "../lib/healthProfileContext";
+import { configureLanguage } from "../lib/i18n";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -97,6 +98,7 @@ describe("ChatPage new conversation", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    configureLanguage("zh-CN", "mandarin", "");
     document.body.innerHTML = "";
   });
 
@@ -2060,6 +2062,8 @@ describe("ChatPage guided page commands", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    configureLanguage("zh-CN", "mandarin", "");
     document.body.innerHTML = "";
   });
 
@@ -3738,6 +3742,9 @@ describe("ChatPage guided page commands", () => {
     expect(
       singlePrompts.some((text) => text.includes("有冲突"))
     ).toBe(false);
+    expect(singlePrompts).toContain(
+      "苯磺酸氨氯地平片饭前还是饭后吃？"
+    );
     await act(async () => root.unmount());
 
     const multiMedicationConversation = {
@@ -3806,16 +3813,24 @@ describe("ChatPage guided page commands", () => {
         ".answer-followups button"
       ) || []
     ).map((button) => button.textContent || "");
-    expect(
-      firstAssistantPrompts.some((text) =>
-        text.includes("冲突")
-      )
-    ).toBe(false);
+    expect(firstAssistantPrompts.length).toBeGreaterThanOrEqual(1);
+    expect(firstAssistantPrompts.length).toBeLessThanOrEqual(3);
+    expect(firstAssistantPrompts).toContain(
+      "苯磺酸氨氯地平片饭前还是饭后吃？"
+    );
+    expect(secondAssistantPrompts.length).toBeGreaterThanOrEqual(1);
+    expect(secondAssistantPrompts.length).toBeLessThanOrEqual(3);
     expect(
       secondAssistantPrompts.some((text) =>
         text.includes("冲突")
       )
     ).toBe(false);
+    expect(secondAssistantPrompts).toContain(
+      "苯磺酸氨氯地平片漏服了怎么办？"
+    );
+    expect(secondAssistantPrompts).not.toEqual(
+      firstAssistantPrompts
+    );
     await act(async () => root.unmount());
   });
 
@@ -3950,6 +3965,89 @@ describe("ChatPage guided page commands", () => {
           text.includes("有冲突")
       )
     ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("regenerates visibly different wording while a Chinese dialect is active", async () => {
+    configureLanguage("zh-CN", "sichuan", "");
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DIALREG8"
+    });
+    const createdAt = "2026-12-21T20:20:00.000Z";
+    const conversation = {
+      id: "conversation-dialect-regenerate",
+      title: "换个音色",
+      groupId: initial.conversationGroups[0]?.id,
+      createdAt,
+      updatedAt: createdAt,
+      messages: [
+        {
+          id: "dialect-user",
+          role: "user" as const,
+          content: "换个音色",
+          createdAt
+        },
+        {
+          id: "dialect-assistant",
+          role: "assistant" as const,
+          content:
+            "您想换成哪一种音色？可以说温和女声、明亮女声、清晰男声、沉稳男声，或者我的专属音色。",
+          createdAt: "2026-12-21T20:20:01.000Z",
+          followUpContext: "guided-operation" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        chineseDialect: "sichuan"
+      },
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const currentContent = () =>
+      useAppStore.getState().conversations[0]
+        .messages[1]?.content || "";
+    const clickRegenerate = async () => {
+      const button =
+        document.querySelector<HTMLButtonElement>(
+          '.message.assistant button[title="重新生成回答"]'
+        );
+      expect(button).not.toBeNull();
+      await act(async () => {
+        button!.click();
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 40)
+        );
+      });
+    };
+    const original = currentContent();
+    await clickRegenerate();
+    const first = currentContent();
+    expect(first).not.toBe(original);
+    await clickRegenerate();
+    const second = currentContent();
+    expect(second).not.toBe(first);
+    await clickRegenerate();
+    const third = currentContent();
+    expect(third).not.toBe(second);
     await act(async () => root.unmount());
   });
 

@@ -3708,9 +3708,21 @@ function buildAssistantRequest(payload) {
       ? "安全上下文中的 dialogueState 是当前会话的结构化摘要。当前用户问题始终优先于旧话题；只在确有追问关系时延续上一主题，不得把旧话题或旧人物对象强加到当前问题。"
       : "";
   const variationSeed = Number(payload.variationSeed);
+  const regenerationStyles = [
+    "这一次请把核心提醒放在最前面，再换一种句式和用词说明原因与做法。",
+    "这一次请换成更像家人聊天的口吻，重新组织整段话，不能沿用上一版的句式。",
+    "这一次请先用一句简短口语概括，再换一种说法补充注意事项和下一步。"
+  ];
+  const regenerationStyle =
+    Number.isFinite(variationSeed) && variationSeed > 0
+      ? regenerationStyles[
+          Math.max(0, Math.floor(variationSeed) - 1) %
+            regenerationStyles.length
+        ]
+      : "";
   const regenerationInstruction =
     Number.isFinite(variationSeed) && variationSeed > 0
-      ? "这是用户主动点击的重新生成。context.previousAnswer 是上一版回答；请像家人重新解释一样，用明显不同但自然、顺口、老人容易懂的话重说同一内容。不能照抄上一版的整句，也不能只替换一个词、标点、标题、列表、编号或加粗。不要新增事实，不要添加“重新为您说明”之类的开场套话；药物名称、剂量、时间、风险等级、禁忌和行动顺序必须完全一致。"
+      ? `这是用户主动点击的重新生成。context.previousAnswer 是上一版回答；请像家人重新解释一样，用明显不同但自然、顺口、老人容易懂的话重说同一内容。第一句和核心提醒句都必须重新组织，不能照抄上一版的整句，也不能只替换一个词、标点、标题、列表、编号或加粗。${regenerationStyle}不要新增事实，不要添加“重新为您说明”之类的开场套话；药物名称、剂量、时间、风险等级、禁忌和行动顺序必须完全一致。`
       : "";
   if (Number.isFinite(variationSeed) && variationSeed > 0) {
     answerTemperature = Math.min(

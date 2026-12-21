@@ -4360,6 +4360,10 @@ Object.assign(translations, {
   "{name}这次漏服后要不要联系医生？": { en: "Should I contact a doctor after missing this dose of {name}?", ko: "{name} 이번 복용을 놓친 뒤 의사에게 연락해야 하나요?" },
   "{name}下一次服药提醒怎么设置？": { en: "How should I set the next reminder for {name}?", ko: "{name}의 다음 복약 알림은 어떻게 설정하나요?" },
   "{name}属于需要谨慎处理漏服的药物吗？": { en: "Does {name} require special care after a missed dose?", ko: "{name}은(는) 누락 복용을 특히 주의해야 하는 약인가요?" },
+  "{name}出现这些不良反应时该怎么处理？": { en: "What should I do if {name} causes these side effects?", ko: "{name}로 이런 부작용이 생기면 어떻게 해야 하나요?" },
+  "{name}哪些不良反应需要马上联系医生？": { en: "Which side effects of {name} need a doctor right away?", ko: "{name}의 어떤 부작용은 바로 의사에게 연락해야 하나요?" },
+  "出现这些不良反应时该怎么处理？": { en: "What should I do about these side effects?", ko: "이런 부작용이 생기면 어떻게 해야 하나요?" },
+  "哪些不良反应需要马上联系医生？": { en: "Which side effects need a doctor right away?", ko: "어떤 부작용은 바로 의사에게 연락해야 하나요?" },
   "当前浏览器不支持语音唤醒": { en: "This browser does not support voice wake", ko: "이 브라우저는 음성 깨우기를 지원하지 않습니다" },
   "正在等待“小智小智”": {
     en: "Waiting for “Xiaozhi, Xiaozhi”",

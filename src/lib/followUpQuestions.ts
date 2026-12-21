@@ -66,6 +66,37 @@ function isInteractionQuestion(value: string): boolean {
   );
 }
 
+function isSideEffectsOverviewQuestion(value: string): boolean {
+  const text = normalize(value);
+  return (
+    /副作用|不良反应/.test(text) &&
+    /有哪些|有什么|会不会有|常见|可能有哪些|会出现|大吗|严重吗|要紧吗/.test(
+      text
+    )
+  );
+}
+
+function isDosageOverviewQuestion(value: string): boolean {
+  const text = normalize(value);
+  return (
+    /怎么吃|怎么服用|怎么用药|吃多少|一次吃多少|每次应该吃多少|每天怎么吃|每次吃多少|吃几片|一天吃几次|剂量|用量/.test(
+      text
+    ) && !/饭前|饭后|空腹|随餐|睡前|什么时候吃|几点吃/.test(text)
+  );
+}
+
+function isTimingQuestion(value: string): boolean {
+  return /饭前|饭后|空腹|随餐|睡前|什么时候吃|几点吃|服药时间|用药时间/.test(
+    normalize(value)
+  );
+}
+
+function isMissedDoseQuestion(value: string): boolean {
+  return /漏服|漏吃|忘了吃|忘记吃|忘了服药|忘记服药|补服/.test(
+    normalize(value)
+  );
+}
+
 function mentionedMedicines(
   text: string,
   medicineNames: string[]
@@ -95,6 +126,12 @@ function uniqueQuestions(
   const currentQuery = options.currentQuery || "";
   const currentIsInteraction =
     isInteractionQuestion(currentQuery);
+  const currentIsSideEffects =
+    isSideEffectsOverviewQuestion(currentQuery);
+  const currentIsDosage =
+    isDosageOverviewQuestion(currentQuery);
+  const currentIsTiming =
+    isTimingQuestion(currentQuery);
   if (currentQuery.trim()) {
     asked.add(normalize(currentQuery));
   }
@@ -116,6 +153,15 @@ function uniqueQuestions(
       const key = normalize(question);
       if (!key || seen.has(key) || asked.has(key)) return false;
       const isInteraction = isInteractionQuestion(question);
+      if (
+        (currentIsSideEffects &&
+          isSideEffectsOverviewQuestion(question)) ||
+        (currentIsDosage &&
+          isDosageOverviewQuestion(question)) ||
+        (currentIsTiming && isTimingQuestion(question))
+      ) {
+        return false;
+      }
       const candidateMedicines = mentionedMedicines(
         question,
         medicineNames
@@ -217,6 +263,31 @@ export function buildFollowUpQuestions(input: {
     hasKnownCurrentMedicationList &&
     isKnownCurrentMedicine(name) &&
     !hasOtherCurrentMedication(name);
+  const targetMedication =
+    medicineName ||
+    focusedCurrentMedication ||
+    (activeMedicationNames.length === 1
+      ? activeMedicationNames[0]
+      : "");
+  const queryIsSideEffects =
+    isSideEffectsOverviewQuestion(query);
+  const queryIsInteraction =
+    isInteractionQuestion(query);
+  const queryIsDosage = isDosageOverviewQuestion(query);
+  const queryIsTiming = isTimingQuestion(query);
+  const queryIsMissedDose =
+    isMissedDoseQuestion(query);
+  const queryIsReminder = /提醒|闹钟/.test(query);
+  const answerMentionsTiming =
+    /饭前|饭后|空腹|随餐|睡前|固定时间/.test(answer);
+  const answerMentionsDose =
+    /(?:每次|每天|每日|一次).{0,8}(?:\d|一|半|片|粒|次)|剂量|用量/.test(
+      answer
+    );
+  const answerMentionsSideEffects =
+    /副作用|不良反应|水肿|潮红|头痛|心慌|恶心|腹泻|便秘/.test(
+      answer
+    );
   const medicineNames = Array.from(
     new Set(
       [
@@ -227,11 +298,25 @@ export function buildFollowUpQuestions(input: {
       ].filter(Boolean)
     )
   );
-  const finalize = (candidates: string[], fallback: string[]) =>
+  const hasAnswerInfoGap =
+    /资料不足|无法判断|无法准确|说明书写|未写明|需人工核实/.test(
+      answer
+    );
+  const gapPrompt = t(
+    "怎样补拍说明书或药盒来补充缺失信息？"
+  );
+  const finalize = (
+    candidates: string[],
+    fallback: string[]
+  ) =>
     finalizeQuestions(
-      candidates,
+      hasAnswerInfoGap
+        ? [gapPrompt, ...candidates]
+        : candidates,
       input.history || [],
-      fallback,
+      hasAnswerInfoGap
+        ? [gapPrompt, ...fallback]
+        : fallback,
       {
         currentQuery: query,
         medicineNames
@@ -280,25 +365,57 @@ export function buildFollowUpQuestions(input: {
         t("你能帮我做什么？"),
         t("今天这些药怎么安排？")
       );
+    } else if (/谢谢|感谢/.test(query)) {
+      questions.push(
+        t("怎么开启聊天模式？"),
+        t("你能帮我做什么？"),
+        t("今天这些药怎么安排？")
+      );
+    } else if (
+      /天气|下雨|太阳|冷|热/.test(query)
+    ) {
+      questions.push(
+        t("怎么开启聊天模式？"),
+        t("今天这些药怎么安排？"),
+        t("你能帮我做什么？")
+      );
+    } else if (
+      input.hasCurrentMedications
+    ) {
+      questions.push(
+        t("今天这些药怎么安排？"),
+        t("你能帮我做什么？"),
+        t("怎么核对我现在吃的药？")
+      );
     } else {
       questions.push(
+        t("怎么录入正在吃的药？"),
         t("你能帮我做什么？"),
-        t("今天这些药怎么安排？"),
-        t("怎么录入正在吃的药？")
+        t("今天这些药怎么安排？")
       );
     }
     return finalize(
       questions,
-      [
-        t("你能帮我做什么？"),
-        t("今天这些药怎么安排？"),
-        t("怎么录入正在吃的药？")
-      ]
+      input.hasCurrentMedications
+        ? [
+            t("今天这些药怎么安排？"),
+            t("你能帮我做什么？"),
+            t("怎么核对我现在吃的药？")
+          ]
+        : [
+            t("怎么录入正在吃的药？"),
+            t("你能帮我做什么？"),
+            t("今天这些药怎么安排？")
+          ]
     );
   }
 
   if (input.followUpContext === "guided-operation") {
-    if (/哪一种音色|which voice|어떤 목소리|어떤 음성/i.test(answer)) {
+    if (
+      /哪一种音色|哪种音色|换成什么音色|which voice|어떤 목소리|어떤 음성/i.test(
+        answer
+      )
+    ) {
       questions.push(
         ...VOICE_OPTIONS.filter(
           (option) => option.mode !== input.currentVoiceMode
@@ -439,24 +556,28 @@ export function buildFollowUpQuestions(input: {
   }
 
   if (/你是谁|你叫什么|你能做什么|你能干什么|你会做什么|你有什么功能|你会哪些功能/.test(query)) {
-    questions.push(
+    const capabilityPrompts = [
       t("帮我识别药盒照片"),
       t("怎么核对我现在吃的药？"),
       t("怎么判断药物之间有没有冲突？")
-    );
+    ];
+    questions.push(...capabilityPrompts);
+    return finalize(questions, capabilityPrompts);
   } else if (/(药盒照片|拍了.*药|图片分析|图像识别|识别到.*药)/.test(combined)) {
     if (herb) {
-      questions.push(
+      const herbPhotoPrompts = [
         t("{name}的传统功用和性味归经是什么？", { name: herb.name }),
         t("{name}怎么辨识？", { name: herb.name }),
         t("这种中药材和我现在吃的西药有冲突吗？")
-      );
+      ];
+      questions.push(...herbPhotoPrompts);
+      return finalize(questions, herbPhotoPrompts);
     } else if (medicineName) {
       const interactionQuestion =
         isKnownCurrentMedicine(medicineName)
           ? "{name}和我现在吃的其他药有冲突吗？"
           : "{name}和我现在吃的药有冲突吗？";
-      questions.push(
+      const photoMedicinePrompts = [
         t("{name}每天怎么吃？", { name: medicineName }),
         t("{name}漏服了怎么办？", { name: medicineName }),
         hasOnlySingleCurrentMedication(medicineName)
@@ -469,97 +590,318 @@ export function buildFollowUpQuestions(input: {
             : t("{name}有哪些需要当心的副作用？", {
                 name: medicineName
               })
+      ];
+      questions.push(...photoMedicinePrompts);
+      return finalize(
+        questions,
+        photoMedicinePrompts
       );
     } else {
-      questions.push(
+      const photoPrompts = [
         t("这张照片里每一种药分别怎么吃？"),
         t("照片里这些药会不会重复或冲突？"),
         t("怎样补拍说明书确认剂量？")
-      );
+      ];
+      questions.push(...photoPrompts);
+      return finalize(questions, photoPrompts);
     }
   } else if (/(心脏|心口|胸口|胸前|胸部).*(不舒服|难受|不适|疼|痛|闷|心慌|悸)/.test(query)) {
-    questions.push(
+    const heartPrompts = [
       t("出现哪些心脏不适需要马上拨打 120？"),
       t("这次心脏不适该怎么记录给医生看？"),
       input.hasCurrentMedications
         ? t("我现在的药里有没有可能引起心慌或心脏不适？")
         : t("心脏不舒服时现在能活动吗？")
-    );
+    ];
+    questions.push(...heartPrompts);
+    return finalize(questions, heartPrompts);
   } else if (/头晕|头昏|眩晕/.test(query)) {
-    questions.push(
+    const dizzinessPrompts = [
       t("头晕时哪些伴随症状需要马上就医？"),
       t("怎样记录头晕和最近一次服药？"),
       input.hasCurrentMedications
         ? t("我现在的药里哪些可能引起头晕？")
         : t("头晕时先坐下还是躺下更安全？")
+    ];
+    questions.push(...dizzinessPrompts);
+    return finalize(questions, dizzinessPrompts);
+  } else if (
+    queryIsSideEffects ||
+    (answerMentionsSideEffects &&
+      !queryIsMissedDose &&
+      !queryIsInteraction &&
+      !queryIsTiming &&
+      !queryIsDosage &&
+      !queryIsReminder &&
+      Boolean(targetMedication))
+  ) {
+    if (targetMedication) {
+      const otherMedication =
+        hasOtherCurrentMedication(targetMedication);
+      const sideEffectPrompts = [
+        t("{name}出现这些不良反应时该怎么处理？", {
+          name: targetMedication
+        }),
+        t("{name}哪些不良反应需要马上联系医生？", {
+          name: targetMedication
+        }),
+        otherMedication
+          ? t("{name}和我现在吃的其他药有冲突吗？", {
+              name: targetMedication
+            })
+          : t("{name}漏服了怎么办？", {
+              name: targetMedication
+            }),
+        t("{name}饭前还是饭后吃？", {
+          name: targetMedication
+        })
+      ];
+      questions.push(...sideEffectPrompts);
+      return finalize(
+        questions,
+        sideEffectPrompts.slice(0, 3)
+      );
+    }
+    const genericSideEffectPrompts = [
+      t("出现这些不良反应时该怎么处理？"),
+      t("哪些不良反应需要马上联系医生？"),
+      t(
+        "出现不舒服时，怎样判断是不是药物引起的？"
+      )
+    ];
+    questions.push(...genericSideEffectPrompts);
+    return finalize(
+      questions,
+      genericSideEffectPrompts
     );
-  } else if (/漏服|忘了吃|忘记吃|补服/.test(combined)) {
-    if (focusedCurrentMedication) {
-      questions.push(
+  } else if (queryIsInteraction) {
+    if (targetMedication) {
+      const interactionFollowUps = [
+        t("{name}漏服了怎么办？", {
+          name: targetMedication
+        }),
+        t("{name}有哪些常见不良反应？", {
+          name: targetMedication
+        }),
+        t("{name}饭前还是饭后吃？", {
+          name: targetMedication
+        }),
+        t("{name}每次应该吃多少？", {
+          name: targetMedication
+        })
+      ];
+      questions.push(...interactionFollowUps);
+      return finalize(
+        questions,
+        interactionFollowUps.slice(0, 3)
+      );
+    }
+    const genericInteractionFollowUps = [
+      t("今天这些药怎么安排？"),
+      t(
+        "出现不舒服时，怎样判断是不是药物引起的？"
+      ),
+      t("帮我识别药盒照片")
+    ];
+    questions.push(...genericInteractionFollowUps);
+    return finalize(
+      questions,
+      genericInteractionFollowUps
+    );
+  } else if (
+    queryIsMissedDose ||
+    (!queryIsReminder &&
+      isMissedDoseQuestion(combined))
+  ) {
+    if (targetMedication) {
+      const missedDosePrompts = [
         t("{name}这次漏服后要不要联系医生？", {
-          name: focusedCurrentMedication
+          name: targetMedication
         }),
         t("{name}下一次服药提醒怎么设置？", {
-          name: focusedCurrentMedication
+          name: targetMedication
         }),
         t("{name}属于需要谨慎处理漏服的药物吗？", {
-          name: focusedCurrentMedication
+          name: targetMedication
         })
-      );
+      ];
+      questions.push(...missedDosePrompts);
+      return finalize(questions, missedDosePrompts);
     } else {
-      questions.push(
+      const genericMissedDosePrompts = [
         t("如果漏服时间比较久，应该联系谁？"),
         t("下一次服药提醒怎么设置？"),
         input.hasCurrentMedications
           ? t("我现在吃的药里有高危漏服药物吗？")
           : t("查看漏服相关的安全规则")
+      ];
+      questions.push(...genericMissedDosePrompts);
+      return finalize(questions, genericMissedDosePrompts);
+    }
+  } else if (queryIsReminder) {
+    if (targetMedication) {
+      const reminderPrompts = [
+        t("{name}下一次服药提醒怎么设置？", {
+          name: targetMedication
+        }),
+        t("{name}漏服了怎么办？", {
+          name: targetMedication
+        }),
+        t("{name}有哪些常见不良反应？", {
+          name: targetMedication
+        })
+      ];
+      questions.push(...reminderPrompts);
+      return finalize(questions, reminderPrompts);
+    }
+    const genericReminderPrompts = [
+      t("下一次服药提醒怎么设置？"),
+      t("今天这些药具体怎么安排？"),
+      t("如果漏服时间比较久，应该联系谁？")
+    ];
+    questions.push(...genericReminderPrompts);
+    return finalize(questions, genericReminderPrompts);
+  } else if (queryIsDosage || queryIsTiming) {
+    if (targetMedication) {
+      const timingCovered =
+        queryIsTiming || answerMentionsTiming;
+      const otherMedication =
+        hasOtherCurrentMedication(targetMedication);
+      const dosagePrompts: string[] = [];
+      if (!timingCovered) {
+        dosagePrompts.push(
+          t("{name}饭前还是饭后吃？", {
+            name: targetMedication
+          })
+        );
+      }
+      if (otherMedication) {
+        dosagePrompts.push(
+          t("{name}和我现在吃的其他药有冲突吗？", {
+            name: targetMedication
+          })
+        );
+      }
+      dosagePrompts.push(
+        t("{name}漏服了怎么办？", {
+          name: targetMedication
+        }),
+        t("{name}有哪些常见不良反应？", {
+          name: targetMedication
+        })
+      );
+      if (!queryIsDosage || !answerMentionsDose) {
+        dosagePrompts.push(
+          t("{name}每次应该吃多少？", {
+            name: targetMedication
+          })
+        );
+      }
+      questions.push(...dosagePrompts);
+      return finalize(
+        questions,
+        dosagePrompts.slice(0, 3)
       );
     }
+    const genericDosagePrompts = [
+      t("今天这些药具体怎么安排？"),
+      t("核对我现在吃的药有没有重复成分或相互作用"),
+      t(
+        "出现不舒服时，怎样判断是不是药物引起的？"
+      )
+    ];
+    questions.push(...genericDosagePrompts);
+    return finalize(questions, genericDosagePrompts);
   } else if (/头孢|阿莫西林|抗生素/.test(combined) && /酒|饮酒|喝酒/.test(combined)) {
-    questions.push(
+    const alcoholPrompts = [
       t("停药后多久才能考虑饮酒？"),
       t("现在出现心慌、脸红或呼吸困难该怎么办？"),
       t("查看这几种药的相互作用")
-    );
+    ];
+    questions.push(...alcoholPrompts);
+    return finalize(questions, alcoholPrompts);
   } else if (herb) {
-    questions.push(
+    const herbPrompts = [
       t("{name}的传统功用是什么？", { name: herb.name }),
       t("{name}使用前要注意哪些安全事项？", { name: herb.name }),
       t("这种中药材和我现在吃的西药有冲突吗？")
-    );
+    ];
+    questions.push(...herbPrompts);
+    return finalize(questions, herbPrompts);
   } else if (medicineName) {
     const interactionQuestion =
       isKnownCurrentMedicine(medicineName)
         ? "{name}和我现在吃的其他药有冲突吗？"
         : "{name}和我现在吃的药有冲突吗？";
-    questions.push(
-      t("{name}每次应该吃多少？", { name: medicineName }),
-      t("{name}漏服了怎么办？", { name: medicineName }),
-      hasOnlySingleCurrentMedication(medicineName)
-        ? t("{name}饭前还是饭后吃？", { name: medicineName })
-        : input.hasCurrentMedications ||
-            hasKnownCurrentMedicationList
-          ? t(interactionQuestion, { name: medicineName })
-          : t("{name}饭前还是饭后吃？", { name: medicineName })
+    const medicinePrompts: string[] = [];
+    if (!answerMentionsTiming) {
+      medicinePrompts.push(
+        t("{name}饭前还是饭后吃？", {
+          name: medicineName
+        })
+      );
+    }
+    medicinePrompts.push(
+      t("{name}漏服了怎么办？", { name: medicineName })
+    );
+    if (
+      input.hasCurrentMedications ||
+      hasKnownCurrentMedicationList
+    ) {
+      medicinePrompts.push(
+        t(interactionQuestion, { name: medicineName })
+      );
+    }
+    medicinePrompts.push(
+      t("{name}有哪些常见不良反应？", {
+        name: medicineName
+      })
+    );
+    if (!answerMentionsDose) {
+      medicinePrompts.push(
+        t("{name}每次应该吃多少？", {
+          name: medicineName
+        })
+      );
+    }
+    questions.push(...medicinePrompts);
+    return finalize(
+      questions,
+      medicinePrompts.slice(0, 3)
     );
   } else if (focusedCurrentMedication) {
-    questions.push(
+    const otherMedication = hasOtherCurrentMedication(
+      focusedCurrentMedication
+    );
+    const focusedPrompts = [
       t("{name}漏服了怎么办？", { name: focusedCurrentMedication }),
-      hasOtherCurrentMedication(focusedCurrentMedication)
+      otherMedication
         ? t("{name}和我现在吃的其他药有冲突吗？", {
             name: focusedCurrentMedication
           })
-        : t("{name}饭前还是饭后吃？", {
-            name: focusedCurrentMedication
-          }),
+        : answerMentionsTiming
+          ? t("{name}每次应该吃多少？", {
+              name: focusedCurrentMedication
+            })
+          : t("{name}饭前还是饭后吃？", {
+              name: focusedCurrentMedication
+            }),
       t("{name}有哪些常见不良反应？", {
         name: focusedCurrentMedication
+      }),
+      t("{name}饭前还是饭后吃？", {
+        name: focusedCurrentMedication
       })
+    ];
+    questions.push(...focusedPrompts);
+    return finalize(
+      questions,
+      focusedPrompts.slice(0, 3)
     );
   } else if (input.hasCurrentMedications) {
     if (activeMedicationNames.length === 1) {
       const onlyMedication = activeMedicationNames[0];
-      questions.push(
+      const singlePrompts = [
         t("{name}有哪些常见不良反应？", {
           name: onlyMedication
         }),
@@ -569,31 +911,28 @@ export function buildFollowUpQuestions(input: {
         t("{name}每次应该吃多少？", {
           name: onlyMedication
         })
-      );
+      ];
+      questions.push(...singlePrompts);
+      return finalize(questions, singlePrompts);
     } else {
-      questions.push(
+      const multiMedicationPrompts = [
         t("核对我现在吃的药有没有重复成分或相互作用"),
         t("今天这些药具体怎么安排？"),
         t("出现不舒服时，怎样判断是不是药物引起的？")
+      ];
+      questions.push(...multiMedicationPrompts);
+      return finalize(
+        questions,
+        multiMedicationPrompts
       );
     }
   } else {
-    questions.push(
+    const noMedicationPrompts = [
       t("帮我识别药盒照片"),
       t("我该怎么录入当前正在吃的药？"),
       t("哪些情况属于需要立即就医的用药危险信号？")
-    );
+    ];
+    questions.push(...noMedicationPrompts);
+    return finalize(questions, noMedicationPrompts);
   }
-
-  if (/资料不足|无法判断|无法准确|说明书写|未写明|需人工核实/.test(answer)) {
-    questions.unshift(
-      t("怎样补拍说明书或药盒来补充缺失信息？")
-    );
-  }
-
-  return finalize(questions, [
-    t("你能帮我做什么？"),
-    t("今天这些药怎么安排？"),
-    t("怎么核对我现在吃的药？")
-  ]);
 }

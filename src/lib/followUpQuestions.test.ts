@@ -293,4 +293,88 @@ describe("contextual follow-up questions", () => {
       "苯磺酸氨氯地平片漏服了怎么办？"
     );
   });
+
+  it("changes follow-up questions with the medicine topic instead of reusing one fixed set", () => {
+    const currentMedicationNames = [
+      "苯磺酸氨氯地平片",
+      "阿托伐他汀钙片"
+    ];
+    const sideEffects = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片有什么副作用？",
+      answer:
+        "苯磺酸氨氯地平片常见不良反应有踝部水肿、面部潮红和头痛。",
+      currentMedicationNames,
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(sideEffects.length).toBeGreaterThanOrEqual(1);
+    expect(sideEffects.length).toBeLessThanOrEqual(3);
+    expect(sideEffects).not.toContain(
+      "苯磺酸氨氯地平片有哪些常见不良反应？"
+    );
+    expect(sideEffects).toContain(
+      "苯磺酸氨氯地平片出现这些不良反应时该怎么处理？"
+    );
+    expect(sideEffects).toContain(
+      "苯磺酸氨氯地平片哪些不良反应需要马上联系医生？"
+    );
+
+    const dosageWithoutTiming = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片怎么吃？",
+      answer:
+        "苯磺酸氨氯地平片请按医嘱每天服用，每次1片。",
+      currentMedicationNames,
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(dosageWithoutTiming).toContain(
+      "苯磺酸氨氯地平片饭前还是饭后吃？"
+    );
+    expect(dosageWithoutTiming).not.toContain(
+      "苯磺酸氨氯地平片每次应该吃多少？"
+    );
+
+    const dosageWithTiming = buildFollowUpQuestions({
+      query: "苯磺酸氨氯地平片怎么吃？",
+      answer:
+        "苯磺酸氨氯地平片每天1次，每次1片，早饭后服用。",
+      currentMedicationNames: ["苯磺酸氨氯地平片"],
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(dosageWithTiming).not.toContain(
+      "苯磺酸氨氯地平片饭前还是饭后吃？"
+    );
+    expect(dosageWithTiming).not.toContain(
+      "苯磺酸氨氯地平片每次应该吃多少？"
+    );
+    expect(dosageWithTiming).toContain(
+      "苯磺酸氨氯地平片漏服了怎么办？"
+    );
+
+    const interaction = buildFollowUpQuestions({
+      query:
+        "苯磺酸氨氯地平片和我现在吃的其他药有冲突吗？",
+      answer:
+        "是否冲突需要由医生或药师结合具体药名核对。",
+      currentMedicationNames,
+      hasCurrentMedications: true,
+      followUpContext: "medicine"
+    });
+    expect(
+      interaction.some((question) =>
+        question.includes("冲突")
+      )
+    ).toBe(false);
+    expect(interaction).toContain(
+      "苯磺酸氨氯地平片漏服了怎么办？"
+    );
+    expect(
+      new Set([
+        sideEffects.join("|"),
+        dosageWithoutTiming.join("|"),
+        interaction.join("|")
+      ]).size
+    ).toBe(3);
+  });
 });

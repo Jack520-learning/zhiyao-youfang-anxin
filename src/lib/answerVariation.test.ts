@@ -187,4 +187,72 @@ describe("regenerated answer variation", () => {
       current = next;
     }
   });
+
+  it("rewrites local medication and daily replies into three natural, distinct versions", () => {
+    const samples = [
+      "苯磺酸氨氯地平片每天吃1次，每次1片，早饭后服用。请按医嘱规律服药，不要自行停药或加量。",
+      "您目前服用苯磺酸氨氯地平片。请每天固定时间测量血压，并记录结果。如果出现明显头晕、心慌或下肢水肿，请及时联系医生。",
+      "您好，今天没有需要服用的药物，请按时记录身体情况。",
+      "我在。您想聊点什么？",
+      "睡不好确实会让人心里发闷。您愿意说说是一直睡不着，还是半夜容易醒吗？如果连续好几天都影响白天精神，也记得让家人陪您问问医生。",
+      "请按处方服用阿司匹林肠溶片，每次1片，每日1次。注意观察有无胃部不适、黑便等出血迹象。"
+    ];
+    for (const sample of samples) {
+      const variants = [1, 2, 3].map((seed) =>
+        varyRegeneratedAnswer(sample, "safety", "怎么用药", seed, {
+          previousAnswer: sample
+        })
+      );
+      expect(new Set(variants).size).toBe(3);
+      for (const variant of variants) {
+        expect(
+          hasMeaningfulAnswerVariation(sample, variant)
+        ).toBe(true);
+        expect(variant).not.toMatch(
+          /要是要是|吃药阿司匹林|得服用的药物|吃完早饭后吃|情形/
+        );
+      }
+      let current = sample;
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const next = varyRegeneratedAnswer(
+          sample,
+          "safety",
+          "怎么用药",
+          seed,
+          { previousAnswer: current }
+        );
+        expect(
+          hasMeaningfulAnswerVariation(current, next)
+        ).toBe(true);
+        expect(next).not.toBe(current);
+        current = next;
+      }
+    }
+  });
+
+  it("keeps everyday companion replies varied without sounding like a template", () => {
+    const original =
+      "别客气。有用药或服药提醒方面的问题，可以继续问我。";
+    const variants = [1, 2, 3].map((seed) =>
+      varyRegeneratedAnswer(
+        original,
+        "quick",
+        "谢谢",
+        seed,
+        {
+          companionTone: true,
+          previousAnswer: original
+        }
+      )
+    );
+    expect(new Set(variants).size).toBe(3);
+    for (const variant of variants) {
+      expect(
+        hasMeaningfulAnswerVariation(original, variant)
+      ).toBe(true);
+      expect(variant).not.toMatch(
+        /直接说重点|重新为您说明|简短说明/
+      );
+    }
+  });
 });
