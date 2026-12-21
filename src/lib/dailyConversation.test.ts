@@ -4,6 +4,7 @@ import {
   buildStandardAssistantResponse,
   canUseCompanionChat,
   hasCompanionChatIntent,
+  isCasualNonMedicalQuery,
   isEmotionalDiscomfortQuery,
   isAssistantIdentityQuery,
   isContextualDailyReply,
@@ -59,6 +60,40 @@ describe("daily conversation", () => {
     );
     expect(chat.message).toContain("我在听");
     expect(chat.message).not.toContain("资料不足");
+  });
+
+  it("handles laughter, sighs and casual presence checks without missing-data replies", () => {
+    for (const query of [
+      "哈哈哈哈哈",
+      "哎呀……",
+      "您在干什么？",
+      "随便"
+    ]) {
+      expect(isCasualNonMedicalQuery(query)).toBe(true);
+      expect(isDailyConversationQuery(query)).toBe(true);
+      const standard = buildStandardAssistantResponse(
+        query,
+        profile
+      );
+      expect(standard.message).not.toMatch(
+        /无法准确回答|缺少具体对象|资料不足/
+      );
+    }
+    expect(
+      buildStandardAssistantResponse("哈哈哈哈哈", profile)
+        .message
+    ).toContain("我也跟着高兴");
+    expect(
+      buildDailyConversationResponse("哈哈哈哈哈", profile)
+        .message
+    ).toContain("遇到什么开心事");
+    expect(isCasualNonMedicalQuery("哈哈阿司匹林怎么吃")).toBe(
+      false
+    );
+    expect(isCasualNonMedicalQuery("哈哈我突然头晕")).toBe(
+      false
+    );
+    expect(isCasualNonMedicalQuery("哎呀胸闷")).toBe(false);
   });
 
   it("answers identity questions as natural daily chat without a warning", () => {

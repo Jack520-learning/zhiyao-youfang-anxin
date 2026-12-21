@@ -3,6 +3,7 @@ import { findHerbsInText } from "../catalog/herbs";
 import { translateStaticText, type AppLocale } from "./i18n";
 import { localizeQueryForRuleAnalysis } from "./queryLanguage";
 import type { VoiceMode } from "./speech";
+import { isCasualNonMedicalQuery } from "./dailyConversation";
 
 const VOICE_OPTIONS: Array<{
   mode: VoiceMode;
@@ -98,6 +99,13 @@ export function buildFollowUpQuestions(input: {
   const normalizedCombined = normalize(combined);
 
   if (input.followUpContext === "none") {
+    return [];
+  }
+  if (
+    (input.followUpContext === "standard" ||
+      input.followUpContext === "daily") &&
+    isCasualNonMedicalQuery(query)
+  ) {
     return [];
   }
   if (

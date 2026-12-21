@@ -8,6 +8,62 @@ function normalize(value: string): string {
   return value.toLowerCase().replace(/\s+/g, "");
 }
 
+function compactCasualText(value: string): string {
+  return normalize(value).replace(
+    /[，。！？、,.!?；;：:（）()…~～\-]/g,
+    ""
+  );
+}
+
+export function isLaughterQuery(query: string): boolean {
+  const compact = compactCasualText(query);
+  return /(?:哈{2,}|呵{2,}|嘿{2,}|嘻{2,}|笑死|真好笑|太好笑|(?:ha){2,}h?|(?:he){2,}h?|(?:hi){2,}|h{3,}|233+|lol|lmao)/i.test(
+    compact
+  );
+}
+
+export function isCasualInterjectionQuery(query: string): boolean {
+  const compact = compactCasualText(query);
+  return /^(?:(?:唉|哎|哎呀|哎呀妈呀|哎哟|哎哟喂|唉哟|呃|额|唔|啊|哦|噢|嗯哼)(?:吧|呀|啊|呢|嘛|了)*)+$/.test(
+    compact
+  );
+}
+
+export function isUncertainCasualQuery(query: string): boolean {
+  const compact = compactCasualText(query);
+  return /^(?:我|俺|咱)?(?:也)?(?:随便|不知道|不清楚|没什么|算了)(?:吧|呀|啊|呢|嘛|了|就好|都行)*$/.test(
+    compact
+  );
+}
+
+export function isPresenceCheckQuery(query: string): boolean {
+  const compact = compactCasualText(query);
+  return /^(?:你|您)?(?:现在|正在)?(?:在)?(?:干什么|干嘛|干啥|做什么|忙什么)(?:呢|呀|啊|吗)?$/.test(
+    compact
+  );
+}
+
+/**
+ * 没有药物、疾病或危险信号时，笑声、叹气、迟疑和招呼式短句都属于
+ * 日常交流，应自然回应，不能落入“无法准确回答”的用药资料模板。
+ */
+export function isCasualNonMedicalQuery(query: string): boolean {
+  if (
+    hasMedicationTopicIntent(query) ||
+    /(头晕|头昏|眩晕|头疼|头痛|胸痛|胸口痛|胸闷|心慌|心悸|喘不上气|呼吸困难|气短|咳嗽|恶心|呕吐|腹痛|胃痛|肚子疼|腹泻|发热|发烧|高烧|冷汗|晕倒|意识不清|出血|呕血|黑便|抽搐|手脚无力|麻木|过敏|不舒服|难受|血压|血糖|医生|药师|医院)/.test(
+      normalize(query)
+    )
+  ) {
+    return false;
+  }
+  return (
+    isLaughterQuery(query) ||
+    isCasualInterjectionQuery(query) ||
+    isUncertainCasualQuery(query) ||
+    isPresenceCheckQuery(query)
+  );
+}
+
 export function hasMedicationTopicIntent(query: string): boolean {
   const normalized = normalize(query);
   return (
@@ -36,6 +92,7 @@ export function isDailyConversationQuery(query: string): boolean {
   const normalized = normalize(query);
   if (hasMedicationTopicIntent(query)) return false;
   return (
+    isCasualNonMedicalQuery(query) ||
     /^(嗯|嗯嗯|哦|哦哦|好|好的|好吧|行|可以|知道了|明白了|收到)[。,.!！?？]*$/.test(
       normalized
     ) ||
@@ -152,6 +209,42 @@ function normalAssistantReplyFor(
       return "네, 듣고 있어요. 계속 묻고 싶은 약 문제나 도움이 필요한 일을 말씀해 주세요.";
     }
     return "嗯，我在。您想继续问药，还是需要我帮您做什么，直接说就行。";
+  }
+  if (isLaughterQuery(query)) {
+    if (locale === "en-US") {
+      return "I am glad you are in a good mood. Feel free to ask me about your medicines or reminders anytime.";
+    }
+    if (locale === "ko-KR") {
+      return "기분이 좋아 보여서 저도 기쁩니다. 약이나 복약 알림에 대해 궁금한 점이 있으면 언제든 물어보세요.";
+    }
+    return "看您笑得这么开心，我也跟着高兴。有用药或服药提醒问题，随时可以问我。";
+  }
+  if (isPresenceCheckQuery(query)) {
+    if (locale === "en-US") {
+      return "I am here to help with medicines and reminders. You can ask how to take a medicine or tell me what you need help with.";
+    }
+    if (locale === "ko-KR") {
+      return "약과 복약 알림을 돕고 있어요. 약 복용법을 묻거나 도움이 필요한 일을 말씀해 주세요.";
+    }
+    return "我在帮您核对用药和服药提醒。您有事可以直接说，比如问药怎么吃，或者让我帮您做什么。";
+  }
+  if (isUncertainCasualQuery(query)) {
+    if (locale === "en-US") {
+      return "That is all right. Take your time. You can tell me what is on your mind whenever you are ready.";
+    }
+    if (locale === "ko-KR") {
+      return "괜찮아요. 천천히 생각해 보세요. 준비가 되면 하고 싶은 말씀을 해 주세요.";
+    }
+    return "没关系，不用急着决定。您可以慢慢想，也可以把现在的情况告诉我。";
+  }
+  if (isCasualInterjectionQuery(query)) {
+    if (locale === "en-US") {
+      return "I am here. Take your time. Tell me what you need help with whenever you are ready.";
+    }
+    if (locale === "ko-KR") {
+      return "여기 있어요. 천천히 말씀하세요. 도움이 필요한 일이 있으면 말해 주세요.";
+    }
+    return "我在，您慢慢说，不着急。有什么需要我帮忙的，直接说就行。";
   }
   if (isEmotionalDiscomfortQuery(query)) {
     if (locale === "en-US") {
@@ -283,6 +376,18 @@ function dailyReply(
     )
   ) {
     return `${greeting}嗯，我在听。您想到什么慢慢说就行。`;
+  }
+  if (isLaughterQuery(query)) {
+    return "听见您笑，我也跟着高兴。遇到什么开心事啦？";
+  }
+  if (isPresenceCheckQuery(query)) {
+    return "我在陪您聊一会儿呀。您想说什么都可以，我听着。";
+  }
+  if (isUncertainCasualQuery(query)) {
+    return "没关系，慢慢想。您愿意的话，可以先说说现在在想什么。";
+  }
+  if (isCasualInterjectionQuery(query)) {
+    return "我在呢，慢慢说。是不是有什么烦心事？说出来会轻松一点。";
   }
   if (/你好|您好|嗨|早上好|上午好|中午好|下午好|晚上好/.test(normalized)) {
     return `${greeting}您好，我在呢。今天想随便聊聊，还是想让我帮您看看用药问题？`;

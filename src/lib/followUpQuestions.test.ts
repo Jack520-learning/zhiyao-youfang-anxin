@@ -134,6 +134,23 @@ describe("contextual follow-up questions", () => {
     expect(questions[0]).toBe("开心的事怎么和家人分享？");
   });
 
+  it("does not attach medication prompts to laughter or casual filler", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "哈哈哈哈哈",
+        answer: "看您笑得这么开心，我也跟着高兴。",
+        followUpContext: "standard"
+      })
+    ).toEqual([]);
+    expect(
+      buildFollowUpQuestions({
+        query: "哎呀",
+        answer: "我在，您慢慢说。",
+        followUpContext: "daily"
+      })
+    ).toEqual([]);
+  });
+
   it("uses the actual medicine and page action in normal-mode context", () => {
     const medicalQuestions = buildFollowUpQuestions({
       query: "氨氯地平漏服了怎么办",

@@ -707,6 +707,7 @@ export function ChatPage() {
   const streamTraceRef = useRef<AssistantStage[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const generationRunRef = useRef(0);
+  const regenerationTargetIdRef = useRef("");
   const speechRunRef = useRef(0);
   const regenerationVariationRef = useRef(0);
   const continuousVoiceRef = useRef(continuousVoiceEnabled);
@@ -2242,17 +2243,34 @@ export function ChatPage() {
     autoScroll = true,
     options?: SubmitQuestionOptions
   ) {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    regenerationTargetIdRef.current =
+      options?.regenerateMessageId || "";
+    setSending(true);
     beginChatGeneration();
     try {
       await generateQuestionAnswer(question, autoScroll, options);
     } catch {
       const state = useAppStore.getState();
-      const conversation = state.conversations.find(
-        (item) => item.id === state.activeConversationId
-      );
+      const regenerationTargetId =
+        options?.regenerateMessageId ||
+        regenerationTargetIdRef.current;
+      const conversation =
+        (regenerationTargetId
+          ? state.conversations.find((item) =>
+              item.messages.some(
+                (message) =>
+                  message.id === regenerationTargetId
+              )
+            )
+          : undefined) ||
+        state.conversations.find(
+          (item) => item.id === state.activeConversationId
+        );
       const replaceId =
         streamingMessageIdRef.current ||
-        options?.regenerateMessageId ||
+        regenerationTargetId ||
         "";
       const pending = conversation?.messages.find(
         (message) => message.id === replaceId
@@ -2280,7 +2298,7 @@ export function ChatPage() {
         );
         spokenId = pending.id;
         spokenText = cleanAnswerForChat(content);
-      } else if (conversation) {
+      } else if (conversation && !regenerationTargetId) {
         const fallbackId = createId("chat");
         state.addChatMessage(
           {
@@ -2302,9 +2320,13 @@ export function ChatPage() {
           spokenText,
           getAppLocale()
         );
+      } else {
+        setSpeechNotice(fallback);
       }
     } finally {
       endChatGeneration();
+      sendingRef.current = false;
+      regenerationTargetIdRef.current = "";
       abortControllerRef.current = null;
       streamingMessageIdRef.current = "";
       setStreamingMessageId("");
@@ -2350,7 +2372,7 @@ export function ChatPage() {
       shouldUseMultiDrugReviewAutomatically(ruleQuestion);
     const activeSkill: ChatSkill | undefined =
       composerSkill ?? (automaticMultiDrugSkill ? "multi-drug" : undefined);
-    if (!clean || sending) return;
+    if (!clean) return;
     const regenerateMessageId = options?.regenerateMessageId;
     const isRegeneration = Boolean(regenerateMessageId);
     const regenerationSeed = isRegeneration
@@ -5788,43 +5810,44 @@ export function ChatPage() {
     generationRunRef.current += 1;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
-    const pendingId = streamingMessageIdRef.current || streamingMessageId;
+    const pendingId =
+      streamingMessageIdRef.current ||
+      streamingMessageId ||
+      regenerationTargetIdRef.current;
     if (pendingId) {
       const state = useAppStore.getState();
       const conversation = state.conversations.find(
-        (item) => item.id === state.activeConversationId
+        (item) =>
+          item.id === state.activeConversationId ||
+          item.messages.some(
+            (message) => message.id === pendingId
+          )
       );
       const pendingMessage = conversation?.messages.find(
         (message) => message.id === pendingId
       );
-      if (pendingMessage) {
+      if (pendingMessage && conversation) {
+        const stopNotice = translateStaticText(
+          "已停止生成。",
+          activeLocale
+        );
+        const wasPending = pendingMessage.pending === true;
+        const partial = pendingMessage.content.trim();
         replaceChatMessage(
           pendingId,
           {
             ...pendingMessage,
-            content: `${pendingMessage.content}\n\n_${translateStaticText(
-              "（已停止生成）",
-              pendingMessage.language ?? activeLocale
-            )}_`,
+            content: wasPending
+              ? partial || stopNotice
+              : pendingMessage.content,
             pending: false,
-            followUpContext: "none"
+            followUpContext: wasPending
+              ? "none"
+              : pendingMessage.followUpContext
           },
-          state.activeConversationId
+          conversation.id
         );
       }
-    } else {
-      const state = useAppStore.getState();
-      addChatMessage(
-        {
-          id: createId("chat"),
-          role: "assistant",
-          content: translateStaticText("已停止生成。", activeLocale),
-          createdAt: nowIso(),
-          answerMode: "quick",
-          followUpContext: "none"
-        },
-        state.activeConversationId
-      );
     }
     setStreamingMessageId("");
     streamingMessageIdRef.current = "";
@@ -5847,6 +5870,29 @@ export function ChatPage() {
         dialectOverride: context.dialect,
         dialectNameOverride: context.dialectName
       });
+    }
+  }
+
+  function deleteSingleMessage(messageId: string) {
+    const state = useAppStore.getState();
+    const conversation = state.conversations.find(
+      (item) => item.id === state.activeConversationId
+    );
+    const isLastMessage =
+      conversation?.messages.length === 1 &&
+      conversation.messages[0]?.id === messageId;
+    if (speakingMessageId === messageId) {
+      speechRunRef.current += 1;
+      stopSpeaking();
+      setSpeakingMessageId("");
+    }
+    deleteChatMessage(messageId, state.activeConversationId);
+    if (isLastMessage) {
+      setView("home");
+      setStages([]);
+      setInput("");
+      setSpeechNotice("");
+      autoScrollRef.current = false;
     }
   }
 
@@ -6187,11 +6233,9 @@ export function ChatPage() {
               type="button"
               className="msg-action-btn danger"
               title={tr("删除此条消息")}
-              onClick={() => {
-                if (confirm(tr("确定删除这条消息吗？"))) {
-                  deleteChatMessage(message.id, activeConversationId);
-                }
-              }}
+              onClick={() =>
+                deleteSingleMessage(message.id)
+              }
             >
               <Trash2 size={14} aria-hidden="true" />
               {tr("删除")}

@@ -2671,18 +2671,20 @@ export const useAppStore = create<AppStore>()(
       deleteChatMessage: (messageId, conversationId) =>
         setState((state) => {
           const targetId = conversationId || state.activeConversationId;
+          const updatedAt = nowIso();
           return {
             conversations: state.conversations.map((conversation) =>
               conversation.id === targetId
                 ? {
                     ...conversation,
+                    updatedAt,
                     messages: conversation.messages.filter(
                       (m) => m.id !== messageId
                     )
                   }
                 : conversation
             ),
-            lastLocalSaveAt: nowIso()
+            lastLocalSaveAt: updatedAt
           };
         }),
       setConversationMedicineContext: (draft, conversationId) =>

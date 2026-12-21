@@ -3586,6 +3586,224 @@ describe("ChatPage guided page commands", () => {
     await act(async () => root.unmount());
   });
 
+  it("deletes messages directly and returns to the empty chat home after deleting the last message", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "DELETE88"
+    });
+    const conversation = {
+      id: "conversation-delete-message",
+      title: "删除消息",
+      createdAt: "2026-12-21T10:00:00.000Z",
+      updatedAt: "2026-12-21T10:00:00.000Z",
+      messages: [
+        {
+          id: "delete-user",
+          role: "user" as const,
+          content: "哈哈哈哈哈",
+          createdAt: "2026-12-21T10:00:00.000Z"
+        },
+        {
+          id: "delete-assistant",
+          role: "assistant" as const,
+          content: "看您笑得这么开心，我也跟着高兴。",
+          createdAt: "2026-12-21T10:00:01.000Z"
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockReturnValue(false);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const clickMessageDelete = async (role: "user" | "assistant") => {
+      const button = document.querySelector<HTMLButtonElement>(
+        `.message.${role} button[title="删除此条消息"]`
+      );
+      expect(button).not.toBeNull();
+      await act(async () => button!.click());
+    };
+
+    await clickMessageDelete("assistant");
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(
+      useAppStore.getState().conversations[0]?.messages
+    ).toHaveLength(1);
+    expect(
+      useAppStore
+        .getState()
+        .conversations[0]?.messages[0]?.role
+    ).toBe("user");
+
+    await clickMessageDelete("user");
+    expect(
+      useAppStore.getState().conversations[0]?.messages
+    ).toHaveLength(0);
+    expect(
+      document.querySelector(".ai-chat-stage.is-home")
+    ).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("regenerates laughter in place with a natural reply instead of an unavailable template", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "LAUGH88"
+    });
+    const conversation = {
+      id: "conversation-laughter-regenerate",
+      title: "笑声",
+      createdAt: "2026-12-21T10:05:00.000Z",
+      updatedAt: "2026-12-21T10:05:00.000Z",
+      messages: [
+        {
+          id: "laugh-user",
+          role: "user" as const,
+          content: "哈哈哈哈哈",
+          createdAt: "2026-12-21T10:05:00.000Z"
+        },
+        {
+          id: "laugh-assistant",
+          role: "assistant" as const,
+          content:
+            "我暂时还不能准确回答“哈哈哈哈哈”。缺少具体对象、时间和目标时，直接回答容易变成猜测。",
+          createdAt: "2026-12-21T10:05:01.000Z",
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const regenerate =
+      document.querySelector<HTMLButtonElement>(
+        ".message.assistant button[title='重新生成回答']"
+      );
+    expect(regenerate).not.toBeNull();
+    await act(async () => {
+      regenerate!.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 800)
+      );
+    });
+
+    const messages =
+      useAppStore.getState().conversations[0].messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[0].id).toBe("laugh-user");
+    expect(messages[1].id).toBe("laugh-assistant");
+    expect(messages[1].content).not.toContain(
+      "无法准确回答"
+    );
+    expect(messages[1].content).not.toContain(
+      "缺少具体对象"
+    );
+    expect(
+      document.querySelectorAll(".message.assistant")
+    ).toHaveLength(1);
+    expect(document.querySelector(".answer-followups")).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("stopping an in-progress regeneration never appends a second assistant turn", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "STOPREG88"
+    });
+    const conversation = {
+      id: "conversation-stop-regeneration",
+      title: "检查重新生成",
+      createdAt: "2026-12-21T10:10:00.000Z",
+      updatedAt: "2026-12-21T10:10:00.000Z",
+      messages: [
+        {
+          id: "stop-regenerate-user",
+          role: "user" as const,
+          content: "氨氯地平漏服了怎么办？",
+          createdAt: "2026-12-21T10:10:00.000Z"
+        },
+        {
+          id: "stop-regenerate-assistant",
+          role: "assistant" as const,
+          content: "原回答",
+          createdAt: "2026-12-21T10:10:01.000Z"
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      conversations: [conversation],
+      activeConversationId: conversation.id
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat"]}>
+          <ChatPage />
+        </MemoryRouter>
+      );
+    });
+    const regenerate =
+      document.querySelector<HTMLButtonElement>(
+        ".message.assistant button[title='重新生成回答']"
+      );
+    await act(async () => {
+      regenerate!.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+    const stopButton =
+      document.querySelector<HTMLButtonElement>(
+        'button[aria-label="停止生成"]'
+      );
+    expect(stopButton).not.toBeNull();
+    await act(async () => {
+      stopButton!.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 20)
+      );
+    });
+
+    const messages =
+      useAppStore.getState().conversations[0].messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[1].id).toBe(
+      "stop-regenerate-assistant"
+    );
+    expect(
+      messages.some(
+        (message) =>
+          message.content === "已停止生成。"
+      )
+    ).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it("handles acknowledgements, stop-speaking and minimum font as real natural actions", async () => {
     const initial = createInitialState({
       role: "elder",

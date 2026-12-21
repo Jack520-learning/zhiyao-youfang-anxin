@@ -45,6 +45,14 @@ describe("unavailable answer fallback", () => {
     expect(answer).not.toContain("这个问题目前无法准确回答");
   });
 
+  it("asks naturally when an unclear general utterance is not a medical question", () => {
+    const answer = buildUnavailableAnswer("那个就是");
+    expect(answer).toContain("我听到“那个就是”了");
+    expect(answer).not.toContain("暂时还不能准确回答");
+    expect(answer).not.toContain("缺少具体对象");
+    expect(answer).toContain("您可以直接说是想问药");
+  });
+
   it("includes real current medications and the missing interaction fields", () => {
     const answer = buildUnavailableAnswer(
       "这个药和另一种药有相互作用吗",

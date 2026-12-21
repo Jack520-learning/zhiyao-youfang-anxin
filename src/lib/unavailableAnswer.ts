@@ -342,9 +342,15 @@ function generalAnalysis(
   context: UnavailableAnswerContext
 ): UnavailableQuestionAnalysis {
   const checkedPublic = context.sourceChecked === "public";
+  const asksQuestion =
+    /[？?]|什么|为什么|怎么|能不能|可以吗|是否|有没有|多少|多久|哪里|如何/.test(
+      normalized
+    );
   const conclusion = checkedPublic
-    ? `公开资料检索暂时没有找到能可靠回答“${excerpt(query)}”的依据。`
-    : `我暂时还不能准确回答“${excerpt(query)}”。`;
+    ? `公开资料检索暂时没有找到能可靠说明“${excerpt(query)}”的内容。`
+    : asksQuestion
+      ? `您问的“${excerpt(query)}”，我还需要多了解一点，才能答得准确。`
+      : `我听到“${excerpt(query)}”了，不过还没弄明白您想让我帮什么。`;
   let missing: string[];
   let nextStep: string;
   if (/(为什么|原因|原理|为啥)/.test(normalized)) {
@@ -370,23 +376,26 @@ function generalAnalysis(
     nextStep = "请说明对象、现在的情况和希望得到的结果。";
   } else {
     missing = [
-      "具体对象",
-      "发生背景和时间",
-      "希望我判断的内容"
+      "具体想问的药名、症状或页面功能",
+      "现在的情况",
+      "希望我帮您判断或完成什么"
     ];
-    nextStep = "请补充具体对象、时间和想让我判断的内容。";
+    nextStep =
+      "您可以直接说是想问药、身体不舒服，还是想让我帮您做某项操作。";
   }
   return {
     domain: "general",
     heading: checkedPublic
       ? "公开资料暂时没有找到足够依据"
       : "需要补充关键信息才能回答",
-    understood: `您问的是“${excerpt(query)}”。`,
+    understood: asksQuestion
+      ? `您问的是“${excerpt(query)}”。`
+      : `您说的是“${excerpt(query)}”。`,
     conclusion,
     missing,
     boundary: checkedPublic
       ? "现有检索结果不足以支持确定答案。"
-      : "缺少具体对象、时间和目标时，直接回答容易变成猜测。",
+      : "信息还不够时，我不想凭猜测给您结论。",
     nextStep
   };
 }
