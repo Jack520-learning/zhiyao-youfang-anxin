@@ -164,7 +164,7 @@ VAPID_CONTACT=mailto:your-email@example.com
 
 用途：
 
-- `AI_MODEL`：低风险普通问药的表达润色；
+- `AI_MODEL`：受控问答表达与只读工具规划，风险等级、剂量边界和下一步仍由本地规则锁定；
 - `AI_VISION_MODEL`：药品与中药材图片候选识别。
 - `AI_ASR_MODEL` / `QWEN_ASR_MODEL`：语音转写模型。
 - `QWEN_TTS_MODEL` / `QWEN_DIALECT_TTS_MODEL` / `QWEN3_DIALECT_TTS_MODEL` / `QWEN_COSY_DIALECT_TTS_MODEL` / `QWEN_CUSTOM_TTS_MODEL`：普通朗读、方言朗读、方言专属音色和专属音色合成模型。
@@ -239,7 +239,7 @@ npm run build
 npm run check:secrets
 ```
 
-当前量化结果：99 个测试文件、610 项单元与组件测试全部通过；语句覆盖率 67.94%、行覆盖率 69.56%；130 个安全场景全部通过；30 个药品检索基准案例 Top-1 与 Top-3 均为 30/30；Biome 代码检查 0 条问题；三端浏览器流程 113 条验收记录全部通过。
+当前量化结果：102 个测试文件、647 项单元与组件测试全部通过；语句覆盖率 65.42%、分支覆盖率 60.07%、函数覆盖率 69.39%、行覆盖率 66.89%；130 个安全场景全部通过；30 个药品检索基准案例 Top-1 与 Top-3 均为 30/30；Biome 代码检查 0 条问题；三端浏览器流程 110 条验收记录全部通过。
 
 ## 目录
 
