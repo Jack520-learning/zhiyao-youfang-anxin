@@ -186,6 +186,8 @@ export interface SpeechScenarioOptions {
   locale?: AppLocale;
   dialect?: ChineseDialect;
   customDialectName?: string;
+  allowBrowserFallback?: boolean;
+  resolveBrowserFallbackOnStart?: boolean;
 }
 
 interface ResolvedSpeechScenario {
@@ -198,6 +200,8 @@ interface ResolvedSpeechScenario {
   promptLabel: string;
   dialectKeywords: string[];
   isDefaultChinese: boolean;
+  allowBrowserFallback: boolean;
+  resolveBrowserFallbackOnStart: boolean;
 }
 
 let preferredVoiceMode: VoiceMode = DEFAULT_VOICE_MODE;
@@ -275,7 +279,11 @@ function resolveSpeechScenario(
     promptLabel,
     dialectKeywords: definition.keywords,
     isDefaultChinese:
-      locale === "zh-CN" && dialect === "mandarin"
+      locale === "zh-CN" && dialect === "mandarin",
+    allowBrowserFallback:
+      options?.allowBrowserFallback === true,
+    resolveBrowserFallbackOnStart:
+      options?.resolveBrowserFallbackOnStart === true
   };
 }
 
@@ -471,33 +479,39 @@ function playBrowserSpeech(
   if (voice) utterance.voice = voice;
 
   return new Promise((resolve) => {
-    let settled = false;
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
+    let resolved = false;
+    let playbackFinished = false;
+    const settle = (ok: boolean) => {
+      if (resolved) return;
+      resolved = true;
+      resolve(ok);
+    };
+    const finishPlayback = (ok: boolean) => {
+      if (playbackFinished) return;
+      playbackFinished = true;
       browserSpeechActive = false;
+      utterance.onend = null;
+      utterance.onerror = null;
       if (requestVersion === speechRequestVersion) {
         finishSpeechSequence();
       }
-      resolve(ok);
+      settle(ok);
     };
-    const fail = () => {
-      utterance.onend = null;
-      utterance.onerror = null;
-      finish(false);
-    };
-    utterance.onend = () => finish(true);
-    utterance.onerror = fail;
+    utterance.onend = () => finishPlayback(true);
+    utterance.onerror = () => finishPlayback(false);
     if (requestVersion !== speechRequestVersion) {
-      finish(false);
+      settle(false);
       return;
     }
     browserSpeechActive = true;
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
+      if (scenario.resolveBrowserFallbackOnStart) {
+        settle(true);
+      }
     } catch {
-      fail();
+      finishPlayback(false);
     }
   });
 }
@@ -545,7 +559,10 @@ export async function speakText(
     if (requestVersion !== speechRequestVersion) {
       return false;
     }
-    if (!isDefaultChineseScenario(scenario)) {
+    if (
+      !isDefaultChineseScenario(scenario) ||
+      scenario.allowBrowserFallback
+    ) {
       try {
         const browserPlayed = await playBrowserSpeech(
           text,

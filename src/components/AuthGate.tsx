@@ -26,7 +26,8 @@ import { tr } from "../lib/i18n";
 import {
   getSpeechStatus,
   speakText,
-  stopSpeaking
+  stopSpeaking,
+  type SpeechScenarioOptions
 } from "../lib/speech";
 import { parseConfirmationReply } from "../lib/highRiskCommands";
 import {
@@ -44,6 +45,11 @@ import { setApiSessionToken } from "../lib/apiSession";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import type { UserRole } from "../types";
+
+const LOGIN_SPEECH_OPTIONS: SpeechScenarioOptions = {
+  allowBrowserFallback: true,
+  resolveBrowserFallbackOnStart: true
+};
 
 export function AuthGate() {
   const loginAccount = useAppStore((state) => state.loginAccount);
@@ -250,7 +256,8 @@ export function AuthGate() {
       ),
       true,
       state.preferences.voiceMode,
-      state.preferences.customVoiceId
+      state.preferences.customVoiceId,
+      LOGIN_SPEECH_OPTIONS
     )
       .then((started) => {
         if (!started) return;
@@ -408,7 +415,8 @@ export function AuthGate() {
       message,
       true,
       preferences.voiceMode,
-      preferences.customVoiceId
+      preferences.customVoiceId,
+      LOGIN_SPEECH_OPTIONS
     ).then((started) => {
       setAssistantSpeaking(started);
       if (!started) {
@@ -468,7 +476,8 @@ export function AuthGate() {
       assistantMessage,
       true,
       preferences.voiceMode,
-      preferences.customVoiceId
+      preferences.customVoiceId,
+      LOGIN_SPEECH_OPTIONS
     ).then((started) => {
       setAssistantSpeaking(started);
       if (!started) {
@@ -1709,7 +1718,8 @@ export function AuthGate() {
         message,
         true,
         state.preferences.voiceMode,
-        state.preferences.customVoiceId
+        state.preferences.customVoiceId,
+        LOGIN_SPEECH_OPTIONS
       ).catch(() => undefined);
     };
     if (wakePreferenceEnabled) {

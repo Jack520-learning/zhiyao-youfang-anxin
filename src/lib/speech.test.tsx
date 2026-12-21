@@ -1232,6 +1232,83 @@ describe("speech playback start", () => {
     expect(pauseSpeaking()).toBe(false);
   });
 
+  it("lets login-page wake speech fall back to browser speech when autoplay blocks server audio", async () => {
+    class BlockedAudio {
+      paused = true;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        return Promise.reject(
+          new DOMException(
+            "playback requires user activation",
+            "NotAllowedError"
+          )
+        );
+      }
+      pause() {}
+    }
+    class FakeUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      voice: { name?: string } | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    let spokenUtterance: FakeUtterance | undefined;
+    Object.assign(window, {
+      SpeechSynthesisUtterance: FakeUtterance,
+      speechSynthesis: {
+        paused: false,
+        cancel: () => undefined,
+        speak: (utterance: FakeUtterance) => {
+          spokenUtterance = utterance;
+        },
+        getVoices: () => []
+      }
+    });
+    vi.stubGlobal("Audio", BlockedAudio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            audioUrl: "https://audio.example/login.wav",
+            voice: "longanhuan_v3.1"
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        )
+      )
+    );
+
+    await expect(
+      speakText(
+        "我在。请先选择登录身份。",
+        true,
+        "warm",
+        undefined,
+        {
+          locale: "zh-CN",
+          dialect: "mandarin",
+          allowBrowserFallback: true,
+          resolveBrowserFallbackOnStart: true
+        }
+      )
+    ).resolves.toBe(true);
+    expect(spokenUtterance?.text).toContain(
+      "请先选择登录身份"
+    );
+    expect(getSpeechStatus()).toBe("speaking");
+    spokenUtterance?.onend?.();
+    expect(getSpeechStatus()).toBe("idle");
+  });
+
   it("never rejects when the browser speech fallback itself throws", async () => {
     class FakeUtterance {
       lang = "";

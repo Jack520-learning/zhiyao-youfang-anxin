@@ -658,6 +658,12 @@ describe("AuthGate voice assistant", () => {
     expect(
       vi.mocked(speakText).mock.calls.at(-1)?.[0]
     ).toContain("请先选择老人、家属或后台管理员身份");
+    expect(
+      vi.mocked(speakText).mock.calls.at(-1)?.[4]
+    ).toMatchObject({
+      allowBrowserFallback: true,
+      resolveBrowserFallbackOnStart: true
+    });
 
     const stopListening = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
