@@ -138,6 +138,29 @@ export function getVisionMedicineNames(
     .filter(Boolean);
 }
 
+export function deduplicateMedicineNames(
+  names: string[]
+): string[] {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const rawName of names) {
+    const recognizedName = cleanName(rawName);
+    if (!recognizedName) continue;
+    const herb = findHerbsInText(recognizedName)[0];
+    const medicine =
+      findCatalogMedicineForRecognition(recognizedName);
+    const canonical =
+      herb?.name ||
+      medicine?.displayName ||
+      recognizedName;
+    const key = nameKey(canonical);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(canonical);
+  }
+  return unique;
+}
+
 export function hasMedicineEvidence(
   vision: VisionIdentification | null | undefined,
   rawText = ""
@@ -163,7 +186,7 @@ export function buildDraftsFromVision(
   if (!items.length) return [fallbackDraft];
   const multiple = items.length > 1;
 
-  return items.map((item, index) => {
+  const drafts = items.map((item, index) => {
     const recognizedName = cleanName(item.name);
     const herb = findHerbsInText(recognizedName)[0];
     const medicine = findCatalogMedicineForRecognition(recognizedName) ?? undefined;
@@ -285,4 +308,157 @@ export function buildDraftsFromVision(
       createdAt: fallbackDraft.createdAt
     };
   });
+  return deduplicateIntakeDrafts(drafts);
+}
+
+function normalizedDraftStrength(draft: IntakeDraft): string {
+  return String(draft.strength || "")
+    .replace(/\s+/g, "")
+    .replace(/µg|ug|mcg/gi, "μg")
+    .toLowerCase();
+}
+
+function normalizedDraftIdentity(draft: IntakeDraft): string {
+  const catalogMedicine =
+    findCatalogMedicineForRecognition(
+      draft.name || draft.genericName
+    );
+  return nameKey(
+    catalogMedicine?.displayName ||
+      draft.name ||
+      draft.genericName
+  );
+}
+
+function draftCompleteness(draft: IntakeDraft): number {
+  const detailedFields = [
+    draft.name,
+    draft.genericName,
+    draft.ingredientsText,
+    draft.dosage,
+    draft.strength,
+    draft.packageSpec,
+    draft.frequency,
+    draft.relation,
+    draft.instructions,
+    draft.price,
+    draft.dosageBasis
+  ].filter((value) =>
+    String(value || "").trim()
+  ).length;
+  return (
+    detailedFields +
+    draft.confidence +
+    (draft.times.length ? 1 : 0)
+  );
+}
+
+function mergeDuplicateDraft(
+  left: IntakeDraft,
+  right: IntakeDraft
+): IntakeDraft {
+  const [primary, secondary] =
+    draftCompleteness(left) >= draftCompleteness(right)
+      ? [left, right]
+      : [right, left];
+  const pick = (
+    primaryValue?: string,
+    secondaryValue?: string
+  ) =>
+    String(primaryValue || "").trim()
+      ? primaryValue
+      : secondaryValue;
+  return {
+    ...primary,
+    rawText: pick(
+      primary.rawText,
+      secondary.rawText
+    ) || "",
+    name: pick(primary.name, secondary.name) || "",
+    genericName:
+      pick(
+        primary.genericName,
+        secondary.genericName
+      ) || "",
+    ingredientsText:
+      pick(
+        primary.ingredientsText,
+        secondary.ingredientsText
+      ) || "",
+    dosage:
+      pick(primary.dosage, secondary.dosage) || "",
+    strength: pick(
+      primary.strength,
+      secondary.strength
+    ),
+    packageSpec: pick(
+      primary.packageSpec,
+      secondary.packageSpec
+    ),
+    dosageSource:
+      primary.dosageSource || secondary.dosageSource,
+    dosageBasis: pick(
+      primary.dosageBasis,
+      secondary.dosageBasis
+    ),
+    frequency:
+      pick(primary.frequency, secondary.frequency) ||
+      "",
+    times: primary.times.length
+      ? primary.times
+      : secondary.times,
+    relation:
+      pick(primary.relation, secondary.relation) ||
+      "",
+    instructions: pick(
+      primary.instructions,
+      secondary.instructions
+    ) || "",
+    price: pick(primary.price, secondary.price),
+    remainingDoses:
+      primary.remainingDoses ??
+      secondary.remainingDoses,
+    refillReminderDays:
+      primary.refillReminderDays ??
+      secondary.refillReminderDays,
+    confidence: Math.max(
+      primary.confidence,
+      secondary.confidence
+    ),
+    lowConfidenceFields: Array.from(
+      new Set([
+        ...primary.lowConfidenceFields,
+        ...secondary.lowConfidenceFields
+      ])
+    )
+  };
+}
+
+export function deduplicateIntakeDrafts(
+  drafts: IntakeDraft[]
+): IntakeDraft[] {
+  const unique: IntakeDraft[] = [];
+  for (const draft of drafts) {
+    const identity = normalizedDraftIdentity(draft);
+    const strength = normalizedDraftStrength(draft);
+    const duplicateIndex = unique.findIndex(
+      (existing) =>
+        identity &&
+        normalizedDraftIdentity(existing) ===
+          identity &&
+        (!normalizedDraftStrength(existing) ||
+          !strength ||
+          normalizedDraftStrength(existing) ===
+            strength)
+    );
+    if (duplicateIndex < 0) {
+      unique.push(draft);
+    } else {
+      unique[duplicateIndex] = mergeDuplicateDraft(
+        unique[duplicateIndex],
+        draft
+      );
+    }
+  }
+  return unique;
 }

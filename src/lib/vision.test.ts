@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createManualDraft } from "./ocr";
 import {
   buildDraftsFromVision,
+  deduplicateMedicineNames,
   getVisionMedicineNames,
   getVisionMedicines,
   hasMedicineEvidence,
@@ -74,6 +75,36 @@ describe("multi-medicine vision results", () => {
     ).toHaveLength(1);
   });
 
+  it("deduplicates different model labels that resolve to the same catalog medicine", () => {
+    const drafts = buildDraftsFromVision(
+      "data:image/jpeg;base64,test",
+      createManualDraft(
+        "data:image/jpeg;base64,test"
+      ),
+      {
+        isMedicine: true,
+        medicines: [
+          {
+            name: "噻托溴铵吸入粉雾剂",
+            strength: "18μg",
+            confidence: 0.99
+          },
+          {
+            name: "思力华 噻托溴铵吸入粉雾剂",
+            strength: "18μg",
+            confidence: 1
+          }
+        ]
+      }
+    );
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({
+      name: "噻托溴铵吸入粉雾剂",
+      strength: "18μg",
+      confidence: 1
+    });
+  });
+
   it("merges detailed medicines with additional candidate names", () => {
     const merged = getVisionMedicines({
       medicines: [{ name: "苯磺酸氨氯地平片", confidence: 0.9 }],
@@ -86,6 +117,16 @@ describe("multi-medicine vision results", () => {
       "苯磺酸氨氯地平片",
       "阿托伐他汀钙片"
     ]);
+  });
+
+  it("deduplicates OCR and vision names after catalog correction", () => {
+    expect(
+      deduplicateMedicineNames([
+        "噻托溴铵吸入粉雾剂",
+        "思力华 噻托溴铵吸入粉雾剂",
+        "噻托溴铵吸入粉雾剂"
+      ])
+    ).toEqual(["噻托溴铵吸入粉雾剂"]);
   });
 
   it("normalizes a near-match to the catalog name", () => {

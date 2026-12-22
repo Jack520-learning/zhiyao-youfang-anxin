@@ -19,6 +19,7 @@ import {
 import { findHerbsInText, herbs } from "../catalog/herbs";
 import { medicines } from "../catalog/medicines";
 import {
+  deduplicateMedicineNames,
   getVisionMedicineNames,
   requestVisionIdentification
 } from "../lib/vision";
@@ -185,23 +186,19 @@ export function MultiDrugPage() {
         // Vision candidates can still complete the reconciliation.
       }
       const vision = await visionPromise;
-      const recognized = [
-        ...getVisionMedicineNames(vision),
-        ...ocrNames
-      ].filter(
-        (name, index, list) =>
-          name &&
-          list.findIndex(
-            (item) =>
-              item.replace(/\s+/g, "").toLowerCase() ===
-              name.replace(/\s+/g, "").toLowerCase()
-          ) === index
+      const recognized = deduplicateMedicineNames(
+        [
+          ...getVisionMedicineNames(vision),
+          ...ocrNames
+        ]
       );
       if (recognized.length) {
-        setPhotoNames((current) => [
-          ...current,
-          ...recognized.filter((name) => !current.includes(name))
-        ]);
+        setPhotoNames((current) =>
+          deduplicateMedicineNames([
+            ...current,
+            ...recognized
+          ])
+        );
         setNotice(
           tr(
             "已从照片加入 {count} 个药品候选，并完成目录纠错；请核对名称后再看结果。",

@@ -191,6 +191,8 @@ export function AddMedicationPage({
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const evidenceLibraryInputRef = useRef<HTMLInputElement>(null);
   const progressTickerRef = useRef<number | undefined>(undefined);
+  const recognitionRunRef = useRef(0);
+  const evidenceProcessingRef = useRef(false);
   const latestDraftRef = useRef<IntakeDraft | undefined>(initialDraft);
   const detectedNameCount = detectedDrafts.length;
   const localizedDraftNames = useLocalizedDrugNames([
@@ -327,6 +329,10 @@ export function AddMedicationPage({
   }
 
   async function processImage(dataUrl: string) {
+    const runId = recognitionRunRef.current + 1;
+    recognitionRunRef.current = runId;
+    const isCurrent = () =>
+      recognitionRunRef.current === runId;
     setPhase("recognizing");
     setEvidenceStatus("");
     setEvidenceImages([]);
@@ -336,11 +342,13 @@ export function AddMedicationPage({
     if (progressTickerRef.current) {
       window.clearInterval(progressTickerRef.current);
     }
-    progressTickerRef.current = window.setInterval(() => {
+    const progressTimer = window.setInterval(() => {
+      if (!isCurrent()) return;
       setProgress((current) =>
         Math.min(0.92, current + (0.92 - current) * 0.08 + 0.0015)
       );
     }, 120);
+    progressTickerRef.current = progressTimer;
     let visionError = "";
     try {
       const visionPromise = requestVisionIdentification(
@@ -360,6 +368,7 @@ export function AddMedicationPage({
         recognized = await recognizeMedicineImage(
           dataUrl,
           (value, label) => {
+            if (!isCurrent()) return;
             setProgress((current) =>
               Math.max(current, Math.min(0.55, value * 0.55))
             );
@@ -369,11 +378,13 @@ export function AddMedicationPage({
       } catch {
         recognized = createManualDraft(dataUrl);
       }
+      if (!isCurrent()) return;
       setProgress((current) => Math.max(current, 0.58));
       setProgressLabel(
         "正在交叉核对图片药名、规格、单次剂量和包装信息"
       );
       const vision = await visionPromise;
+      if (!isCurrent()) return;
       const visionMedicineNames = getVisionMedicineNames(vision);
       const medicalText = `${recognized.rawText} ${
         vision?.summary || ""
@@ -397,6 +408,7 @@ export function AddMedicationPage({
         await showCompletedRecognitionProgress(
           tr("识别与核对已完成，请查看结果")
         );
+        if (!isCurrent()) return;
         setPhase("unrecognized");
         return;
       }
@@ -414,6 +426,7 @@ export function AddMedicationPage({
           count: nextDrafts.length
         })
       );
+      if (!isCurrent()) return;
       if (vision?.summary || vision?.cautions?.length || visionError) {
         setError(
           [
@@ -430,6 +443,7 @@ export function AddMedicationPage({
       setPhase("review");
       void autoFillMissingDoses(nextDrafts);
     } catch (recognitionError) {
+      if (!isCurrent()) return;
       console.error(recognitionError);
       const manual = createManualDraft(dataUrl);
       setDraft(manual);
@@ -444,10 +458,11 @@ export function AddMedicationPage({
       await showCompletedRecognitionProgress(
         tr("识别与核对已完成，请核对并补充信息")
       );
+      if (!isCurrent()) return;
       setPhase("review");
     } finally {
-      if (progressTickerRef.current) {
-        window.clearInterval(progressTickerRef.current);
+      if (progressTickerRef.current === progressTimer) {
+        window.clearInterval(progressTimer);
         progressTickerRef.current = undefined;
       }
     }
@@ -479,7 +494,13 @@ export function AddMedicationPage({
   }
 
   async function supplementDraftWithImage(imageDataUrl: string) {
-    if (!latestDraftRef.current || evidenceProcessing) return;
+    if (
+      !latestDraftRef.current ||
+      evidenceProcessingRef.current
+    ) {
+      return;
+    }
+    evidenceProcessingRef.current = true;
     setEvidenceProcessing(true);
     setEvidenceStatus("正在读取补充照片中的药名、用法和规格…");
     setEvidenceImages((current) => [...current, imageDataUrl].slice(-3));
@@ -568,6 +589,7 @@ export function AddMedicationPage({
         "补充照片识别暂未完成，请确认照片清晰后重试。"
       );
     } finally {
+      evidenceProcessingRef.current = false;
       setEvidenceProcessing(false);
     }
   }
