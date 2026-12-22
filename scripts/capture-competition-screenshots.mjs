@@ -606,6 +606,12 @@ async function main() {
   try {
     const { client } = elderBrowser;
     await login(client, accounts.elder);
+    await client.evaluate(`(() => {
+      document
+        .querySelector(".speech-playback-dock button")
+        ?.click();
+    })()`);
+    await sleep(250);
 
     await client.viewport(1600, 800);
     await navigate(client, "/today");
