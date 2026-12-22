@@ -383,7 +383,14 @@ export function AppShell() {
     );
   }
 
-  if (!sessionAccountId) return <AuthGate />;
+  if (!sessionAccountId) {
+    return (
+      <>
+        <AuthGate />
+        <SpeechPlaybackDock />
+      </>
+    );
+  }
 
   const nav =
     role === "elder" ? elderNav : role === "family" ? familyNav : adminNav;
