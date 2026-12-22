@@ -44,7 +44,8 @@ import {
   buildDraftsFromVision,
   getVisionMedicineNames,
   hasMedicineEvidence,
-  requestVisionIdentification
+  requestVisionIdentification,
+  type VisionIdentification
 } from "../lib/vision";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
@@ -61,6 +62,9 @@ import {
 import type { IntakeDraft, Medication, RiskCheck } from "../types";
 
 type Phase = "upload" | "recognizing" | "unrecognized" | "review" | "result";
+
+const MAIN_VISION_TIMEOUT_MS = 28_000;
+const RECOGNITION_PROGRESS_CAP = 0.985;
 
 interface AddMedicationPageProps {
   embedded?: boolean;
@@ -344,9 +348,18 @@ export function AddMedicationPage({
     }
     const progressTimer = window.setInterval(() => {
       if (!isCurrent()) return;
-      setProgress((current) =>
-        Math.min(0.92, current + (0.92 - current) * 0.08 + 0.0015)
-      );
+      setProgress((current) => {
+        const remaining =
+          RECOGNITION_PROGRESS_CAP - current;
+        if (remaining <= 0) {
+          return RECOGNITION_PROGRESS_CAP;
+        }
+        return Math.min(
+          RECOGNITION_PROGRESS_CAP,
+          current +
+            Math.max(0.0008, remaining * 0.035)
+        );
+      });
     }, 120);
     progressTickerRef.current = progressTimer;
     let visionError = "";
@@ -354,7 +367,7 @@ export function AddMedicationPage({
       const visionPromise = requestVisionIdentification(
         dataUrl,
         "auto",
-        50000
+        MAIN_VISION_TIMEOUT_MS
       ).catch((error) => {
         visionError = toChineseErrorMessage(
           error,
@@ -383,8 +396,24 @@ export function AddMedicationPage({
       setProgressLabel(
         "正在交叉核对图片药名、规格、单次剂量和包装信息"
       );
-      const vision = await visionPromise;
+      const slowVisionTimer = window.setTimeout(() => {
+        if (isCurrent()) {
+          setProgressLabel(
+            "智能图像分析较慢，正在用本地文字识别结果继续核对"
+          );
+        }
+      }, 6500);
+      let vision: VisionIdentification | null;
+      try {
+        vision = await visionPromise;
+      } finally {
+        window.clearTimeout(slowVisionTimer);
+      }
       if (!isCurrent()) return;
+      setProgress((current) =>
+        Math.max(current, 0.96)
+      );
+      setProgressLabel("正在整理识别结果与安全信息");
       const visionMedicineNames = getVisionMedicineNames(vision);
       const medicalText = `${recognized.rawText} ${
         vision?.summary || ""

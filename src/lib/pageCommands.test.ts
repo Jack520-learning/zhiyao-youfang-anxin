@@ -7,6 +7,14 @@ describe("elder page commands", () => {
       type: "font-size",
       action: "up"
     });
+    expect(parseElderPageCommand("字再调大点")).toEqual({
+      type: "font-size",
+      action: "up"
+    });
+    expect(parseElderPageCommand("字再小点")).toEqual({
+      type: "font-size",
+      action: "down"
+    });
     expect(parseElderPageCommand("把文字调到最大")).toEqual({
       type: "font-size",
       action: "extra-large"

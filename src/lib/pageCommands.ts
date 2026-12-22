@@ -465,7 +465,7 @@ export function parseElderPageCommand(
   }
 
   const fontTarget =
-    /(字体|字号|文字|字大|字太小|字调大|font|textsize|글씨|글자)/.test(
+    /(字体|字号|文字|字大|字太小|字调大|字(?:再|调|放|缩|变).{0,3}[大小点]|font|textsize|글씨|글자)/.test(
       text
     );
   if (fontTarget) {
@@ -478,10 +478,10 @@ export function parseElderPageCommand(
     if (/(特大|最大|extra.?large|가장크게)/.test(text)) {
       return { type: "font-size", action: "extra-large" };
     }
-    if (/(大一点|调大|放大|再大|变大|大些|bigger|larger|increase|크게|키워)/.test(text)) {
+    if (/(大一点|大点|调大|放大|再大|变大|大些|bigger|larger|increase|크게|키워)/.test(text)) {
       return { type: "font-size", action: "up" };
     }
-    if (/(小一点|调小|缩小|小些|变小|smaller|decrease|작게|줄여)/.test(text)) {
+    if (/(小一点|小点|调小|缩小|再小|小些|变小|smaller|decrease|작게|줄여)/.test(text)) {
       return { type: "font-size", action: "down" };
     }
     if (isToggleOn(text)) {
