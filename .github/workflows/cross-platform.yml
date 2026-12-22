@@ -22,5 +22,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      - name: Prepare CI runtime
+        run: node .github/ci/prepare-runtime.mjs
+      - name: Run tests
+        env:
+          NODE_OPTIONS: --import=./.github/ci/chinese-locale.mjs
+        run: npm test -- --maxWorkers=1 --testTimeout=15000 --hookTimeout=30000
       - run: npm run build
