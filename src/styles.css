@@ -4698,6 +4698,11 @@ button.medication-card {
   margin-top: 14px;
 }
 
+.chip.presence-offline {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
 .admin-account-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;

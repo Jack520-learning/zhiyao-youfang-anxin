@@ -316,6 +316,7 @@ export interface AdminOverview {
 
 export interface AdminAccountSummary extends ServerAccount {
   hasSession: boolean;
+  online: boolean;
 }
 
 export type ContentReviewStatus =

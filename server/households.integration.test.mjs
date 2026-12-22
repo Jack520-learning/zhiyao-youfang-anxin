@@ -273,7 +273,10 @@ describe("household API isolation and synchronization", () => {
         role: "admin"
       })
     });
-    const { overview } = await api(
+    const {
+      overview,
+      accounts: adminAccountRows
+    } = await api(
       "/api/admin/overview",
       {
         headers: {
@@ -287,5 +290,15 @@ describe("household API isolation and synchronization", () => {
     expect(overview.syncedFamilies).toBe(1);
     expect(overview.medicationRecords).toBe(1);
     expect(overview.completedHealthProfiles).toBe(1);
+    expect(
+      adminAccountRows.find(
+        (account) => account.username === "manage"
+      )?.online
+    ).toBe(true);
+    expect(
+      adminAccountRows.find(
+        (account) => account.username === "family_a"
+      )?.online
+    ).toBe(true);
   }, 15_000);
 });

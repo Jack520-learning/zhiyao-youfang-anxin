@@ -2416,6 +2416,7 @@ Object.assign(translations, {
   "尚未加载": { en: "Not loaded yet", ko: "아직 불러오지 않음" },
   "已停用": { en: "Disabled", ko: "중지됨" },
   "在线": { en: "Online", ko: "온라인" },
+  "离线": { en: "Offline", ko: "오프라인" },
   "未登录": { en: "Signed Out", ko: "로그인 안 함" },
   "停用": { en: "Disable", ko: "중지" },
   "恢复": { en: "Restore", ko: "복구" },

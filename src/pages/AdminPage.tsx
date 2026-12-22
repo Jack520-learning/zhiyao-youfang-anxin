@@ -32,6 +32,7 @@ import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { getHouseholdCode } from "../lib/workspaces";
+import { getAdminAccountPresence } from "../lib/adminAccountPresence";
 
 const roleLabels = {
   elder: "老人账号",
@@ -780,12 +781,25 @@ export function AdminPage() {
                       })}`}
                 </small>
               </span>
-              <span className={`chip ${account.disabled ? "risk-medium" : ""}`}>
-                {account.disabled
-                  ? tr("已停用")
-                  : account.hasSession
-                    ? tr("在线")
-                    : tr("未登录")}
+              <span
+                className={`chip ${
+                  getAdminAccountPresence(account) ===
+                  "disabled"
+                    ? "risk-medium"
+                    : getAdminAccountPresence(account) ===
+                        "offline"
+                      ? "presence-offline"
+                      : ""
+                }`}
+              >
+                {tr(
+                  {
+                    disabled: "已停用",
+                    online: "在线",
+                    offline: "离线",
+                    "signed-out": "未登录"
+                  }[getAdminAccountPresence(account)]
+                )}
               </span>
               {account.role !== "admin" ? (
                 <button

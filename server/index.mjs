@@ -29,6 +29,7 @@ import {
   migrateHouseholdModel,
   syncHouseholdLinks
 } from "./households.mjs";
+import { isAccountOnline } from "./presence.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const runtimeDir = process.env.ZHIYAO_RUNTIME_DIR || join(root, "data", "runtime");
@@ -73,6 +74,7 @@ let dynamicKnowledgeWriteQueue = Promise.resolve();
 const familyEventClients = new Map();
 const adminEventClients = new Set();
 const accountEventClients = new Map();
+const accountPresenceLastSeen = new Map();
 const assistantLoginTickets = new Map();
 const sosRateLimits = new Map();
 const rateLimitBuckets = new Map();
@@ -366,6 +368,7 @@ function authenticatedAccount(request) {
     delete database.sessions[token];
     return { account: null, token: "" };
   }
+  accountPresenceLastSeen.set(account.id, Date.now());
   return { account, token };
 }
 
@@ -5265,7 +5268,9 @@ const server = createServer(async (request, response) => {
         accountEventClients.get(account.id) ?? new Set();
       clients.add(response);
       accountEventClients.set(account.id, clients);
+      accountPresenceLastSeen.set(account.id, Date.now());
       const heartbeat = setInterval(() => {
+        accountPresenceLastSeen.set(account.id, Date.now());
         response.write(`event: heartbeat\ndata: ${Date.now()}\n\n`);
       }, 20_000);
       request.on("close", () => {
@@ -5850,14 +5855,31 @@ const server = createServer(async (request, response) => {
               (roleOrder[left.role] ?? 9) - (roleOrder[right.role] ?? 9);
             return roleDelta || left.username.localeCompare(right.username);
           })
-          .map((item) => ({
-            ...publicAccount(item),
-            hasSession: Object.values(database.sessions).some(
+          .map((item) => {
+            const hasSession = Object.values(
+              database.sessions
+            ).some(
               (session) =>
                 session.accountId === item.id &&
-                new Date(session.expiresAt).getTime() > Date.now()
-            )
-          }))
+                new Date(session.expiresAt).getTime() >
+                  Date.now()
+            );
+            return {
+              ...publicAccount(item),
+              hasSession,
+              online:
+                hasSession &&
+                isAccountOnline({
+                  activeConnections:
+                    accountEventClients.get(item.id)
+                      ?.size || 0,
+                  lastSeenAt:
+                    accountPresenceLastSeen.get(item.id) ||
+                    0,
+                  now: Date.now()
+                })
+            };
+          })
       });
     }
 
