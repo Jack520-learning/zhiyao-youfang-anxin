@@ -15,6 +15,17 @@ describe("elder page commands", () => {
       type: "font-size",
       action: "down"
     });
+    expect(parseElderPageCommand("再调大一点")).toEqual({
+      type: "font-size",
+      action: "up"
+    });
+    expect(parseElderPageCommand("继续调小一点")).toEqual({
+      type: "font-size",
+      action: "down"
+    });
+    expect(
+      parseElderPageCommand("把声音再调大一点")
+    ).toBeUndefined();
     expect(parseElderPageCommand("把文字调到最大")).toEqual({
       type: "font-size",
       action: "extra-large"

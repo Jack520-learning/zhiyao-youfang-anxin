@@ -467,6 +467,9 @@ export function parseElderPageCommand(
   const fontTarget =
     /(字体|字号|文字|字大|字太小|字调大|字(?:再|调|放|缩|变).{0,3}[大小点]|font|textsize|글씨|글자)/.test(
       text
+    ) ||
+    /^(?:再|继续)?(?:调)?(?:大|小)(?:一点|点|一些|些)$/.test(
+      text
     );
   if (fontTarget) {
     if (/(恢复默认|恢复正常|默认字号|resetfont|defaultfont|기본으로|초기화)/.test(text)) {
