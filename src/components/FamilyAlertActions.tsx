@@ -114,9 +114,9 @@ export function FamilyAlertActions({
 
   return (
     <div className="family-alert-actions">
-      <div className="family-alert-action-summary">
-        <span>{plan.prompt}</span>
-        {familyAccounts.length > 1 ? (
+      {familyAccounts.length > 1 ? (
+        <div className="family-alert-action-summary">
+          <span>{tr("由谁处理")}</span>
           <select
             className="select"
             aria-label={tr("由谁处理")}
@@ -134,8 +134,8 @@ export function FamilyAlertActions({
               </option>
             ))}
           </select>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className="family-alert-action-group">
         <span>{tr("快捷回复")}</span>

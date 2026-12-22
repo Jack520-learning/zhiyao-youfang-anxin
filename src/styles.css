@@ -8357,21 +8357,6 @@ button.medication-card {
   min-height: 38px;
 }
 
-.family-alert-focused {
-  outline: 3px solid color-mix(in srgb, var(--primary) 72%, white);
-  outline-offset: 3px;
-  animation: family-alert-focus 1.4s ease-out 1;
-}
-
-@keyframes family-alert-focus {
-  from {
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 26%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
 @media (max-width: 620px) {
   .family-alert-reply-row {
     grid-template-columns: 1fr;

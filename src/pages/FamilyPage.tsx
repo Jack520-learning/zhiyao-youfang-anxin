@@ -178,14 +178,17 @@ export function FamilyPage() {
         (alert) => alert.id === focusedAlertId
       )
     : undefined;
-  const displayedOpenAlerts = focusedAlert
-    ? [
-        focusedAlert,
-        ...openAlerts.filter(
-          (alert) => alert.id !== focusedAlert.id
-        )
-      ]
-    : openAlerts;
+  const focusedAlertIndex = focusedAlert
+    ? openAlerts.findIndex(
+        (alert) => alert.id === focusedAlert.id
+      )
+    : -1;
+  const visibleImmediateAlerts = focusedAlert
+    ? openAlerts.slice(
+        0,
+        Math.max(5, focusedAlertIndex + 1)
+      )
+    : openAlerts.slice(0, 5);
   const handledAlerts = familyAlerts.filter((alert) => alert.handledAt);
   const doseMedicationNames = Array.from(
     new Set(doses.map((dose) => dose.medication.name))
@@ -837,7 +840,7 @@ export function FamilyPage() {
             <BellRing size={22} color="var(--red)" aria-hidden="true" />
           </div>
           <div style={{ display: "grid", gap: 9 }}>
-            {displayedOpenAlerts.slice(0, 5).map((alert) => {
+            {visibleImmediateAlerts.map((alert) => {
               const copy = localizeFamilyAlertForScenario(alert);
               const isRefill = alert.type === "refill";
               return (
@@ -845,10 +848,6 @@ export function FamilyPage() {
                 id={`family-alert-${alert.id}`}
                 className={`risk-card ${
                   isRefill ? "medium" : "high"
-                } ${
-                  focusedAlertId === alert.id
-                    ? "family-alert-focused"
-                    : ""
                 }`}
                 key={alert.id}
               >

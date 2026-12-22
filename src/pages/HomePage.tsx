@@ -29,8 +29,6 @@ import { buildAdherenceReport } from "../lib/adherence";
 import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
-import { sendConcernAlert } from "../lib/cloud";
-import { createId } from "../lib/ids";
 import { matchMedicines } from "../catalog/retrieval";
 import { searchHerbs } from "../catalog/herbs";
 import { buildDoseTimingNotice } from "../lib/doseTiming";
@@ -61,15 +59,7 @@ export function HomePage() {
   const doseEvents = useAppStore((state) => state.doseEvents);
   const updateDose = useAppStore((state) => state.updateDose);
   const cancelDoseRecord = useAppStore((state) => state.cancelDoseRecord);
-  const familyCode = useAppStore((state) => state.familyCode);
-  const accounts = useAppStore((state) => state.accounts);
-  const sessionAccountId = useAppStore(
-    (state) => state.sessionAccountId
-  );
-  const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
-  const addAuditEvent = useAppStore((state) => state.addAuditEvent);
   const preferences = useAppStore((state) => state.preferences);
-  const firstContact = useAppStore((state) => state.emergencyContacts[0]);
   const [now, setNow] = useState(() => new Date());
   const nextDose = getNextDose(
     medications,
@@ -102,8 +92,7 @@ export function HomePage() {
     activeMedicationNames
   );
   const localizedPeople = useLocalizedPersonNames([
-    profile.name,
-    ...(firstContact ? [firstContact.name] : [])
+    profile.name
   ]);
   const medicationNameMap = new Map(
     activeMedicationNames.map((name, index) => [
@@ -115,11 +104,6 @@ export function HomePage() {
     getAppLocale() === "zh-CN"
       ? profile.name
       : localizedPeople.values[0] || "…";
-  const displayContactName = firstContact
-    ? getAppLocale() === "zh-CN"
-      ? firstContact.name
-      : localizedPeople.values[1] || "…"
-    : undefined;
   const displayMedicationName = (name: string) =>
     getAppLocale() === "zh-CN"
       ? name
@@ -131,9 +115,6 @@ export function HomePage() {
     previousStatus: DoseStatus;
     label: string;
   }>();
-  const [concernStatus, setConcernStatus] = useState<
-    "idle" | "sending" | "sent" | "queued"
-  >("idle");
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -198,33 +179,20 @@ export function HomePage() {
     );
   }
 
-  async function reportDiscomfort() {
-    setConcernStatus("sending");
-    const alert = {
-      id: createId("concern"),
-      type: "concern" as const,
-      title: tr("老人说身体不舒服"),
-      message: tr(
-        "老人点击了“我不舒服”，请查看当前身体状态和用药情况。"
-      ),
-      createdAt: new Date().toISOString()
-    };
-    addFamilyAlert(alert);
-    addAuditEvent("sos-opened", "老人主动报告身体不舒服");
-    try {
-      await sendConcernAlert({
-        familyCode,
-        elderName: displayProfileName,
-        message: alert.message,
-        token: accounts.find(
-          (account) => account.id === sessionAccountId
-        )?.sessionToken
-      });
-      setConcernStatus("sent");
-    } catch {
-      // The local alert will still be included in the next cloud sync.
-      setConcernStatus("queued");
-    }
+  function openDiscomfortForm() {
+    const target =
+      document.getElementById("discomfort-record");
+    target?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+    window.setTimeout(() => {
+      target
+        ?.querySelector<HTMLButtonElement>(
+          ".discomfort-symptom-button"
+        )
+        ?.focus({ preventScroll: true });
+    }, 350);
   }
 
   if (!nextDose) {
@@ -250,11 +218,6 @@ export function HomePage() {
             </button>
           </div>
         </header>
-        <DiscomfortNotice
-          status={concernStatus}
-          contactName={displayContactName}
-          contactPhone={firstContact?.phone}
-        />
         <TodayMedicationAudioCard
           doses={todayDoses}
           timeZone={profile.timeZone}
@@ -325,8 +288,7 @@ export function HomePage() {
             <button
               type="button"
               className="card quick-action warm"
-              onClick={() => void reportDiscomfort()}
-              disabled={concernStatus === "sending"}
+              onClick={openDiscomfortForm}
             >
               <span className="quick-action-icon">
                 <Stethoscope size={25} aria-hidden="true" />
@@ -417,11 +379,6 @@ export function HomePage() {
         </div>
       </header>
 
-      <DiscomfortNotice
-        status={concernStatus}
-        contactName={displayContactName}
-        contactPhone={firstContact?.phone}
-      />
       <TodayMedicationAudioCard
         doses={todayDoses}
         timeZone={profile.timeZone}
@@ -528,8 +485,7 @@ export function HomePage() {
           <button
             type="button"
             className="card quick-action danger"
-            onClick={() => void reportDiscomfort()}
-            disabled={concernStatus === "sending"}
+            onClick={openDiscomfortForm}
           >
             <span className="quick-action-icon">
               <Stethoscope size={25} aria-hidden="true" />
@@ -672,40 +628,6 @@ export function HomePage() {
       </section>
       <FamilyMessagesPanel />
       <FamilyResponsePanel />
-    </div>
-  );
-}
-
-function DiscomfortNotice({
-  status,
-  contactName,
-  contactPhone
-}: {
-  status: "idle" | "sending" | "sent" | "queued";
-  contactName?: string;
-  contactPhone?: string;
-}) {
-  if (status === "idle") return null;
-  return (
-    <div className="notice danger" role="alert">
-      <ShieldAlert size={22} aria-hidden="true" />
-      <span>
-        {status === "sending"
-          ? tr("正在给家属端发送危险通知…")
-          : status === "sent"
-            ? tr("已经给家属端发送危险通知，请保持联系。")
-            : tr(
-                "已记录不舒服，网络恢复后会同步给家属。请勿等待，情况紧急时直接拨打 120。"
-              )}
-        {contactName && contactPhone ? (
-          <>
-            {" "}
-            <a className="text-link" href={`tel:${contactPhone}`}>
-              {tr("拨打{name}电话", { name: contactName })}
-            </a>
-          </>
-        ) : null}
-      </span>
     </div>
   );
 }
