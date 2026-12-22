@@ -312,10 +312,22 @@ export function buildDraftsFromVision(
 }
 
 function normalizedDraftStrength(draft: IntakeDraft): string {
-  return String(draft.strength || "")
+  const compact = String(draft.strength || "")
     .replace(/\s+/g, "")
+    .replace(/毫升/gi, "ml")
+    .replace(/毫克/gi, "mg")
+    .replace(/微克/gi, "μg")
+    .replace(/克/gi, "g")
     .replace(/µg|ug|mcg/gi, "μg")
     .toLowerCase();
+  const strengths = Array.from(
+    compact.matchAll(
+      /\d+(?:\.\d+)?(?:mg|μg|g|ml)/gi
+    )
+  ).map((match) => match[0].toLowerCase());
+  return Array.from(new Set(strengths))
+    .sort()
+    .join("|");
 }
 
 function normalizedDraftIdentity(draft: IntakeDraft): string {
@@ -349,7 +361,8 @@ function draftCompleteness(draft: IntakeDraft): number {
   return (
     detailedFields +
     draft.confidence +
-    (draft.times.length ? 1 : 0)
+    (draft.times.length ? 1 : 0) +
+    (normalizedDraftStrength(draft) ? 2 : 0)
   );
 }
 

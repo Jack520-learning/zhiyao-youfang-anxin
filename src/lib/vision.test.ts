@@ -105,6 +105,38 @@ describe("multi-medicine vision results", () => {
     });
   });
 
+  it("merges duplicate labels when one model puts package wording in the strength field", () => {
+    const drafts = buildDraftsFromVision(
+      "data:image/jpeg;base64,test",
+      createManualDraft(
+        "data:image/jpeg;base64,test"
+      ),
+      {
+        isMedicine: true,
+        medicines: [
+          {
+            name: "噻托溴铵吸入粉雾剂",
+            strength: "18μg",
+            packageSpec: "10粒/盒",
+            confidence: 0.99
+          },
+          {
+            name: "思力华 噻托溴铵吸入粉雾剂",
+            strength: "仅供吸入使用",
+            packageSpec: "10粒/盒",
+            confidence: 1
+          }
+        ]
+      }
+    );
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({
+      name: "噻托溴铵吸入粉雾剂",
+      strength: "18μg",
+      packageSpec: "10粒/盒"
+    });
+  });
+
   it("merges detailed medicines with additional candidate names", () => {
     const merged = getVisionMedicines({
       medicines: [{ name: "苯磺酸氨氯地平片", confidence: 0.9 }],
