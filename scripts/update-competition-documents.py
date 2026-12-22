@@ -208,6 +208,11 @@ def replace_zip_media(
 
 def update_project_intro() -> None:
     document = Document(intro_path)
+    replace_document_text(
+        document,
+        "2026 年 12 月 21 日",
+        "2026 年 12 月 22 日",
+    )
     replace_document_text(document, "610", "673")
     replace_document_text(document, "99 个测试文件", "112 个测试文件")
     for paragraph in document.paragraphs:
@@ -238,7 +243,7 @@ def update_project_intro() -> None:
             )
     document.core_properties.title = "智药有方 安心药伴作品介绍"
     document.core_properties.subject = (
-        "第九届传智杯 AIWEB 端网页开发挑战赛省赛作品介绍"
+        "第九届传智杯 AIWEB 端网页开发挑战赛国赛作品介绍"
     )
     document.core_properties.comments = (
         "面向老人安全用药与家庭协同的 AI Web 参赛作品介绍"
@@ -260,6 +265,11 @@ def update_project_intro() -> None:
 
 def update_technical_document() -> None:
     document = Document(tech_path)
+    replace_document_text(
+        document,
+        "2026年12月21日",
+        "2026年12月22日",
+    )
     replace_document_text(document, "610", "673")
     replace_document_text(document, "99 个测试文件", "112 个测试文件")
 
