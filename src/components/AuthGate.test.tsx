@@ -318,6 +318,52 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
+  it("plays the login-page wake prompt only on the first site entry", async () => {
+    const firstRoot = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      firstRoot.render(<AuthGate />);
+      await Promise.resolve();
+    });
+    expect(
+      vi
+        .mocked(speakText)
+        .mock.calls.some(([text]) =>
+          String(text).includes(
+            "语音唤醒小智已开启"
+          )
+        )
+    ).toBe(true);
+    await act(async () => firstRoot.unmount());
+
+    vi.mocked(speakText).mockClear();
+    document.body.innerHTML =
+      '<div id="root-again"></div>';
+    const secondRoot = createRoot(
+      document.getElementById("root-again")!
+    );
+    await act(async () => {
+      secondRoot.render(<AuthGate />);
+      await Promise.resolve();
+    });
+    expect(
+      vi
+        .mocked(speakText)
+        .mock.calls.some(([text]) =>
+          String(text).includes(
+            "语音唤醒小智已开启"
+          )
+        )
+    ).toBe(false);
+    expect(
+      document.querySelector(
+        ".auth-login-wake-hint"
+      )?.getAttribute("aria-pressed")
+    ).toBe("true");
+    await act(async () => secondRoot.unmount());
+  });
+
   it("confirms identity before auto-filling backend credentials and logging in", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => root.render(<AuthGate />));
@@ -910,7 +956,7 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
-  it("turns voice wake back on when signing into the elder portal", async () => {
+  it("keeps voice wake off after the user closed it and signs into the elder portal", async () => {
     window.localStorage.setItem(
       "zhiyao-wake-enabled",
       "0"
@@ -946,7 +992,7 @@ describe("AuthGate voice assistant", () => {
       window.localStorage.getItem(
         "zhiyao-wake-enabled"
       )
-    ).toBe("1");
+    ).toBe("0");
     await act(async () => root.unmount());
   });
 });

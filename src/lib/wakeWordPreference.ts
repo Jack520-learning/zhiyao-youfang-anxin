@@ -8,11 +8,17 @@ export const WAKE_WORD_ENABLED_CHANGE_EVENT =
 export function readWakeWordPreference(): boolean {
   if (typeof window === "undefined") return true;
   try {
-    return (
-      window.localStorage.getItem(
-        WAKE_WORD_ENABLED_STORAGE_KEY
-      ) !== "0"
+    const stored = window.localStorage.getItem(
+      WAKE_WORD_ENABLED_STORAGE_KEY
     );
+    if (stored === null) {
+      window.localStorage.setItem(
+        WAKE_WORD_ENABLED_STORAGE_KEY,
+        "1"
+      );
+      return true;
+    }
+    return stored !== "0";
   } catch {
     return true;
   }

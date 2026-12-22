@@ -208,7 +208,7 @@ def replace_zip_media(
 
 def update_project_intro() -> None:
     document = Document(intro_path)
-    replace_document_text(document, "610", "668")
+    replace_document_text(document, "610", "669")
     replace_document_text(document, "99 个测试文件", "110 个测试文件")
     for paragraph in document.paragraphs:
         if paragraph.text.strip() == "图 5-2　后台管理端概览与账号状态（演示数据）":
@@ -260,7 +260,7 @@ def update_project_intro() -> None:
 
 def update_technical_document() -> None:
     document = Document(tech_path)
-    replace_document_text(document, "610", "668")
+    replace_document_text(document, "610", "669")
     replace_document_text(document, "99 个测试文件", "110 个测试文件")
 
     # 更新 AI 能力表中的主链路描述。
@@ -361,7 +361,7 @@ def update_technical_document() -> None:
             "用药入口",
             "纸质说明书、普通闹钟提醒",
             "拍照核对、语音唤醒、方言自动学习、今日唯一任务",
-            "OCR、ASR、TTS、今日页、668 项测试",
+            "OCR、ASR、TTS、今日页、669 项测试",
         ),
         (
             "决策可控性",
@@ -417,8 +417,8 @@ def update_technical_document() -> None:
     current = insert_paragraph_after(current, "16.1 量化验证结果")
     current.style = "Heading 2"
     quantitative_lines = [
-        "自动化测试：110 个测试文件、668 项测试全部通过。",
-        "代码覆盖率：语句 65.51%、分支 59.21%、函数 68.67%、行 67.01%。",
+        "自动化测试：110 个测试文件、669 项测试全部通过。",
+        "代码覆盖率：语句 65.47%、分支 59.18%、函数 68.61%、行 66.96%。",
         "结构化药品检索：30 个通用名、商品名、别名与剂型案例中，Top-1 30/30、Top-3 30/30。",
         "安全场景回归：130 个固定场景全部通过，风险等级与安全关键词同时比对。",
         "浏览器验收：老人端、家属端和后台管理端执行 110 条流程记录，覆盖权限、同步、语音、图片、提醒和失败回退。",

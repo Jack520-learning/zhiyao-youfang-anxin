@@ -339,6 +339,21 @@ export function AuthGate() {
   useEffect(() => {
     if (wakeEntryPromptRef.current) return;
     wakeEntryPromptRef.current = true;
+    try {
+      if (
+        window.sessionStorage.getItem(
+          "zhiyao-login-wake-prompt-played"
+        ) === "1"
+      ) {
+        return;
+      }
+      window.sessionStorage.setItem(
+        "zhiyao-login-wake-prompt-played",
+        "1"
+      );
+    } catch {
+      // Session storage is optional.
+    }
     if (!wakePreferenceEnabled) return;
     const state = useAppStore.getState();
     if (
@@ -421,7 +436,6 @@ export function AuthGate() {
       }
       if (role === "elder") {
         setWakeSuppressed(false);
-        setWakePreferenceEnabled(true);
       }
       if (
         source === "form" &&
@@ -872,7 +886,6 @@ export function AuthGate() {
     }
     if (role === "elder") {
       setWakeSuppressed(false);
-      setWakePreferenceEnabled(true);
     }
   }
 
