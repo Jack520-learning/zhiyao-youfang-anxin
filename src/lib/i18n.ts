@@ -1185,9 +1185,9 @@ const translations: Record<string, TranslationEntry> = {
     en: "Voice wake for Xiaozhi is on. Say “Xiaozhi Xiaozhi” to wake it.",
     ko: "샤오즈 음성 깨우기가 켜졌습니다. ‘샤오즈 샤오즈’라고 말해 깨우세요."
   },
-  "您好，我是小智用药助手。语音唤醒已经开启，直接说“小智小智”就能叫我；不需要时，可以点击页面上的语音唤醒按钮关闭。": {
-    en: "Hello, I am Xiaozhi Medication Assistant. Voice wake is on; say “Xiaozhi Xiaozhi” to call me. When you no longer need it, tap the voice-wake button on the page to turn it off.",
-    ko: "안녕하세요, 저는 샤오즈 복약 도우미입니다. 음성 깨우기가 켜져 있으니 ‘샤오즈 샤오즈’라고 말하면 부를 수 있습니다. 필요 없을 때는 화면의 음성 깨우기 버튼을 눌러 끌 수 있습니다."
+  "您好，我是小智用药助手。语音唤醒已开启，说“小智小智”即可唤醒，点语音唤醒按钮可关闭。": {
+    en: "Hello, I am Xiaozhi Medication Assistant. Voice wake is on; say “Xiaozhi Xiaozhi” to wake me, or tap the voice-wake button to turn it off.",
+    ko: "안녕하세요, 샤오즈 복약 도우미입니다. 음성 깨우기가 켜져 있습니다. ‘샤오즈 샤오즈’라고 말해 깨우거나 음성 깨우기 버튼을 눌러 끌 수 있습니다."
   },
   "您好，我是小智用药助手。您可以点击麦克风，直接和我说话。": {
     en: "Hello, I am Xiaozhi Medication Assistant. Tap the microphone to talk to me.",

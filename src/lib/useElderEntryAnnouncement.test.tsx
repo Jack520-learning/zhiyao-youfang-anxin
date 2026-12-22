@@ -78,7 +78,7 @@ describe("elder entry announcement", () => {
     });
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak).toHaveBeenCalledWith(
-      "您好，我是小智用药助手。语音唤醒已经开启，直接说“小智小智”就能叫我；不需要时，可以点击页面上的语音唤醒按钮关闭。",
+      "您好，我是小智用药助手。语音唤醒已开启，说“小智小智”即可唤醒，点语音唤醒按钮可关闭。",
       true,
       "warm",
       "custom-1"
