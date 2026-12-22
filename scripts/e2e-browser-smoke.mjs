@@ -3993,7 +3993,8 @@ async function main() {
             "/api/auth/login",
             "/api/auth/verify-password",
             "/api/auth/update",
-            "/api/auth/delete"
+            "/api/auth/delete",
+            "/api/sync"
           ].some((path) =>
             event.params?.entry?.url?.includes(path)
           ) &&

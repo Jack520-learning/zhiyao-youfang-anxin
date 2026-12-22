@@ -1,9 +1,14 @@
 import { BellRing, Clock3, PhoneCall, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { speakText, stopSpeaking } from "../lib/speech";
+import { startSpeechWithAutoplayRecovery } from "../lib/speechAutoplay";
 import { formatTime, getNextDose, humanizeRelation } from "../lib/time";
 import { getAppLocale, tr } from "../lib/i18n";
-import { formatReminderSpeech } from "../lib/localizedFallback";
+import {
+  formatDoseConfirmationSpeech,
+  formatReminderSpeech
+} from "../lib/localizedFallback";
 import {
   localizeMedicationValue,
   useLocalizedDrugNames,
@@ -13,6 +18,7 @@ import { useAppStore } from "../store/useAppStore";
 import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function ReminderOverlay() {
+  const navigate = useNavigate();
   const medications = useAppStore((state) => state.medications);
   const role = useAppStore((state) => state.role);
   const doseEvents = useAppStore((state) => state.doseEvents);
@@ -86,19 +92,25 @@ export function ReminderOverlay() {
   useEffect(() => {
     if (!open || !nextDose || !speechMedicationName) return;
     navigator.vibrate?.([180, 100, 180]);
-    speakText(
-      formatReminderSpeech(
-        speechMedicationName,
-        localizeMedicationValue(nextDose.medication.dosage),
-        humanizeRelation(
-          nextDose.medication.relation,
-          nextDose.medication.instructions
+    return startSpeechWithAutoplayRecovery({
+      speak: () =>
+        speakText(
+          formatReminderSpeech(
+            speechMedicationName,
+            localizeMedicationValue(
+              nextDose.medication.dosage
+            ),
+            humanizeRelation(
+              nextDose.medication.relation,
+              nextDose.medication.instructions
+            )
+          ),
+          preferences.soundEnabled &&
+            profile.voiceEnabled,
+          preferences.voiceMode,
+          preferences.customVoiceId
         )
-      ),
-      preferences.soundEnabled && profile.voiceEnabled,
-      preferences.voiceMode,
-      preferences.customVoiceId
-    );
+    });
   }, [
     open,
     reminderKey,
@@ -119,6 +131,7 @@ export function ReminderOverlay() {
   if (role !== "elder" || !open || !nextDose) return null;
 
   function closeTemporarily() {
+    stopSpeaking();
     setDismissedDoseId(nextDose!.doseId);
   }
 
@@ -131,10 +144,40 @@ export function ReminderOverlay() {
     );
     navigator.vibrate?.(status === "taken" ? [80] : [40, 60, 40]);
     closeTemporarily();
+    void speakText(
+      status === "taken"
+        ? formatDoseConfirmationSpeech(
+            displayMedicationName,
+            "taken"
+          )
+        : tr("好的，稍后再提醒您。"),
+      preferences.soundEnabled &&
+        profile.voiceEnabled,
+      preferences.voiceMode,
+      preferences.customVoiceId
+    ).catch(() => undefined);
+  }
+
+  function openMedicationDetail() {
+    if (!nextDose) return;
+    const medicationId = nextDose.medication.id;
+    closeTemporarily();
+    navigate(`/medications/${medicationId}`);
   }
 
   return (
-    <div ref={dialogRef} className="reminder-backdrop" role="dialog" aria-modal="true" aria-labelledby="reminder-title">
+    <div
+      ref={dialogRef}
+      className="reminder-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reminder-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          closeTemporarily();
+        }
+      }}
+    >
       <section className="reminder-screen">
         <button className="icon-btn reminder-close" type="button" aria-label={tr("稍后处理")} onClick={closeTemporarily}>
           <X size={22} />
@@ -164,6 +207,13 @@ export function ReminderOverlay() {
             {tr("等会儿提醒")}
           </button>
         </div>
+        <button
+          className="btn btn-ghost"
+          type="button"
+          onClick={openMedicationDetail}
+        >
+          {tr("查看这个药")}
+        </button>
         {contacts[0] ? (
           <a className="btn btn-ghost" href={`tel:${contacts[0].phone}`}>
             <PhoneCall size={18} aria-hidden="true" />

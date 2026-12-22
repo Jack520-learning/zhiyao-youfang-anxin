@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import { tr } from "./i18n";
+import { startSpeechWithAutoplayRecovery } from "./speechAutoplay";
 import {
   speakText,
   type VoiceMode
 } from "./speech";
 import type { UserRole } from "../types";
+
+const ENTRY_ANNOUNCED_PREFIX =
+  "zhiyao-elder-entry-announced:";
 
 type SpeakText = (
   text: string,
@@ -37,13 +41,43 @@ export function useElderEntryAnnouncement(options: {
   customVoiceId?: string;
   speak?: SpeakText;
 }) {
-  const lastAnnouncedAccountRef = useRef("");
+  const previousAccountRef = useRef("");
+  const activeAttemptRef = useRef("");
 
   useEffect(() => {
+    const storageKey = options.sessionAccountId
+      ? `${ENTRY_ANNOUNCED_PREFIX}${options.sessionAccountId}`
+      : "";
     if (!options.sessionAccountId) {
-      lastAnnouncedAccountRef.current = "";
+      if (previousAccountRef.current) {
+        try {
+          window.sessionStorage.removeItem(
+            `${ENTRY_ANNOUNCED_PREFIX}${previousAccountRef.current}`
+          );
+        } catch {
+          // Session storage is optional.
+        }
+      }
+      previousAccountRef.current = "";
+      activeAttemptRef.current = "";
       return;
     }
+    if (
+      previousAccountRef.current &&
+      previousAccountRef.current !==
+        options.sessionAccountId
+    ) {
+      try {
+        window.sessionStorage.removeItem(
+          `${ENTRY_ANNOUNCED_PREFIX}${previousAccountRef.current}`
+        );
+      } catch {
+        // Session storage is optional.
+      }
+      activeAttemptRef.current = "";
+    }
+    previousAccountRef.current =
+      options.sessionAccountId;
     if (
       !options.hydrated ||
       options.role !== "elder" ||
@@ -53,59 +87,46 @@ export function useElderEntryAnnouncement(options: {
     ) {
       return;
     }
-    if (
-      lastAnnouncedAccountRef.current ===
-      options.sessionAccountId
-    ) {
-      return;
+    try {
+      if (
+        window.sessionStorage.getItem(storageKey) ===
+        "1"
+      ) {
+        return;
+      }
+    } catch {
+      // Session storage is optional.
     }
-
-    lastAnnouncedAccountRef.current =
-      options.sessionAccountId;
-    let cancelled = false;
-    let retryBound = false;
+    if (activeAttemptRef.current === storageKey) return;
+    activeAttemptRef.current = storageKey;
     const speak = options.speak || speakText;
     const text = elderEntryAnnouncementText(
       options.wakeSupported
     );
-
-    function removeRetryListeners() {
-      if (!retryBound) return;
-      window.removeEventListener(
-        "pointerdown",
-        retry
-      );
-      window.removeEventListener("keydown", retry);
-      retryBound = false;
-    }
-    function retry() {
-      removeRetryListeners();
-      if (!cancelled) void attempt();
-    }
-    function bindRetry() {
-      if (retryBound || cancelled) return;
-      retryBound = true;
-      window.addEventListener("pointerdown", retry);
-      window.addEventListener("keydown", retry);
-    }
-    async function attempt() {
-      try {
-        const started = await speak(
+    const stopAttempt = startSpeechWithAutoplayRecovery({
+      speak: () =>
+        speak(
           text,
           true,
           options.voiceMode,
           options.customVoiceId
-        );
-        if (!started && !cancelled) bindRetry();
-      } catch {
-        if (!cancelled) bindRetry();
+        ),
+      onStarted: () => {
+        if (activeAttemptRef.current === storageKey) {
+          activeAttemptRef.current = "";
+        }
+        try {
+          window.sessionStorage.setItem(storageKey, "1");
+        } catch {
+          // Session storage is optional.
+        }
       }
-    }
-
-    void attempt();
+    });
     return () => {
-      cancelled = true;
-      removeRetryListeners();
+      stopAttempt();
+      if (activeAttemptRef.current === storageKey) {
+        activeAttemptRef.current = "";
+      }
     };
   }, [
     options.hydrated,

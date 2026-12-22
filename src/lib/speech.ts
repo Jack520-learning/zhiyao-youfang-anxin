@@ -541,9 +541,7 @@ export async function speakText(
   speechPending = true;
   emitSpeechState();
   const sharedPlaybackContext =
-    scenario.preferSharedAudioContext
-      ? getRunningPlaybackAudioContext()
-      : null;
+    getRunningPlaybackAudioContext();
   const cached = getCachedSpeechAudio(
     text,
     voiceMode,

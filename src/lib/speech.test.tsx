@@ -1314,7 +1314,7 @@ describe("speech playback start", () => {
     expect(getSpeechStatus()).toBe("idle");
   });
 
-  it("plays login wake speech through the running wake audio context without autoplay", async () => {
+  it("plays speech through the running shared audio context without autoplay", async () => {
     let startedSources = 0;
     const finishCallbacks: Array<() => void> = [];
     let constructedAudio = 0;
@@ -1382,8 +1382,7 @@ describe("speech playback start", () => {
         undefined,
         {
           locale: "zh-CN",
-          dialect: "mandarin",
-          preferSharedAudioContext: true
+          dialect: "mandarin"
         }
       )
     ).resolves.toBe(true);

@@ -51,6 +51,7 @@ function Harness(props: {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  window.sessionStorage.clear();
 });
 
 describe("elder entry announcement", () => {
@@ -129,6 +130,43 @@ describe("elder entry announcement", () => {
     });
     expect(speak).not.toHaveBeenCalled();
     await act(async () => root.unmount());
+  });
+
+  it("does not repeat after refreshing the same elder page", async () => {
+    document.body.innerHTML =
+      '<div id="root-a"></div><div id="root-b"></div>';
+    const firstSpeak = vi.fn(async () => true);
+    const firstRoot = createRoot(
+      document.getElementById("root-a")!
+    );
+    await act(async () => {
+      firstRoot.render(
+        <Harness
+          sessionAccountId="elder-refresh"
+          speak={firstSpeak}
+        />
+      );
+      await Promise.resolve();
+    });
+    expect(firstSpeak).toHaveBeenCalledTimes(1);
+    await act(async () => firstRoot.unmount());
+
+    const refreshSpeak = vi.fn(async () => true);
+    const refreshRoot = createRoot(
+      document.getElementById("root-b")!
+    );
+    await act(async () => {
+      refreshRoot.render(
+        <Harness
+          sessionAccountId="elder-refresh"
+          speak={refreshSpeak}
+        />
+      );
+      await Promise.resolve();
+    });
+    expect(refreshSpeak).not.toHaveBeenCalled();
+    await act(async () => refreshRoot.unmount());
+    window.sessionStorage.clear();
   });
 
   it("uses a truthful microphone prompt when wake listening is unsupported", () => {

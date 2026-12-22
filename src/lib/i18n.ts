@@ -1193,6 +1193,18 @@ const translations: Record<string, TranslationEntry> = {
     en: "Hello, I am Xiaozhi Medication Assistant. Tap the microphone to talk to me.",
     ko: "안녕하세요, 저는 샤오즈 복약 도우미입니다. 마이크를 눌러 바로 말씀하세요."
   },
+  "小智用药助手已开启。您可以使用语音输入和我交流。": {
+    en: "Xiaozhi Medication Assistant is on. You can talk to me using voice input.",
+    ko: "샤오즈 복약 도우미가 켜졌습니다. 음성 입력으로 저와 대화할 수 있습니다."
+  },
+  "好的，稍后再提醒您。": {
+    en: "Okay, I will remind you again later.",
+    ko: "좋아요. 나중에 다시 알려드리겠습니다."
+  },
+  "查看这个药": {
+    en: "View This Medicine",
+    ko: "이 약 보기"
+  },
   "服药提醒": {
     en: "Dose reminders",
     ko: "복약 알림"

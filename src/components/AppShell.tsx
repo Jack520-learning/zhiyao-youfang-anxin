@@ -32,6 +32,7 @@ import { useElderEntryAnnouncement } from "../lib/useElderEntryAnnouncement";
 import { tr } from "../lib/i18n";
 import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
+import { unlockSharedPlaybackAudioContext } from "../lib/playbackAudioContext";
 import { speakText, stopSpeaking } from "../lib/speech";
 import {
   extractTapReadText,
@@ -137,6 +138,41 @@ export function AppShell() {
     setApiSessionToken(account?.sessionToken);
     return () => setApiSessionToken("");
   }, [account?.sessionToken]);
+
+  useEffect(() => {
+    let disposed = false;
+    const removeListeners = () => {
+      window.removeEventListener(
+        "pointerdown",
+        unlockAudio,
+        true
+      );
+      window.removeEventListener(
+        "keydown",
+        unlockAudio,
+        true
+      );
+    };
+    function unlockAudio() {
+      void unlockSharedPlaybackAudioContext().then(
+        (context) => {
+          if (!disposed && context?.state === "running") {
+            removeListeners();
+          }
+        }
+      );
+    }
+    window.addEventListener(
+      "pointerdown",
+      unlockAudio,
+      true
+    );
+    window.addEventListener("keydown", unlockAudio, true);
+    return () => {
+      disposed = true;
+      removeListeners();
+    };
+  }, []);
   const familyUnreadCount =
     role === "family"
       ? selectFamilyNotifications({

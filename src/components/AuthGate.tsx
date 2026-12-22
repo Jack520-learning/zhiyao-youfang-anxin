@@ -46,6 +46,7 @@ import { setApiSessionToken } from "../lib/apiSession";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { closeSharedPlaybackAudioContext } from "../lib/playbackAudioContext";
+import { startSpeechWithAutoplayRecovery } from "../lib/speechAutoplay";
 import {
   previewFamilyMembers,
   type FamilyMemberPreview
@@ -55,6 +56,9 @@ import type { UserRole } from "../types";
 const LOGIN_AUTO_SPEECH_OPTIONS: SpeechScenarioOptions = {
   allowBrowserFallback: true,
   resolveBrowserFallbackOnStart: true,
+  preferSharedAudioContext: true
+};
+const LOGIN_WAKE_PROMPT_OPTIONS: SpeechScenarioOptions = {
   preferSharedAudioContext: true
 };
 const LOGIN_MANUAL_SPEECH_OPTIONS: SpeechScenarioOptions = {
@@ -335,18 +339,7 @@ export function AuthGate() {
   useEffect(() => {
     if (wakeEntryPromptRef.current) return;
     wakeEntryPromptRef.current = true;
-    if (!wake.supported || !wakePreferenceEnabled) return;
-    try {
-      if (
-        window.sessionStorage.getItem(
-          "zhiyao-login-wake-prompt-played"
-        ) === "1"
-      ) {
-        return;
-      }
-    } catch {
-      // Session storage is optional.
-    }
+    if (!wakePreferenceEnabled) return;
     const state = useAppStore.getState();
     if (
       !state.profile.voiceEnabled ||
@@ -354,27 +347,23 @@ export function AuthGate() {
     ) {
       return;
     }
-    void speakText(
-      tr(
-        "语音唤醒小智已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
-      ),
-      true,
-      state.preferences.voiceMode,
-      state.preferences.customVoiceId,
-      LOGIN_AUTO_SPEECH_OPTIONS
-    )
-      .then((started) => {
-        if (!started) return;
-        try {
-          window.sessionStorage.setItem(
-            "zhiyao-login-wake-prompt-played",
-            "1"
-          );
-        } catch {
-          // Ignore storage restrictions.
-        }
-      })
-      .catch(() => undefined);
+    const promptText = wake.supported
+      ? tr(
+          "语音唤醒小智已开启。说“小智小智”即可唤醒，不需要时可以点击关闭。"
+        )
+      : tr(
+          "小智用药助手已开启。您可以使用语音输入和我交流。"
+        );
+    return startSpeechWithAutoplayRecovery({
+      speak: () =>
+        speakText(
+          promptText,
+          true,
+          state.preferences.voiceMode,
+          state.preferences.customVoiceId,
+          LOGIN_WAKE_PROMPT_OPTIONS
+        )
+    });
   }, []);
 
   useEffect(
