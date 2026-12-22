@@ -14,20 +14,37 @@ import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type {
   FamilyAlert,
-  FamilyAlertAcknowledgement
+  FamilyAlertAcknowledgement,
+  FamilyReply
 } from "../types";
 
-const outcomeOptions: Array<{
+const contactedOutcomes: Array<{
   value: FamilyAlertAcknowledgement;
   label: string;
 }> = [
   { value: "contacted", label: "已联系老人" },
-  { value: "refill_arranged", label: "已开药或取药" },
   { value: "sent_to_care", label: "已送医" },
   { value: "unable_to_reach", label: "暂时联系不上" }
 ];
 
-const quickReplies: Array<{
+const refillOutcomes: Array<{
+  value: FamilyAlertAcknowledgement;
+  label: string;
+}> = [
+  { value: "refill_arranged", label: "已开药或取药" },
+  { value: "contacted", label: "已联系老人" },
+  { value: "unable_to_reach", label: "暂时联系不上" }
+];
+
+const contactOutcomes: Array<{
+  value: FamilyAlertAcknowledgement;
+  label: string;
+}> = [
+  { value: "contacted", label: "已联系老人" },
+  { value: "unable_to_reach", label: "暂时联系不上" }
+];
+
+const refillReplies: Array<{
   message: string;
   acknowledgement: FamilyAlertAcknowledgement;
 }> = [
@@ -37,12 +54,33 @@ const quickReplies: Array<{
   { message: "下午送过去", acknowledgement: "refill_arranged" }
 ];
 
+const safetyReplies: Array<{
+  message: string;
+  acknowledgement: FamilyAlertAcknowledgement;
+}> = [
+  { message: "我看到了", acknowledgement: "seen" },
+  { message: "马上联系您", acknowledgement: "contacting" },
+  { message: "已送医", acknowledgement: "sent_to_care" }
+];
+
 export function FamilyAlertActions({
-  alert
+  alert,
+  familyCode: targetFamilyCode,
+  onUpdated
 }: {
   alert: FamilyAlert;
+  familyCode?: string;
+  onUpdated?: (
+    alert: FamilyAlert,
+    reply?: FamilyReply
+  ) => void;
 }) {
-  const familyCode = useAppStore((state) => state.familyCode);
+  const activeFamilyCode = useAppStore(
+    (state) => state.familyCode
+  );
+  const familyCode = (
+    targetFamilyCode || activeFamilyCode
+  ).toUpperCase();
   const accounts = useAppStore((state) => state.accounts);
   const sessionAccountId = useAppStore(
     (state) => state.sessionAccountId
@@ -67,15 +105,26 @@ export function FamilyAlertActions({
     current?.displayName || tr("家属")
   );
   const [note, setNote] = useState(alert.handlingNote || "");
+  const [replyDraft, setReplyDraft] = useState("");
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const outcomeOptions =
+    alert.type === "refill" || alert.type === "request"
+      ? refillOutcomes
+      : alert.type === "contact"
+        ? contactOutcomes
+        : contactedOutcomes;
+  const quickReplies =
+    alert.type === "refill" || alert.type === "request"
+      ? refillReplies
+      : safetyReplies;
 
   async function saveUpdate(input?: {
     handled?: boolean;
     acknowledgement?: FamilyAlertAcknowledgement;
     reply?: string;
-  }) {
+  }): Promise<boolean> {
     setBusy(input?.reply ? "reply" : "outcome");
     setError("");
     setNotice("");
@@ -92,15 +141,22 @@ export function FamilyAlertActions({
         reply: input?.reply,
         token: current?.sessionToken
       });
-      addFamilyAlert(result.alert);
-      if (result.reply) addFamilyReply(result.reply);
+      if (
+        familyCode === activeFamilyCode.toUpperCase()
+      ) {
+        addFamilyAlert(result.alert);
+        if (result.reply) addFamilyReply(result.reply);
+      }
+      onUpdated?.(result.alert, result.reply);
       setNotice(
         input?.reply
           ? tr("回应已发送到老人端")
           : tr("处理结果已同步给老人")
       );
+      return true;
     } catch {
       setError(tr("处理结果尚未同步，请检查网络后重试。"));
+      return false;
     } finally {
       setBusy("");
     }
@@ -231,6 +287,56 @@ export function FamilyAlertActions({
           </button>
         </div>
       ) : null}
+
+      <div className="family-alert-custom-reply">
+        <label className="field">
+          <span className="field-label">
+            {tr("回复老人")}
+          </span>
+          <textarea
+            className="input"
+            rows={2}
+            maxLength={500}
+            value={replyDraft}
+            placeholder={tr(
+              "例如：收到了，我下午过去看您。"
+            )}
+            onChange={(event) =>
+              setReplyDraft(event.target.value)
+            }
+          />
+        </label>
+        <button
+          type="button"
+          className="btn"
+          disabled={
+            !replyDraft.trim() || Boolean(busy)
+          }
+          onClick={() => {
+            const message = replyDraft.trim();
+            if (!message) return;
+            void saveUpdate({ reply: message }).then(
+              (saved) => {
+                if (saved) setReplyDraft("");
+              }
+            );
+          }}
+        >
+          {busy === "reply" ? (
+            <LoaderCircle
+              size={17}
+              className="spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <MessageCircleHeart
+              size={17}
+              aria-hidden="true"
+            />
+          )}
+          {tr("发送消息")}
+        </button>
+      </div>
 
       {notice ? (
         <div className="notice" role="status">

@@ -301,4 +301,97 @@ describe("household API isolation and synchronization", () => {
       )?.online
     ).toBe(true);
   }, 15_000);
+
+  it("persists a family alert result and reply for the selected elder", async () => {
+    const elder = await api("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        username: "alert_elder",
+        password: "secret123",
+        displayName: "陈阿姨",
+        role: "elder",
+        familyCode: "ALRT22"
+      })
+    });
+    const family = await api("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        username: "alert_family",
+        password: "secret123",
+        displayName: "小陈",
+        role: "family",
+        familyCode: "ALRT22"
+      })
+    });
+    const familyCode = elder.account.familyCode;
+    const createdAlert = await api("/api/family-alert", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${elder.token}`
+      },
+      body: JSON.stringify({
+        id: "contact-request-1",
+        familyCode,
+        elderName: "陈阿姨",
+        type: "contact",
+        title: "老人请家人尽快回电话",
+        message: "请尽快回个电话。"
+      })
+    });
+    const alertId = createdAlert.alert.id;
+
+    const handled = await api(
+      `/api/family/${familyCode}/alerts/${alertId}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${family.token}`
+        },
+        body: JSON.stringify({
+          handled: true,
+          handledBy: "小陈",
+          acknowledgement: "contacted",
+          handlingNote: "已经回电",
+          reply: "马上联系您"
+        })
+      }
+    );
+    expect(handled.alert).toMatchObject({
+      id: alertId,
+      acknowledgement: "contacted",
+      handledBy: "小陈",
+      handlingNote: "已经回电"
+    });
+    expect(handled.alert.handledAt).toBeTruthy();
+    expect(handled.reply).toMatchObject({
+      alertId,
+      message: "马上联系您",
+      direction: "family-to-elder"
+    });
+
+    const familySnapshot = await api(
+      `/api/family/${familyCode}`,
+      {
+        headers: {
+          Authorization: `Bearer ${family.token}`
+        }
+      }
+    );
+    expect(
+      familySnapshot.familyAlerts.find(
+        (item) => item.id === alertId
+      )
+    ).toMatchObject({
+      acknowledgement: "contacted",
+      handledBy: "小陈"
+    });
+    expect(
+      familySnapshot.familyReplies.find(
+        (item) => item.alertId === alertId
+      )
+    ).toMatchObject({
+      message: "马上联系您",
+      direction: "family-to-elder"
+    });
+  }, 15_000);
 });

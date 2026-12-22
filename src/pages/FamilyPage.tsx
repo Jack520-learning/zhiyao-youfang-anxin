@@ -14,13 +14,21 @@ import {
   UsersRound,
   X
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { markFamilyMessagesReadRemote } from "../lib/cloud";
 import { RiskBadge } from "../components/RiskBadge";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { FamilyAlertActions } from "../components/FamilyAlertActions";
+import {
+  FamilyAlertHandlingDialog,
+  type FamilyAlertPrimaryAction
+} from "../components/FamilyAlertHandlingDialog";
 import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
 import { FamilyEldersOverview } from "../components/FamilyEldersOverview";
 import { FamilyHealthProfileCard } from "../components/FamilyHealthProfileCard";
@@ -55,6 +63,7 @@ import {
 } from "../lib/nameLocalization";
 import { getHouseholdCode } from "../lib/workspaces";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import type { FamilyAlert } from "../types";
 
 function familyReplyKindLabel(
   kind: "message" | "callback" | "refill-request" | undefined
@@ -97,6 +106,8 @@ export function FamilyPage() {
     useState("");
   const [newNotificationNotice, setNewNotificationNotice] =
     useState("");
+  const [handlingAlert, setHandlingAlert] =
+    useState<FamilyAlert | null>(null);
   const notificationDialogRef =
     useDialogFocus<HTMLElement>(
       notificationOpen,
@@ -338,6 +349,51 @@ export function FamilyPage() {
     }
   }
 
+  function handleAlertUpdated(updated: FamilyAlert) {
+    setHandlingAlert((current) =>
+      current && current.id === updated.id
+        ? updated
+        : current
+    );
+  }
+
+  function openAlertMedication(medicationId: string) {
+    setHandlingAlert(null);
+    navigate(`/medications/${medicationId}`);
+  }
+
+  function openAlertVisitSummary() {
+    setHandlingAlert(null);
+    navigate("/visit-summary");
+  }
+
+  function primaryActionForAlert(
+    alert: FamilyAlert
+  ): FamilyAlertPrimaryAction | undefined {
+    if (
+      alert.type === "refill" &&
+      alert.referenceId
+    ) {
+      return {
+        label: tr("查看药物详情"),
+        onClick: () =>
+          openAlertMedication(
+            alert.referenceId || ""
+          )
+      };
+    }
+    if (
+      alert.type === "discomfort" ||
+      alert.type === "concern"
+    ) {
+      return {
+        label: tr("查看复诊摘要"),
+        onClick: openAlertVisitSummary
+      };
+    }
+    return undefined;
+  }
+
   if (role !== "family") {
     return (
       <div className="page">
@@ -536,7 +592,8 @@ export function FamilyPage() {
                           className="btn"
                           onClick={() => {
                             setNotificationOpen(false);
-                            navigate("/safety");
+                            setNotificationNotice("");
+                            setHandlingAlert(alert);
                           }}
                         >
                           {tr("去处理")}
@@ -611,6 +668,22 @@ export function FamilyPage() {
             </div>
           </aside>
         </div>
+      ) : null}
+
+      {handlingAlert ? (
+        <FamilyAlertHandlingDialog
+          alert={handlingAlert}
+          familyCode={familyCode}
+          elderName={displayPersonName(
+            profile.name,
+            tr("老人")
+          )}
+          onClose={() => setHandlingAlert(null)}
+          onUpdated={handleAlertUpdated}
+          primaryAction={primaryActionForAlert(
+            handlingAlert
+          )}
+        />
       ) : null}
 
       <FamilyEldersOverview />
@@ -815,7 +888,10 @@ export function FamilyPage() {
                   </span>
                 </div>
                 <p>{copy.message}</p>
-                <FamilyAlertActions alert={alert} />
+                <FamilyAlertActions
+                  alert={alert}
+                  familyCode={familyCode}
+                />
               </div>
               );
             })}

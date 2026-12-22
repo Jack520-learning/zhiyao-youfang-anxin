@@ -1832,6 +1832,56 @@ Object.assign(translations, {
 });
 
 Object.assign(translations, {
+  "处理提醒": { en: "Handle Alert", ko: "알림 처리" },
+  "关闭提醒处理": { en: "Close Alert Handling", ko: "알림 처리 닫기" },
+  "SOS 求助": { en: "SOS Request", ko: "SOS 요청" },
+  "老人说身体不舒服": { en: "Older Adult Feels Unwell", ko: "어르신이 몸이 불편하다고 합니다" },
+  "需要尽快处理": { en: "Needs Prompt Attention", ko: "빠른 처리가 필요합니다" },
+  "需要处理药物：{name}": {
+    en: "Medicine requiring action: {name}",
+    ko: "처리할 약: {name}"
+  },
+  "需要处理开药或取药请求": {
+    en: "A refill or pickup request needs attention",
+    ko: "처방 또는 수령 요청을 처리해야 합니다"
+  },
+  "剩余可服：{count} 次": {
+    en: "Doses remaining: {count}",
+    ko: "남은 복용 횟수: {count}회"
+  },
+  "服药后身体不适": {
+    en: "Discomfort After Medication",
+    ko: "복약 후 몸이 불편합니다"
+  },
+  "查看药物详情": { en: "View Medicine Details", ko: "약 상세 보기" },
+  "查看复诊摘要": { en: "View Follow-Up Summary", ko: "진료 요약 보기" },
+  "先立即联系老人，确认当前状态；出现胸痛、呼吸困难、意识异常、严重过敏或明显出血时请直接拨打 120 或安排送医。保存处理结果后会同步到老人端。": {
+    en: "Contact the older adult immediately and confirm their current condition. If chest pain, breathing difficulty, altered consciousness, severe allergy, or obvious bleeding occurs, call 120 or arrange urgent medical care. The saved result will sync to the elder's device.",
+    ko: "어르신에게 즉시 연락해 현재 상태를 확인하세요. 가슴 통증, 호흡 곤란, 의식 이상, 심한 알레르기 또는 뚜렷한 출혈이 있으면 바로 120에 전화하거나 응급 진료를 받도록 하세요. 저장한 처리 결과는 어르신 기기에 동기화됩니다."
+  },
+  "先联系老人确认当前感受，出现胸痛、呼吸困难、意识异常或明显出血时请立即拨打 120 或安排送医。处理结果和回复会同步到老人端及其他家属。": {
+    en: "Contact the older adult first and confirm how they feel. If chest pain, breathing difficulty, altered consciousness, or obvious bleeding occurs, call 120 or arrange urgent medical care immediately. The result and reply will sync to the elder's device and other family members.",
+    ko: "어르신에게 먼저 연락해 현재 증상을 확인하세요. 가슴 통증, 호흡 곤란, 의식 이상 또는 뚜렷한 출혈이 있으면 즉시 120에 전화하거나 응급 진료를 받도록 하세요. 처리 결과와 답장은 어르신 기기와 다른 가족에게 동기화됩니다."
+  },
+  "先核对药名、剩余次数和老人实际需求，再记录处理结果。选择“已开药或取药”后，老人端会实时收到处理状态和回复。": {
+    en: "First check the medicine name, remaining doses, and what the older adult actually needs, then record the result. After selecting Refill Arranged or Collected, the elder's device receives the status and reply in real time.",
+    ko: "약 이름, 남은 복용 횟수, 어르신의 실제 요청을 확인한 뒤 처리 결과를 기록하세요. ‘처방 또는 수령 완료’를 선택하면 어르신 기기에 처리 상태와 답장이 실시간으로 전송됩니다."
+  },
+  "请尽快回电联系老人，确认是否需要其他帮助；处理后记录结果并发送回复。": {
+    en: "Call the older adult back as soon as possible and check whether they need other help. Record the outcome and send a reply after handling it.",
+    ko: "가능한 한 빨리 어르신에게 전화해 다른 도움이 필요한지 확인하세요. 처리 후 결과를 기록하고 답장을 보내세요."
+  },
+  "先确认老人需要开药还是取药，并核对药名；处理后记录结果并回复老人。": {
+    en: "First confirm whether the older adult needs a refill or medicine pickup, and check the medicine name. Record the result and reply after handling it.",
+    ko: "어르신에게 처방이 필요한지 약을 받아야 하는지 확인하고 약 이름을 맞춰 보세요. 처리 후 결과를 기록하고 답장을 보내세요."
+  },
+  "先确认老人当前状态，再记录处理结果并同步给老人。": {
+    en: "First confirm the older adult's current condition, then record the outcome and sync it to them.",
+    ko: "어르신의 현재 상태를 확인한 뒤 처리 결과를 기록해 동기화하세요."
+  }
+});
+
+Object.assign(translations, {
   "继续上一次用药对话": { en: "Continue Last Medication Conversation", ko: "이전 복약 대화 이어가기" },
   "去核对并加入用药": { en: "Review and Add to Medications", ko: "확인 후 복약 목록에 추가" },
   "正在核对这张药品或中药材照片": { en: "Checking this medicine or herb photo", ko: "약 또는 한약재 사진 확인 중" },

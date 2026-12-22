@@ -4,15 +4,23 @@ import {
   CheckCircle2,
   ChevronRight
 } from "lucide-react";
+import { useState } from "react";
+import { FamilyAlertHandlingDialog } from "./FamilyAlertHandlingDialog";
+import { tr } from "../lib/i18n";
 import { buildProactiveRiskInsights } from "../lib/proactiveRisk";
 import { useAppStore } from "../store/useAppStore";
+import type { FamilyAlert } from "../types";
 
 export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
+  const role = useAppStore((state) => state.role);
+  const familyCode = useAppStore((state) => state.familyCode);
   const medications = useAppStore((state) => state.medications);
   const doseEvents = useAppStore((state) => state.doseEvents);
   const riskChecks = useAppStore((state) => state.riskChecks);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
   const profile = useAppStore((state) => state.profile);
+  const [handlingAlert, setHandlingAlert] =
+    useState<FamilyAlert | null>(null);
   const insights = buildProactiveRiskInsights({
     medications,
     doseEvents,
@@ -21,6 +29,31 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
     profile
   });
   const visible = insights.slice(0, limit);
+  const openAlert = familyAlerts.find(
+    (alert) =>
+      !alert.handledAt &&
+      Date.now() - new Date(alert.createdAt).getTime() <=
+        15 * 24 * 60 * 60 * 1000
+  );
+
+  function renderInsightActions(insightId: string) {
+    if (
+      role !== "family" ||
+      insightId !== "unhandled-family-alert" ||
+      !openAlert
+    ) {
+      return null;
+    }
+    return (
+      <button
+        type="button"
+        className="btn proactive-risk-action"
+        onClick={() => setHandlingAlert(openAlert)}
+      >
+        {tr("去处理")}
+      </button>
+    );
+  }
 
   return (
     <section className="card card-pad proactive-risk-panel" aria-live="polite">
@@ -52,6 +85,7 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
               </div>
               <p>{insight.detail}</p>
               <span>{insight.action}</span>
+              {renderInsightActions(insight.id)}
             </div>
           </article>
         ))}
@@ -75,11 +109,23 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
                   <strong>{insight.title}</strong>
                   <p>{insight.detail}</p>
                   <span>{insight.action}</span>
+                  {renderInsightActions(insight.id)}
                 </div>
               </article>
             ))}
           </div>
         </details>
+      ) : null}
+      {handlingAlert ? (
+        <FamilyAlertHandlingDialog
+          alert={handlingAlert}
+          familyCode={familyCode}
+          elderName={profile.name || tr("老人")}
+          onClose={() => setHandlingAlert(null)}
+          onUpdated={(updated) =>
+            setHandlingAlert(updated)
+          }
+        />
       ) : null}
     </section>
   );
