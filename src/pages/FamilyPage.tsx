@@ -14,21 +14,13 @@ import {
   UsersRound,
   X
 } from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState
-} from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { markFamilyMessagesReadRemote } from "../lib/cloud";
 import { RiskBadge } from "../components/RiskBadge";
 import { FamilyHealthCharts } from "../components/FamilyHealthCharts";
 import { FamilyRiskReviewButton } from "../components/FamilyRiskReviewButton";
 import { FamilyAlertActions } from "../components/FamilyAlertActions";
-import {
-  FamilyAlertHandlingDialog,
-  type FamilyAlertPrimaryAction
-} from "../components/FamilyAlertHandlingDialog";
 import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
 import { FamilyEldersOverview } from "../components/FamilyEldersOverview";
 import { FamilyHealthProfileCard } from "../components/FamilyHealthProfileCard";
@@ -63,7 +55,6 @@ import {
 } from "../lib/nameLocalization";
 import { getHouseholdCode } from "../lib/workspaces";
 import { useDialogFocus } from "../lib/useDialogFocus";
-import type { FamilyAlert } from "../types";
 
 function familyReplyKindLabel(
   kind: "message" | "callback" | "refill-request" | undefined
@@ -77,6 +68,7 @@ function familyReplyKindLabel(
 
 export function FamilyPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const role = useAppStore((state) => state.role);
   const profile = useAppStore((state) => state.profile);
   const familyCode = useAppStore((state) => state.familyCode);
@@ -106,8 +98,6 @@ export function FamilyPage() {
     useState("");
   const [newNotificationNotice, setNewNotificationNotice] =
     useState("");
-  const [handlingAlert, setHandlingAlert] =
-    useState<FamilyAlert | null>(null);
   const notificationDialogRef =
     useDialogFocus<HTMLElement>(
       notificationOpen,
@@ -179,6 +169,23 @@ export function FamilyPage() {
     familyReplies,
     currentAccountId: currentAccountLookupId
   });
+  const focusedAlertId =
+    new URLSearchParams(location.search).get(
+      "focusAlert"
+    ) || "";
+  const focusedAlert = focusedAlertId
+    ? openAlerts.find(
+        (alert) => alert.id === focusedAlertId
+      )
+    : undefined;
+  const displayedOpenAlerts = focusedAlert
+    ? [
+        focusedAlert,
+        ...openAlerts.filter(
+          (alert) => alert.id !== focusedAlert.id
+        )
+      ]
+    : openAlerts;
   const handledAlerts = familyAlerts.filter((alert) => alert.handledAt);
   const doseMedicationNames = Array.from(
     new Set(doses.map((dose) => dose.medication.name))
@@ -322,6 +329,21 @@ export function FamilyPage() {
     []
   );
 
+  useEffect(() => {
+    if (!focusedAlertId || !focusedAlert) return;
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById(
+        `family-alert-${focusedAlert.id}`
+      );
+      if (!target) return;
+      target.scrollIntoView?.({
+        behavior: "smooth",
+        block: "center"
+      });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [familyCode, focusedAlert?.id, focusedAlertId]);
+
   async function markUnreadRepliesRead() {
     if (!unreadReplies.length) return;
     setNotificationNotice("");
@@ -347,51 +369,6 @@ export function FamilyPage() {
         tr("已读状态暂时没有同步，请稍后重试。")
       );
     }
-  }
-
-  function handleAlertUpdated(updated: FamilyAlert) {
-    setHandlingAlert((current) =>
-      current && current.id === updated.id
-        ? updated
-        : current
-    );
-  }
-
-  function openAlertMedication(medicationId: string) {
-    setHandlingAlert(null);
-    navigate(`/medications/${medicationId}`);
-  }
-
-  function openAlertVisitSummary() {
-    setHandlingAlert(null);
-    navigate("/visit-summary");
-  }
-
-  function primaryActionForAlert(
-    alert: FamilyAlert
-  ): FamilyAlertPrimaryAction | undefined {
-    if (
-      alert.type === "refill" &&
-      alert.referenceId
-    ) {
-      return {
-        label: tr("查看药物详情"),
-        onClick: () =>
-          openAlertMedication(
-            alert.referenceId || ""
-          )
-      };
-    }
-    if (
-      alert.type === "discomfort" ||
-      alert.type === "concern"
-    ) {
-      return {
-        label: tr("查看复诊摘要"),
-        onClick: openAlertVisitSummary
-      };
-    }
-    return undefined;
   }
 
   if (role !== "family") {
@@ -562,7 +539,7 @@ export function FamilyPage() {
                     {tr("待处理提醒")}
                     <span>{openAlerts.length}</span>
                   </h3>
-                  {openAlerts.slice(0, 6).map((alert) => {
+                  {openAlerts.map((alert) => {
                     const copy =
                       localizeFamilyAlertForScenario(
                         alert
@@ -593,7 +570,12 @@ export function FamilyPage() {
                           onClick={() => {
                             setNotificationOpen(false);
                             setNotificationNotice("");
-                            setHandlingAlert(alert);
+                            navigate(
+                              `/family?focusAlert=${encodeURIComponent(
+                                alert.id
+                              )}`,
+                              { replace: true }
+                            );
                           }}
                         >
                           {tr("去处理")}
@@ -613,7 +595,7 @@ export function FamilyPage() {
                     {tr("未读消息")}
                     <span>{unreadReplies.length}</span>
                   </h3>
-                  {unreadReplies.slice(0, 6).map((reply) => (
+                  {unreadReplies.map((reply) => (
                     <article
                       className="family-notification-item message"
                       key={reply.id}
@@ -668,22 +650,6 @@ export function FamilyPage() {
             </div>
           </aside>
         </div>
-      ) : null}
-
-      {handlingAlert ? (
-        <FamilyAlertHandlingDialog
-          alert={handlingAlert}
-          familyCode={familyCode}
-          elderName={displayPersonName(
-            profile.name,
-            tr("老人")
-          )}
-          onClose={() => setHandlingAlert(null)}
-          onUpdated={handleAlertUpdated}
-          primaryAction={primaryActionForAlert(
-            handlingAlert
-          )}
-        />
       ) : null}
 
       <FamilyEldersOverview />
@@ -871,12 +837,19 @@ export function FamilyPage() {
             <BellRing size={22} color="var(--red)" aria-hidden="true" />
           </div>
           <div style={{ display: "grid", gap: 9 }}>
-            {openAlerts.slice(0, 5).map((alert) => {
+            {displayedOpenAlerts.slice(0, 5).map((alert) => {
               const copy = localizeFamilyAlertForScenario(alert);
               const isRefill = alert.type === "refill";
               return (
               <div
-                className={`risk-card ${isRefill ? "medium" : "high"}`}
+                id={`family-alert-${alert.id}`}
+                className={`risk-card ${
+                  isRefill ? "medium" : "high"
+                } ${
+                  focusedAlertId === alert.id
+                    ? "family-alert-focused"
+                    : ""
+                }`}
                 key={alert.id}
               >
                 <div className="message-risk-top">

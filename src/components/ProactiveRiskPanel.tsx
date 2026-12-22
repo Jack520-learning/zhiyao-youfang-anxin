@@ -4,23 +4,19 @@ import {
   CheckCircle2,
   ChevronRight
 } from "lucide-react";
-import { useState } from "react";
-import { FamilyAlertHandlingDialog } from "./FamilyAlertHandlingDialog";
+import { useNavigate } from "react-router-dom";
 import { tr } from "../lib/i18n";
 import { buildProactiveRiskInsights } from "../lib/proactiveRisk";
 import { useAppStore } from "../store/useAppStore";
-import type { FamilyAlert } from "../types";
 
 export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
+  const navigate = useNavigate();
   const role = useAppStore((state) => state.role);
-  const familyCode = useAppStore((state) => state.familyCode);
   const medications = useAppStore((state) => state.medications);
   const doseEvents = useAppStore((state) => state.doseEvents);
   const riskChecks = useAppStore((state) => state.riskChecks);
   const familyAlerts = useAppStore((state) => state.familyAlerts);
   const profile = useAppStore((state) => state.profile);
-  const [handlingAlert, setHandlingAlert] =
-    useState<FamilyAlert | null>(null);
   const insights = buildProactiveRiskInsights({
     medications,
     doseEvents,
@@ -48,7 +44,13 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
       <button
         type="button"
         className="btn proactive-risk-action"
-        onClick={() => setHandlingAlert(openAlert)}
+        onClick={() =>
+          navigate(
+            `/family?focusAlert=${encodeURIComponent(
+              openAlert.id
+            )}`
+          )
+        }
       >
         {tr("去处理")}
       </button>
@@ -115,17 +117,6 @@ export function ProactiveRiskPanel({ limit = 3 }: { limit?: number }) {
             ))}
           </div>
         </details>
-      ) : null}
-      {handlingAlert ? (
-        <FamilyAlertHandlingDialog
-          alert={handlingAlert}
-          familyCode={familyCode}
-          elderName={profile.name || tr("老人")}
-          onClose={() => setHandlingAlert(null)}
-          onUpdated={(updated) =>
-            setHandlingAlert(updated)
-          }
-        />
       ) : null}
     </section>
   );

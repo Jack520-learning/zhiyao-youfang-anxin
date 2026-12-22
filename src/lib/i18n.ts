@@ -1882,6 +1882,160 @@ Object.assign(translations, {
 });
 
 Object.assign(translations, {
+  "快捷回复": { en: "Quick Reply", ko: "빠른 회신" },
+  "处理结果": { en: "Outcome", ko: "처리 결과" },
+  "回复并处理": { en: "Reply and Handle", ko: "답장 및 처리" },
+  "{name}快用完了，记录如何补药": {
+    en: "{name} is running low. Record how it will be refilled.",
+    ko: "{name}이(가) 곧 떨어집니다. 보충 방법을 기록하세요."
+  },
+  "{name}已经用完了，记录如何补药": {
+    en: "{name} has run out. Record how it will be refilled.",
+    ko: "{name}이(가) 떨어졌습니다. 보충 방법을 기록하세요."
+  },
+  "{name}只剩{count}次，记录如何补药": {
+    en: "Only {count} doses of {name} remain. Record how it will be refilled.",
+    ko: "{name}이(가) {count}회만 남았습니다. 보충 방법을 기록하세요."
+  },
+  "药快用完了，记录如何补药": {
+    en: "Medicine is running low. Record how it will be refilled.",
+    ko: "약이 곧 떨어집니다. 보충 방법을 기록하세요."
+  },
+  "我来安排{name}": {
+    en: "I will arrange {name}",
+    ko: "{name} 처방을 제가 준비할게요"
+  },
+  "我来安排补药": {
+    en: "I will arrange the refill",
+    ko: "제가 보충을 준비할게요"
+  },
+  "已经开好药": {
+    en: "The medicine is ready",
+    ko: "약 준비가 끝났습니다"
+  },
+  "{name}我下午送过去": {
+    en: "I will bring {name} this afternoon",
+    ko: "{name}을(를) 오후에 가져다드릴게요"
+  },
+  "我下午送过去": {
+    en: "I will bring it this afternoon",
+    ko: "오후에 가져다드릴게요"
+  },
+  "例如：{name}已经开好，晚上送过去": {
+    en: "For example: {name} is ready and will be delivered this evening",
+    ko: "예: {name} 준비를 마쳤고 저녁에 가져다드릴게요"
+  },
+  "说明药物安排和送达时间": {
+    en: "Explain the medicine arrangement and delivery time",
+    ko: "약 준비와 전달 시간을 알려주세요"
+  },
+  "老人正在等回电": {
+    en: "The older adult is waiting for a callback",
+    ko: "어르신이 전화 회신을 기다리고 있습니다"
+  },
+  "回电后记录处理": {
+    en: "Record the result after calling back",
+    ko: "전화 후 처리 결과를 기록하세요"
+  },
+  "我马上回电话": {
+    en: "I will call back now",
+    ko: "지금 바로 전화드릴게요"
+  },
+  "已经回过电话": {
+    en: "I have already called back",
+    ko: "이미 전화드렸습니다"
+  },
+  "例如：我十分钟后给您回电话": {
+    en: "For example: I will call you back in ten minutes",
+    ko: "예: 10분 후에 전화드릴게요"
+  },
+  "记录老人的开药或取药请求": {
+    en: "Record how the refill or pickup request will be handled",
+    ko: "처방 또는 수령 요청의 처리 방법을 기록하세요"
+  },
+  "我来帮您开药": {
+    en: "I will help arrange the refill",
+    ko: "제가 처방을 도와드릴게요"
+  },
+  "我去帮您取药": {
+    en: "I will collect the medicine for you",
+    ko: "제가 약을 받아오겠습니다"
+  },
+  "先和您确认需要哪种": {
+    en: "I will check which medicine you need",
+    ko: "어떤 약이 필요한지 먼저 확인할게요"
+  },
+  "已安排开药或取药": {
+    en: "Refill or pickup arranged",
+    ko: "처방 또는 수령을 준비했습니다"
+  },
+  "已联系老人确认": {
+    en: "Confirmed with the older adult",
+    ko: "어르신과 확인했습니다"
+  },
+  "回复老人，说明开药或取药安排": {
+    en: "Reply with the refill or pickup arrangement",
+    ko: "처방 또는 수령 계획을 회신하세요"
+  },
+  "老人出现{symptoms}，请立即确认状态": {
+    en: "The older adult reports {symptoms}. Confirm their condition immediately.",
+    ko: "어르신이 {symptoms} 증상을 보입니다. 즉시 상태를 확인하세요."
+  },
+  "老人发起紧急求助，请立即确认状态": {
+    en: "The older adult sent an urgent request. Confirm their condition immediately.",
+    ko: "어르신이 긴급 도움을 요청했습니다. 즉시 상태를 확인하세요."
+  },
+  "老人反映：{context}": {
+    en: "Reported: {context}",
+    ko: "전달된 내용: {context}"
+  },
+  "老人请求：{context}": {
+    en: "Request: {context}",
+    ko: "요청: {context}"
+  },
+  "马上联系您，危险时先打 120": {
+    en: "I will call now. Call 120 if it is dangerous.",
+    ko: "지금 전화드릴게요. 위험하면 먼저 120에 전화하세요."
+  },
+  "已经联系并安排就医": {
+    en: "Contacted and medical care arranged",
+    ko: "연락했고 진료를 준비했습니다"
+  },
+  "回复老人，说明现在怎么处理": {
+    en: "Reply with how the issue is being handled",
+    ko: "현재 어떻게 처리하는지 회신하세요"
+  },
+  "老人出现{symptoms}，联系后记录处理": {
+    en: "The older adult reports {symptoms}. Contact them, then record the result.",
+    ko: "어르신이 {symptoms} 증상을 보입니다. 연락 후 처리 결과를 기록하세요."
+  },
+  "老人身体不舒服，联系后记录处理": {
+    en: "The older adult feels unwell. Contact them, then record the result.",
+    ko: "어르신이 몸이 불편하다고 합니다. 연락 후 처리 결과를 기록하세요."
+  },
+  "我马上联系您": {
+    en: "I will contact you now",
+    ko: "지금 바로 연락드릴게요"
+  },
+  "已经联系过，先观察": {
+    en: "Already contacted; monitor for now",
+    ko: "이미 연락했고 잠시 지켜보겠습니다"
+  },
+  "已经安排就医": {
+    en: "Medical care has been arranged",
+    ko: "진료를 준비했습니다"
+  },
+  "已安排就医": {
+    en: "Medical care arranged",
+    ko: "진료 준비 완료"
+  },
+  "已回电联系": {
+    en: "Called back and contacted",
+    ko: "전화로 연락했습니다"
+  }
+});
+
+Object.assign(translations, {
   "继续上一次用药对话": { en: "Continue Last Medication Conversation", ko: "이전 복약 대화 이어가기" },
   "去核对并加入用药": { en: "Review and Add to Medications", ko: "확인 후 복약 목록에 추가" },
   "正在核对这张药品或中药材照片": { en: "Checking this medicine or herb photo", ko: "약 또는 한약재 사진 확인 중" },

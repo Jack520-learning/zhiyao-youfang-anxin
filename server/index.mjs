@@ -7436,6 +7436,19 @@ const server = createServer(async (request, response) => {
           revision: family.revision,
           familyCode
         });
+        broadcastHousehold(
+          householdCodeOf(access.account),
+          {
+            type: "family-alert-updated",
+            familyCode,
+            alertId: alert.id
+          }
+        );
+        broadcastAdmin({
+          type: "family-alert-updated",
+          familyCode,
+          alertId: alert.id
+        });
         return json(response, 200, {
           ok: true,
           alert,

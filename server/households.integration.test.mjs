@@ -323,6 +323,19 @@ describe("household API isolation and synchronization", () => {
         familyCode: "ALRT22"
       })
     });
+    const otherFamilyDevice = await api(
+      "/api/auth/register",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          username: "alert_family_2",
+          password: "secret123",
+          displayName: "大陈",
+          role: "family",
+          familyCode: "ALRT22"
+        })
+      }
+    );
     const familyCode = elder.account.familyCode;
     const createdAlert = await api("/api/family-alert", {
       method: "POST",
@@ -339,35 +352,99 @@ describe("household API isolation and synchronization", () => {
       })
     });
     const alertId = createdAlert.alert.id;
-
-    const handled = await api(
-      `/api/family/${familyCode}/alerts/${alertId}`,
-      {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${family.token}`
-        },
-        body: JSON.stringify({
-          handled: true,
-          handledBy: "小陈",
-          acknowledgement: "contacted",
-          handlingNote: "已经回电",
-          reply: "马上联系您"
-        })
-      }
+    const streamController = new AbortController();
+    const eventResponse = await fetch(
+      `${baseUrl}/api/family/${familyCode}/events?token=${encodeURIComponent(
+        otherFamilyDevice.token
+      )}`,
+      { signal: streamController.signal }
     );
-    expect(handled.alert).toMatchObject({
-      id: alertId,
-      acknowledgement: "contacted",
-      handledBy: "小陈",
-      handlingNote: "已经回电"
-    });
-    expect(handled.alert.handledAt).toBeTruthy();
-    expect(handled.reply).toMatchObject({
-      alertId,
-      message: "马上联系您",
-      direction: "family-to-elder"
-    });
+    expect(eventResponse.ok).toBe(true);
+    const eventReader = eventResponse.body.getReader();
+    const eventDecoder = new TextDecoder();
+    let eventBuffer = "";
+    async function waitForEvent(type) {
+      while (!eventBuffer.includes(`"type":"${type}"`)) {
+        const chunk = await eventReader.read();
+        if (chunk.done) {
+          throw new Error(
+            `SSE stream ended before ${type}`
+          );
+        }
+        eventBuffer += eventDecoder.decode(
+          chunk.value,
+          { stream: true }
+        );
+      }
+    }
+    const elderStreamController = new AbortController();
+    const elderEventResponse = await fetch(
+      `${baseUrl}/api/auth/events?token=${encodeURIComponent(
+        elder.token
+      )}`,
+      { signal: elderStreamController.signal }
+    );
+    expect(elderEventResponse.ok).toBe(true);
+    const elderEventReader =
+      elderEventResponse.body.getReader();
+    const elderEventDecoder = new TextDecoder();
+    let elderEventBuffer = "";
+    async function waitForElderEvent(type) {
+      while (
+        !elderEventBuffer.includes(`"type":"${type}"`)
+      ) {
+        const chunk = await elderEventReader.read();
+        if (chunk.done) {
+          throw new Error(
+            `Elder SSE stream ended before ${type}`
+          );
+        }
+        elderEventBuffer += elderEventDecoder.decode(
+          chunk.value,
+          { stream: true }
+        );
+      }
+    }
+
+    try {
+      await waitForEvent("connected");
+      await waitForElderEvent("connected");
+      const handled = await api(
+        `/api/family/${familyCode}/alerts/${alertId}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${family.token}`
+          },
+          body: JSON.stringify({
+            handled: true,
+            handledBy: "小陈",
+            acknowledgement: "contacted",
+            handlingNote: "已经回电",
+            reply: "马上联系您"
+          })
+        }
+      );
+      expect(handled.alert).toMatchObject({
+        id: alertId,
+        acknowledgement: "contacted",
+        handledBy: "小陈",
+        handlingNote: "已经回电"
+      });
+      expect(handled.alert.handledAt).toBeTruthy();
+      expect(handled.reply).toMatchObject({
+        alertId,
+        message: "马上联系您",
+        direction: "family-to-elder"
+      });
+      await waitForEvent("update");
+      await waitForElderEvent(
+        "family-alert-updated"
+      );
+    } finally {
+      streamController.abort();
+      elderStreamController.abort();
+    }
 
     const familySnapshot = await api(
       `/api/family/${familyCode}`,
