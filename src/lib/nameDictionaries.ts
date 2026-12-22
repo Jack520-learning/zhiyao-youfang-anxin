@@ -760,7 +760,9 @@ const UNIT_EN: Record<
   mg: { singular: "mg", plural: "mg", measured: true },
   g: { singular: "g", plural: "g", measured: true },
   ml: { singular: "mL", plural: "mL", measured: true },
+  mcg: { singular: "mcg", plural: "mcg", measured: true },
   "μg": { singular: "mcg", plural: "mcg", measured: true },
+  "µg": { singular: "mcg", plural: "mcg", measured: true },
   ug: { singular: "mcg", plural: "mcg", measured: true },
   微克: { singular: "mcg", plural: "mcg", measured: true },
   毫克: { singular: "mg", plural: "mg", measured: true },
@@ -782,7 +784,9 @@ const UNIT_KO: Record<string, string> = {
   mg: "mg",
   g: "g",
   ml: "mL",
+  mcg: "mcg",
   "μg": "mcg",
+  "µg": "mcg",
   ug: "mcg",
   微克: "mcg",
   毫克: "mg",
@@ -806,7 +810,7 @@ function translateUnitPart(
   bareUnit: boolean
 ): string | null {
   const source = part.trim();
-  const unitPattern = "mg|g|ml|mL|μg|ug|微克|毫克|毫升|克|片|粒|袋|支|瓶|盒|板|包|滴|次";
+  const unitPattern = "mg|g|ml|mL|mcg|μg|µg|ug|微克|毫克|毫升|克|片|粒|袋|支|瓶|盒|板|包|滴|次";
   const match = source.match(
     new RegExp(
       bareUnit
@@ -840,7 +844,7 @@ export function localizeMedicationValueFromDictionary(
 ): string | null {
   const source = String(value || "").trim();
   if (!source || locale === "zh-CN") return null;
-  if (!/[片粒袋支瓶盒板包滴次毫克升]/.test(source)) return null;
+  if (!/[片粒袋支瓶盒板包滴次毫克升μgµm]/iu.test(source)) return null;
   if (!/\d/.test(source)) return null;
   const parts = source.split("/").map((part) => part.trim());
   if (parts.length > 2) return null;
@@ -892,13 +896,15 @@ function reverseMedicationValuePart(part: string): string | null {
   const source = part.trim();
   if (!source) return null;
   const measured = source.match(
-    /^(\d+(?:\.\d+)?)?\s*(mg|mcg|μg|ug|g|ml)$/i
+    /^(\d+(?:\.\d+)?)?\s*(mg|mcg|μg|µg|ug|g|ml)$/i
   );
   if (measured) {
-    const unit = measured[2].toLowerCase() === "ug" ||
-      measured[2].toLowerCase() === "μg"
-      ? "mcg"
-      : measured[2].toLowerCase();
+    const lowerUnit = measured[2].toLowerCase();
+    const unit = ["mcg", "ug", "μg", "µg"].includes(
+      lowerUnit
+    )
+      ? "μg"
+      : lowerUnit;
     return `${measured[1] || ""}${unit}`;
   }
   const english = source.match(

@@ -13,6 +13,15 @@ describe("dosage validation", () => {
     expect(validateDosageText("5mg，每次 1 片").valid).toBe(true);
   });
 
+  it("accepts microgram doses in common input formats", () => {
+    expect(validateDosageText("18μg").valid).toBe(true);
+    expect(validateDosageText("18 µg").valid).toBe(true);
+    expect(validateDosageText("18mcg").valid).toBe(true);
+    expect(validateDosageText("18ug").valid).toBe(true);
+    expect(validateDosageText("18微克").valid).toBe(true);
+    expect(validateDosageText("999999999μg").valid).toBe(false);
+  });
+
   it("rejects unreasonable single doses", () => {
     expect(validateDosageText("99999mg").valid).toBe(false);
     expect(validateDosageText("0mg").valid).toBe(false);
@@ -31,6 +40,9 @@ describe("dosage validation", () => {
     );
     expect(normalizeDosageNumerals("每次两粒或十二粒")).toBe(
       "每次2粒或12粒"
+    );
+    expect(normalizeDosageNumerals("每次半微克")).toBe(
+      "每次0.5微克"
     );
   });
 
@@ -66,5 +78,10 @@ describe("dosage validation", () => {
     expect(validateDosageText("0.5mg/片；100片/盒").message).toContain(
       "每次实际服用剂量"
     );
+    expect(splitDosageText("18μg/片")).toEqual({
+      dosage: "",
+      strength: "18μg/片",
+      packageSpec: ""
+    });
   });
 });

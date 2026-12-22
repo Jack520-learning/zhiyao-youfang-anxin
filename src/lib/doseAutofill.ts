@@ -14,15 +14,23 @@ export interface DoseSuggestion {
 
 function extractDoseToken(text: string): string {
   const compact = text.replace(/\s+/g, "");
+  const unit =
+    "(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴)";
   const explicit =
     compact.match(
-      /(?:每次|一次|单次)(?:服用|使用|舌下含服|口服|嚼服|吞服|含服)?(\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴))/i
+      new RegExp(
+        `(?:每次|一次|单次)(?:服用|使用|舌下含服|口服|嚼服|吞服|含服)?(\\d+(?:\\.\\d+)?${unit})`,
+        "i"
+      )
     )?.[1] ||
     compact.match(
-      /(?:舌下含服|口服|嚼服|吞服|服用|使用)(?:约)?(\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴))/i
+      new RegExp(
+        `(?:舌下含服|口服|嚼服|吞服|服用|使用)(?:约)?(\\d+(?:\\.\\d+)?${unit})`,
+        "i"
+      )
     )?.[1] ||
     splitDosageText(compact).dosage.match(
-      /\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴)/i
+      new RegExp(`\\d+(?:\\.\\d+)?${unit}`, "i")
     )?.[0] ||
     "";
   return explicit.replace(/\s+/g, "");

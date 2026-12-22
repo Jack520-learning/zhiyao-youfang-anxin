@@ -131,10 +131,31 @@ describe("standard localized names", () => {
     expect(localizeMedicationValueToChinese("3mg/정")).toBe(
       "3mg/片"
     );
+    expect(localizeMedicationValueToChinese("18 mcg")).toBe(
+      "18μg"
+    );
+    expect(localizeMedicationValueToChinese("18µg")).toBe(
+      "18μg"
+    );
     expect(localizeMedicationValueToChinese("100정/상자")).toBe(
       "100片/盒"
     );
     expect(localizeMedicationValueToChinese("1片")).toBe("1片");
+  });
+
+  it("localizes canonical microgram values without losing the unit", () => {
+    expect(
+      localizeMedicationValueFromDictionary(
+        "18μg",
+        "en-US"
+      )
+    ).toBe("18 mcg");
+    expect(
+      localizeMedicationValueFromDictionary(
+        "18mcg",
+        "ko-KR"
+      )
+    ).toBe("18mcg");
   });
 
   it("localizes names embedded in dynamic activity summaries", () => {

@@ -2140,9 +2140,13 @@ Object.assign(translations, {
   "请核对处方或说明书。": { en: "Please check the prescription or package label.", ko: "처방전이나 설명서를 확인하세요." },
   "请检查每天用药时间": { en: "Check the daily medication times", ko: "매일 복용 시간을 확인하세요" },
   "请您核对这几项": { en: "Please verify these fields", ko: "이 항목들을 확인하세요" },
-  "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml；包装数量不能代替单次剂量": {
-    en: "Enter the actual dose per take, such as 1 tablet, 0.5 mg, or 10 ml. Package quantity is not a single dose.",
-    ko: "1정, 0.5mg 또는 10ml처럼 1회 실제 복용량을 입력하세요. 포장 수량은 1회 용량이 아닙니다."
+  "请填写每次实际服用剂量，例如 1片、0.5mg、18μg 或 10ml；包装数量不能代替单次剂量": {
+    en: "Enter the actual dose per take, such as 1 tablet, 0.5 mg, 18 μg, or 10 ml. Package quantity is not a single dose.",
+    ko: "1정, 0.5mg, 18μg 또는 10ml처럼 1회 실제 복용량을 입력하세요. 포장 수량은 1회 용량이 아닙니다."
+  },
+  "剂量需要包含数字和单位，例如 5mg、18μg、1片或10ml": {
+    en: "The dose needs a number and unit, such as 5 mg, 18 μg, 1 tablet, or 10 ml.",
+    ko: "용량에는 숫자와 단위가 필요합니다. 예: 5mg, 18μg, 1정 또는 10ml."
   },
   "请先填写药名": { en: "Enter the medicine name first", ko: "먼저 약 이름을 입력하세요" },
   "请选择饭前、饭后，或“说明书未注明”": { en: "Choose before meals, after meals, or Not stated on label.", ko: "식전, 식후 또는 설명서에 표시 없음을 선택하세요." },

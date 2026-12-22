@@ -4213,7 +4213,7 @@ async function suggestMedicationDose(payload) {
   const dosage = String(parsed.dosage || "").trim().slice(0, 80);
   if (
     dosage &&
-    !/\d+(?:\.\d+)?\s*(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴)/i.test(dosage)
+    !/\d+(?:\.\d+)?\s*(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴)/i.test(dosage)
   ) {
     throw new Error("自动补充的剂量格式不正确");
   }

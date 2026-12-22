@@ -8,6 +8,21 @@ describe("automatic dose suggestions", () => {
     ).toBe("1片");
   });
 
+  it("extracts microgram doses from labels", () => {
+    expect(
+      suggestDoseFromText(
+        "用法用量：每次服用18μg，每日1次",
+        "label"
+      )?.dosage
+    ).toBe("18μg");
+    expect(
+      suggestDoseFromText(
+        "每次口服250微克",
+        "catalog"
+      )?.dosage
+    ).toBe("250微克");
+  });
+
   it("extracts a documented single dose from drug reference text", () => {
     expect(
       suggestDoseFromText(

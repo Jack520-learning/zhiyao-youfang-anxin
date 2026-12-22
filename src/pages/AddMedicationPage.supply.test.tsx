@@ -152,6 +152,34 @@ describe("add medication supply updates", () => {
     document.body.innerHTML = "";
   });
 
+  it("saves a microgram dose without losing the unit", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDMIC"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [],
+      intakeDraft: completeDraft({
+        name: "左甲状腺素钠片",
+        genericName: "左甲状腺素",
+        ingredientsText: "左甲状腺素",
+        dosage: "18μg",
+        strength: "18μg/片",
+        instructions: "按医嘱服用"
+      })
+    });
+
+    await renderAndSave();
+
+    const medication =
+      useAppStore.getState().medications[0];
+    expect(medication?.dosage).toBe("18μg");
+    expect(medication?.strength).toBe("18μg/片");
+  });
+
   it("saves low remaining supply and immediately exposes the refill alert", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

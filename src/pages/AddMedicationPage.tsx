@@ -689,7 +689,7 @@ export function AddMedicationPage({
     }
     if (!draft.dosage.trim()) {
       failFormValidation(
-        "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml；包装数量不能代替单次剂量",
+        "请填写每次实际服用剂量，例如 1片、0.5mg、18μg 或 10ml；包装数量不能代替单次剂量",
         "medication-dosage-input"
       );
       return;

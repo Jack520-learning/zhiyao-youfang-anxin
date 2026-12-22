@@ -54,6 +54,17 @@ describe("medicine OCR parsing", () => {
     expect(draft.frequency).toBe("每日 1 次");
   });
 
+  it("keeps an explicit microgram per-dose instruction", () => {
+    const draft = parseRecognitionText(
+      "data:image/jpeg;base64,test",
+      "左甲状腺素钠片\n18μg/片\n用法用量：每次18μg，每日一次",
+      88
+    );
+    expect(draft.dosage).toBe("18μg");
+    expect(draft.strength).toBe("18μg");
+    expect(draft.frequency).toBe("每日 1 次");
+  });
+
   it("accepts a readable medicine name even when the word 片剂 is absent", () => {
     expect(hasMedicineTextEvidence("苯磺酸氨氯地平片")).toBe(true);
     expect(hasMedicineTextEvidence("这是桌上的杯子")).toBe(false);

@@ -48,7 +48,8 @@ async function getWorker() {
 
 function extractDosage(text: string): string {
   const compact = text.replace(/\s+/g, "");
-  const unit = "(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴)";
+  const unit =
+    "(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴)";
   const explicit = compact.match(
     new RegExp(
       `(?:每次|一次)(?:服用|使用|吃|口服)?(\\d+(?:\\.\\d+)?${unit})`,
@@ -166,7 +167,7 @@ export function extractRecognizedMedicineNames(
 export function hasMedicineTextEvidence(text: string): boolean {
   const compact = text.replace(/\s+/g, "");
   if (
-    /(国药准字|批准文号|药品名称|说明书|处方笺|片剂|胶囊|颗粒|口服液|滴丸|软膏|乳膏|滴眼液|注射液|mg|毫克|ml)/i.test(
+    /(国药准字|批准文号|药品名称|说明书|处方笺|片剂|胶囊|颗粒|口服液|滴丸|软膏|乳膏|滴眼液|注射液|mg|毫克|mcg|μg|µg|ug|微克|ml)/i.test(
       compact
     )
   ) {
@@ -181,7 +182,7 @@ export function hasMedicineTextEvidence(text: string): boolean {
 function extractStrength(text: string): string {
   const compact = text.replace(/\s+/g, "");
   const numbered = compact.match(
-    /(\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升|μg|ug|微克))\s*(?:[/／]\s*(?:片|粒|袋|支|ml|毫升))?/i
+    /(\d+(?:\.\d+)?(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升))\s*(?:[/／]\s*(?:片|粒|袋|支|ml|毫升))?/i
   );
   return numbered?.[1] || "";
 }
@@ -193,7 +194,7 @@ function extractPackageSpec(text: string): string {
   );
   if (direct) return `${direct[1]}${direct[2]}/${direct[3]}`;
   const multiplied = compact.match(
-    /(?:\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升))[×xX*](\d+(?:\.\d+)?)(片|粒|袋|支|瓶|板|包)/i
+    /(?:\d+(?:\.\d+)?(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升))[×xX*](\d+(?:\.\d+)?)(片|粒|袋|支|瓶|板|包)/i
   );
   return multiplied ? `${multiplied[1]}${multiplied[2]}` : "";
 }

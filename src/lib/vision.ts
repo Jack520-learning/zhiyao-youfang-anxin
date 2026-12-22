@@ -55,13 +55,13 @@ function normalizeExplicitSingleDose(value?: string): string {
   const dose = cleanName(value);
   if (!dose) return "";
   const explicit = dose.match(
-    /(?:每次|一次)(?:服用|使用|吃|口服)?(\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升|片|粒|袋|滴))/i
+    /(?:每次|一次)(?:服用|使用|吃|口服)?(\d+(?:\.\d+)?(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴))/i
   );
   if (explicit?.[1]) return explicit[1].replace(/\s+/g, "");
   if (/^\d+(?:\.\d+)?(?:片|粒|袋|滴)$/.test(dose)) {
     return dose.replace(/\s+/g, "");
   }
-  if (/^\d+(?:\.\d+)?(?:mg|毫克|g|克|ml|毫升)\s*\/\s*次$/i.test(dose)) {
+  if (/^\d+(?:\.\d+)?(?:mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升)\s*\/\s*次$/i.test(dose)) {
     return dose.replace(/\s+/g, "").replace(/\/次$/, "");
   }
   return "";

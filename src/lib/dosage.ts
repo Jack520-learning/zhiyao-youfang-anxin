@@ -5,9 +5,10 @@ export interface ValidationResult {
   message?: string;
 }
 
-const dosagePattern = /(\d+(?:\.\d+)?)\s*(mg|毫克|g|克|ml|毫升|片|粒|袋|滴)/gi;
+const dosagePattern =
+  /(\d+(?:\.\d+)?)\s*(mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴)/gi;
 const strengthPattern =
-  /(\d+(?:\.\d+)?)\s*(mg|毫克|g|克|ml|毫升|μg|ug|微克)\s*\/\s*(片|粒|袋|支|ml|毫升)/i;
+  /(\d+(?:\.\d+)?)\s*(mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升)\s*\/\s*(片|粒|袋|支|ml|毫升)/i;
 const packagePattern =
   /(\d+(?:\.\d+)?)\s*(片|粒|袋|支|瓶|板|包)\s*\/\s*(盒|瓶|袋|包|板)/i;
 
@@ -48,7 +49,7 @@ function chineseDoseNumber(value: string): string | undefined {
 
 export function normalizeDosageNumerals(value: string): string {
   return String(value || "").replace(
-    /([一二两三四五六七八九十半]+)\s*(mg|毫克|g|克|ml|毫升|片|粒|袋|滴)/gi,
+    /([一二两三四五六七八九十半]+)\s*(mg|毫克|mcg|μg|µg|ug|微克|g|克|ml|毫升|片|粒|袋|滴)/gi,
     (match, numeral: string, unit: string) => {
       const normalized = chineseDoseNumber(numeral);
       return normalized ? `${normalized}${unit}` : match;
@@ -92,7 +93,7 @@ export function validateDosageText(value: string): ValidationResult {
               "这里必须填写每次实际服用剂量；单片规格和包装数量已单独记录"
             )
           : tr(
-              "请填写每次实际服用剂量，例如 1片、0.5mg 或 10ml"
+              "请填写每次实际服用剂量，例如 1片、0.5mg、18μg 或 10ml"
             )
     };
   }
@@ -100,7 +101,7 @@ export function validateDosageText(value: string): ValidationResult {
   if (!matches.length) {
     return {
       valid: false,
-      message: tr("剂量需要包含数字和单位，例如 5mg、1片或10ml")
+      message: tr("剂量需要包含数字和单位，例如 5mg、18μg、1片或10ml")
     };
   }
 
@@ -119,6 +120,12 @@ export function validateDosageText(value: string): ValidationResult {
             ? 20
             : unit === "mg" || unit === "毫克"
               ? 5000
+              : unit === "mcg" ||
+                  unit === "μg" ||
+                  unit === "µg" ||
+                  unit === "ug" ||
+                  unit === "微克"
+                ? 5_000_000
               : 500;
     if (amount > upperLimit) {
       return {
