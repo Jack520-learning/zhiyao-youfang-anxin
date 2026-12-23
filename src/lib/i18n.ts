@@ -4891,6 +4891,14 @@ Object.assign(translations, {
   "重新发送求助摘要": {
     en: "Resend Help Summary",
     ko: "도움 요약 다시 보내기"
+  },
+  "我接着刚才关于“{question}”的问题。": {
+    en: "I am continuing from your previous question: “{question}”.",
+    ko: "방금 질문하신 “{question}”에 이어서 설명하겠습니다."
+  },
+  "好的，已按{mode}重新说明，并接着刚才关于“{question}”的问题回答。": {
+    en: "Done. I switched to {mode} and am answering your previous question again: “{question}”.",
+    ko: "완료했습니다. {mode}(으)로 바꾸어 방금 질문하신 “{question}”에 이어 다시 설명하겠습니다."
   }
 });
 

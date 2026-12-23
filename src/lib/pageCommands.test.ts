@@ -96,6 +96,27 @@ describe("elder page commands", () => {
       mode: "quick",
       label: "快速回答"
     });
+    expect(
+      parseElderPageCommand("需要详细解释")
+    ).toEqual({
+      type: "answer-mode",
+      mode: "detailed",
+      label: "详细解释"
+    });
+    expect(
+      parseElderPageCommand("再详细解释一下")
+    ).toEqual({
+      type: "answer-mode",
+      mode: "detailed",
+      label: "详细解释"
+    });
+    expect(
+      parseElderPageCommand("简短点说")
+    ).toEqual({
+      type: "answer-mode",
+      mode: "quick",
+      label: "快速回答"
+    });
     expect(parseElderPageCommand("切换到安全问药")).toEqual({
       type: "answer-mode",
       mode: "safety",

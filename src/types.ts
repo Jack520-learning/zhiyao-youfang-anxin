@@ -115,6 +115,7 @@ export interface ChatMessage {
   imageDataUrls?: string[];
   riskCheck?: RiskCheck;
   pending?: boolean;
+  contextQuestion?: string;
   followUpContext?:
     | "daily"
     | "standard"

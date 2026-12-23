@@ -148,6 +148,10 @@ import {
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useAutoDismissValue } from "../lib/useAutoDismissValue";
+import {
+  loadChatComposerPreferences,
+  saveChatComposerPreferences
+} from "../lib/chatComposerPreferences";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
@@ -284,6 +288,11 @@ type ContinuousVoiceSource = "manual" | "wake" | null;
 interface SubmitQuestionOptions {
   regenerateMessageId?: string;
   previousAnswer?: string;
+  skipUserMessage?: boolean;
+  answerModeOverride?: AnswerMode;
+  composerSkillOverride?: ComposerSkill | null;
+  contextQuestion?: string;
+  contextModeLabel?: string;
   voiceOnly?: boolean;
   dialectOverride?: ChineseDialect;
   dialectNameOverride?: string;
@@ -343,6 +352,13 @@ function isSilentSpeechStopCommand(text: string): boolean {
   return /(别说话|不要说话|停止说话|别说了|不要说了|闭嘴|别讲了|别念了|不要念了|别播了|不要播了|停止朗读|暂停朗读|停止播报|暂停播报)/.test(
     normalized
   );
+}
+
+function shortenContextQuestion(value: string): string {
+  const compact = value.trim().replace(/\s+/g, " ");
+  return compact.length > 28
+    ? `${compact.slice(0, 28)}…`
+    : compact;
 }
 
 function renderInlineMarkdown(text: string): ReactNode[] {
@@ -477,6 +493,9 @@ export function ChatPage() {
   );
   const updatePreferences = useAppStore((state) => state.updatePreferences);
   const familyCode = useAppStore((state) => state.familyCode);
+  const sessionAccountId = useAppStore(
+    (state) => state.sessionAccountId
+  );
   const addFamilyAlert = useAppStore((state) => state.addFamilyAlert);
   const addChatMessage = useAppStore((state) => state.addChatMessage);
   const replaceChatMessage = useAppStore(
@@ -570,8 +589,23 @@ export function ChatPage() {
       )
     })
   );
-  const [composerSkill, setComposerSkill] = useState<ComposerSkill>();
-  const [answerMode, setAnswerMode] = useState<AnswerMode>("safety");
+  const composerPreferencesAccountId =
+    sessionAccountId?.trim() || "guest";
+  const [composerSkill, setComposerSkill] =
+    useState<ComposerSkill | undefined>(() =>
+      loadChatComposerPreferences(
+        sessionAccountId
+      ).composerSkill
+    );
+  const [answerMode, setAnswerMode] = useState<AnswerMode>(
+    () =>
+      loadChatComposerPreferences(sessionAccountId)
+        .answerMode
+  );
+  const [
+    composerSettingsAccountId,
+    setComposerSettingsAccountId
+  ] = useState(composerPreferencesAccountId);
   const [skillMenuOpen, setSkillMenuOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -736,6 +770,10 @@ export function ChatPage() {
   } | null>(null);
   const pendingGuidedOperationRef =
     useRef<GuidedOperation | null>(null);
+  const pendingContextFollowUpRef = useRef<{
+    question: string;
+    options: SubmitQuestionOptions;
+  } | null>(null);
 
   useEffect(() => {
     try {
@@ -879,6 +917,59 @@ export function ChatPage() {
       : selectedDialectDefinition
         ? dialectDisplayLabel(selectedDialectDefinition)
         : tr("普通话"));
+
+  function recentContextQuestion(
+    messages: ChatMessage[]
+  ): string {
+    for (
+      let index = messages.length - 1;
+      index >= 0;
+      index -= 1
+    ) {
+      const message = messages[index];
+      if (message.role !== "user") continue;
+      if (
+        message.voiceOnly &&
+        !message.voiceTranscript?.trim()
+      ) {
+        continue;
+      }
+      const text = normalizeDialogueInput(
+        message.voiceTranscript || message.content
+      );
+      if (
+        !text ||
+        /^语音输入（不转文字）$/.test(text)
+      ) {
+        continue;
+      }
+      if (
+        /^(?:确认|确认执行|取消|算了|不用|不用了|好的|可以|是的|对|嗯+|哦+|好+|你好|您好|嗨|在吗|谢谢|感谢|再见|晚安)[。！!？?]*$/.test(
+          text
+        )
+      ) {
+        continue;
+      }
+      if (
+        parseElderPageCommand(text, {
+          learnedDialects
+        })
+      ) {
+        continue;
+      }
+      if (
+        buildAssistantHelpReply(
+          text,
+          profile.name,
+          activeLocale
+        )
+      ) {
+        continue;
+      }
+      return text;
+    }
+    return "";
+  }
 
   function selectComposerDialect(value: string) {
     if (value.startsWith("learned:")) {
@@ -1452,6 +1543,50 @@ export function ChatPage() {
       chatModeEnabled ? "1" : "0"
     );
   }, [chatModeEnabled]);
+
+  useEffect(() => {
+    if (
+      composerSettingsAccountId ===
+      composerPreferencesAccountId
+    ) {
+      return;
+    }
+    const restored = loadChatComposerPreferences(
+      sessionAccountId
+    );
+    setAnswerMode(restored.answerMode);
+    setComposerSkill(restored.composerSkill);
+    setComposerSettingsAccountId(
+      composerPreferencesAccountId
+    );
+  }, [
+    composerPreferencesAccountId,
+    composerSettingsAccountId,
+    sessionAccountId
+  ]);
+
+  useEffect(() => {
+    if (
+      composerSettingsAccountId !==
+      composerPreferencesAccountId
+    ) {
+      return;
+    }
+    saveChatComposerPreferences(sessionAccountId, {
+      answerMode,
+      composerSkill:
+        composerSkill === "catalog" ||
+        composerSkill === "herbs"
+          ? composerSkill
+          : undefined
+    });
+  }, [
+    answerMode,
+    composerPreferencesAccountId,
+    composerSettingsAccountId,
+    composerSkill,
+    sessionAccountId
+  ]);
 
   // Sidebar resize handling — uses delta from mousedown for pixel-perfect sensitivity
   useEffect(() => {
@@ -2460,6 +2595,18 @@ export function ChatPage() {
       setStages([]);
       setSending(false);
       autoScrollRef.current = false;
+      const contextualFollowUp =
+        pendingContextFollowUpRef.current;
+      pendingContextFollowUpRef.current = null;
+      if (contextualFollowUp) {
+        window.setTimeout(() => {
+          void submitQuestion(
+            contextualFollowUp.question,
+            true,
+            contextualFollowUp.options
+          );
+        }, 0);
+      }
     }
   }
 
@@ -2473,6 +2620,12 @@ export function ChatPage() {
       normalizeDialogueInput(
         stripWakePhrase(spokenQuestion) || spokenQuestion
       ) || spokenQuestion;
+    const answerModeForTurn =
+      options?.answerModeOverride ?? answerMode;
+    const composerSkillForTurn =
+      options?.composerSkillOverride === null
+        ? undefined
+        : options?.composerSkillOverride ?? composerSkill;
     const dialogueSubject = detectDialogueSubject(clean);
     const responseLanguage = resolveInputLanguage(clean, activeLocale);
     const responseDialect =
@@ -2486,6 +2639,27 @@ export function ChatPage() {
             ? getCustomDialectName()
             : "")
         : "";
+    const contextualLead =
+      options?.contextQuestion &&
+      options.contextModeLabel
+        ? translateStaticText(
+            "好的，已按{mode}重新说明，并接着刚才关于“{question}”的问题回答。",
+            responseLanguage,
+            {
+              mode: translateStaticText(
+                options.contextModeLabel,
+                responseLanguage
+              ),
+              question: shortenContextQuestion(
+                options.contextQuestion
+              )
+            }
+          )
+        : "";
+    const withContextLead = (content: string) =>
+      contextualLead && content.trim()
+        ? `${contextualLead}\n\n${content}`
+        : content;
     const needsLocalizedTurn = needsLocalizedAnswerFor(
       responseLanguage,
       responseDialect
@@ -2495,10 +2669,11 @@ export function ChatPage() {
       responseLanguage
     );
     const automaticMultiDrugSkill =
-      !composerSkill &&
+      !composerSkillForTurn &&
       shouldUseMultiDrugReviewAutomatically(ruleQuestion);
     const activeSkill: ChatSkill | undefined =
-      composerSkill ?? (automaticMultiDrugSkill ? "multi-drug" : undefined);
+      composerSkillForTurn ??
+      (automaticMultiDrugSkill ? "multi-drug" : undefined);
     if (!clean) return;
     const regenerateMessageId = options?.regenerateMessageId;
     const isRegeneration = Boolean(regenerateMessageId);
@@ -2569,7 +2744,10 @@ export function ChatPage() {
           : undefined,
       createdAt: nowIso()
     };
-    if (!isRegeneration) {
+    if (
+      !isRegeneration &&
+      !options?.skipUserMessage
+    ) {
       addChatMessage(userMessage, targetConversationId);
     }
     const regenerationTargetMessage = isRegeneration
@@ -2605,13 +2783,22 @@ export function ChatPage() {
       message: ChatMessage,
       conversationId: string
     ): string => {
+      const messageWithContext = options?.contextQuestion
+        ? {
+            ...message,
+            contextQuestion: options.contextQuestion
+          }
+        : message;
+      const contentWithContext = withContextLead(
+        messageWithContext.content
+      );
       const preparedMessage =
         isRegeneration && responseLanguage === "zh-CN"
           ? {
-              ...message,
+              ...messageWithContext,
               content: varyRegeneratedAnswer(
-                message.content,
-                answerMode,
+                contentWithContext,
+                answerModeForTurn,
                 clean,
                 regenerationSeed,
                 {
@@ -2622,7 +2809,10 @@ export function ChatPage() {
                 }
               )
             }
-          : message;
+          : {
+              ...messageWithContext,
+              content: contentWithContext
+            };
       if (!isRegeneration || !regenerateMessageId) {
         addChatMessage(preparedMessage, conversationId);
         return preparedMessage.id;
@@ -2923,6 +3113,7 @@ export function ChatPage() {
           responseKey: string;
           values?: Record<string, string>;
           navigatePath?: string;
+          contextQuestion?: string;
           followUpContext?:
             | "guided-operation"
             | "page-command"
@@ -2969,11 +3160,47 @@ export function ChatPage() {
         const executed = await executeGuidedOperation(
           pendingGuided
         );
+        const isModeOrSkillChange =
+          pendingGuided.type === "set-answer-mode" ||
+          pendingGuided.type === "set-composer-skill";
+        const contextQuestion =
+          isModeOrSkillChange && !isRegeneration
+            ? recentContextQuestion(
+                liveConversation?.messages ?? []
+              )
+            : "";
+        if (contextQuestion) {
+          const answerModeOverride =
+            pendingGuided.type === "set-answer-mode"
+              ? pendingGuided.mode
+              : undefined;
+          const composerSkillOverride =
+            pendingGuided.type === "set-composer-skill"
+              ? pendingGuided.skill === "auto"
+                ? null
+                : pendingGuided.skill
+              : undefined;
+          const contextModeLabel =
+            pendingGuided.type === "set-answer-mode" ||
+            pendingGuided.type === "set-composer-skill"
+              ? pendingGuided.label
+              : "";
+          pendingContextFollowUpRef.current = {
+            question: contextQuestion,
+            options: {
+              skipUserMessage: true,
+              answerModeOverride,
+              composerSkillOverride,
+              contextQuestion,
+              contextModeLabel
+            }
+          };
+          return;
+        }
         guidedReply = {
           ...executed,
           followUpContext:
-            pendingGuided.type === "set-answer-mode" ||
-            pendingGuided.type === "set-composer-skill"
+            isModeOrSkillChange
               ? "page-command"
               : "guided-operation"
         };
@@ -3083,18 +3310,38 @@ export function ChatPage() {
         pendingHighRiskRef.current = null;
         pendingGuidedOperationRef.current =
           confirmationOperation;
-        guidedReply = guidedOperationPrompt(
+        const prompt = guidedOperationPrompt(
           confirmationOperation
         );
+        const contextQuestion = recentContextQuestion(
+          liveConversation?.messages ?? []
+        );
+        guidedReply = contextQuestion
+          ? {
+              ...prompt,
+              contextQuestion
+            }
+          : prompt;
       }
     }
 
     if (guidedReply) {
-      const replyText = translateStaticText(
+      const guidedBody = translateStaticText(
         guidedReply.responseKey,
         responseLanguage,
         guidedReply.values
       );
+      const replyText = guidedReply.contextQuestion
+        ? `${translateStaticText(
+            "我接着刚才关于“{question}”的问题。",
+            responseLanguage,
+            {
+              question: shortenContextQuestion(
+                guidedReply.contextQuestion
+              )
+            }
+          )}\n\n${guidedBody}`
+        : guidedBody;
       const replyId = commitAssistantMessage(
         {
           id: isRegeneration
@@ -3509,7 +3756,7 @@ export function ChatPage() {
         ? "quick"
         : resolveAdaptiveAnswerMode(
             ruleContextualQuestion,
-            answerMode
+            answerModeForTurn
           );
     setThinkingLabel(
       dailyConversation
@@ -3893,6 +4140,7 @@ export function ChatPage() {
         dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
         pending: true,
+        contextQuestion: options?.contextQuestion,
         followUpContext: dailyConversation
           ? "daily"
           : standardConversation
@@ -4208,11 +4456,10 @@ export function ChatPage() {
                 "（已停止生成，保留本地规则回答）",
                 responseLanguage
               )}_`;
-          const cleanedFinalContent = cleanAnswerForChat(
-            finalContent,
-            {
+          const cleanedFinalContent = withContextLead(
+            cleanAnswerForChat(finalContent, {
               allowCompanionTone: dailyConversation
-            }
+            })
           );
           replaceChatMessage(
             streamedAssistantMessageId,
@@ -4247,19 +4494,21 @@ export function ChatPage() {
           streamedAssistantMessageId,
           {
             ...streamedMessage,
-            content: cleanAnswerForChat(
-              generalKnowledgeQuery
-                ? formatGeneralKnowledgeAnswer(
-                    needsLocalizedTurn
-                      ? response.message
-                      : toElderVoice(response.message)
-                  )
-                : localizeAnswerFor(
-                    response.message,
-                    responseLanguage,
-                    responseDialect
-                ),
-              { allowCompanionTone: dailyConversation }
+            content: withContextLead(
+              cleanAnswerForChat(
+                generalKnowledgeQuery
+                  ? formatGeneralKnowledgeAnswer(
+                      needsLocalizedTurn
+                        ? response.message
+                        : toElderVoice(response.message)
+                    )
+                  : localizeAnswerFor(
+                      response.message,
+                      responseLanguage,
+                      responseDialect
+                    ),
+                { allowCompanionTone: dailyConversation }
+              )
             ),
             pending: false,
             language: responseLanguage,
@@ -4338,19 +4587,21 @@ export function ChatPage() {
         )
       };
     }
-    const finalMessageContent = cleanAnswerForChat(
-      generalKnowledgeQuery
-        ? formatGeneralKnowledgeAnswer(
-            needsLocalizedTurn
-              ? response.message
-              : toElderVoice(response.message)
-          )
-        : localizeAnswerFor(
-            response.message,
-            responseLanguage,
-            responseDialect
-          ),
-      { allowCompanionTone: dailyConversation }
+    const finalMessageContent = withContextLead(
+      cleanAnswerForChat(
+        generalKnowledgeQuery
+          ? formatGeneralKnowledgeAnswer(
+              needsLocalizedTurn
+                ? response.message
+                : toElderVoice(response.message)
+            )
+          : localizeAnswerFor(
+              response.message,
+              responseLanguage,
+              responseDialect
+            ),
+        { allowCompanionTone: dailyConversation }
+      )
     );
     const assistantMessageId =
       streamedAssistantMessageId || createId("chat");
@@ -4370,6 +4621,7 @@ export function ChatPage() {
         dialectName: responseCustomDialectName || undefined,
         answerMode: effectiveAnswerMode,
         riskCheck: response.riskCheck,
+        contextQuestion: options?.contextQuestion,
         followUpContext: dailyConversation
           ? "daily"
           : standardConversation
@@ -6217,6 +6469,7 @@ export function ChatPage() {
       message.role === "assistant" && message.content && !isStreaming
         ? buildFollowUpQuestions({
             query:
+              message.contextQuestion ||
               previousUserMessage?.voiceTranscript ||
               previousUserMessage?.content ||
               "",

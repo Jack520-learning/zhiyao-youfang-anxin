@@ -20,6 +20,7 @@ import type { Medication } from "../types";
 import * as speechModule from "../lib/speech";
 import { healthProfileSignature } from "../lib/healthProfileContext";
 import { configureLanguage } from "../lib/i18n";
+import { CHAT_COMPOSER_PREFERENCES_PREFIX } from "../lib/chatComposerPreferences";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -100,6 +101,15 @@ describe("ChatPage new conversation", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     configureLanguage("zh-CN", "mandarin", "");
+    for (const key of Object.keys(localStorage)) {
+      if (
+        key.startsWith(
+          CHAT_COMPOSER_PREFERENCES_PREFIX
+        )
+      ) {
+        localStorage.removeItem(key);
+      }
+    }
     document.body.innerHTML = "";
   });
 
@@ -2158,13 +2168,19 @@ describe("ChatPage new conversation", () => {
         ?.textContent
     ).toBe("快速回答");
 
-    await send("换成详细解释");
+    await send("需要详细解释");
     expect(
       document.querySelector(".ai-skill-trigger small")
         ?.textContent
     ).toBe("快速回答");
     expect(latestAssistantMessage()).toContain(
       "确认后才会切换"
+    );
+    expect(latestAssistantMessage()).toContain(
+      "详细解释"
+    );
+    expect(latestAssistantMessage()).not.toContain(
+      "与健康用药无关"
     );
     await send("取消");
     expect(
@@ -2226,6 +2242,362 @@ describe("ChatPage new conversation", () => {
     ).toBe("/profile#health-records");
     await act(async () => root.unmount());
   });
+
+  it("keeps the selected answer mode and skill after leaving and returning, without leaking to another account", async () => {
+    const previousSessionAccountId =
+      useAppStore.getState().sessionAccountId;
+    const clearStoredPreferences = () => {
+      for (const key of Object.keys(localStorage)) {
+        if (
+          key.startsWith(
+            CHAT_COMPOSER_PREFERENCES_PREFIX
+          )
+        ) {
+          localStorage.removeItem(key);
+        }
+      }
+    };
+    clearStoredPreferences();
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "PERSIST1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      sessionAccountId: "persist-account-a"
+    });
+    let root: ReturnType<typeof createRoot> | undefined;
+    const mountChat = async () => {
+      root = createRoot(
+        document.getElementById("root")!
+      );
+      await act(async () => {
+        root?.render(
+          <MemoryRouter
+            initialEntries={["/chat?group=assistant"]}
+          >
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+    };
+    const unmountChat = async () => {
+      const activeRoot = root;
+      root = undefined;
+      await act(async () => activeRoot?.unmount());
+    };
+    try {
+      document.body.innerHTML = '<div id="root"></div>';
+      await mountChat();
+      const trigger =
+        document.querySelector<HTMLButtonElement>(
+          ".ai-skill-trigger"
+        )!;
+      await act(async () => trigger.click());
+      const catalogButton = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          ".ai-skill-menu button"
+        )
+      ).find(
+        (button) =>
+          button.textContent?.trim() === "药品百科"
+      );
+      await act(async () => catalogButton?.click());
+      await act(async () => trigger.click());
+      const quickAnswerButton = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          ".ai-skill-menu button"
+        )
+      ).find((button) =>
+        button.textContent?.includes("快速回答")
+      );
+      await act(async () =>
+        quickAnswerButton?.click()
+      );
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger strong"
+        )?.textContent
+      ).toBe("药品百科");
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger small"
+        )?.textContent
+      ).toBe("快速回答");
+      await unmountChat();
+
+      document.body.innerHTML =
+        '<div id="root"></div>';
+      await mountChat();
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger strong"
+        )?.textContent
+      ).toBe("药品百科");
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger small"
+        )?.textContent
+      ).toBe("快速回答");
+      await act(async () => {
+        useAppStore.setState({
+          sessionAccountId: "persist-account-b"
+        });
+      });
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger strong"
+        )?.textContent
+      ).toBe("智能问药");
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger small"
+        )?.textContent
+      ).toBe("安全问药");
+      await unmountChat();
+    } finally {
+      if (root) {
+        await act(async () => root?.unmount());
+      }
+      clearStoredPreferences();
+      useAppStore.setState({
+        sessionAccountId: previousSessionAccountId
+      });
+    }
+  });
+
+  it("continues the previous question after confirming an answer-mode change", async () => {
+    const previousSessionAccountId =
+      useAppStore.getState().sessionAccountId;
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "CONTEXT1"
+    });
+    const conversation = {
+      id: "context-mode-conversation",
+      title: "阿司匹林怎么吃",
+      groupId: "assistant",
+      createdAt: "2026-12-23T05:00:00.000Z",
+      updatedAt: "2026-12-23T05:00:02.000Z",
+      messages: [
+        {
+          id: "context-user-question",
+          role: "user" as const,
+          content: "阿司匹林肠溶片怎么吃？",
+          createdAt: "2026-12-23T05:00:00.000Z"
+        },
+        {
+          id: "context-prior-answer",
+          role: "assistant" as const,
+          content:
+            "阿司匹林肠溶片请按医嘱每天服用，饭后服用，不要自行加量。",
+          createdAt: "2026-12-23T05:00:01.000Z",
+          answerMode: "safety" as const,
+          followUpContext: "medicine" as const
+        }
+      ]
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      sessionAccountId: "context-account",
+      medications: [
+        medicationFixture(
+          "context-aspirin",
+          "阿司匹林肠溶片",
+          "阿司匹林"
+        )
+      ],
+      conversations: [conversation],
+      activeConversationId: conversation.id,
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: false
+      }
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter
+            initialEntries={["/chat?group=assistant"]}
+          >
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      const setTextarea =
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value"
+        )?.set;
+      async function sendText(text: string) {
+        await act(async () => {
+          setTextarea?.call(textarea, text);
+          textarea.dispatchEvent(
+            new Event("input", { bubbles: true })
+          );
+        });
+        await act(async () => {
+          textarea.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              bubbles: true
+            })
+          );
+          await Promise.resolve();
+        });
+      }
+      await sendText("需要详细解释");
+
+      const messagesAfterPrompt = () =>
+        useAppStore
+          .getState()
+          .conversations.find(
+            (item) =>
+              item.id === conversation.id
+          )?.messages ?? [];
+      const prompt =
+        messagesAfterPrompt().at(-1)?.content || "";
+      expect(prompt).toContain(
+        "我接着刚才关于“阿司匹林肠溶片怎么吃？”的问题。"
+      );
+      expect(prompt).toContain("确认后才会切换");
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger small"
+        )?.textContent
+      ).toBe("安全问药");
+
+      const latestConfirmButton = () =>
+        Array.from(
+          document.querySelectorAll<HTMLButtonElement>(
+            ".answer-followups button"
+          )
+        )
+          .reverse()
+          .find(
+            (button) =>
+              button.textContent?.trim() === "确认"
+          );
+      const confirmButton = latestConfirmButton();
+      expect(confirmButton).toBeTruthy();
+      await act(async () => {
+        confirmButton?.click();
+        await vi.waitFor(
+          () => {
+            expect(
+              messagesAfterPrompt().at(-1)?.content
+            ).toContain(
+              "好的，已按详细解释重新说明"
+            );
+          },
+          { timeout: 4000 }
+        );
+      });
+
+      const finalAnswer =
+        messagesAfterPrompt().at(-1)?.content || "";
+      expect(finalAnswer).toContain(
+        "阿司匹林肠溶片"
+      );
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger small"
+        )?.textContent
+      ).toBe("详细解释");
+      const latestAssistantArticle = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".message.assistant"
+        )
+      ).at(-1);
+      const latestFollowUps = Array.from(
+        latestAssistantArticle?.querySelectorAll<HTMLButtonElement>(
+          ".answer-followups button"
+        ) || []
+      ).map(
+        (button) => button.textContent?.trim() || ""
+      );
+      expect(latestFollowUps.join(" ")).toContain(
+        "阿司匹林肠溶片"
+      );
+      expect(latestFollowUps).not.toContain("确认");
+      for (const [request, modeLabel] of [
+        ["需要快速回答", "快速回答"],
+        ["需要安全问药", "安全问药"]
+      ] as Array<[string, string]>) {
+        await sendText(request);
+        expect(
+          messagesAfterPrompt().at(-1)?.content
+        ).toContain(
+          "我接着刚才关于“阿司匹林肠溶片怎么吃？”的问题。"
+        );
+        const nextConfirm = latestConfirmButton();
+        expect(nextConfirm).toBeTruthy();
+        await act(async () => {
+          nextConfirm?.click();
+          await vi.waitFor(
+            () => {
+              expect(
+                messagesAfterPrompt().at(-1)?.content
+              ).toContain(
+                `好的，已按${modeLabel}重新说明`
+              );
+            },
+            { timeout: 4000 }
+          );
+        });
+        expect(
+          document.querySelector(
+            ".ai-skill-trigger small"
+          )?.textContent
+        ).toBe(modeLabel);
+      }
+      await sendText("需要药品百科");
+      expect(
+        messagesAfterPrompt().at(-1)?.content
+      ).toContain(
+        "我接着刚才关于“阿司匹林肠溶片怎么吃？”的问题。"
+      );
+      const confirmSkillButton =
+        latestConfirmButton();
+      expect(confirmSkillButton).toBeTruthy();
+      await act(async () => {
+        confirmSkillButton?.click();
+        await vi.waitFor(
+          () => {
+            expect(
+              messagesAfterPrompt().at(-1)?.content
+            ).toContain(
+              "好的，已按药品百科重新说明"
+            );
+          },
+          { timeout: 4000 }
+        );
+      });
+      expect(
+        document.querySelector(
+          ".ai-skill-trigger strong"
+        )?.textContent
+      ).toBe("药品百科");
+    } finally {
+      await act(async () => root.unmount());
+      useAppStore.setState({
+        sessionAccountId: previousSessionAccountId
+      });
+    }
+  }, 15_000);
 });
 
 describe("ChatPage guided page commands", () => {
