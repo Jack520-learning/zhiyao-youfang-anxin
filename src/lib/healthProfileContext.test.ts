@@ -174,6 +174,11 @@ describe("health profile context", () => {
     expect(isHealthProfileQuery("我有啥慢病")).toBe(true);
     expect(isHealthProfileQuery("阿司匹林怎么吃")).toBe(false);
     expect(isHealthProfileQuery("我的肾功能不好能吃布洛芬吗")).toBe(false);
+    expect(
+      isHealthProfileQuery(
+        "怎么修改档案里的用药信息？"
+      )
+    ).toBe(false);
   });
 
   it("answers a profile question with every filled field and warns about missing ones", () => {

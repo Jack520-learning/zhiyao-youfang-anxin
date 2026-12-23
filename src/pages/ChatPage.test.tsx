@@ -2602,6 +2602,107 @@ describe("ChatPage new conversation", () => {
       });
     }
   }, 15_000);
+
+  it("explains where to edit profile and medication information with direct entry buttons", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "EDITINFO"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      profile: {
+        ...initial.profile,
+        name: "李阿姨",
+        age: 78,
+        sex: "female",
+        kidneyFunction: "mild",
+        liverFunction: "impaired",
+        swallowingDifficulty: true,
+        alcoholUse: "occasional",
+        conditions: ["高血压"],
+        allergies: ["青霉素"],
+        healthProfileCompleted: true
+      },
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: false
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter
+            initialEntries={["/chat?group=assistant"]}
+          >
+            <ChatPage />
+          </MemoryRouter>
+        );
+      });
+      const textarea =
+        document.querySelector<HTMLTextAreaElement>(
+          ".ai-search-field textarea"
+        )!;
+      const setTextarea =
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value"
+        )?.set;
+      await act(async () => {
+        setTextarea?.call(
+          textarea,
+          "怎么修改档案里的用药信息？"
+        );
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+
+      const messages = useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        );
+      const answer =
+        messages
+          .filter(
+            (message) => message.role === "assistant"
+          )
+          .at(-1)?.content || "";
+      expect(answer).toContain("左侧“用药”");
+      expect(answer).toContain("编辑健康资料");
+      expect(answer).not.toContain("您现在填的是");
+      const answerArticle = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".message.assistant"
+        )
+      ).at(-1);
+      const buttons = Array.from(
+        answerArticle?.querySelectorAll<HTMLButtonElement>(
+          ".answer-followups button"
+        ) || []
+      ).map(
+        (button) => button.textContent?.trim() || ""
+      );
+      expect(buttons).toContain("打开用药清单");
+      expect(buttons).toContain("打开健康资料");
+      expect(buttons).not.toContain(
+        "停药后多久才能考虑饮酒？"
+      );
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 });
 
 describe("ChatPage guided page commands", () => {

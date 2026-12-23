@@ -4915,6 +4915,10 @@ Object.assign(translations, {
   "请尽快给我回个电话": {
     en: "Please call me back as soon as possible",
     ko: "가능한 한 빨리 전화해 주세요"
+  },
+  "打开健康资料": {
+    en: "Open Health Profile",
+    ko: "건강 정보 열기"
   }
 });
 

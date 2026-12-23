@@ -211,6 +211,17 @@ describe("assistant capability replies", () => {
     expect(reply).not.toContain("与健康用药无关");
   });
 
+  it("answers how to edit medication and health-profile information instead of reading the profile", () => {
+    const reply = buildAssistantHelpReply(
+      "怎么修改档案里的用药信息？",
+      "李阿姨"
+    );
+    expect(reply).toContain("左侧“用药”");
+    expect(reply).toContain("编辑健康资料");
+    expect(reply).toContain("余量");
+    expect(reply).not.toContain("您现在填的是");
+  });
+
   it("explains multi-drug review as family-only even for a direct open request", () => {
     const reply = buildAssistantHelpReply(
       "打开多药对账",

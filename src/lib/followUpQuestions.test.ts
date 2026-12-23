@@ -239,6 +239,17 @@ describe("contextual follow-up questions", () => {
     ]);
   });
 
+  it("offers direct entry buttons when explaining how to edit medication information", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "怎么修改档案里的用药信息？",
+        answer:
+          "修改某种药的剂量、服用时间请打开“用药”清单；修改疾病和过敏史请打开“我的健康资料”。",
+        followUpContext: "page-command"
+      })
+    ).toEqual(["打开用药清单", "打开健康资料"]);
+  });
+
   it("offers the other real voice choices after a generic voice-change request", () => {
     expect(
       buildFollowUpQuestions({

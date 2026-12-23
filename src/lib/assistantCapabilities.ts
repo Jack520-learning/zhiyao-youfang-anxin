@@ -15,6 +15,7 @@ type CapabilityKey =
   | "assistantMemory"
   | "emergencyContacts"
   | "familyConnection"
+  | "profileEditing"
   | "answerModes"
   | "composerSkills"
   | "family"
@@ -305,6 +306,11 @@ const COPY: Record<
     "en-US": "The family connection code is in Connecting Family on the Profile page. You can view it and copy it for another family device. Say “open my family connection code” to go there.",
     "ko-KR": "가족 연결 코드는 ‘내 정보’ 페이지의 ‘가족 연결’ 영역에서 확인하고 복사할 수 있습니다. ‘가족 연결 코드 열어 줘’라고 말하면 이동합니다."
   },
+  profileEditing: {
+    "zh-CN": "修改用药信息分两种情况：改某种药的剂量、服用时间、提醒或余量，请点左侧“用药”，打开对应药物后修改；改疾病、过敏史、身高体重、肝肾功能等健康资料，请点左侧“我的”，进入“我的健康资料”后点“编辑健康资料”。也可以直接说“把某某药改成……”或“打开健康资料”，我会按要求协助。",
+    "en-US": "There are two places to update medication information. To change a medicine's dose, time, reminder or remaining supply, open Medications in the left menu and select that medicine. To change conditions, allergies, height, weight, kidney or liver information, open Profile and then Health Profile, and choose Edit Health Profile. You can also say “change the dose of this medicine to…” or “open Health Profile”.",
+    "ko-KR": "복약 정보 수정은 두 가지로 나뉩니다. 특정 약의 용량·복용 시간·알림·남은 양은 왼쪽 ‘복약’에서 해당 약을 열어 수정하세요. 질환·알레르기·키·체중·신장·간 기능 정보는 왼쪽 ‘내 정보’에서 ‘내 건강 정보’를 열고 ‘건강 정보 편집’을 누르세요. ‘이 약의 용량을 바꿔’ 또는 ‘건강 정보 열어 줘’라고 말해도 됩니다."
+  },
   answerModes: {
     "zh-CN": "回答方式在输入框右下方“智能问药”菜单的“回答方式”里。安全问药给风险边界和立即行动，快速回答给简短结论，详细解释给原因、管理和求助条件。您也可以直接说“换成快速回答”或“用详细解释回答”，我会帮您切换。",
     "en-US": "Answer styles are under Answer Style in the Smart Medicine menu at the lower right of the input box. Safety Answer gives risk limits and immediate steps, Quick Answer gives a short conclusion, and Detailed Explanation covers causes, management and when to seek help. You can also say “use Quick Answer” or “switch to Detailed Explanation” and I will switch it for you.",
@@ -511,6 +517,19 @@ export function buildAssistantHelpReply(
       normalized
     ) ||
     /(?:safetyandrisk|riskpage|safetypage)/.test(english);
+  const asksProfileEditing =
+    (/(?:怎么|怎样|如何|在哪|哪里).{0,12}(?:修改|编辑|更改|更新|改).{0,16}(?:用药信息|用药资料|药物信息|药物资料|药品信息|药品资料|服药信息|药物剂量|用药剂量|服药时间|服药提醒|剩余药量|余量|健康资料|健康档案|档案)/.test(
+      normalized
+    ) ||
+      /(?:修改|编辑|更改|更新).{0,12}(?:用药信息|用药资料|药物信息|药物资料|药品信息|药品资料|服药信息|药物剂量|用药剂量|服药时间|服药提醒|剩余药量|余量|健康资料|健康档案|档案).{0,8}(?:怎么|如何|在哪|哪里)/.test(
+        normalized
+      ) ||
+      /(?:how|where).{0,12}(?:edit|change|update).{0,16}(?:medicine|medication|drug|healthprofile|profile)/.test(
+        english
+      ) ||
+      /(?:어떻게|어디).{0,8}(?:수정|편집|변경).{0,12}(?:복약|약|건강)/.test(
+        normalized
+      ));
   if (
     !asksPhotoSupplement &&
     !asksSettingsHowTo &&
@@ -520,6 +539,7 @@ export function buildAssistantHelpReply(
     !asksComposerSkills &&
     !asksMultiDrugFamilyOnly &&
     !asksSafetyFamilyOnly &&
+    !asksProfileEditing &&
     !asksForFeatures(text, normalized, english)
   ) {
     return undefined;
@@ -535,13 +555,15 @@ export function buildAssistantHelpReply(
           ? "multiDrug"
           : asksSafetyFamilyOnly
             ? "safety"
-            : asksSettingsHowTo
-              ? "settings"
-              : asksNavigationHowTo
-                ? "navigation"
-                : asksFamilyMessageHowTo
-                  ? "familyMessage"
-                  : undefined;
+            : asksProfileEditing
+              ? "profileEditing"
+              : asksSettingsHowTo
+                ? "settings"
+                : asksNavigationHowTo
+                  ? "navigation"
+                  : asksFamilyMessageHowTo
+                    ? "familyMessage"
+                    : undefined;
   if (
     /(整个网站|整个网页|全站|这个页面|当前页面|本页面|这网页|网站功能|网页功能)/.test(
       normalized

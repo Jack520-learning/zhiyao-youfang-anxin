@@ -864,6 +864,15 @@ export function buildFollowUpQuestions(input: {
         .filter((item) => item.label !== switchedSkill)
         .map((item) => item.prompt);
       questions.push(...skillPrompts);
+    } else if (
+      /(?:修改|编辑).{0,12}(?:用药信息|用药资料|药物信息|药物资料|药品信息|药品资料|服药信息|健康资料|健康档案)/.test(
+        normalizedCombined
+      )
+    ) {
+      questions.push(
+        t("打开用药清单"),
+        t("打开健康资料")
+      );
     } else if (/字体|特大字|大字|标准大小/.test(combined)) {
       if (/最大/.test(answer)) {
         questions.push(
