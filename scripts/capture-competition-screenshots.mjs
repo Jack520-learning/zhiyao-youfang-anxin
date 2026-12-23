@@ -58,14 +58,14 @@ async function prepareDemoFamily() {
     elder: {
       role: "elder",
       username: `shot_elder_${suffix}`,
-      displayName: "林阿姨",
+      displayName: "李阿姨",
       password,
       familyCode
     },
     family: {
       role: "family",
       username: `shot_family_${suffix}`,
-      displayName: "林女士",
+      displayName: "刘女士",
       password,
       familyCode
     },
@@ -193,7 +193,7 @@ async function prepareDemoFamily() {
     version: 1,
     familyCode,
     updatedAt: createdAt,
-    elderName: "林阿姨",
+    elderName: "李阿姨",
     profile: {
       age: 72,
       conditions: ["高血压", "高血脂"],
@@ -276,7 +276,7 @@ async function prepareDemoFamily() {
       Authorization: `Bearer ${elderSession.token}`
     },
     body: JSON.stringify({
-      senderName: "林阿姨",
+      senderName: "李阿姨",
       message: "今晚八点的药我放在桌上了，您放心。",
       kind: "message",
       id: `shot-message-${suffix}`,
@@ -286,6 +286,50 @@ async function prepareDemoFamily() {
   }).catch(() => undefined);
 
   return accounts;
+}
+
+function currentProjectAccounts() {
+  const required = [
+    "ZHIYAO_CAPTURE_ELDER_USERNAME",
+    "ZHIYAO_CAPTURE_ELDER_PASSWORD",
+    "ZHIYAO_CAPTURE_FAMILY_USERNAME",
+    "ZHIYAO_CAPTURE_FAMILY_PASSWORD",
+    "ZHIYAO_CAPTURE_ADMIN_USERNAME",
+    "ZHIYAO_CAPTURE_ADMIN_PASSWORD"
+  ];
+  const missing = required.filter(
+    (key) => !String(process.env[key] || "").trim()
+  );
+  if (missing.length) {
+    throw new Error(
+      `当前项目真实数据截图缺少环境变量：${missing.join(", ")}`
+    );
+  }
+  return {
+    elder: {
+      role: "elder",
+      username: process.env.ZHIYAO_CAPTURE_ELDER_USERNAME,
+      displayName: "",
+      password: process.env.ZHIYAO_CAPTURE_ELDER_PASSWORD,
+      familyCode:
+        process.env.ZHIYAO_CAPTURE_FAMILY_CODE || ""
+    },
+    family: {
+      role: "family",
+      username: process.env.ZHIYAO_CAPTURE_FAMILY_USERNAME,
+      displayName: "",
+      password: process.env.ZHIYAO_CAPTURE_FAMILY_PASSWORD,
+      familyCode:
+        process.env.ZHIYAO_CAPTURE_FAMILY_CODE || ""
+    },
+    admin: {
+      role: "admin",
+      username: process.env.ZHIYAO_CAPTURE_ADMIN_USERNAME,
+      displayName: "",
+      password: process.env.ZHIYAO_CAPTURE_ADMIN_PASSWORD,
+      familyCode: ""
+    }
+  };
 }
 
 async function waitForDebugger(port) {
@@ -599,7 +643,10 @@ async function sendChat(client, text) {
 }
 
 async function main() {
-  const accounts = await prepareDemoFamily();
+  const accounts =
+    process.env.ZHIYAO_CAPTURE_CURRENT === "1"
+      ? currentProjectAccounts()
+      : await prepareDemoFamily();
   const shots = [];
 
   const elderBrowser = await launchBrowser(9311);
@@ -649,6 +696,16 @@ async function main() {
       client,
       "document.querySelector('.ai-search-field textarea') !== null"
     );
+    if (process.env.ZHIYAO_CAPTURE_CURRENT === "1") {
+      await client.evaluate(`(() => {
+        document
+          .querySelector(
+            '.ai-composer-leading button[aria-label="开始新对话"]'
+          )
+          ?.click();
+      })()`);
+      await sleep(500);
+    }
     await client.evaluate(`(() => {
       document
         .querySelector("button[aria-label='关闭自动朗读']")

@@ -97,6 +97,7 @@ describe("HomePage feedback and discomfort guidance", () => {
       },
       profile: {
         ...initial.profile,
+        timeZone: "Asia/Shanghai",
         voiceEnabled: true
       }
     });
