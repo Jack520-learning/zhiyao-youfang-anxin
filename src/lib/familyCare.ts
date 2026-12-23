@@ -48,13 +48,25 @@ export function resolveEmergencyContactDisplayName(
   fallback = ""
 ): string {
   const storedName = contact?.name?.trim() || "";
-  const linkedAccount = contact?.linkedAccountId
+  let linkedAccount = contact?.linkedAccountId
     ? accounts.find(
         (account) =>
           account.id === contact.linkedAccountId ||
           account.serverAccountId === contact.linkedAccountId
       )
     : undefined;
+  if (!linkedAccount && storedName) {
+    const matchingAccounts = accounts.filter(
+      (account) =>
+        account.role === "family" &&
+        account.displayName
+          .trim()
+          .startsWith(storedName)
+    );
+    if (matchingAccounts.length === 1) {
+      linkedAccount = matchingAccounts[0];
+    }
+  }
   const linkedName =
     linkedAccount?.displayName?.trim() ||
     linkedAccount?.username?.trim() ||
@@ -68,6 +80,78 @@ export function resolveEmergencyContactDisplayName(
     return linkedName;
   }
   return storedName;
+}
+
+function normalizedIdentity(value: string): string {
+  return value.trim().toLocaleLowerCase("zh-CN");
+}
+
+export function findFamilyAccountForRecipient(
+  accounts: readonly LocalAccount[],
+  familyCode: string,
+  recipient: {
+    recipientAccountId?: string;
+    recipientName?: string;
+    recipientLabel?: string;
+  }
+): LocalAccount | undefined {
+  const cleanFamilyCode = familyCode
+    .trim()
+    .toUpperCase();
+  const familyAccounts = accounts.filter((account) => {
+    if (account.role !== "family") return false;
+    const codes =
+      Array.isArray(account.linkedFamilyCodes) &&
+      account.linkedFamilyCodes.length
+        ? account.linkedFamilyCodes
+        : [account.familyCode];
+    return codes.some(
+      (code) =>
+        String(code || "").trim().toUpperCase() ===
+        cleanFamilyCode
+    );
+  });
+  if (recipient.recipientAccountId) {
+    const direct = familyAccounts.find(
+      (account) =>
+        account.id === recipient.recipientAccountId ||
+        account.serverAccountId ===
+          recipient.recipientAccountId
+    );
+    if (direct) return direct;
+  }
+  const recipientNames = [
+    recipient.recipientName,
+    recipient.recipientLabel
+  ]
+    .map((name) => normalizedIdentity(name || ""))
+    .filter(Boolean);
+  if (!recipientNames.length) return undefined;
+  const exactMatches = familyAccounts.filter(
+    (account) =>
+      recipientNames.includes(
+        normalizedIdentity(account.displayName)
+      ) ||
+      recipientNames.includes(
+        normalizedIdentity(account.username)
+      )
+  );
+  if (exactMatches.length === 1) {
+    return exactMatches[0];
+  }
+  const prefixMatches = familyAccounts.filter((account) => {
+    const displayName = normalizedIdentity(
+      account.displayName
+    );
+    return recipientNames.some(
+      (name) =>
+        displayName.length > name.length &&
+        displayName.startsWith(name)
+    );
+  });
+  return prefixMatches.length === 1
+    ? prefixMatches[0]
+    : undefined;
 }
 
 export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {

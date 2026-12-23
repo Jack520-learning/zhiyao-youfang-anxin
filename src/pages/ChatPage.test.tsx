@@ -5442,13 +5442,41 @@ describe("ChatPage guided page commands", () => {
       role: "elder",
       familyCode: "FAMILYMSG"
     });
+    const elderAccount = {
+      id: "elder-local",
+      username: "elder",
+      displayName: "李阿姨",
+      role: "elder" as const,
+      familyCode: "FAMILYMSG",
+      linkedFamilyCodes: ["FAMILYMSG"],
+      serverAccountId: "elder-server",
+      sessionToken: "elder-token",
+      passwordHash: "",
+      passwordSalt: "",
+      createdAt: "2026-12-19T08:00:00.000Z"
+    };
+    const daughterAccount = {
+      id: "daughter-local",
+      username: "daughter",
+      displayName: "刘女士",
+      role: "family" as const,
+      familyCode: "FAMILYMSG",
+      linkedFamilyCodes: ["FAMILYMSG"],
+      serverAccountId: "daughter-server",
+      sessionToken: "daughter-token",
+      passwordHash: "",
+      passwordSalt: "",
+      createdAt: "2026-12-19T08:00:00.000Z"
+    };
     useAppStore.setState({
       ...initial,
       hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: elderAccount.id,
       emergencyContacts: [
         {
           id: "contact-daughter",
-          name: "小梅",
+          name: "刘",
           relation: "女儿",
           phone: "13800000001",
           kind: "family"
@@ -5474,6 +5502,10 @@ describe("ChatPage guided page commands", () => {
                 sentBy: body.senderName,
                 direction: body.direction,
                 recipientName: body.recipientName,
+                recipientAccountId:
+                  body.recipientAccountId,
+                recipientAccountName:
+                  body.recipientAccountName,
                 kind: body.kind
               }
             }),
@@ -5543,6 +5575,9 @@ describe("ChatPage guided page commands", () => {
     expect(lastAssistant()).toContain(
       "请直接说出消息内容"
     );
+    expect(lastAssistant()).not.toContain(
+      "没有找到与女儿绑定的家属账号"
+    );
     const clarificationArticle = Array.from(
       document.querySelectorAll<HTMLElement>(
         ".message.assistant"
@@ -5583,6 +5618,7 @@ describe("ChatPage guided page commands", () => {
     expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
       direction: "elder-to-family",
       recipientName: "女儿",
+      recipientAccountId: "daughter-server",
       message: "有一盒药找不着了"
     });
     useAppStore.setState({ familyReplies: [] });

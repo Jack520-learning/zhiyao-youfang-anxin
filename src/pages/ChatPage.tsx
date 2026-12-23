@@ -103,6 +103,7 @@ import {
   type GuidedOperation
 } from "../lib/guidedOperations";
 import { parseFamilyMessageOperation } from "../lib/familyCommands";
+import { findFamilyAccountForRecipient } from "../lib/familyCare";
 import {
   nowIso,
   getNextDose,
@@ -3271,28 +3272,17 @@ export function ChatPage() {
         let operation = familyCommand.operation;
         if (senderAccount?.sessionToken) {
           const targetAccount =
-            familyState.accounts.find(
-              (account) =>
-                account.role === "family" &&
-                account.linkedFamilyCodes.includes(
-                  familyState.familyCode.toUpperCase()
-                ) &&
-                (account.serverAccountId ===
-                  operation.recipientAccountId ||
-                  account.id ===
-                    operation.recipientAccountId ||
-                  account.displayName
-                    .trim()
-                    .toLowerCase() ===
-                    operation.recipientName
-                      .trim()
-                      .toLowerCase() ||
-                  account.username
-                    .trim()
-                    .toLowerCase() ===
-                    operation.recipientName
-                      .trim()
-                      .toLowerCase())
+            findFamilyAccountForRecipient(
+              familyState.accounts,
+              familyState.familyCode,
+              {
+                recipientAccountId:
+                  operation.recipientAccountId,
+                recipientName:
+                  operation.recipientName,
+                recipientLabel:
+                  operation.recipientLabel
+              }
             );
           if (!targetAccount) {
             guidedReply = {
@@ -3300,7 +3290,8 @@ export function ChatPage() {
                 "没有找到与{recipient}绑定的家属账号，暂时不能定向发送。请先在家属账号管理中完成绑定。",
               values: {
                 recipient: operation.recipientLabel
-              }
+              },
+              followUpContext: "none"
             };
           } else {
             operation = {
