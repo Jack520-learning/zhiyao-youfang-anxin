@@ -378,6 +378,8 @@ interface AppActions {
     details?: {
       reason?: MissedDoseReason;
       reasonNote?: string;
+      snoozedUntil?: string;
+      snoozeCount?: number;
     }
   ) => void;
   cancelDoseRecord: (
@@ -1862,6 +1864,19 @@ export const useAppStore = create<AppStore>()(
             ...(details?.reason ? { reason: details.reason } : {}),
             ...(details?.reasonNote
               ? { reasonNote: details.reasonNote.trim().slice(0, 500) }
+              : {}),
+            ...(details?.snoozedUntil
+              ? {
+                  snoozedUntil: details.snoozedUntil
+                }
+              : {}),
+            ...(typeof details?.snoozeCount === "number"
+              ? {
+                  snoozeCount: Math.max(
+                    0,
+                    details.snoozeCount
+                  )
+                }
               : {})
           };
           return {

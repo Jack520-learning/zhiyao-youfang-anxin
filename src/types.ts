@@ -73,6 +73,8 @@ export interface DoseEvent {
   scheduledAt: string;
   status: DoseStatus;
   updatedAt: string;
+  snoozedUntil?: string;
+  snoozeCount?: number;
   note?: string;
   reason?: MissedDoseReason;
   reasonNote?: string;

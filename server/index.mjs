@@ -98,6 +98,7 @@ const runtimeMetrics = {
 };
 const scrypt = promisify(scryptCallback);
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const REMINDER_SNOOZE_MS = 10 * 60 * 1000;
 const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fa5]{3,24}$/u;
 
 function pruneAssistantLoginTickets() {
@@ -1385,6 +1386,25 @@ function localizedDosePush(record, snapshot, medication, delta) {
   };
 }
 
+function snoozedReminderAtMs(dose) {
+  if (dose?.status !== "later") {
+    return Number.NaN;
+  }
+  const stored = Date.parse(dose.snoozedUntil || "");
+  if (Number.isFinite(stored)) return stored;
+  const scheduled = Date.parse(dose.scheduledAt || "");
+  const updated = Date.parse(dose.updatedAt || "");
+  const base = Number.isFinite(updated)
+    ? updated
+    : Number.isFinite(scheduled)
+      ? scheduled
+      : 0;
+  return Math.max(
+    Number.isFinite(scheduled) ? scheduled : 0,
+    base + REMINDER_SNOOZE_MS
+  );
+}
+
 function localizedUnconfirmedPush(record, snapshot, medication) {
   const scenario = notificationScenario(record, snapshot);
   const medicineLabel =
@@ -1822,7 +1842,13 @@ async function checkReminders() {
         if (delta < 0 || delta > 15) continue;
         const doseId = `${current.dateKey}-${medication.id}-${time}`;
         const dose = (snapshot.doseEvents || []).find((item) => item.id === doseId);
-        if (["taken", "skipped", "unsure"].includes(dose?.status)) continue;
+        if (
+          ["taken", "skipped", "unsure", "later"].includes(
+            dose?.status
+          )
+        ) {
+          continue;
+        }
         const reminderKey = `${current.dateKey}:${familyCode}:${medication.id}:${time}`;
         if (
           database.sentReminders[reminderKey] ||
@@ -1857,6 +1883,55 @@ async function checkReminders() {
           });
         }
         database.sentReminders[reminderKey] = Date.now();
+        changed = true;
+      }
+    }
+
+    for (const medication of snapshot.medications || []) {
+      if (medication.status !== "active") continue;
+      if (medication.reminderEnabled === false) continue;
+      for (const time of medication.times || []) {
+        const doseId = `${current.dateKey}-${medication.id}-${time}`;
+        const dose = (snapshot.doseEvents || []).find(
+          (item) => item.id === doseId
+        );
+        const snoozedAtMs = snoozedReminderAtMs(dose);
+        if (!Number.isFinite(snoozedAtMs)) continue;
+        const deltaMs = Date.now() - snoozedAtMs;
+        if (deltaMs < 0 || deltaMs > 15 * 60 * 1000) {
+          continue;
+        }
+        const snoozeKey = `snooze:${current.dateKey}:${familyCode}:${medication.id}:${time}:${snoozedAtMs}`;
+        if (database.sentReminders[snoozeKey]) continue;
+        const elderSubscriptions = (
+          family.subscriptions || []
+        ).filter((item) => item.role === "elder");
+        const deltaMinutes = Math.max(
+          1,
+          Math.floor(deltaMs / 60000)
+        );
+        for (const record of elderSubscriptions) {
+          const copy = localizedDosePush(
+            record,
+            snapshot,
+            medication,
+            deltaMinutes
+          );
+          pushJobs.push({
+            subscription: record.subscription,
+            payload: {
+              title: copy.title,
+              body: copy.body,
+              url: "/",
+              tag: `${doseId}-snooze-${snoozedAtMs}`,
+              locale: notificationScenario(
+                record,
+                snapshot
+              ).locale
+            }
+          });
+        }
+        database.sentReminders[snoozeKey] = Date.now();
         changed = true;
       }
     }

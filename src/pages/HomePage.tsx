@@ -26,7 +26,16 @@ import { TodayMedicationAudioCard } from "../components/TodayMedicationAudioCard
 import { FamilyResponsePanel } from "../components/FamilyResponsePanel";
 import { FamilyMessagesPanel } from "../components/FamilyMessagesPanel";
 import { buildAdherenceReport } from "../lib/adherence";
-import { formatChineseDate, formatTime, getNextDose, getTodayDoses, humanizeRelation } from "../lib/time";
+import {
+  doseReminderAt,
+  formatChineseDate,
+  formatTime,
+  getNextDose,
+  getTodayDoses,
+  humanizeRelation,
+  nextReminderSnoozeAt,
+  REMINDER_SNOOZE_MINUTES
+} from "../lib/time";
 import { speakText } from "../lib/speech";
 import { useQwenSpeechRecognition } from "../lib/qwenSpeech";
 import { matchMedicines } from "../catalog/retrieval";
@@ -74,6 +83,12 @@ export function HomePage() {
     now,
     profile.timeZone
   );
+  const nextDoseReminderAt = nextDose
+    ? doseReminderAt(
+        nextDose.scheduledAt,
+        nextDose.snoozedUntil
+      )
+    : "";
   const adherence = buildAdherenceReport(
     medications,
     doseEvents,
@@ -133,26 +148,73 @@ export function HomePage() {
     status: DoseStatus
   ) {
     const currentDose = todayDoses.find((item) => item.doseId === dose.doseId);
+    const currentTime = new Date();
+    const snoozedUntil =
+      status === "later"
+        ? nextReminderSnoozeAt(
+            dose.scheduledAt,
+            currentTime
+          )
+        : undefined;
+    const scheduledMs = Date.parse(dose.scheduledAt);
+    const snoozedMs = snoozedUntil
+      ? Date.parse(snoozedUntil)
+      : scheduledMs;
+    const delaysOriginalReminder =
+      status === "later" &&
+      snoozedMs > scheduledMs;
+    const snoozeMinutes = Math.max(
+      1,
+      Math.round(
+        (snoozedMs - currentTime.getTime()) / 60000
+      )
+    );
     setLastAction({
       medicationId: dose.medication.id,
       scheduledAt: dose.scheduledAt,
       doseId: dose.doseId,
       previousStatus: currentDose?.status ?? "pending",
-      label: statusLabels[status]
+      label:
+        status === "later"
+          ? delaysOriginalReminder
+            ? tr("{minutes} 分钟后提醒", {
+                minutes: snoozeMinutes
+              })
+            : tr("按原定时间提醒")
+          : statusLabels[status]
     });
     updateDose(
       dose.medication.id,
       dose.scheduledAt,
       status,
-      dose.doseId
+      dose.doseId,
+      status === "later"
+        ? {
+            snoozedUntil,
+            snoozeCount:
+              (currentDose?.snoozeCount || 0) + 1
+          }
+        : undefined
     );
-    if (status === "taken") {
-      speakText(
-        formatDoseConfirmationSpeech(dose.medication.name, "taken"),
+    if (status === "taken" || status === "later") {
+      void speakText(
+        status === "taken"
+          ? formatDoseConfirmationSpeech(
+              dose.medication.name,
+              "taken"
+            )
+          : delaysOriginalReminder
+            ? tr("好的，{minutes}分钟后再提醒您。", {
+                minutes: Math.max(
+                  REMINDER_SNOOZE_MINUTES,
+                  snoozeMinutes
+                )
+              })
+            : tr("好的，会按原定时间提醒您。"),
         preferences.soundEnabled && profile.voiceEnabled,
         preferences.voiceMode,
         preferences.customVoiceId
-      );
+      ).catch(() => undefined);
     }
   }
 
@@ -434,7 +496,11 @@ export function HomePage() {
           <div className="hero-task-top">
             <span className="hero-kicker">
               <Clock3 size={17} aria-hidden="true" />
-              {tr("下一次")} · {formatTime(new Date(nextDose.scheduledAt), profile.timeZone)}
+              {tr("下一次")} ·{" "}
+              {formatTime(
+                new Date(nextDoseReminderAt),
+                profile.timeZone
+              )}
             </span>
             <span className="hero-time">{humanizeRelation(nextDose.medication.relation, nextDose.medication.instructions)}</span>
           </div>
@@ -480,7 +546,13 @@ export function HomePage() {
             <button
               type="button"
               className="btn btn-large"
-              onClick={() => navigate(`/reminder/${nextDose.medication.id}`)}
+              onClick={() =>
+                navigate(
+                  `/reminder/${nextDose.medication.id}?dose=${encodeURIComponent(
+                    nextDose.doseId
+                  )}`
+                )
+              }
             >
               <ShieldAlert size={21} aria-hidden="true" />
               {tr("没有服用")}

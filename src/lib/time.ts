@@ -5,6 +5,37 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+export const REMINDER_SNOOZE_MINUTES = 10;
+const REMINDER_SNOOZE_MS =
+  REMINDER_SNOOZE_MINUTES * 60 * 1000;
+
+export function nextReminderSnoozeAt(
+  scheduledAt: string,
+  from = new Date()
+): string {
+  const scheduledMs = Date.parse(scheduledAt);
+  const delayedMs = from.getTime() + REMINDER_SNOOZE_MS;
+  return new Date(
+    Math.max(
+      Number.isFinite(scheduledMs) ? scheduledMs : 0,
+      delayedMs
+    )
+  ).toISOString();
+}
+
+export function doseReminderAt(
+  scheduledAt: string,
+  snoozedUntil?: string
+): string {
+  if (
+    snoozedUntil &&
+    Number.isFinite(Date.parse(snoozedUntil))
+  ) {
+    return snoozedUntil;
+  }
+  return scheduledAt;
+}
+
 export function localTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
 }
@@ -173,6 +204,8 @@ export function getTodayDoses(
   status: DoseStatus;
   doseId: string;
   recordedAt?: string;
+  snoozedUntil?: string;
+  snoozeCount?: number;
   note?: string;
   reason?: import("../types").MissedDoseReason;
   reasonNote?: string;
@@ -192,12 +225,34 @@ export function getTodayDoses(
         const scheduledAt = scheduled.toISOString();
         const doseId = `${key}-${medication.id}-${time}`;
         const event = doseEvents.find((item) => item.id === doseId);
+        const eventUpdatedMs = Date.parse(
+          event?.updatedAt || ""
+        );
+        const snoozedUntil =
+          event?.status === "later"
+            ? event.snoozedUntil &&
+              Number.isFinite(
+                Date.parse(event.snoozedUntil)
+              )
+              ? event.snoozedUntil
+              : new Date(
+                  Math.max(
+                    scheduled.getTime(),
+                    (Number.isFinite(eventUpdatedMs)
+                      ? eventUpdatedMs
+                      : scheduled.getTime()) +
+                      REMINDER_SNOOZE_MS
+                  )
+                ).toISOString()
+            : undefined;
         return {
           medication,
           scheduledAt,
           status: event?.status ?? "pending",
           doseId,
           recordedAt: event?.updatedAt,
+          snoozedUntil,
+          snoozeCount: event?.snoozeCount,
           note: event?.note,
           reason: event?.reason,
           reasonNote: event?.reasonNote
@@ -217,7 +272,28 @@ export function getNextDose(
   timeZone = localTimeZone()
 ) {
   const doses = getTodayDoses(medications, doseEvents, day, timeZone);
-  return doses.find((dose) => dose.status === "pending");
+  return doses
+    .filter(
+      (dose) =>
+        dose.status === "pending" ||
+        (dose.status === "later" &&
+          Boolean(dose.snoozedUntil))
+    )
+    .sort(
+      (left, right) =>
+        Date.parse(
+          doseReminderAt(
+            left.scheduledAt,
+            left.snoozedUntil
+          )
+        ) -
+        Date.parse(
+          doseReminderAt(
+            right.scheduledAt,
+            right.snoozedUntil
+          )
+        )
+    )[0];
 }
 
 export function humanizeRelation(relation: string, instructions = ""): string {

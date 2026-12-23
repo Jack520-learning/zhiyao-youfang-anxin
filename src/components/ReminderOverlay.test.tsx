@@ -111,6 +111,69 @@ afterEach(() => {
 });
 
 describe("ReminderOverlay", () => {
+  it("waits until the scheduled time before showing the due reminder", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T07:45:00+08:00"));
+    seedDueDose();
+    const harness = renderReminder();
+    await act(async () => harness.render());
+
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(15 * 60 * 1000);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).not.toBeNull();
+    await act(async () => harness.root.unmount());
+  });
+
+  it("snoozes the current dose for ten minutes and reminds again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T08:00:00+08:00"));
+    seedDueDose();
+    const harness = renderReminder();
+    await act(async () => harness.render());
+
+    const laterButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("等会儿提醒")
+    );
+    await act(async () => {
+      laterButton?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+    expect(useAppStore.getState().doseEvents[0]).toMatchObject({
+      status: "later",
+      snoozedUntil: "2026-12-22T00:10:00.000Z",
+      snoozeCount: 1
+    });
+    expect(
+      speakText.mock.calls.at(-1)?.[0]
+    ).toBe("好的，10分钟后再提醒您。");
+
+    await act(async () => {
+      vi.advanceTimersByTime(9 * 60 * 1000);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(60 * 1000);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).not.toBeNull();
+    expect(document.body.textContent).toContain("08:10");
+    await act(async () => harness.root.unmount());
+  });
+
   it("responds to taken and closes immediately", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-22T08:00:00+08:00"));

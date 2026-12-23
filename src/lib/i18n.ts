@@ -1201,6 +1201,22 @@ const translations: Record<string, TranslationEntry> = {
     en: "Okay, I will remind you again later.",
     ko: "좋아요. 나중에 다시 알려드리겠습니다."
   },
+  "好的，{minutes}分钟后再提醒您。": {
+    en: "Okay, I will remind you again in {minutes} minutes.",
+    ko: "좋아요. {minutes}분 후에 다시 알려드리겠습니다."
+  },
+  "好的，会按原定时间提醒您。": {
+    en: "Okay, I will remind you at the originally scheduled time.",
+    ko: "좋아요. 원래 예정된 시간에 알려드리겠습니다."
+  },
+  "{minutes} 分钟后提醒": {
+    en: "Remind in {minutes} minutes",
+    ko: "{minutes}분 후 알림"
+  },
+  "按原定时间提醒": {
+    en: "Remind at the scheduled time",
+    ko: "예정된 시간에 알림"
+  },
   "查看这个药": {
     en: "View This Medicine",
     ko: "이 약 보기"

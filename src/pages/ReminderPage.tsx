@@ -12,14 +12,22 @@ import {
   Stethoscope
 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useNavigate,
+  useParams,
+  useSearchParams
+} from "react-router-dom";
 import { RiskBadge } from "../components/RiskBadge";
 import { SourcesBlock } from "../components/SourcesBlock";
 import { handleMissedDose } from "../lib/riskEngine";
 import {
   MISSED_DOSE_REASON_OPTIONS
 } from "../lib/missedDose";
-import { getTodayDoses, humanizeRelation } from "../lib/time";
+import {
+  formatTime,
+  getTodayDoses,
+  humanizeRelation
+} from "../lib/time";
 import { getMedicationSupplyStatus } from "../lib/medicationSupply";
 import {
   createRefillAlert,
@@ -44,6 +52,7 @@ import {
 
 export function ReminderPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const medications = useAppStore((state) => state.medications);
   const profile = useAppStore((state) => state.profile);
@@ -92,14 +101,25 @@ export function ReminderPage() {
     );
   }
 
-  const dose = getTodayDoses(
+  const medicationDoses = getTodayDoses(
     medications,
     doseEvents,
     new Date(),
     profile.timeZone
-  ).find(
+  ).filter(
     (item) => item.medication.id === medication.id
   );
+  const requestedDoseId = searchParams.get("dose") || "";
+  const dose =
+    medicationDoses.find(
+      (item) => item.doseId === requestedDoseId
+    ) ||
+    medicationDoses.find(
+      (item) =>
+        item.status !== "taken" &&
+        item.status !== "skipped"
+    ) ||
+    medicationDoses[0];
   const displayRiskCheck = riskCheck
     ? localizeRiskCheckForScenario(riskCheck, medications)
     : undefined;
@@ -190,6 +210,12 @@ export function ReminderPage() {
               name: displayMedicationName,
               dosage: localizeMedicationValue(medication.dosage)
             })}
+            {dose
+              ? ` · ${formatTime(
+                  new Date(dose.scheduledAt),
+                  profile.timeZone
+                )}`
+              : ""}
           </div>
           <p style={{ marginTop: 16, color: "var(--muted)", lineHeight: 1.7 }}>
             {tr("如果您已经服用，请返回记录为“已服用”。系统不会因为提醒超时自动认定漏服。")}

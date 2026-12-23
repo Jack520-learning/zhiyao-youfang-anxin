@@ -3,7 +3,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { speakText, stopSpeaking } from "../lib/speech";
 import { startSpeechWithAutoplayRecovery } from "../lib/speechAutoplay";
-import { formatTime, getNextDose, humanizeRelation } from "../lib/time";
+import {
+  doseReminderAt,
+  formatTime,
+  getNextDose,
+  humanizeRelation,
+  nextReminderSnoozeAt,
+  REMINDER_SNOOZE_MINUTES
+} from "../lib/time";
 import { getAppLocale, tr } from "../lib/i18n";
 import {
   formatDoseConfirmationSpeech,
@@ -73,10 +80,18 @@ export function ReminderOverlay() {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
+  const reminderAt = nextDose
+    ? doseReminderAt(
+        nextDose.scheduledAt,
+        nextDose.snoozedUntil
+      )
+    : "";
   const minutesFromNow = nextDose
-    ? (new Date(nextDose.scheduledAt).getTime() - Date.now()) / 60000
+    ? (new Date(reminderAt).getTime() - Date.now()) / 60000
     : Number.POSITIVE_INFINITY;
-  const due = Boolean(nextDose && minutesFromNow <= 15 && minutesFromNow >= -90);
+  const due = Boolean(
+    nextDose && minutesFromNow <= 0 && minutesFromNow >= -90
+  );
   const open = Boolean(
     nextDose &&
       due &&
@@ -136,21 +151,37 @@ export function ReminderOverlay() {
   }
 
   function record(status: "taken" | "later") {
+    const snoozedUntil =
+      status === "later"
+        ? nextReminderSnoozeAt(nextDose!.scheduledAt)
+        : undefined;
     updateDose(
       nextDose!.medication.id,
       nextDose!.scheduledAt,
       status,
-      nextDose!.doseId
+      nextDose!.doseId,
+      status === "later"
+        ? {
+            snoozedUntil,
+            snoozeCount:
+              (nextDose!.snoozeCount || 0) + 1
+          }
+        : undefined
     );
     navigator.vibrate?.(status === "taken" ? [80] : [40, 60, 40]);
-    closeTemporarily();
+    stopSpeaking();
+    setDismissedDoseId(
+      status === "taken" ? nextDose!.doseId : ""
+    );
     void speakText(
       status === "taken"
         ? formatDoseConfirmationSpeech(
             displayMedicationName,
             "taken"
           )
-        : tr("好的，稍后再提醒您。"),
+        : tr("好的，{minutes}分钟后再提醒您。", {
+            minutes: REMINDER_SNOOZE_MINUTES
+          }),
       preferences.soundEnabled &&
         profile.voiceEnabled,
       preferences.voiceMode,
@@ -197,7 +228,7 @@ export function ReminderOverlay() {
         </p>
         <div className="reminder-time">
           <Clock3 size={23} aria-hidden="true" />
-          {formatTime(new Date(nextDose.scheduledAt), profile.timeZone)}
+          {formatTime(new Date(reminderAt), profile.timeZone)}
         </div>
         <div className="reminder-actions">
           <button className="btn btn-primary btn-large" type="button" onClick={() => record("taken")}>

@@ -2,7 +2,10 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import {
+  MemoryRouter,
+  useLocation
+} from "react-router-dom";
 import {
   afterEach,
   beforeEach,
@@ -58,6 +61,16 @@ const medication: Medication = {
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z"
 };
+
+function LocationView() {
+  const location = useLocation();
+  return (
+    <div id="current-location">
+      {location.pathname}
+      {location.search}
+    </div>
+  );
+}
 
 describe("HomePage feedback and discomfort guidance", () => {
   beforeEach(() => {
@@ -150,6 +163,86 @@ describe("HomePage feedback and discomfort guidance", () => {
     );
     expect(document.body.textContent).not.toContain(
       "点错了，撤销"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("snoozes the next dose for ten minutes and updates the reminder time", async () => {
+    useAppStore.setState({
+      medications: [
+        {
+          ...medication,
+          times: ["08:00"]
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      )
+    );
+    const laterButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("等会儿提醒")
+    );
+    await act(async () => {
+      laterButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(useAppStore.getState().doseEvents[0]).toMatchObject({
+      status: "later",
+      snoozedUntil: "2026-12-23T00:10:00.000Z",
+      snoozeCount: 1
+    });
+    expect(document.body.textContent).toContain("08:10");
+    expect(document.body.textContent).toContain(
+      "10 分钟后提醒"
+    );
+    expect(
+      vi.mocked(speechModule.speakText).mock.calls.at(
+        -1
+      )?.[0]
+    ).toBe("好的，10分钟后再提醒您。");
+    await act(async () => root.unmount());
+  });
+
+  it("opens missed-dose recording for the exact next dose", async () => {
+    useAppStore.setState({
+      medications: [
+        {
+          ...medication,
+          times: ["08:00", "12:00"]
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <HomePage />
+          <LocationView />
+        </MemoryRouter>
+      )
+    );
+    const skippedButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "没有服用"
+    );
+    await act(async () => skippedButton?.click());
+
+    const location = decodeURIComponent(
+      document.getElementById("current-location")
+        ?.textContent || ""
+    );
+    expect(location).toBe(
+      "/reminder/med-test?dose=2026-12-23-med-test-08:00"
     );
     await act(async () => root.unmount());
   });

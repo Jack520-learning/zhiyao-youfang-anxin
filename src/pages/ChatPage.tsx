@@ -105,6 +105,7 @@ import {
 import { parseFamilyMessageOperation } from "../lib/familyCommands";
 import { findFamilyAccountForRecipient } from "../lib/familyCare";
 import {
+  doseReminderAt,
   nowIso,
   getNextDose,
   getTodayDoses,
@@ -5476,8 +5477,12 @@ export function ChatPage() {
       state.profile.timeZone
     );
     if (nextDose) {
+      const reminderAt = doseReminderAt(
+        nextDose.scheduledAt,
+        nextDose.snoozedUntil
+      );
       const minutesFromNow =
-        (new Date(nextDose.scheduledAt).getTime() - Date.now()) / 60000;
+        (new Date(reminderAt).getTime() - Date.now()) / 60000;
       if (minutesFromNow <= 15 && minutesFromNow >= -90) {
         setReminderNotice(
           tr("已开启吃药提醒，下一次：{name}", {
