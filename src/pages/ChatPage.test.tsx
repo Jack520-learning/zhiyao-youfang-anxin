@@ -21,6 +21,10 @@ import * as speechModule from "../lib/speech";
 import { healthProfileSignature } from "../lib/healthProfileContext";
 import { configureLanguage } from "../lib/i18n";
 import { CHAT_COMPOSER_PREFERENCES_PREFIX } from "../lib/chatComposerPreferences";
+import {
+  clearPendingFamilyMessage,
+  loadPendingFamilyMessage
+} from "../lib/chatPendingFamilyMessage";
 
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
@@ -5600,6 +5604,13 @@ describe("ChatPage guided page commands", () => {
     expect(clarificationButtons).not.toContain(
       "拍照加药"
     );
+    expect(
+      loadPendingFamilyMessage(elderAccount.id)
+    ).toMatchObject({
+      stage: "await-message",
+      recipientLabel: "女儿",
+      recipientAccountId: "daughter-server"
+    });
 
     await send("有一盒药找不着了");
     expect(lastAssistant()).toContain(
@@ -5614,6 +5625,12 @@ describe("ChatPage guided page commands", () => {
     expect(useAppStore.getState().familyReplies).toHaveLength(
       0
     );
+    expect(
+      loadPendingFamilyMessage(elderAccount.id)
+    ).toMatchObject({
+      stage: "confirm",
+      message: "有一盒药找不着了"
+    });
     await send("确认");
     expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
       direction: "elder-to-family",
@@ -5621,6 +5638,9 @@ describe("ChatPage guided page commands", () => {
       recipientAccountId: "daughter-server",
       message: "有一盒药找不着了"
     });
+    expect(
+      loadPendingFamilyMessage(elderAccount.id)
+    ).toBeNull();
     useAppStore.setState({ familyReplies: [] });
 
     await send("给女儿发消息，说我下午去复诊");
@@ -5655,6 +5675,7 @@ describe("ChatPage guided page commands", () => {
         .getState()
         .familyAlerts.some((alert) => alert.type === "request")
     ).toBe(true);
+    clearPendingFamilyMessage(elderAccount.id);
     await act(async () => root.unmount());
   });
 

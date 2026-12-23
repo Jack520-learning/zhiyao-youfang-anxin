@@ -153,6 +153,12 @@ import {
   loadChatComposerPreferences,
   saveChatComposerPreferences
 } from "../lib/chatComposerPreferences";
+import {
+  clearPendingFamilyMessage,
+  loadPendingFamilyMessage,
+  savePendingFamilyMessage,
+  type PendingFamilyMessageOperation
+} from "../lib/chatPendingFamilyMessage";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
@@ -972,6 +978,22 @@ export function ChatPage() {
     return "";
   }
 
+  function setPendingGuidedOperation(
+    operation: GuidedOperation | null
+  ) {
+    pendingGuidedOperationRef.current = operation;
+    if (
+      operation?.type === "send-family-message"
+    ) {
+      savePendingFamilyMessage(
+        sessionAccountId,
+        operation as PendingFamilyMessageOperation
+      );
+      return;
+    }
+    clearPendingFamilyMessage(sessionAccountId);
+  }
+
   function selectComposerDialect(value: string) {
     if (value.startsWith("learned:")) {
       const entry = learnedDialects.find(
@@ -1588,6 +1610,11 @@ export function ChatPage() {
     composerSkill,
     sessionAccountId
   ]);
+
+  useEffect(() => {
+    pendingGuidedOperationRef.current =
+      loadPendingFamilyMessage(sessionAccountId);
+  }, [sessionAccountId]);
 
   // Sidebar resize handling — uses delta from mousedown for pixel-perfect sensitivity
   useEffect(() => {
@@ -2877,7 +2904,7 @@ export function ChatPage() {
         });
       }
       pendingHighRiskRef.current = null;
-      pendingGuidedOperationRef.current = null;
+      setPendingGuidedOperation(null);
       const memoryId = commitAssistantMessage(
         {
           id: isRegeneration
@@ -2989,7 +3016,7 @@ export function ChatPage() {
           responseKey: parsedHighRisk.responseKey
         };
       } else if (parsedHighRisk?.kind === "action") {
-        pendingGuidedOperationRef.current = null;
+        setPendingGuidedOperation(null);
         pendingHighRiskRef.current = {
           action: parsedHighRisk.action,
           stage: 1
@@ -3075,7 +3102,7 @@ export function ChatPage() {
         immediatePageCommand.type === "stop-continuous") &&
       !cancellingPendingOperation
     ) {
-      pendingGuidedOperationRef.current = null;
+      setPendingGuidedOperation(null);
       pendingHighRiskRef.current = null;
       const immediateResult = executePageCommand(immediatePageCommand);
       const immediateReply = translateStaticText(
@@ -3141,7 +3168,7 @@ export function ChatPage() {
           pendingGuided
         );
         if (cancelReply?.kind === "cancel") {
-          pendingGuidedOperationRef.current = null;
+          setPendingGuidedOperation(null);
           guidedReply = {
             responseKey:
               "好的，不发了，保持原来的设置。",
@@ -3155,13 +3182,12 @@ export function ChatPage() {
               message,
               stage: "confirm"
             };
-            pendingGuidedOperationRef.current =
-              confirmedOperation;
+            setPendingGuidedOperation(confirmedOperation);
             guidedReply = guidedOperationPrompt(
               confirmedOperation
             );
           } else {
-            pendingGuidedOperationRef.current = null;
+            setPendingGuidedOperation(null);
           }
         }
       } else {
@@ -3170,7 +3196,7 @@ export function ChatPage() {
         pendingGuided
       );
       if (guidedResponse?.kind === "cancel") {
-        pendingGuidedOperationRef.current = null;
+        setPendingGuidedOperation(null);
         guidedReply = {
           responseKey:
             "好的，不做了，保持原来的设置。",
@@ -3185,7 +3211,7 @@ export function ChatPage() {
           mode: guidedResponse.mode,
           stage: "confirm"
         };
-        pendingGuidedOperationRef.current = confirmedOperation;
+        setPendingGuidedOperation(confirmedOperation);
         guidedReply = guidedOperationPrompt(confirmedOperation);
       } else if (
         guidedResponse?.kind === "choose-voice" &&
@@ -3196,10 +3222,10 @@ export function ChatPage() {
           voiceMode: guidedResponse.voiceMode,
           stage: "confirm"
         };
-        pendingGuidedOperationRef.current = confirmedOperation;
+        setPendingGuidedOperation(confirmedOperation);
         guidedReply = guidedOperationPrompt(confirmedOperation);
       } else if (guidedResponse?.kind === "confirm") {
-        pendingGuidedOperationRef.current = null;
+        setPendingGuidedOperation(null);
         const executed = await executeGuidedOperation(
           pendingGuided
         );
@@ -3248,7 +3274,7 @@ export function ChatPage() {
               : "guided-operation"
         };
       } else {
-        pendingGuidedOperationRef.current = null;
+        setPendingGuidedOperation(null);
       }
       }
     }
@@ -3303,8 +3329,7 @@ export function ChatPage() {
           }
         }
         if (!guidedReply) {
-          pendingGuidedOperationRef.current =
-            operation;
+          setPendingGuidedOperation(operation);
           guidedReply = guidedOperationPrompt(
             operation
           );
@@ -3312,7 +3337,7 @@ export function ChatPage() {
       } else {
         const guidedOperation = parseGuidedOperation(clean);
         if (guidedOperation) {
-          pendingGuidedOperationRef.current = guidedOperation;
+          setPendingGuidedOperation(guidedOperation);
           guidedReply = guidedOperationPrompt(guidedOperation);
         }
       }
@@ -3343,8 +3368,7 @@ export function ChatPage() {
             : undefined;
       if (confirmationOperation) {
         pendingHighRiskRef.current = null;
-        pendingGuidedOperationRef.current =
-          confirmationOperation;
+        setPendingGuidedOperation(confirmationOperation);
         const prompt = guidedOperationPrompt(
           confirmationOperation
         );
@@ -5404,6 +5428,7 @@ export function ChatPage() {
     setInput("");
     setStages([]);
     setPhotoNotice("");
+    setPendingGuidedOperation(null);
     setComposerSkill(undefined);
     setSkillMenuOpen(false);
     setShowScrollToBottom(false);
@@ -5427,6 +5452,7 @@ export function ChatPage() {
     setInput("");
     setStages([]);
     setPhotoNotice("");
+    setPendingGuidedOperation(null);
     setComposerSkill(undefined);
     setSkillMenuOpen(false);
     setShowScrollToBottom(false);
@@ -5960,6 +5986,7 @@ export function ChatPage() {
     }
     setInput("");
     setPhotoNotice("");
+    setPendingGuidedOperation(null);
     setComposerSkill(undefined);
     requestAnimationFrame(() => {
       if (messagesRef.current) {
