@@ -147,6 +147,62 @@ describe("ProfilePage learned dialect deletion", () => {
     await act(async () => root.unmount());
   });
 
+  it("uses in-page feedback and voice instead of the floating toast", async () => {
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard"
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: vi.fn(async () => undefined)
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <ProfilePage />
+        </MemoryRouter>
+      );
+    });
+    const copyButton =
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>("button")
+      ).find((button) =>
+        button.textContent?.includes("复制连接码")
+      );
+    expect(copyButton).toBeTruthy();
+    await act(async () => copyButton?.click());
+
+    expect(document.querySelector(".toast")).toBeNull();
+    expect(
+      document.querySelector(".profile-feedback")
+        ?.textContent
+    ).toContain("家庭连接码");
+    expect(speakText).toHaveBeenCalledWith(
+      "家庭连接码已经复制。",
+      true,
+      "warm",
+      undefined,
+      expect.objectContaining({
+        locale: "zh-CN",
+        dialect: "sichuan",
+        allowBrowserFallback: true
+      })
+    );
+    await act(async () => root.unmount());
+    if (clipboardDescriptor) {
+      Object.defineProperty(
+        navigator,
+        "clipboard",
+        clipboardDescriptor
+      );
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("switches to Mandarin and announces when deleting the active learned dialect", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {

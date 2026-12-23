@@ -2526,7 +2526,7 @@ async function main() {
     readdirSync(downloadDir).length;
   await clickText("导出档案");
   await waitFor(
-    "document.querySelector('.toast')?.textContent?.includes('档案已经导出')",
+    "document.querySelector('.profile-feedback')?.textContent?.includes('档案已经导出')",
     5000
   );
   await sleep(700);

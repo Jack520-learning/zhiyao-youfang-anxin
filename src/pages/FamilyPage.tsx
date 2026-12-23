@@ -461,7 +461,7 @@ export function FamilyPage() {
 
       {newNotificationNotice ? (
         <div
-          className="family-notification-toast"
+          className="notice notice-with-action family-notification-notice"
           role="status"
           aria-live="polite"
         >

@@ -185,7 +185,10 @@ export function ProfilePage() {
   );
   const exportSnapshot = useAppStore((state) => state.exportSnapshot);
   const addAuditEvent = useAppStore((state) => state.addAuditEvent);
-  const [toast, setToast] = useState("");
+  const [profileFeedback, setProfileFeedback] = useState<{
+    message: string;
+    tone: "status" | "warning";
+  } | null>(null);
   const [cancelAccountOpen, setCancelAccountOpen] = useState(false);
   const [cancelPassword, setCancelPassword] = useState("");
   const [cancelError, setCancelError] = useState("");
@@ -570,13 +573,13 @@ export function ProfilePage() {
   }
 
   useEffect(() => {
-    if (!toast) return;
+    if (!profileFeedback) return;
     const timer = window.setTimeout(
-      () => setToast(""),
+      () => setProfileFeedback(null),
       AUTO_DISMISS_DURATION_MS
     );
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [profileFeedback]);
 
   useEffect(() => {
     if (preferences.notificationsEnabled) {
@@ -652,13 +655,64 @@ export function ProfilePage() {
     return () => window.clearTimeout(timer);
   }, [location.hash, location.search, role]);
 
+  function showProfileFeedback(
+    message: string,
+    options: {
+      tone?: "status" | "warning";
+      speak?: string;
+    } = {}
+  ) {
+    const displayMessage = tr(message);
+    setProfileFeedback({
+      message: displayMessage,
+      tone: options.tone || "status"
+    });
+    if (!options.speak) return;
+    const state = useAppStore.getState();
+    if (
+      !state.preferences.soundEnabled ||
+      !state.profile.voiceEnabled
+    ) {
+      return;
+    }
+    const locale = getAppLocale();
+    void speakText(
+      tr(options.speak),
+      true,
+      state.preferences.voiceMode,
+      state.preferences.customVoiceId,
+      locale === "zh-CN"
+        ? {
+            locale,
+            dialect:
+              state.preferences.chineseDialect ||
+              "mandarin",
+            customDialectName:
+              state.preferences.customDialectName,
+            allowBrowserFallback: true
+          }
+        : {
+            locale,
+            allowBrowserFallback: true
+          }
+    );
+  }
+
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(householdCode);
-      setToast(tr("家庭连接码已复制"));
+      showProfileFeedback("家庭连接码已复制", {
+        speak: "家庭连接码已经复制。"
+      });
     } catch {
-      setToast(
-        tr("家庭连接码：{code}", { code: householdCode })
+      showProfileFeedback(
+        tr("家庭连接码：{code}", { code: householdCode }),
+        {
+          tone: "warning",
+          speak: tr("没能自动复制，家庭连接码是{code}。", {
+            code: householdCode
+          })
+        }
       );
     }
   }
@@ -674,14 +728,26 @@ export function ProfilePage() {
       );
       updatePreferences({ notificationsEnabled: granted });
       setNotificationState(granted ? "granted" : "denied");
-      setToast(
+      showProfileFeedback(
         granted
           ? "系统通知已开启；部署到 HTTPS 后可接收页面关闭时的提醒"
-          : "没有获得通知权限，请检查浏览器设置"
+          : "没有获得通知权限，请检查浏览器设置",
+        {
+          tone: granted ? "status" : "warning",
+          speak: granted
+            ? "系统通知已经开启。"
+            : "没有获得通知权限，请检查浏览器设置。"
+        }
       );
     } catch {
       setNotificationState("denied");
-      setToast("通知订阅未完成，请确认使用本地预览或 HTTPS 环境");
+      showProfileFeedback(
+        "通知订阅未完成，请确认使用本地预览或 HTTPS 环境",
+        {
+          tone: "warning",
+          speak: "通知没有订阅成功，请检查浏览器设置后再试。"
+        }
+      );
     }
   }
 
@@ -697,7 +763,9 @@ export function ProfilePage() {
       ).catch(() => undefined);
       updatePreferences({ notificationsEnabled: false });
       setNotificationState("idle");
-      setToast("已关闭吃药提醒");
+      showProfileFeedback("已关闭吃药提醒", {
+        speak: "吃药提醒已经关闭。"
+      });
     }
   }
 
@@ -709,7 +777,9 @@ export function ProfilePage() {
       ).catch(() => undefined);
       updatePreferences({ notificationsEnabled: false });
       setNotificationState("idle");
-      setToast("已取消系统通知订阅");
+      showProfileFeedback("已取消系统通知订阅", {
+        speak: "系统通知已经取消。"
+      });
     } else {
       await enableNotifications();
     }
@@ -725,7 +795,9 @@ export function ProfilePage() {
     anchor.click();
     URL.revokeObjectURL(url);
     addAuditEvent("data-exported", "导出本地用药档案");
-    setToast("档案已经导出");
+    showProfileFeedback("档案已经导出", {
+      speak: "用药档案已经导出。"
+    });
   }
 
   async function cancelAccount() {
@@ -797,7 +869,9 @@ export function ProfilePage() {
 
   async function toggleSpeechPlayback() {
     if (!preferences.soundEnabled) {
-      setToast("请先打开语音朗读");
+      showProfileFeedback("请先打开语音朗读", {
+        tone: "warning"
+      });
       return;
     }
     if (speechLoading || speechPlayback === "loading") {
@@ -822,7 +896,10 @@ export function ProfilePage() {
       const resumed = await resumeSpeaking();
       setSpeechPlayback(resumed ? "speaking" : "idle");
       if (!resumed) {
-        setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+        showProfileFeedback(
+          "当前音色暂时不可用，请稍后重试或切换其他音色",
+          { tone: "warning" }
+        );
       }
       return;
     }
@@ -870,7 +947,7 @@ export function ProfilePage() {
       assistantMemoryUpdatedAt: timestamp,
       assistantMemoryTombstones: tombstones
     });
-    setToast(message);
+    showProfileFeedback(message);
   }
 
   function addAssistantMemory() {
@@ -894,7 +971,11 @@ export function ProfilePage() {
       setMemoryDraft("");
       return;
     }
-    if (reply?.message) setToast(reply.message);
+    if (reply?.message) {
+      showProfileFeedback(reply.message, {
+        tone: "warning"
+      });
+    }
   }
 
   function beginAssistantMemoryEdit(
@@ -917,8 +998,9 @@ export function ProfilePage() {
     if (
       JSON.stringify(next) === JSON.stringify(current)
     ) {
-      setToast(
-        "这条内容不能保存，请避免密码、验证码或健康隐私信息"
+      showProfileFeedback(
+        "这条内容不能保存，请避免密码、验证码或健康隐私信息",
+        { tone: "warning" }
       );
       return;
     }
@@ -981,7 +1063,10 @@ export function ProfilePage() {
         const started = await testVoiceMode(mode, customVoiceId);
         if (requestVersion !== voicePreviewVersionRef.current) return;
         if (!started) {
-          setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+          showProfileFeedback(
+            "当前音色暂时不可用，请稍后重试或切换其他音色",
+            { tone: "warning" }
+          );
           return;
         }
         setSpeechPlayback("speaking");
@@ -989,7 +1074,10 @@ export function ProfilePage() {
         stopSpeaking();
         if (requestVersion === voicePreviewVersionRef.current) {
           setSpeechPlayback("idle");
-          setToast("当前音色暂时不可用，请稍后重试或切换其他音色");
+          showProfileFeedback(
+            "当前音色暂时不可用，请稍后重试或切换其他音色",
+            { tone: "warning" }
+          );
         }
       } finally {
         if (requestVersion === voicePreviewVersionRef.current) {
@@ -1026,7 +1114,7 @@ export function ProfilePage() {
       customVoiceName: voiceName,
       voiceMode: "custom"
     });
-    setToast("专属音色已创建并启用");
+    showProfileFeedback("专属音色已创建并启用");
     void previewVoice("custom", voiceId);
   }
 
@@ -1043,7 +1131,7 @@ export function ProfilePage() {
         ? { customVoiceName: cleanName }
         : {})
     });
-    setToast("专属音色名称已更新");
+    showProfileFeedback("专属音色名称已更新");
   }
 
   async function deleteCustomVoice(voiceId: string) {
@@ -1081,13 +1169,14 @@ export function ProfilePage() {
           : latestPreferences.voiceMode
       });
       setSpeechPlayback("idle");
-      setToast("专属音色已删除");
+      showProfileFeedback("专属音色已删除");
     } catch (deleteError) {
-      setToast(
+      showProfileFeedback(
         toChineseErrorMessage(
           deleteError,
           "专属音色删除失败，请稍后重试。"
-        )
+        ),
+        { tone: "warning" }
       );
     }
   }
@@ -1095,11 +1184,20 @@ export function ProfilePage() {
   function saveHealthProfile() {
     const age = Number(healthDraft.age);
     if (!healthDraft.name.trim()) {
-      setToast("请填写称呼");
+      showProfileFeedback("请填写称呼", {
+        tone: "warning",
+        speak: "请填写称呼。"
+      });
       return;
     }
     if (!Number.isFinite(age) || age < 1 || age > 120) {
-      setToast("年龄需要填写在 1 到 120 岁之间");
+      showProfileFeedback(
+        "年龄需要填写在 1 到 120 岁之间",
+        {
+          tone: "warning",
+          speak: "年龄请填写一到一百二十岁之间。"
+        }
+      );
       return;
     }
     const heightCm = healthDraft.heightCm.trim()
@@ -1112,14 +1210,26 @@ export function ProfilePage() {
       heightCm !== undefined &&
       (!Number.isFinite(heightCm) || heightCm < 50 || heightCm > 250)
     ) {
-      setToast("身高需要填写在 50 到 250 厘米之间");
+      showProfileFeedback(
+        "身高需要填写在 50 到 250 厘米之间",
+        {
+          tone: "warning",
+          speak: "身高请填写五十到二百五十厘米之间。"
+        }
+      );
       return;
     }
     if (
       weightKg !== undefined &&
       (!Number.isFinite(weightKg) || weightKg < 15 || weightKg > 300)
     ) {
-      setToast("体重需要填写在 15 到 300 公斤之间");
+      showProfileFeedback(
+        "体重需要填写在 15 到 300 公斤之间",
+        {
+          tone: "warning",
+          speak: "体重请填写十五到三百公斤之间。"
+        }
+      );
       return;
     }
     const submittedSummary = healthDraft.medicalRecordSummary
@@ -1166,7 +1276,9 @@ export function ProfilePage() {
         ).trim() || undefined
     });
     setEditingHealth(false);
-    setToast("健康资料已经保存");
+    showProfileFeedback("健康资料已经保存", {
+      speak: "健康资料已经保存。"
+    });
   }
 
   function openHealthEditor() {
@@ -1202,7 +1314,13 @@ export function ProfilePage() {
         (_progress, label) => setMedicalRecordProgress(label)
       );
       if (!recognized.text.trim()) {
-        setToast("没有识别到清晰文字，请重新拍摄完整病例");
+        showProfileFeedback(
+          "没有识别到清晰文字，请重新拍摄完整病例",
+          {
+            tone: "warning",
+            speak: "没有识别到清晰文字，请重新拍摄完整病例。"
+          }
+        );
         return;
       }
       const extracted = parseMedicalRecord(recognized.text);
@@ -1241,13 +1359,22 @@ export function ProfilePage() {
         medicalRecordSummary: extracted.summary
       }));
       setEditingHealth(true);
-      setToast("病例文字已识别，请核对后保存");
+      showProfileFeedback(
+        "病例文字已识别，请核对后保存",
+        {
+          speak: "病例文字已经识别，请核对后保存。"
+        }
+      );
     } catch (recordError) {
-      setToast(
+      showProfileFeedback(
         toChineseErrorMessage(
           recordError,
           "病例识别未完成，请换一张清晰完整的病历或检查单照片。"
-        )
+        ),
+        {
+          tone: "warning",
+          speak: "病例识别没有完成，请换一张清晰完整的照片再试。"
+        }
       );
     } finally {
       setMedicalRecordBusy(false);
@@ -1270,7 +1397,13 @@ export function ProfilePage() {
       }))
       .filter((contact) => contact.name && contact.phone);
     if (!cleaned.length) {
-      setToast("请至少填写一位紧急联系人和电话号码");
+      showProfileFeedback(
+        "请至少填写一位紧急联系人和电话号码",
+        {
+          tone: "warning",
+          speak: "请至少填写一位紧急联系人和电话号码。"
+        }
+      );
       return;
     }
     if (
@@ -1278,7 +1411,13 @@ export function ProfilePage() {
         (contact) => !/^[+\d][\d+\-\s]{5,19}$/.test(contact.phone)
       )
     ) {
-      setToast("电话号码格式不正确，请填写 6 到 20 位数字");
+      showProfileFeedback(
+        "电话号码格式不正确，请填写 6 到 20 位数字",
+        {
+          tone: "warning",
+          speak: "电话号码格式不正确，请填写六到二十位数字。"
+        }
+      );
       return;
     }
     updateEmergencyContacts(cleaned);
@@ -1298,12 +1437,20 @@ export function ProfilePage() {
         );
       }
     } catch {
-      setToast("联系人已保存在本机，但家庭端同步暂时失败，请检查连接");
+      showProfileFeedback(
+        "联系人已保存在本机，但家庭端同步暂时失败，请检查连接",
+        {
+          tone: "warning",
+          speak: "联系人已经保存在本机，但暂时没有同步。"
+        }
+      );
       setEditingContacts(false);
       return;
     }
     setEditingContacts(false);
-    setToast("紧急联系人已更新并同步");
+    showProfileFeedback("紧急联系人已更新并同步", {
+      speak: "紧急联系人已经更新并同步。"
+    });
   }
 
   const emergencyContactEditor = (
@@ -1559,6 +1706,28 @@ export function ProfilePage() {
     </>
   );
 
+  const profileFeedbackBanner = profileFeedback ? (
+    <div
+      className={`notice profile-feedback ${
+        profileFeedback.tone === "warning" ? "warm" : ""
+      }`}
+      role={
+        profileFeedback.tone === "warning"
+          ? "alert"
+          : "status"
+      }
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {profileFeedback.tone === "warning" ? (
+        <X size={18} aria-hidden="true" />
+      ) : (
+        <Check size={18} aria-hidden="true" />
+      )}
+      <span>{profileFeedback.message}</span>
+    </div>
+  ) : null;
+
   if (role === "elder") {
     const assistantMemories = normalizeLongTermMemories(
       preferences.assistantMemories
@@ -1577,6 +1746,7 @@ export function ProfilePage() {
       .map((medication) => medication.name);
     return (
       <div className="page profile-page">
+        {profileFeedbackBanner}
         <header className="page-header">
           <div>
             <p className="eyebrow">我的</p>
@@ -2504,13 +2674,13 @@ export function ProfilePage() {
           title="把病历、出院小结或检查单放在画面中间"
           subjectLabel="病例或检查单"
         />
-        {toast ? <div className="toast" role="status">{tr(toast)}</div> : null}
       </div>
     );
   }
 
   return (
     <div className="page profile-page">
+      {profileFeedbackBanner}
       <header className="page-header">
         <div>
           <p className="eyebrow">授权 · 家属权限</p>
@@ -2924,7 +3094,6 @@ export function ProfilePage() {
       ) : null}
 
       <FeedbackForm />
-      {toast ? <div className="toast" role="status">{tr(toast)}</div> : null}
     </div>
   );
 }

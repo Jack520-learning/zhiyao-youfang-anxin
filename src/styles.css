@@ -1782,6 +1782,10 @@ html[lang="zh-CN"]
   color: var(--red);
 }
 
+.profile-feedback {
+  margin: 0 0 16px;
+}
+
 .notice-with-action {
   flex-wrap: wrap;
   align-items: center;
@@ -2787,31 +2791,27 @@ a.medication-card:focus-visible {
   line-height: 1;
 }
 
-.family-notification-toast {
+.family-notification-notice {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 14px;
-  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
-  border-radius: 15px;
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--primary-soft) 78%, var(--surface));
-  color: var(--ink);
 }
 
-.family-notification-toast > svg {
+.family-notification-notice > svg {
   flex: 0 0 auto;
   color: var(--primary);
 }
 
-.family-notification-toast > span {
+.family-notification-notice > span {
   flex: 1;
   min-width: 0;
   font-size: calc(13px * var(--font-scale));
   font-weight: 700;
 }
 
-.family-notification-toast .btn {
+.family-notification-notice .btn {
+  margin-left: auto;
   min-height: 36px;
   padding: 5px 9px;
 }
@@ -4580,20 +4580,6 @@ a.medication-card:focus-visible {
   margin-top: 24px;
 }
 
-.toast {
-  position: fixed;
-  z-index: 120;
-  right: 24px;
-  bottom: 24px;
-  max-width: min(420px, calc(100vw - 48px));
-  border-radius: 16px;
-  padding: 14px 18px;
-  background: #183a30;
-  color: #fff;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
-  font-size: calc(15px * var(--font-scale));
-}
-
 .sos-fab {
   position: fixed;
   z-index: 60;
@@ -5550,7 +5536,7 @@ a.medication-card:focus-visible {
     max-height: calc(100dvh - 80px);
   }
 
-  .family-notification-toast {
+  .family-notification-notice {
     flex-wrap: wrap;
   }
 }
@@ -8777,11 +8763,7 @@ a.medication-card:focus-visible {
 }
 
 .wake-word-error {
-  position: fixed;
-  z-index: 95;
-  right: 18px;
-  bottom: 96px;
-  max-width: 360px;
+  margin-bottom: 14px;
 }
 
 .ai-continuous-voice-button {
