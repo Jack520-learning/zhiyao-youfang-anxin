@@ -232,7 +232,7 @@ function saveDatabase() {
   const nextWrite = writeQueue
     .catch(() => undefined)
     .then(async () => {
-      const serialized = JSON.stringify(database, null, 2);
+      const serialized = JSON.stringify(database);
       const temporaryPath = `${dataPath}.${process.pid}.tmp`;
       await writeFile(temporaryPath, serialized, "utf8");
       try {
@@ -944,7 +944,11 @@ function mergeDoseEventRecords(previous = [], incoming = []) {
 async function deliverPush(subscription, payload) {
   runtimeMetrics.pushAttempts += 1;
   try {
-    await webpush.sendNotification(subscription, JSON.stringify(payload));
+    await webpush.sendNotification(
+      subscription,
+      JSON.stringify(payload),
+      { timeout: 5000 }
+    );
     runtimeMetrics.pushDelivered += 1;
     return { status: "sent" };
   } catch (error) {
@@ -1007,24 +1011,78 @@ async function sendPushWithReceipt(subscription, payload) {
   return { valid: true, delivered: true };
 }
 
-async function sendPush(subscription, payload) {
-  return (await sendPushWithReceipt(subscription, payload)).valid;
+async function deliverFamilyPushBatch(
+  familyCode,
+  jobs,
+  { persist = true } = {}
+) {
+  if (!jobs.length) return [];
+  const results = await Promise.all(
+    jobs.map(async (job) => ({
+      endpoint: String(
+        job.subscription?.endpoint || ""
+      ),
+      receipt: await sendPushWithReceipt(
+        job.subscription,
+        job.payload
+      )
+    }))
+  );
+  const invalidEndpoints = new Set(
+    results
+      .filter((item) => !item.receipt.valid)
+      .map((item) => item.endpoint)
+  );
+  const family = database.families[familyCode];
+  if (family && invalidEndpoints.size) {
+    family.subscriptions = (
+      family.subscriptions || []
+    ).filter(
+      (record) =>
+        !invalidEndpoints.has(
+          String(record.subscription?.endpoint || "")
+        )
+    );
+  }
+  const needsPersist =
+    invalidEndpoints.size > 0 ||
+    results.some((item) => !item.receipt.delivered);
+  if (persist && needsPersist) {
+    await saveDatabase();
+  }
+  return results.map((item) => item.receipt);
+}
+
+function queueFamilyPushBatch(familyCode, jobs) {
+  if (!jobs.length) return;
+  setImmediate(() => {
+    deliverFamilyPushBatch(familyCode, jobs).catch(
+      (error) =>
+        console.error("Background push delivery failed", error)
+    );
+  });
 }
 
 async function processPushRetryQueue() {
   const now = Date.now();
-  const remaining = [];
-  let changed = false;
-  for (const entry of database.pushRetryQueue || []) {
-    if (entry.nextAttemptAt > now) {
-      remaining.push(entry);
-      continue;
-    }
-    changed = true;
-    const result = await deliverPush(
-      entry.subscription,
-      entry.payload
-    );
+  const entries = database.pushRetryQueue || [];
+  const due = entries.filter(
+    (entry) => entry.nextAttemptAt <= now
+  );
+  const remaining = entries.filter(
+    (entry) => entry.nextAttemptAt > now
+  );
+  if (!due.length) return false;
+  const results = await Promise.all(
+    due.map(async (entry) => ({
+      entry,
+      result: await deliverPush(
+        entry.subscription,
+        entry.payload
+      )
+    }))
+  );
+  for (const { entry, result } of results) {
     if (result.status === "sent") continue;
     if (result.status === "invalid") {
       const endpoint = entry.subscription?.endpoint;
@@ -1050,7 +1108,7 @@ async function processPushRetryQueue() {
     }
   }
   database.pushRetryQueue = remaining;
-  return changed;
+  return true;
 }
 
 function timeParts(date = new Date(), timeZone = "Asia/Shanghai") {
@@ -1678,6 +1736,7 @@ async function checkReminders() {
     const weekStart = weekStartDateKey(current.dateKey);
     const weekday = new Date(`${current.dateKey}T12:00:00.000Z`).getUTCDay();
     const nowMinute = minutesSinceMidnight(current.time);
+    const pushJobs = [];
 
     if (
       weekday === 0 &&
@@ -1693,14 +1752,19 @@ async function checkReminders() {
         );
         for (const record of familySubscriptions) {
           const copy = localizedWeeklyPush(record, snapshot, summary);
-          const valid = await sendPush(record.subscription, {
-            title: copy.title,
-            body: copy.body,
-            url: "/family",
-            tag: weeklyKey,
-            locale: notificationScenario(record, snapshot).locale
+          pushJobs.push({
+            subscription: record.subscription,
+            payload: {
+              title: copy.title,
+              body: copy.body,
+              url: "/family",
+              tag: weeklyKey,
+              locale: notificationScenario(
+                record,
+                snapshot
+              ).locale
+            }
           });
-          if (!valid) record.invalid = true;
         }
         database.sentReminders[weeklyKey] = Date.now();
         changed = true;
@@ -1727,17 +1791,22 @@ async function checkReminders() {
           supply,
           approxDays
         );
-        const valid = await sendPush(record.subscription, {
-          title: copy.title,
-          body: copy.body,
-          url:
-            record.role === "family"
-              ? "/family"
-              : `/medications/${encodeURIComponent(medication.id)}`,
-          tag: refillKey,
-          locale: notificationScenario(record, snapshot).locale
+        pushJobs.push({
+          subscription: record.subscription,
+          payload: {
+            title: copy.title,
+            body: copy.body,
+            url:
+              record.role === "family"
+                ? "/family"
+                : `/medications/${encodeURIComponent(medication.id)}`,
+            tag: refillKey,
+            locale: notificationScenario(
+              record,
+              snapshot
+            ).locale
+          }
         });
-        if (!valid) record.invalid = true;
       }
       database.sentReminders[refillKey] = Date.now();
       changed = true;
@@ -1773,14 +1842,19 @@ async function checkReminders() {
             medication,
             delta
           );
-          const valid = await sendPush(record.subscription, {
-            title: copy.title,
-            body: copy.body,
-            url: "/",
-            tag: doseId,
-            locale: notificationScenario(record, snapshot).locale
+          pushJobs.push({
+            subscription: record.subscription,
+            payload: {
+              title: copy.title,
+              body: copy.body,
+              url: "/",
+              tag: doseId,
+              locale: notificationScenario(
+                record,
+                snapshot
+              ).locale
+            }
           });
-          if (!valid) record.invalid = true;
         }
         database.sentReminders[reminderKey] = Date.now();
         changed = true;
@@ -1808,14 +1882,19 @@ async function checkReminders() {
               snapshot,
               medication
             );
-            const valid = await sendPush(record.subscription, {
-              title: copy.title,
-              body: copy.body,
-              url: "/family",
-              tag: alertKey,
-              locale: notificationScenario(record, snapshot).locale
+            pushJobs.push({
+              subscription: record.subscription,
+              payload: {
+                title: copy.title,
+                body: copy.body,
+                url: "/family",
+                tag: alertKey,
+                locale: notificationScenario(
+                  record,
+                  snapshot
+                ).locale
+              }
             });
-            if (!valid) record.invalid = true;
           }
           database.sentReminders[alertKey] = Date.now();
           changed = true;
@@ -1823,9 +1902,21 @@ async function checkReminders() {
       }
     }
 
-    family.subscriptions = (family.subscriptions || []).filter(
+    if (pushJobs.length) {
+      await deliverFamilyPushBatch(
+        familyCode,
+        pushJobs,
+        { persist: false }
+      );
+    }
+    const subscriptions = family.subscriptions || [];
+    const cleanedSubscriptions = subscriptions.filter(
       (subscription) => !subscription.invalid
     );
+    if (cleanedSubscriptions.length !== subscriptions.length) {
+      family.subscriptions = cleanedSubscriptions;
+      changed = true;
+    }
   }
   if (changed) await saveDatabase();
 }
@@ -6534,52 +6625,61 @@ const server = createServer(async (request, response) => {
       family.snapshot.updatedAt = alert.createdAt;
       family.revision = (family.revision || 0) + 1;
       const subscriptions = family.subscriptions || [];
-      for (const record of subscriptions.filter(
-        (item) => item.role === "family"
-      )) {
-        const copy =
-          type === "contact" || type === "request"
-            ? localizedFamilyRequestPush(
+      const pushJobs = subscriptions
+        .filter((item) => item.role === "family")
+        .map((record) => {
+          const copy =
+            type === "contact" || type === "request"
+              ? localizedFamilyRequestPush(
+                  record,
+                  family.snapshot,
+                  {
+                    ...body,
+                    type,
+                    elderName:
+                      body.elderName ||
+                      family.snapshot.elderName
+                  }
+                )
+              : type === "refill"
+              ? localizedRefillRequestPush(
+                  record,
+                  family.snapshot,
+                  {
+                    ...body,
+                    elderName:
+                      body.elderName ||
+                      family.snapshot.elderName
+                  }
+                )
+              : localizedDiscomfortPush(
+                  record,
+                  family.snapshot,
+                  {
+                    ...body,
+                    elderName:
+                      body.elderName ||
+                      family.snapshot.elderName,
+                    symptomCodes: alert.symptomCodes,
+                    note: alert.note,
+                    medicationNames: alert.medicationNames
+                  }
+                );
+          return {
+            subscription: record.subscription,
+            payload: {
+              title: copy.title,
+              body: copy.body,
+              url: "/family",
+              tag: alert.id,
+              locale: notificationScenario(
                 record,
-                family.snapshot,
-                {
-                  ...body,
-                  type,
-                  elderName:
-                    body.elderName ||
-                    family.snapshot.elderName
-                }
-              )
-            : type === "refill"
-            ? localizedRefillRequestPush(
-                record,
-                family.snapshot,
-                {
-                  ...body,
-                  elderName: body.elderName || family.snapshot.elderName
-                }
-              )
-            : localizedDiscomfortPush(
-                record,
-                family.snapshot,
-                {
-                  ...body,
-                  elderName: body.elderName || family.snapshot.elderName,
-                  symptomCodes: alert.symptomCodes,
-                  note: alert.note,
-                  medicationNames: alert.medicationNames
-                }
-              );
-        const valid = await sendPush(record.subscription, {
-          title: copy.title,
-          body: copy.body,
-          url: "/family",
-          tag: alert.id,
-          locale: notificationScenario(record, family.snapshot).locale
+                family.snapshot
+              ).locale
+            }
+          };
         });
-        if (!valid) record.invalid = true;
-      }
-      family.subscriptions = subscriptions.filter((record) => !record.invalid);
+      queueFamilyPushBatch(familyCode, pushJobs);
       await saveDatabase();
       broadcastFamily(familyCode, {
         type: "update",
@@ -6631,24 +6731,29 @@ const server = createServer(async (request, response) => {
       family.snapshot.updatedAt = alert.createdAt;
       family.revision = (family.revision || 0) + 1;
       const subscriptions = family.subscriptions || [];
-      for (const record of subscriptions.filter(
-        (item) => item.role === "family"
-      )) {
-        const copy = localizedConcernPush(
-          record,
-          family.snapshot,
-          body.elderName
-        );
-        const valid = await sendPush(record.subscription, {
-          title: copy.title,
-          body: copy.body,
-          url: "/family",
-          tag: alert.id,
-          locale: notificationScenario(record, family.snapshot).locale
+      const pushJobs = subscriptions
+        .filter((item) => item.role === "family")
+        .map((record) => {
+          const copy = localizedConcernPush(
+            record,
+            family.snapshot,
+            body.elderName
+          );
+          return {
+            subscription: record.subscription,
+            payload: {
+              title: copy.title,
+              body: copy.body,
+              url: "/family",
+              tag: alert.id,
+              locale: notificationScenario(
+                record,
+                family.snapshot
+              ).locale
+            }
+          };
         });
-        if (!valid) record.invalid = true;
-      }
-      family.subscriptions = subscriptions.filter((record) => !record.invalid);
+      queueFamilyPushBatch(familyCode, pushJobs);
       await saveDatabase();
       broadcastFamily(familyCode, {
         type: "update",
@@ -6719,35 +6824,39 @@ const server = createServer(async (request, response) => {
         family.snapshot.updatedAt = alert.createdAt;
         family.revision = (family.revision || 0) + 1;
       }
-      for (const record of familySubscriptions) {
+      const pushJobs = familySubscriptions.map((record) => {
         const copy = localizedSosPush(
           record,
           family?.snapshot,
           body
         );
-        const payload = {
-          title: copy.title,
-          body: copy.body,
-          url: "/family",
-          tag: `sos-${Date.now()}`,
-          locale: notificationScenario(record, family?.snapshot).locale
+        return {
+          subscription: record.subscription,
+          payload: {
+            title: copy.title,
+            body: copy.body,
+            url: "/family",
+            tag: alertId,
+            locale: notificationScenario(
+              record,
+              family?.snapshot
+            ).locale
+          }
         };
-        const result = await sendPushWithReceipt(
-          record.subscription,
-          payload
-        );
+      });
+      const receipts = await deliverFamilyPushBatch(
+        familyCode,
+        pushJobs,
+        { persist: false }
+      );
+      for (const result of receipts) {
         if (!result.valid) {
-          record.invalid = true;
+          continue;
         } else if (result.delivered) {
           delivered += 1;
         } else {
           queued += 1;
         }
-      }
-      if (family) {
-        family.subscriptions = subscriptions.filter(
-          (record) => !record.invalid
-        );
       }
       await saveDatabase();
       broadcastFamily(familyCode, {
@@ -7220,55 +7329,57 @@ const server = createServer(async (request, response) => {
             ? "family"
             : "elder";
         const subscriptions = family.subscriptions || [];
-        for (const record of subscriptions.filter(
-          (item) =>
-            item.role === targetRole &&
-            (direction !== "elder-to-family" ||
-              !reply.recipientAccountId ||
-              !item.accountId ||
-              item.accountId ===
-                reply.recipientAccountId)
-        )) {
-          const copy =
-            direction === "elder-to-family"
-              ? localizedElderMessagePush(
-                  record,
-                  family.snapshot,
-                  {
-                    ...body,
-                    message,
-                    senderName:
-                      reply.sentBy ||
-                      family.snapshot.elderName
-                  }
-                )
-              : localizedFamilyReplyPush(
-                  record,
-                  family.snapshot,
-                  {
-                    ...body,
-                    message,
-                    senderName: reply.sentBy
-                  }
-                );
-          const valid = await sendPush(record.subscription, {
-            title: copy.title,
-            body: copy.body,
-            url:
+        const pushJobs = subscriptions
+          .filter(
+            (item) =>
+              item.role === targetRole &&
+              (direction !== "elder-to-family" ||
+                !reply.recipientAccountId ||
+                !item.accountId ||
+                item.accountId ===
+                  reply.recipientAccountId)
+          )
+          .map((record) => {
+            const copy =
               direction === "elder-to-family"
-                ? "/family"
-                : "/today",
-            tag: reply.id,
-            locale: notificationScenario(
-              record,
-              family.snapshot
-            ).locale
+                ? localizedElderMessagePush(
+                    record,
+                    family.snapshot,
+                    {
+                      ...body,
+                      message,
+                      senderName:
+                        reply.sentBy ||
+                        family.snapshot.elderName
+                    }
+                  )
+                : localizedFamilyReplyPush(
+                    record,
+                    family.snapshot,
+                    {
+                      ...body,
+                      message,
+                      senderName: reply.sentBy
+                    }
+                  );
+            return {
+              subscription: record.subscription,
+              payload: {
+                title: copy.title,
+                body: copy.body,
+                url:
+                  direction === "elder-to-family"
+                    ? "/family"
+                    : "/today",
+                tag: reply.id,
+                locale: notificationScenario(
+                  record,
+                  family.snapshot
+                ).locale
+              }
+            };
           });
-          if (!valid) record.invalid = true;
-        }
-        family.subscriptions = subscriptions.filter(
-          (record) => !record.invalid
-        );
+        queueFamilyPushBatch(familyCode, pushJobs);
         await saveDatabase();
         broadcastFamily(familyCode, {
           type: "update",
@@ -8198,7 +8309,17 @@ server.listen(port, "0.0.0.0", () => {
   console.log(`Zhiyao Youfang API listening on http://127.0.0.1:${port}`);
 });
 
-setInterval(() => {
-  checkReminders().catch((error) => console.error("Reminder scan failed", error));
-}, 30_000);
-checkReminders().catch((error) => console.error("Reminder scan failed", error));
+let reminderScanInFlight = false;
+function runReminderScan() {
+  if (reminderScanInFlight) return;
+  reminderScanInFlight = true;
+  checkReminders()
+    .catch((error) =>
+      console.error("Reminder scan failed", error)
+    )
+    .finally(() => {
+      reminderScanInFlight = false;
+    });
+}
+setInterval(runReminderScan, 30_000);
+runReminderScan();

@@ -328,28 +328,75 @@ export function FamilyMessagesPanel() {
       );
       return;
     }
+    const sentBy =
+      currentAccount?.displayName || tr("家属");
+    const optimistic: FamilyReply = {
+      id: createId("family-reply"),
+      source: "message-center",
+      message,
+      createdAt: nowIso(),
+      sentBy,
+      direction: "family-to-elder",
+      recipientName: "老人",
+      kind: "message",
+      deliveryStatus: "sending"
+    };
+    addFamilyReply(optimistic);
+    setDraft("");
+    await deliverFamilyReply(optimistic);
+  }
+
+  async function deliverFamilyReply(message: FamilyReply) {
+    if (busy) return;
+    if (!sessionToken) {
+      setError(
+        tr("当前账号尚未登录，无法发送回复。")
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
+    addFamilyReply({
+      ...message,
+      deliveryStatus: "sending"
+    });
     try {
       const reply = await sendFamilyMessageToElder({
         familyCode,
         token: sessionToken,
+        id: message.id,
         senderName:
-          currentAccount?.displayName || tr("家属"),
-        message,
-        kind: "message"
+          message.sentBy ||
+          currentAccount?.displayName ||
+          tr("家属"),
+        message: message.message,
+        kind: message.kind
       });
-      addFamilyReply(reply);
-      setDraft("");
+      addFamilyReply({
+        ...reply,
+        deliveryStatus: "sent"
+      });
       setNotice(tr("回复已发送到老人端。"));
     } catch {
+      addFamilyReply({
+        ...message,
+        deliveryStatus: "failed"
+      });
       setError(
         tr("回复尚未发送，请检查网络后重试。")
       );
     } finally {
       setBusy(false);
     }
+  }
+
+  async function retryMessage(message: FamilyReply) {
+    if (message.direction === "elder-to-family") {
+      await retryElderMessage(message);
+      return;
+    }
+    await deliverFamilyReply(message);
   }
 
   async function retryElderMessage(message: FamilyReply) {
@@ -592,19 +639,13 @@ export function FamilyMessagesPanel() {
                     {" · "}
                     {message.readAt
                       ? tr("已读")
-                      : message.direction ===
-                          "elder-to-family"
-                        ? message.deliveryStatus ===
-                          "sending"
-                          ? tr("正在发送")
-                          : message.deliveryStatus ===
-                              "failed"
-                            ? tr("发送失败，仅本机保存")
-                            : message.deliveryStatus ===
-                                "local"
-                              ? tr("仅本机保存，等待同步")
-                              : tr("已送达，未读")
-                        : tr("已送达，未读")}
+                      : message.deliveryStatus === "sending"
+                        ? tr("正在发送")
+                        : message.deliveryStatus === "failed"
+                          ? tr("发送失败，仅本机保存")
+                          : message.deliveryStatus === "local"
+                            ? tr("仅本机保存，等待同步")
+                            : tr("已送达，未读")}
                   </small>
                   {outgoing &&
                   (message.deliveryStatus === "failed" ||
@@ -614,7 +655,7 @@ export function FamilyMessagesPanel() {
                       className="btn family-message-retry"
                       disabled={busy}
                       onClick={() =>
-                        void retryElderMessage(message)
+                        void retryMessage(message)
                       }
                     >
                       <RefreshCw

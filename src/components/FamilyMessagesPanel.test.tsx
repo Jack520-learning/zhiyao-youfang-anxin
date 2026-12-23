@@ -244,7 +244,7 @@ describe("FamilyMessagesPanel", () => {
     await act(async () => root.unmount());
   });
 
-  it("sends a family reply through the real-time server endpoint", async () => {
+  it("shows a family reply immediately while the server request finishes", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({
       role: "family",
@@ -265,11 +265,15 @@ describe("FamilyMessagesPanel", () => {
       recipientName: "老人",
       kind: "message"
     };
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ reply }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      })
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      (
+        _input: RequestInfo | URL,
+        _init?: RequestInit
+      ) =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
     );
     vi.stubGlobal("fetch", fetchMock);
     const root = createRoot(document.getElementById("root")!);
@@ -287,17 +291,147 @@ describe("FamilyMessagesPanel", () => {
     await act(async () => {
       sendButton?.click();
       await Promise.resolve();
-      await Promise.resolve();
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/family/FAMILY1/messages",
       expect.objectContaining({ method: "POST" })
     );
+    expect(textarea.value).toBe("");
+    expect(
+      document.querySelector(
+        ".family-message-item p"
+      )?.textContent
+    ).toBe("我下午过去看您");
     expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
-      id: "family-reply-server",
-      direction: "family-to-elder"
+      direction: "family-to-elder",
+      deliveryStatus: "sending",
+      message: "我下午过去看您"
     });
+    await act(async () => {
+      const requestBody = JSON.parse(
+        String(fetchMock.mock.calls[0]?.[1]?.body)
+      ) as { id?: string };
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            reply: {
+              ...reply,
+              id: requestBody.id
+            }
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json"
+            }
+          }
+        )
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
+      direction: "family-to-elder",
+      deliveryStatus: "sent",
+      message: "我下午过去看您"
+    });
+    expect(useAppStore.getState().familyReplies).toHaveLength(1);
+    await act(async () => root.unmount());
+  });
+
+  it("retries a failed family reply without creating a duplicate", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "family",
+      familyCode: "FAMILY1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: daughterAccount.id,
+      familyReplies: []
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(
+        async (_url: string, init?: RequestInit) => {
+          const body = JSON.parse(
+            String(init?.body || "{}")
+          ) as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              reply: {
+                id: body.id,
+                source: "message-center",
+                message: body.message,
+                createdAt,
+                sentBy: "小梅",
+                direction: "family-to-elder",
+                recipientName: "老人",
+                kind: "message",
+                deliveryStatus: "sent"
+              }
+            }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        }
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => root.render(<FamilyMessagesPanel />));
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".family-message-composer textarea"
+      )!;
+    await act(async () => {
+      setTextarea(textarea, "我下班后回去看您");
+    });
+    const sendButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("发送消息")
+    );
+    await act(async () => {
+      sendButton?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => {
+      expect(
+        useAppStore.getState().familyReplies?.[0]
+          ?.deliveryStatus
+      ).toBe("failed");
+    });
+    expect(document.body.textContent).toContain(
+      "发送失败，仅本机保存"
+    );
+    const retryButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("重试发送")
+    );
+    await act(async () => {
+      retryButton?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => {
+      expect(
+        useAppStore.getState().familyReplies?.[0]
+          ?.deliveryStatus
+      ).toBe("sent");
+    });
+    expect(useAppStore.getState().familyReplies).toHaveLength(
+      1
+    );
     await act(async () => root.unmount());
   });
 
