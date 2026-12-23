@@ -276,7 +276,7 @@ export function MultiDrugPage() {
           <div className="section-heading">
             <div>
               <h2>输入或拍照添加</h2>
-              <p>每行写一种药；照片可以连续添加多张。</p>
+              <p>每行写一种药；可逐张拍照或从相册添加，最多保留最近 5 张照片。</p>
             </div>
             <Camera size={23} color="var(--primary)" aria-hidden="true" />
           </div>

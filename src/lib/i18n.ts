@@ -2497,7 +2497,7 @@ Object.assign(translations, {
     ko: "처방약, 일반약, 한약재, 건강보조식품을 함께 검토하여 중복 성분, 동일 계열 중복, 알려진 상호작용, 시간 간격이 필요한 약을 확인합니다."
   },
   "输入或拍照添加": { en: "Add by Text or Photo", ko: "입력 또는 사진으로 추가" },
-  "每行写一种药；照片可以连续添加多张。": { en: "Write one medicine per line; you can add several photos in a row.", ko: "한 줄에 약 하나씩 입력하고 사진은 여러 장 추가할 수 있습니다." },
+  "每行写一种药；可逐张拍照或从相册添加，最多保留最近 5 张照片。": { en: "Write one medicine per line; add photos one at a time from the camera or library, keeping the latest 5.", ko: "한 줄에 약 하나씩 입력하세요. 카메라나 앨범에서 한 장씩 추가할 수 있으며 최근 5장만 유지됩니다." },
   "输入多种药品、中药材或保健品名称": { en: "Enter multiple medicines, herbs, or supplements", ko: "여러 약, 한약재 또는 건강보조식품 이름 입력" },
   "拍照添加多种药": { en: "Add Multiple Medicines by Photo", ko: "사진으로 여러 약 추가" },
   "本页怎么判断": { en: "How This Page Checks", ko: "이 페이지의 판단 방식" },
