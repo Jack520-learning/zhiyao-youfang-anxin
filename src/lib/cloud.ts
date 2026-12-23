@@ -364,11 +364,9 @@ export async function updateFamilyAlertStatus(input: {
   acknowledgement?: FamilyAlertAcknowledgement;
   handlingNote?: string;
   assignedTo?: string;
-  reply?: string;
   token?: string;
 }): Promise<{
   alert: FamilyAlert;
-  reply?: FamilyReply;
 }> {
   const response = await fetchCloudMutation(
     `/api/family/${encodeURIComponent(
@@ -385,8 +383,7 @@ export async function updateFamilyAlertStatus(input: {
         handledBy: input.handledBy,
         acknowledgement: input.acknowledgement,
         handlingNote: input.handlingNote,
-        assignedTo: input.assignedTo,
-        reply: input.reply
+        assignedTo: input.assignedTo
       })
     }
   );
@@ -395,7 +392,6 @@ export async function updateFamilyAlertStatus(input: {
   }
   return (await response.json()) as {
     alert: FamilyAlert;
-    reply?: FamilyReply;
   };
 }
 

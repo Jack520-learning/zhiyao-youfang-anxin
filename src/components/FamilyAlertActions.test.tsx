@@ -41,15 +41,6 @@ const familyAccount = {
   createdAt
 };
 
-function setInput(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value"
-  )?.set;
-  setter?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 function openAlertCount() {
   const state = useAppStore.getState();
   return selectFamilyNotifications({
@@ -66,7 +57,9 @@ describe("FamilyAlertActions", () => {
     document.body.innerHTML = "";
   });
 
-  async function renderWithFetch() {
+  async function renderWithFetch(
+    renderedAlert: FamilyAlert = alert
+  ) {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({
       role: "family",
@@ -81,7 +74,7 @@ describe("FamilyAlertActions", () => {
         ...initial.profile,
         name: "李阿姨"
       },
-      familyAlerts: [alert],
+      familyAlerts: [renderedAlert],
       familyReplies: []
     });
     const fetchMock = vi.fn(
@@ -93,22 +86,12 @@ describe("FamilyAlertActions", () => {
           JSON.stringify({
             ok: true,
             alert: {
-              ...alert,
+              ...renderedAlert,
               handledAt,
               handledBy: "小梅",
               acknowledgement: body.acknowledgement
             },
-            reply: body.reply
-              ? {
-                  id: "family-reply-1",
-                  alertId: alert.id,
-                  message: body.reply,
-                  createdAt: handledAt,
-                  sentBy: "小梅",
-                  direction: "family-to-elder",
-                  kind: "message"
-                }
-              : undefined
+            reply: undefined
           }),
           {
             status: 200,
@@ -122,7 +105,7 @@ describe("FamilyAlertActions", () => {
     await act(async () =>
       root.render(
         <FamilyAlertActions
-          alert={alert}
+          alert={renderedAlert}
           familyCode="FAMILY1"
         />
       )
@@ -130,7 +113,7 @@ describe("FamilyAlertActions", () => {
     return { fetchMock, root };
   }
 
-  it("marks the alert handled when the family member uses a quick reply", async () => {
+  it("records a quick handling choice without creating a family message", async () => {
     const { fetchMock, root } = await renderWithFetch();
     const quickButton = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
@@ -149,9 +132,12 @@ describe("FamilyAlertActions", () => {
     expect(body).toMatchObject({
       handled: true,
       acknowledgement: "contacting",
-      reply: "我马上回电话"
+      handlingNote: "我马上回电话"
     });
+    expect(body).not.toHaveProperty("reply");
+    expect(body).not.toHaveProperty("sendMessage");
     expect(openAlertCount()).toBe(0);
+    expect(useAppStore.getState().familyReplies).toEqual([]);
     expect(
       useAppStore.getState().familyAlerts[0]?.handledAt
     ).toBe(handledAt);
@@ -176,7 +162,8 @@ describe("FamilyAlertActions", () => {
     ) as Record<string, unknown>;
     expect(body).toMatchObject({
       handled: true,
-      acknowledgement: "contacted"
+      acknowledgement: "contacted",
+      handlingNote: "已回电联系"
     });
     expect(openAlertCount()).toBe(0);
     expect(
@@ -185,22 +172,23 @@ describe("FamilyAlertActions", () => {
     await act(async () => root.unmount());
   });
 
-  it("marks the alert handled when the family member writes a reply", async () => {
-    const { fetchMock, root } = await renderWithFetch();
-    const input =
-      document.querySelector<HTMLInputElement>(
-        '.family-alert-reply-row input'
-      )!;
-    await act(async () => {
-      setInput(input, "已经给您回电话了");
-    });
-    const replyButton = Array.from(
+  it("does not turn an emergency handling result into a family message", async () => {
+    const emergencyAlert: FamilyAlert = {
+      ...alert,
+      id: "sos-alert-1",
+      type: "sos",
+      title: "老人发起紧急求助",
+      message: "请马上联系老人"
+    };
+    const { fetchMock, root } =
+      await renderWithFetch(emergencyAlert);
+    const careButton = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")
     ).find((button) =>
-      button.textContent?.includes("回复并处理")
+      button.textContent?.includes("已经联系并安排就医")
     );
     await act(async () => {
-      replyButton?.click();
+      careButton?.click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -210,13 +198,14 @@ describe("FamilyAlertActions", () => {
     ) as Record<string, unknown>;
     expect(body).toMatchObject({
       handled: true,
-      acknowledgement: "seen",
-      reply: "已经给您回电话了"
+      acknowledgement: "sent_to_care",
+      handlingNote: "已经联系并安排就医"
     });
-    expect(openAlertCount()).toBe(0);
+    expect(body).not.toHaveProperty("reply");
+    expect(useAppStore.getState().familyReplies).toEqual([]);
     expect(
-      useAppStore.getState().familyAlerts[0]?.handledAt
-    ).toBe(handledAt);
+      document.querySelector(".family-alert-reply-row")
+    ).toBeNull();
     await act(async () => root.unmount());
   });
 });

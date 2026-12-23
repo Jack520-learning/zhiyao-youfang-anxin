@@ -493,6 +493,54 @@ describe("FamilyMessagesPanel", () => {
     await act(async () => root.unmount());
   });
 
+  it("does not show risk handling results as family chat messages", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "family",
+      familyCode: "FAMILY1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: daughterAccount.id,
+      familyReplies: [
+        {
+          id: "legacy-alert-message",
+          alertId: "sos-1",
+          message: "已经联系并安排就医",
+          createdAt: "2026-12-23T06:45:58.000Z",
+          sentBy: "刘女士",
+          direction: "family-to-elder",
+          kind: "message"
+        },
+        {
+          id: "real-family-message",
+          message: "妈，我下午回来看您",
+          createdAt: "2026-12-23T06:50:00.000Z",
+          sentBy: "刘女士",
+          direction: "family-to-elder",
+          kind: "message"
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(<FamilyMessagesPanel />)
+    );
+
+    const messages = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".family-message-item p"
+      )
+    ).map((item) => item.textContent);
+    expect(messages).toEqual(["妈，我下午回来看您"]);
+    expect(document.body.textContent).not.toContain(
+      "已经联系并安排就医"
+    );
+    await act(async () => root.unmount());
+  });
+
   it("keeps messages for different family accounts isolated in one household", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({

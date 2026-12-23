@@ -3,11 +3,25 @@ import {
   MessageCircleHeart,
   Volume2
 } from "lucide-react";
-import { familyAcknowledgementLabel } from "../lib/familyCare";
+import {
+  familyAcknowledgementLabel,
+  isMisroutedAlertReply
+} from "../lib/familyCare";
 import { tr } from "../lib/i18n";
 import { localizeFamilyAlertForScenario } from "../lib/localizedFallback";
 import { speakText } from "../lib/speech";
 import { useAppStore } from "../store/useAppStore";
+import type { FamilyAlert } from "../types";
+
+function alertUpdatedTime(alert: FamilyAlert): number {
+  const timestamp = Date.parse(
+    alert.updatedAt ||
+      alert.handledAt ||
+      alert.createdAt ||
+      ""
+  );
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
 
 export function FamilyResponsePanel() {
   const replies = useAppStore(
@@ -20,6 +34,7 @@ export function FamilyResponsePanel() {
   );
   const unread = replies.filter(
     (reply) =>
+      !isMisroutedAlertReply(reply) &&
       reply.direction !== "elder-to-family" &&
       !reply.readAt
   );
@@ -29,6 +44,11 @@ export function FamilyResponsePanel() {
         alert.acknowledgement ||
         alert.handledAt ||
         alert.handlingNote
+    )
+    .sort(
+      (left, right) =>
+        alertUpdatedTime(right) -
+        alertUpdatedTime(left)
     )
     .slice(0, 5);
   if (!unread.length && !activeAlerts.length) return null;

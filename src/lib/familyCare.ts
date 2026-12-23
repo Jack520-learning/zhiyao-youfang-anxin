@@ -154,6 +154,18 @@ export function findFamilyAccountForRecipient(
     : undefined;
 }
 
+export const FAMILY_MESSAGE_CENTER_SOURCE =
+  "message-center" as const;
+
+export function isMisroutedAlertReply(
+  reply: Pick<FamilyReply, "alertId" | "source">
+): boolean {
+  return Boolean(
+    reply.alertId &&
+      reply.source !== FAMILY_MESSAGE_CENTER_SOURCE
+  );
+}
+
 export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
   if (!Array.isArray(replies)) return [];
   return replies
@@ -166,6 +178,10 @@ export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
       alertId: reply.alertId
         ? String(reply.alertId).slice(0, 80)
         : undefined,
+      source:
+        reply.source === FAMILY_MESSAGE_CENTER_SOURCE
+          ? FAMILY_MESSAGE_CENTER_SOURCE
+          : undefined,
       message: String(reply.message || "").trim().slice(0, 500),
       createdAt:
         typeof reply.createdAt === "string" &&
@@ -209,7 +225,12 @@ export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {
           ? reply.readAt
           : undefined
     }))
-    .filter((reply) => reply.id && reply.message)
+    .filter(
+      (reply) =>
+        reply.id &&
+        reply.message &&
+        !isMisroutedAlertReply(reply)
+    )
     .sort(
       (left, right) =>
         new Date(right.createdAt).getTime() -

@@ -5,6 +5,7 @@ import type {
 } from "../types";
 import {
   findFamilyAccountForRecipient,
+  normalizeFamilyReplies,
   resolveEmergencyContactDisplayName
 } from "./familyCare";
 
@@ -93,5 +94,41 @@ describe("family contact account resolution", () => {
         accounts
       )
     ).toBe("刘");
+  });
+});
+
+describe("family reply normalization", () => {
+  it("removes legacy risk handling echoes but keeps real and explicit replies", () => {
+    const replies = normalizeFamilyReplies([
+      {
+        id: "legacy-alert",
+        alertId: "sos-1",
+        message: "已经联系并安排就医",
+        createdAt
+      },
+      {
+        id: "normal-message",
+        message: "我下午回来",
+        createdAt: "2026-12-19T08:00:00.000Z"
+      },
+      {
+        id: "another-alert-message",
+        alertId: "sos-1",
+        message: "我现在过去接您",
+        createdAt: "2026-12-19T08:01:00.000Z"
+      },
+      {
+        id: "message-center-reply",
+        alertId: "sos-1",
+        source: "message-center",
+        message: "我在路上，马上到",
+        createdAt: "2026-12-19T08:02:00.000Z"
+      }
+    ]);
+
+    expect(replies.map((reply) => reply.id)).toEqual([
+      "message-center-reply",
+      "normal-message"
+    ]);
   });
 });

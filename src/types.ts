@@ -385,6 +385,7 @@ export interface FamilyAlert {
 export interface FamilyReply {
   id: string;
   alertId?: string;
+  source?: "message-center";
   message: string;
   createdAt: string;
   sentBy: string;

@@ -1,8 +1,7 @@
 import {
   CheckCircle2,
   LoaderCircle,
-  MessageCircleHeart,
-  Send
+  MessageCircleHeart
 } from "lucide-react";
 import { useState } from "react";
 import { updateFamilyAlertStatus } from "../lib/cloud";
@@ -13,8 +12,7 @@ import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type {
   FamilyAlert,
-  FamilyAlertAcknowledgement,
-  FamilyReply
+  FamilyAlertAcknowledgement
 } from "../types";
 
 export function FamilyAlertActions({
@@ -24,10 +22,7 @@ export function FamilyAlertActions({
 }: {
   alert: FamilyAlert;
   familyCode?: string;
-  onUpdated?: (
-    alert: FamilyAlert,
-    reply?: FamilyReply
-  ) => void;
+  onUpdated?: (alert: FamilyAlert) => void;
 }) {
   const activeFamilyCode = useAppStore(
     (state) => state.familyCode
@@ -42,9 +37,6 @@ export function FamilyAlertActions({
   const addFamilyAlert = useAppStore(
     (state) => state.addFamilyAlert
   );
-  const addFamilyReply = useAppStore(
-    (state) => state.addFamilyReply
-  );
   const current = accounts.find(
     (account) => account.id === sessionAccountId
   );
@@ -56,14 +48,13 @@ export function FamilyAlertActions({
   const [assignedTo, setAssignedTo] = useState(
     current?.displayName || tr("家属")
   );
-  const [replyDraft, setReplyDraft] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const plan = buildFamilyAlertActionPlan(alert);
 
   async function saveUpdate(input: {
     acknowledgement: FamilyAlertAcknowledgement;
-    reply?: string;
+    handlingNote?: string;
     busyKey: string;
   }): Promise<boolean> {
     setBusy(input.busyKey);
@@ -77,16 +68,15 @@ export function FamilyAlertActions({
         handled: true,
         acknowledgement: input.acknowledgement,
         assignedTo,
-        reply: input.reply,
+        handlingNote: input.handlingNote,
         token: current?.sessionToken
       });
       if (
         familyCode === activeFamilyCode.toUpperCase()
       ) {
         addFamilyAlert(result.alert);
-        if (result.reply) addFamilyReply(result.reply);
       }
-      onUpdated?.(result.alert, result.reply);
+      onUpdated?.(result.alert);
       return true;
     } catch {
       setError(tr("处理结果尚未同步，请检查网络后重试。"));
@@ -138,7 +128,7 @@ export function FamilyAlertActions({
       ) : null}
 
       <div className="family-alert-action-group">
-        <span>{tr("快捷回复")}</span>
+        <span>{tr("快捷处理")}</span>
         <div>
           {plan.quickReplies.map((choice) => (
             <button
@@ -150,7 +140,7 @@ export function FamilyAlertActions({
                 void saveUpdate({
                   acknowledgement:
                     choice.acknowledgement,
-                  reply: choice.reply,
+                  handlingNote: choice.label,
                   busyKey: `quick-${choice.key}`
                 })
               }
@@ -186,6 +176,7 @@ export function FamilyAlertActions({
                 void saveUpdate({
                   acknowledgement:
                     choice.acknowledgement,
+                  handlingNote: choice.label,
                   busyKey: `outcome-${choice.key}`
                 })
               }
@@ -206,63 +197,6 @@ export function FamilyAlertActions({
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="family-alert-reply-row">
-        <input
-          className="input"
-          maxLength={200}
-          value={replyDraft}
-          placeholder={plan.replyPlaceholder}
-          aria-label={tr("回复老人")}
-          onChange={(event) =>
-            setReplyDraft(event.target.value)
-          }
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              replyDraft.trim() &&
-              !busy
-            ) {
-              event.preventDefault();
-              const message = replyDraft.trim();
-              void saveUpdate({
-                acknowledgement: "seen",
-                reply: message,
-                busyKey: "reply"
-              }).then((saved) => {
-                if (saved) setReplyDraft("");
-              });
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!replyDraft.trim() || Boolean(busy)}
-          onClick={() => {
-            const message = replyDraft.trim();
-            if (!message) return;
-            void saveUpdate({
-              acknowledgement: "seen",
-              reply: message,
-              busyKey: "reply"
-            }).then((saved) => {
-              if (saved) setReplyDraft("");
-            });
-          }}
-        >
-          {busy === "reply" ? (
-            <LoaderCircle
-              size={16}
-              className="spin"
-              aria-hidden="true"
-            />
-          ) : (
-            <Send size={16} aria-hidden="true" />
-          )}
-          {tr("回复并处理")}
-        </button>
       </div>
 
       {error ? (

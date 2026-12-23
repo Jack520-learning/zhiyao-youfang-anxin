@@ -21,6 +21,11 @@ import { promisify } from "node:util";
 import * as webpush from "web-push";
 import { mergeConversationRecords } from "./conversationMerge.mjs";
 import {
+  FAMILY_MESSAGE_CENTER_SOURCE,
+  removeMisroutedAlertReplies,
+  removeMisroutedAlertRepliesFromDatabase
+} from "./familyMessages.mjs";
+import {
   accountDataCodes,
   createEmptyFamilySnapshot,
   generateElderDataCode,
@@ -4729,7 +4734,11 @@ async function serveStatic(request, response) {
   }
 }
 
-if (migrateHouseholdModel(database)) {
+let databaseMigrated = migrateHouseholdModel(database);
+if (removeMisroutedAlertRepliesFromDatabase(database)) {
+  databaseMigrated = true;
+}
+if (databaseMigrated) {
   await saveDatabase();
 }
 
@@ -6920,6 +6929,7 @@ const server = createServer(async (request, response) => {
             new Date(left.createdAt || 0).getTime()
         )
         .slice(0, 150);
+      removeMisroutedAlertReplies(nextSnapshot);
       const mergedPreferences =
         mergeSharedSpeechPreferences(
           previousSnapshot?.preferences,
@@ -7161,6 +7171,7 @@ const server = createServer(async (request, response) => {
         }
         const reply = {
           id: replyId,
+          source: FAMILY_MESSAGE_CENTER_SOURCE,
           alertId:
             typeof body.alertId === "string" && body.alertId
               ? body.alertId.slice(0, 80)
@@ -7438,26 +7449,6 @@ const server = createServer(async (request, response) => {
           alert.handledBy = String(body.handledBy || alert.assignedTo || "家属").slice(0, 30);
         }
         alert.updatedAt = now;
-        let reply;
-        const replyText = String(body.reply || "").trim().slice(0, 200);
-        if (replyText) {
-          reply = {
-            id: `family-reply-${Date.now()}-${randomBytes(3).toString("hex")}`,
-            alertId: alert.id,
-            message: replyText,
-            createdAt: now,
-            sentBy: String(body.handledBy || alert.assignedTo || "家属").slice(0, 30),
-            direction: "family-to-elder",
-            recipientName: "老人",
-            kind: "message"
-          };
-          family.snapshot.familyReplies = [
-            reply,
-            ...(family.snapshot.familyReplies || []).filter(
-              (item) => item.id !== reply.id
-            )
-          ].slice(0, 100);
-        }
         family.snapshot.familyAlerts = pruneHandledAlerts(
           family.snapshot.familyAlerts || []
         );
@@ -7485,7 +7476,6 @@ const server = createServer(async (request, response) => {
         return json(response, 200, {
           ok: true,
           alert,
-          reply,
           revision: family.revision
         });
       }

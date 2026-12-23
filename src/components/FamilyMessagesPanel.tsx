@@ -13,6 +13,7 @@ import {
   sendFamilyAlert,
   sendFamilyMessageToElder
 } from "../lib/cloud";
+import { isMisroutedAlertReply } from "../lib/familyCare";
 import { createId } from "../lib/ids";
 import { getAppLocale, tr } from "../lib/i18n";
 import { nowIso } from "../lib/time";
@@ -148,6 +149,7 @@ export function FamilyMessagesPanel() {
       ? linkedFamilyAccounts[0]
       : undefined);
   const scopedReplies = replies
+    .filter((reply) => !isMisroutedAlertReply(reply))
     .filter((reply) => {
       if (
         role !== "family" ||

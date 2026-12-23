@@ -8,7 +8,6 @@ import type {
 export interface FamilyAlertActionChoice {
   key: string;
   label: string;
-  reply?: string;
   acknowledgement: FamilyAlertAcknowledgement;
 }
 
@@ -16,7 +15,6 @@ export interface FamilyAlertActionPlan {
   prompt: string;
   quickReplies: FamilyAlertActionChoice[];
   outcomes: FamilyAlertActionChoice[];
-  replyPlaceholder: string;
 }
 
 function symptomText(alert: FamilyAlert): string {
@@ -55,7 +53,7 @@ function textSuggestsUrgency(context: string): boolean {
 
 function safetyActions(
   alert: FamilyAlert
-): Pick<FamilyAlertActionPlan, "prompt" | "quickReplies" | "replyPlaceholder"> {
+): Pick<FamilyAlertActionPlan, "prompt" | "quickReplies"> {
   const symptoms = symptomText(alert);
   const context = actualContext(alert);
   const dangerous =
@@ -75,19 +73,14 @@ function safetyActions(
         {
           key: "call-now",
           label: tr("马上联系您，危险时先打 120"),
-          reply: tr("马上联系您，危险时先打 120"),
           acknowledgement: "contacting"
         },
         {
           key: "care-arranged",
           label: tr("已经联系并安排就医"),
-          reply: tr("已经联系并安排就医"),
           acknowledgement: "sent_to_care"
         }
-      ],
-      replyPlaceholder: tr(
-        "回复老人，说明现在怎么处理"
-      )
+      ]
     };
   }
 
@@ -102,25 +95,19 @@ function safetyActions(
       {
         key: "call-now",
         label: tr("我马上联系您"),
-        reply: tr("我马上联系您"),
         acknowledgement: "contacting"
       },
       {
         key: "contacted",
         label: tr("已经联系过，先观察"),
-        reply: tr("已经联系过，先观察"),
         acknowledgement: "contacted"
       },
       {
         key: "care",
         label: tr("已经安排就医"),
-        reply: tr("已经安排就医"),
         acknowledgement: "sent_to_care"
       }
-    ],
-    replyPlaceholder: tr(
-      "回复老人，说明现在怎么处理"
-    )
+    ]
   };
 }
 
@@ -183,27 +170,16 @@ export function buildFamilyAlertActionPlan(
                 name: medication
               })
             : tr("我来安排补药"),
-          reply: medication
-            ? tr("我来安排{name}", {
-                name: medication
-              })
-            : tr("我来安排补药"),
           acknowledgement: "refill_arranged"
         },
         {
           key: "ready",
           label: tr("已经开好药"),
-          reply: tr("已经开好药"),
           acknowledgement: "refill_arranged"
         },
         {
           key: "deliver",
           label: medication
-            ? tr("{name}我下午送过去", {
-                name: medication
-              })
-            : tr("我下午送过去"),
-          reply: medication
             ? tr("{name}我下午送过去", {
                 name: medication
               })
@@ -227,12 +203,7 @@ export function buildFamilyAlertActionPlan(
           label: tr("暂时联系不上"),
           acknowledgement: "unable_to_reach"
         }
-      ],
-      replyPlaceholder: medication
-        ? tr("例如：{name}已经开好，晚上送过去", {
-            name: medication
-          })
-        : tr("说明药物安排和送达时间")
+      ]
     };
   }
 
@@ -248,13 +219,11 @@ export function buildFamilyAlertActionPlan(
         {
           key: "call-soon",
           label: tr("我马上回电话"),
-          reply: tr("我马上回电话"),
           acknowledgement: "contacting"
         },
         {
           key: "called",
           label: tr("已经回过电话"),
-          reply: tr("已经回过电话"),
           acknowledgement: "contacted"
         }
       ],
@@ -269,10 +238,7 @@ export function buildFamilyAlertActionPlan(
           label: tr("暂时联系不上"),
           acknowledgement: "unable_to_reach"
         }
-      ],
-      replyPlaceholder: tr(
-        "例如：我十分钟后给您回电话"
-      )
+      ]
     };
   }
 
@@ -285,19 +251,16 @@ export function buildFamilyAlertActionPlan(
       {
         key: "refill",
         label: tr("我来帮您开药"),
-        reply: tr("我来帮您开药"),
         acknowledgement: "refill_arranged"
       },
       {
         key: "pickup",
         label: tr("我去帮您取药"),
-        reply: tr("我去帮您取药"),
         acknowledgement: "refill_arranged"
       },
       {
         key: "confirm",
         label: tr("先和您确认需要哪种"),
-        reply: tr("先和您确认需要哪种"),
         acknowledgement: "contacting"
       }
     ],
@@ -317,9 +280,6 @@ export function buildFamilyAlertActionPlan(
         label: tr("暂时联系不上"),
         acknowledgement: "unable_to_reach"
       }
-    ],
-    replyPlaceholder: tr(
-      "回复老人，说明开药或取药安排"
-    )
+    ]
   };
 }

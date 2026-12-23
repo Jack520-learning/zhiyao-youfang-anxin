@@ -32,6 +32,7 @@ import { getMedicationSupplyAlerts } from "../lib/medicationSupply";
 import { discomfortSymptomLabel } from "../lib/discomfort";
 import { missedDoseReasonLabel } from "../lib/missedDose";
 import { useAppStore } from "../store/useAppStore";
+import { familyAcknowledgementLabel } from "../lib/familyCare";
 import {
   trackableRiskChecks,
   uniqueRiskChecksForSummary
@@ -896,6 +897,23 @@ export function FamilyPage() {
                       </span>
                     </div>
                     <p>{copy.message}</p>
+                    {alert.acknowledgement ||
+                    alert.handlingNote ? (
+                      <div className="family-alert-status">
+                        <CheckCircle2
+                          size={17}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {familyAcknowledgementLabel(
+                            alert.acknowledgement
+                          ) || tr("已处理")}
+                          {alert.handlingNote
+                            ? ` · ${alert.handlingNote}`
+                            : ""}
+                        </span>
+                      </div>
+                    ) : null}
                     <small>
                       {tr("处理时间：")}
                       {alert.handledAt
