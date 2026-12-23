@@ -157,4 +157,31 @@ describe("guided conversational operations", () => {
       ).toBeUndefined();
     }
   });
+
+  it("requires explicit confirmation before conversational mode or skill changes", () => {
+    const modeChange = {
+      type: "set-answer-mode" as const,
+      mode: "quick" as const,
+      label: "快速回答",
+      stage: "confirm" as const
+    };
+    const skillChange = {
+      type: "set-composer-skill" as const,
+      skill: "herbs" as const,
+      label: "识中药材",
+      stage: "confirm" as const
+    };
+    expect(
+      parseGuidedOperationReply("确认", modeChange)
+    ).toEqual({ kind: "confirm" });
+    expect(
+      parseGuidedOperationReply("取消", modeChange)
+    ).toEqual({ kind: "cancel" });
+    expect(
+      parseGuidedOperationReply("确认", skillChange)
+    ).toEqual({ kind: "confirm" });
+    expect(
+      parseGuidedOperationReply("不用了", skillChange)
+    ).toEqual({ kind: "cancel" });
+  });
 });

@@ -17,6 +17,18 @@ export type GuidedOperation =
       stage: "confirm";
     }
   | {
+      type: "set-answer-mode";
+      mode: "quick" | "safety" | "detailed";
+      label: string;
+      stage: "confirm";
+    }
+  | {
+      type: "set-composer-skill";
+      skill: "auto" | "catalog" | "herbs";
+      label: string;
+      stage: "confirm";
+    }
+  | {
       type: "select-voice";
       stage: "choose";
     }
@@ -230,7 +242,7 @@ export function parseGuidedOperationReply(
 ): GuidedOperationReply {
   const text = normalize(input);
   if (
-    /^(?:(?:取消|算了|不了|先不|先不加了|不加了|不要了|不打开|cancel|no|취소|아니))+$/.test(
+    /^(?:(?:取消|算了|不了|不用|不用了|不需要|不需要了|先不|先不加了|不加了|不要了|不打开|cancel|no|취소|아니))+$/.test(
       text
     )
   ) {

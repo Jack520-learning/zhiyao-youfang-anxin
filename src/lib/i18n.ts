@@ -4840,6 +4840,30 @@ Object.assign(translations, {
     en: "Done. Switched back to Smart Medicine. It is in the menu at the lower right of the input box and is suited to medication safety and interaction checks.",
     ko: "완료했습니다. 스마트 약 문의로 돌아왔습니다. 입력란 오른쪽 아래 메뉴에 있으며 복약 안전과 병용 위험 확인에 적합합니다."
   },
+  "您想把回答方式切换为快速回答。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先给简短结论。确认后才会切换，可以吗？": {
+    en: "Would you like to switch Answer Style to Quick Answer? It is under Answer Style in the Smart Medicine menu at the lower right of the input box, and future answers will start with a short conclusion. I will switch only after you confirm.",
+    ko: "답변 방식을 빠른 답변으로 바꿀까요? 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 짧은 결론을 먼저 알려드립니다. 확인한 뒤에만 전환합니다."
+  },
+  "您想把回答方式切换为详细解释。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会说明原因、管理和求助条件。确认后才会切换，可以吗？": {
+    en: "Would you like to switch Answer Style to Detailed Explanation? It is under Answer Style in the Smart Medicine menu at the lower right of the input box, and future answers will explain causes, management and when to seek help. I will switch only after you confirm.",
+    ko: "답변 방식을 상세 설명으로 바꿀까요? 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 원인·관리·도움을 받아야 할 조건을 설명합니다. 확인한 뒤에만 전환합니다."
+  },
+  "您想把回答方式切换为安全问药。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先说明风险边界和立即行动。确认后才会切换，可以吗？": {
+    en: "Would you like to switch Answer Style to Safety Answer? It is under Answer Style in the Smart Medicine menu at the lower right of the input box, and future answers will first explain risk limits and immediate actions. I will switch only after you confirm.",
+    ko: "답변 방식을 안전 상담으로 바꿀까요? 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 위험 경계와 즉시 해야 할 일을 먼저 설명합니다. 확인한 뒤에만 전환합니다."
+  },
+  "您想切换到药品百科。它在输入框右下方“智能问药”菜单里，用来查询药名、成分、用法、禁忌和相互作用。确认后才会切换，可以吗？": {
+    en: "Would you like to switch to Medicine Catalog? It is in the Smart Medicine menu at the lower right of the input box and looks up medicine names, ingredients, dosage, contraindications and interactions. I will switch only after you confirm.",
+    ko: "약 백과로 바꿀까요? 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴에 있으며 약 이름·성분·용법·금기·상호작용을 찾습니다. 확인한 뒤에만 전환합니다."
+  },
+  "您想切换到识中药材。它在输入框右下方“智能问药”菜单里，用来输入药材名或别名查询；要拍药材，就点输入框旁边的相机。确认后才会切换，可以吗？": {
+    en: "Would you like to switch to Identify Herbs? It is in the Smart Medicine menu at the lower right of the input box and looks up herb names or aliases; tap the camera beside the input box to identify a photo. I will switch only after you confirm.",
+    ko: "중약재 식별로 바꿀까요? 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴에 있으며 약재 이름이나 별칭을 찾습니다. 사진으로 찾으려면 입력란 옆 카메라를 누르세요. 확인한 뒤에만 전환합니다."
+  },
+  "您想切回智能问药。它在输入框右下方“智能问药”菜单里，用来核对用药安全和同服风险。确认后才会切换，可以吗？": {
+    en: "Would you like to switch back to Smart Medicine? It is in the menu at the lower right of the input box and checks medication safety and interactions. I will switch only after you confirm.",
+    ko: "스마트 약 문의로 돌아갈까요? 입력란 오른쪽 아래 메뉴에 있으며 복약 안전과 병용 위험을 확인합니다. 확인한 뒤에만 전환합니다."
+  },
   "用安全问药回答": {
     en: "Answer with Safety Answer",
     ko: "안전 상담으로 답변"

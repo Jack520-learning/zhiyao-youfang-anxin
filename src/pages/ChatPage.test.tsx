@@ -2108,10 +2108,6 @@ describe("ChatPage new conversation", () => {
     }
 
     await send("你能快速回答我吗");
-    expect(
-      document.querySelector(".ai-skill-trigger small")
-        ?.textContent
-    ).toBe("快速回答");
     const assistantMessages = () =>
       useAppStore
         .getState()
@@ -2121,49 +2117,97 @@ describe("ChatPage new conversation", () => {
         .filter(
           (message) => message.role === "assistant"
         );
-    expect(assistantMessages().at(-1)?.content).toContain(
-      "输入框右下方"
-    );
-    expect(assistantMessages().at(-1)?.content).toContain(
-      "简短结论"
-    );
-    expect(
+    const latestAssistantMessage = () =>
+      assistantMessages().at(-1)?.content || "";
+    const latestFollowUpButton = (label: string) =>
       Array.from(
         document.querySelectorAll<HTMLButtonElement>(
           ".answer-followups button"
         )
-      ).some((button) =>
-        button.textContent?.includes("用详细解释回答")
       )
-    ).toBe(true);
-
-    await send("我想查中药怎么查");
-    expect(assistantMessages().at(-1)?.content).toContain(
-      "识中药材"
+        .reverse()
+        .find(
+          (button) =>
+            button.textContent?.trim() === label
+        );
+    expect(
+      document.querySelector(".ai-skill-trigger small")
+        ?.textContent
+    ).toBe("安全问药");
+    expect(latestAssistantMessage()).toContain(
+      "确认后才会切换"
     );
-    expect(assistantMessages().at(-1)?.content).toContain(
+    expect(latestAssistantMessage()).toContain(
       "输入框右下方"
     );
-    expect(assistantMessages().at(-1)?.content).toContain(
+    expect(latestAssistantMessage()).toContain(
+      "简短结论"
+    );
+    const confirmModeButton =
+      latestFollowUpButton("确认");
+    expect(confirmModeButton).toBeTruthy();
+    expect(
+      latestFollowUpButton("取消")
+    ).toBeTruthy();
+    await act(async () => {
+      confirmModeButton?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(".ai-skill-trigger small")
+        ?.textContent
+    ).toBe("快速回答");
+
+    await send("换成详细解释");
+    expect(
+      document.querySelector(".ai-skill-trigger small")
+        ?.textContent
+    ).toBe("快速回答");
+    expect(latestAssistantMessage()).toContain(
+      "确认后才会切换"
+    );
+    await send("取消");
+    expect(
+      document.querySelector(".ai-skill-trigger small")
+        ?.textContent
+    ).toBe("快速回答");
+    expect(latestAssistantMessage()).toContain(
+      "保持原来的设置"
+    );
+
+    await send("我想查中药怎么查");
+    expect(latestAssistantMessage()).toContain(
+      "识中药材"
+    );
+    expect(latestAssistantMessage()).toContain(
+      "输入框右下方"
+    );
+    expect(latestAssistantMessage()).toContain(
       "相机"
     );
-    expect(assistantMessages().at(-1)?.content).not.toContain(
+    expect(latestAssistantMessage()).not.toContain(
       "与健康用药无关"
     );
-    const switchToHerbsButton = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".answer-followups button"
-      )
-    )
-      .reverse()
-      .find((button) =>
-        button.textContent?.includes(
-          "用识中药材模式回答"
-        )
-      );
+    const switchToHerbsButton = latestFollowUpButton(
+      "用识中药材模式回答"
+    );
     expect(switchToHerbsButton).toBeTruthy();
     await act(async () => {
       switchToHerbsButton?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(".ai-skill-trigger strong")
+        ?.textContent
+    ).toBe("智能问药");
+    expect(latestAssistantMessage()).toContain(
+      "确认后才会切换"
+    );
+    const confirmHerbsButton =
+      latestFollowUpButton("确认");
+    expect(confirmHerbsButton).toBeTruthy();
+    await act(async () => {
+      confirmHerbsButton?.click();
       await Promise.resolve();
     });
     expect(

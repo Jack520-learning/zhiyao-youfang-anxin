@@ -1928,6 +1928,26 @@ export function ChatPage() {
           : "您要关闭吃药提醒。确认后才会修改，可以吗？"
       };
     }
+    if (operation.type === "set-answer-mode") {
+      return {
+        responseKey:
+          operation.mode === "quick"
+            ? "您想把回答方式切换为快速回答。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先给简短结论。确认后才会切换，可以吗？"
+            : operation.mode === "detailed"
+              ? "您想把回答方式切换为详细解释。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会说明原因、管理和求助条件。确认后才会切换，可以吗？"
+              : "您想把回答方式切换为安全问药。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先说明风险边界和立即行动。确认后才会切换，可以吗？"
+      };
+    }
+    if (operation.type === "set-composer-skill") {
+      return {
+        responseKey:
+          operation.skill === "catalog"
+            ? "您想切换到药品百科。它在输入框右下方“智能问药”菜单里，用来查询药名、成分、用法、禁忌和相互作用。确认后才会切换，可以吗？"
+            : operation.skill === "herbs"
+              ? "您想切换到识中药材。它在输入框右下方“智能问药”菜单里，用来输入药材名或别名查询；要拍药材，就点输入框旁边的相机。确认后才会切换，可以吗？"
+              : "您想切回智能问药。它在输入框右下方“智能问药”菜单里，用来核对用药安全和同服风险。确认后才会切换，可以吗？"
+      };
+    }
     if (operation.type === "send-family-message") {
       if (operation.kind === "callback") {
         return {
@@ -2025,6 +2045,20 @@ export function ChatPage() {
           ? "好的，已经打开吃药提醒。"
           : "好的，已经关闭吃药提醒。"
       };
+    }
+    if (operation.type === "set-answer-mode") {
+      return executePageCommand({
+        type: "answer-mode",
+        mode: operation.mode,
+        label: operation.label
+      });
+    }
+    if (operation.type === "set-composer-skill") {
+      return executePageCommand({
+        type: "composer-skill",
+        skill: operation.skill,
+        label: operation.label
+      });
     }
     if (operation.type === "send-family-message") {
       const locale = getAppLocale();
@@ -2826,10 +2860,20 @@ export function ChatPage() {
       clean,
       { learnedDialects }
     );
+    const pendingOperationBeforeImmediate =
+      pendingGuidedOperationRef.current;
+    const cancellingPendingOperation = Boolean(
+      pendingOperationBeforeImmediate &&
+        parseGuidedOperationReply(
+          clean,
+          pendingOperationBeforeImmediate
+        )?.kind === "cancel"
+    );
     if (
       immediatePageCommand &&
       (immediatePageCommand.type === "reminders" ||
-        immediatePageCommand.type === "stop-continuous")
+        immediatePageCommand.type === "stop-continuous") &&
+      !cancellingPendingOperation
     ) {
       pendingGuidedOperationRef.current = null;
       pendingHighRiskRef.current = null;
@@ -2879,6 +2923,10 @@ export function ChatPage() {
           responseKey: string;
           values?: Record<string, string>;
           navigatePath?: string;
+          followUpContext?:
+            | "guided-operation"
+            | "page-command"
+            | "none";
         }
       | undefined;
     const pendingGuided = pendingGuidedOperationRef.current;
@@ -2891,7 +2939,8 @@ export function ChatPage() {
         pendingGuidedOperationRef.current = null;
         guidedReply = {
           responseKey:
-            "好的，不做了，保持原来的设置。"
+            "好的，不做了，保持原来的设置。",
+          followUpContext: "none"
         };
       } else if (
         guidedResponse?.kind === "choose" &&
@@ -2917,9 +2966,17 @@ export function ChatPage() {
         guidedReply = guidedOperationPrompt(confirmedOperation);
       } else if (guidedResponse?.kind === "confirm") {
         pendingGuidedOperationRef.current = null;
-        guidedReply = await executeGuidedOperation(
+        const executed = await executeGuidedOperation(
           pendingGuided
         );
+        guidedReply = {
+          ...executed,
+          followUpContext:
+            pendingGuided.type === "set-answer-mode" ||
+            pendingGuided.type === "set-composer-skill"
+              ? "page-command"
+              : "guided-operation"
+        };
       } else {
         pendingGuidedOperationRef.current = null;
       }
@@ -2999,6 +3056,39 @@ export function ChatPage() {
       }
     }
 
+    let pageCommand: ElderPageCommand | undefined;
+    if (!guidedReply) {
+      pageCommand = parseElderPageCommand(clean, {
+        learnedDialects:
+          useAppStore.getState().preferences.learnedDialects ??
+          []
+      });
+      const confirmationOperation: GuidedOperation | undefined =
+        pageCommand?.type === "answer-mode"
+          ? {
+              type: "set-answer-mode",
+              mode: pageCommand.mode,
+              label: pageCommand.label,
+              stage: "confirm"
+            }
+          : pageCommand?.type === "composer-skill"
+            ? {
+                type: "set-composer-skill",
+                skill: pageCommand.skill,
+                label: pageCommand.label,
+                stage: "confirm"
+              }
+            : undefined;
+      if (confirmationOperation) {
+        pendingHighRiskRef.current = null;
+        pendingGuidedOperationRef.current =
+          confirmationOperation;
+        guidedReply = guidedOperationPrompt(
+          confirmationOperation
+        );
+      }
+    }
+
     if (guidedReply) {
       const replyText = translateStaticText(
         guidedReply.responseKey,
@@ -3018,7 +3108,9 @@ export function ChatPage() {
           dialectName:
             responseCustomDialectName || undefined,
           answerMode: "quick",
-          followUpContext: "guided-operation"
+          followUpContext:
+            guidedReply.followUpContext ??
+            "guided-operation"
         },
         targetConversationId
       );
@@ -3040,10 +3132,6 @@ export function ChatPage() {
       return;
     }
 
-    const pageCommand = parseElderPageCommand(clean, {
-      learnedDialects:
-        useAppStore.getState().preferences.learnedDialects ?? []
-    });
     if (pageCommand) {
       const commandResult = executePageCommand(pageCommand);
       const commandDialect =
