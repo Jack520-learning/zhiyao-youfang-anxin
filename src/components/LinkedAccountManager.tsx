@@ -18,6 +18,7 @@ import type { UserRole } from "../types";
 import { getAppLocale, tr } from "../lib/i18n";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 
 type AddMode = Extract<UserRole, "elder" | "family">;
 
@@ -81,7 +82,10 @@ export function LinkedAccountManager() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useAutoDismissValue(
+    "",
+    (value) => !value.trim()
+  );
   const [busy, setBusy] = useState(false);
   const localizedNames = useLocalizedPersonNames([
     ...elderProfiles.map((elder) => elder.name),

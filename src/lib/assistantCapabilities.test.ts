@@ -176,4 +176,40 @@ describe("assistant capability replies", () => {
       buildAssistantHelpReply("怎么给女儿发消息？", "李阿姨")
     ).toContain("先复述并请您确认");
   });
+
+  it("gives exact locations for profile sections, answer modes and skill selection", () => {
+    expect(
+      buildAssistantHelpReply("我的健康记录在哪里？", "李阿姨")
+    ).toContain("“我的”页面下方");
+    expect(
+      buildAssistantHelpReply("长期记忆在哪里？", "李阿姨")
+    ).toContain("“我的”页面");
+    expect(
+      buildAssistantHelpReply("紧急联系人在哪里？", "李阿姨")
+    ).toContain("连接家人");
+    expect(
+      buildAssistantHelpReply("家庭连接码在哪里？", "李阿姨")
+    ).toContain("连接家人");
+    expect(
+      buildAssistantHelpReply("快速回答是什么？", "李阿姨")
+    ).toContain("输入框右下方");
+    expect(
+      buildAssistantHelpReply("药品百科技能在哪里？", "李阿姨")
+    ).toContain("技能选择器");
+  });
+
+  it("explains multi-drug review as family-only even for a direct open request", () => {
+    const reply = buildAssistantHelpReply(
+      "打开多药对账",
+      "李阿姨"
+    );
+    expect(reply).toContain("家属端功能");
+    expect(reply).toContain("老人端不显示");
+    const riskReply = buildAssistantHelpReply(
+      "打开风险页面",
+      "李阿姨"
+    );
+    expect(riskReply).toContain("家属端功能");
+    expect(riskReply).toContain("老人端不显示");
+  });
 });

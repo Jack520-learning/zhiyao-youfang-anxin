@@ -32,7 +32,10 @@ export function SosModal({
   const [notifyError, setNotifyError] = useState("");
   const [notifyBusy, setNotifyBusy] = useState(false);
   const [deliveredCount, setDeliveredCount] = useState(0);
-  const [callStatus, setCallStatus] = useState("");
+  const [callStatus, setCallStatus] = useState<{
+    message: string;
+    placement: "emergency" | "contact";
+  } | null>(null);
   const notifyBusyRef = useRef(false);
   const notifiedRef = useRef(false);
   const activeAlertIdRef = useRef("");
@@ -75,7 +78,7 @@ export function SosModal({
       setNotifyError("");
       setNotifyBusy(false);
       setDeliveredCount(0);
-      setCallStatus("");
+      setCallStatus(null);
       notifyBusyRef.current = false;
       notifiedRef.current = false;
       activeAlertIdRef.current = "";
@@ -198,8 +201,9 @@ export function SosModal({
         ? tr("一键拨打 {number}", { number: normalized })
         : tr("拨打{name}的电话", { name })
     );
-    setCallStatus(
-      started
+    setCallStatus({
+      placement: "emergency",
+      message: started
         ? emergency
           ? tr(
               "已向设备发送 {number} 拨号请求。若电话没有自动打开，请立即手动拨打 {number}。",
@@ -213,13 +217,34 @@ export function SosModal({
             "当前设备无法直接调起电话，请立即手动拨打 {number}。",
             { number: normalized }
           )
-    );
+    });
     if (emergency && notifyAuthorizedFamily && consent.allowSosContact) {
       void notifyFamily({
         emergencyNumber: normalized,
         trigger: "one-click-call"
       });
     }
+  }
+
+  function handleContactCall(
+    phone: string,
+    name: string
+  ) {
+    const normalized = String(phone || "").trim();
+    addAuditEvent(
+      "contact-call",
+      tr("拨打{name}的电话", { name })
+    );
+    setCallStatus({
+      placement: "contact",
+      message: tr(
+        "正在打开拨打{name}的电话拨号界面。若没有打开，请手动拨打 {number}。",
+        {
+          name,
+          number: normalized
+        }
+      )
+    });
   }
 
   const activeMedicationNames = rawActiveMedicationNames.map(
@@ -291,10 +316,10 @@ export function SosModal({
             {tr("一键拨打 110")}
           </button>
         </div>
-        {callStatus ? (
+        {callStatus?.placement === "emergency" ? (
           <div className="notice" role="status">
             <PhoneCall size={20} aria-hidden="true" />
-            {callStatus}
+            {callStatus.message}
           </div>
         ) : null}
         <hr style={{ margin: "24px 0", border: 0, borderTop: "1px solid var(--line)" }} />
@@ -303,34 +328,62 @@ export function SosModal({
             <div className="section-heading">
               <div>
                 <h2 style={{ fontSize: 20 }}>{tr("紧急联系人")}</h2>
-                <p>{tr("系统会先发送摘要，不会自动静默拨打 120/110。")}</p>
+                <p>
+                  {tr(
+                    "点击联系人会直接打开电话拨号；点下方“通知已授权家属”会发送求助摘要，系统不会自动替您拨号。"
+                  )}
+                </p>
               </div>
             </div>
             <div className="medication-list">
-              {contacts.map((contact) => (
-                <button
-                  type="button"
-                  className="card medication-card"
-                  onClick={() =>
-                    placePhoneCall(
-                      contact.phone,
-                      displayPersonName(contact.name),
-                      false
-                    )
-                  }
-                  key={contact.id}
-                >
-                  <span className="medication-icon">
-                    <UserRoundCheck size={25} aria-hidden="true" />
-                  </span>
-                  <span className="medication-info">
-                    <strong>{displayPersonName(contact.name)}</strong>
-                    <span>{tr(contact.relation)}</span>
-                  </span>
-                  <span className="text-link">{tr("拨打电话")}</span>
-                </button>
-              ))}
+              {contacts.map((contact) => {
+                const displayName = displayPersonName(
+                  contact.name
+                );
+                const phoneHref = String(
+                  contact.phone || ""
+                )
+                  .trim()
+                  .replace(/[^\d+*#]/g, "");
+                return (
+                  <a
+                    className="card medication-card emergency-contact-card"
+                    href={`tel:${phoneHref}`}
+                    onClick={() =>
+                      handleContactCall(
+                        contact.phone,
+                        displayName
+                      )
+                    }
+                    key={contact.id}
+                  >
+                    <span className="medication-icon">
+                      <UserRoundCheck
+                        size={25}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="medication-info emergency-contact-name">
+                      <strong>{displayName}</strong>
+                      <span>{tr(contact.relation)}</span>
+                    </span>
+                    <span className="notice-action emergency-contact-action">
+                      <PhoneCall
+                        size={16}
+                        aria-hidden="true"
+                      />
+                      {tr("拨打电话")}
+                    </span>
+                  </a>
+                );
+              })}
             </div>
+            {callStatus?.placement === "contact" ? (
+              <div className="notice" role="status">
+                <PhoneCall size={20} aria-hidden="true" />
+                {callStatus.message}
+              </div>
+            ) : null}
             <button
               type="button"
               className="btn btn-primary btn-large"

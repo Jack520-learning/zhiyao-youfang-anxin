@@ -35,6 +35,7 @@ import { buildDoseTimingNotice } from "../lib/doseTiming";
 import { chatPathForGroup } from "../lib/conversationGroups";
 import { getAppLocale, tr } from "../lib/i18n";
 import { formatDoseConfirmationSpeech } from "../lib/localizedFallback";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 import {
   localizeMedicationValue,
   useLocalizedDrugNames,
@@ -108,13 +109,17 @@ export function HomePage() {
     getAppLocale() === "zh-CN"
       ? name
       : medicationNameMap.get(name) || "…";
-  const [lastAction, setLastAction] = useState<{
-    medicationId: string;
-    scheduledAt: string;
-    doseId: string;
-    previousStatus: DoseStatus;
-    label: string;
-  }>();
+  const [lastAction, setLastAction, clearLastAction] =
+    useAutoDismissValue<
+      | {
+          medicationId: string;
+          scheduledAt: string;
+          doseId: string;
+          previousStatus: DoseStatus;
+          label: string;
+        }
+      | undefined
+    >(undefined, (value) => value === undefined);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -159,7 +164,7 @@ export function HomePage() {
       lastAction.previousStatus,
       lastAction.doseId
     );
-    setLastAction(undefined);
+    clearLastAction();
   }
 
   function cancelMistakenDose(
@@ -170,7 +175,7 @@ export function HomePage() {
       dose.scheduledAt,
       dose.doseId
     );
-    setLastAction(undefined);
+    clearLastAction();
     speakText(
       formatDoseConfirmationSpeech(dose.medication.name, "undo"),
       preferences.soundEnabled && profile.voiceEnabled,
@@ -193,6 +198,14 @@ export function HomePage() {
         )
         ?.focus({ preventScroll: true });
     }, 350);
+    void speakText(
+      tr(
+        "已经带您到不舒服记录区域。请选择现在的感觉，也可以补充说明。"
+      ),
+      preferences.soundEnabled && profile.voiceEnabled,
+      preferences.voiceMode,
+      preferences.customVoiceId
+    );
   }
 
   if (!nextDose) {
@@ -225,10 +238,21 @@ export function HomePage() {
           customVoiceId={preferences.customVoiceId}
         />
         {lastAction ? (
-          <div className="notice">
-            刚才记录为“{lastAction.label}”。
-            <button type="button" className="text-link" onClick={undoLastAction}>
-              点错了，撤销
+          <div
+            className="notice notice-with-action"
+            role="status"
+          >
+            <span>
+              {tr("刚才记录为“{label}”。", {
+                label: tr(lastAction.label)
+              })}
+            </span>
+            <button
+              type="button"
+              className="notice-action"
+              onClick={undoLastAction}
+            >
+              {tr("点错了，撤销")}
             </button>
           </div>
         ) : null}
@@ -386,11 +410,20 @@ export function HomePage() {
         customVoiceId={preferences.customVoiceId}
       />
       {lastAction ? (
-        <div className="notice">
-          {tr("刚才记录为“{label}”。", {
-            label: tr(lastAction.label)
-          })}
-          <button type="button" className="text-link" onClick={undoLastAction}>
+        <div
+          className="notice notice-with-action"
+          role="status"
+        >
+          <span>
+            {tr("刚才记录为“{label}”。", {
+              label: tr(lastAction.label)
+            })}
+          </span>
+          <button
+            type="button"
+            className="notice-action"
+            onClick={undoLastAction}
+          >
             {tr("点错了，撤销")}
           </button>
         </div>

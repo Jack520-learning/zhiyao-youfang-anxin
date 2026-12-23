@@ -11,6 +11,12 @@ type CapabilityKey =
   | "visitSummary"
   | "emergencyCard"
   | "profile"
+  | "healthRecords"
+  | "assistantMemory"
+  | "emergencyContacts"
+  | "familyConnection"
+  | "answerModes"
+  | "composerSkills"
   | "family"
   | "safety"
   | "reminders"
@@ -113,6 +119,26 @@ function pageKeyFor(
       ["emergencycard", "medicationemergencycard"]
     ],
     [
+      "healthRecords",
+      ["我的健康记录", "健康记录", "服药记录", "用药记录", "漏服记录", "不适记录", "用药变更记录"],
+      ["healthrecords", "medicationrecords", "doserecords"]
+    ],
+    [
+      "assistantMemory",
+      ["小智长期记忆", "长期记忆", "小智记忆", "记忆管理"],
+      ["longtermmemory", "assistantmemory", "memorymanagement"]
+    ],
+    [
+      "emergencyContacts",
+      ["紧急联系人", "求助联系人"],
+      ["emergencycontacts", "helpcontacts"]
+    ],
+    [
+      "familyConnection",
+      ["家庭连接码", "连接家人", "家庭连接", "家庭码"],
+      ["familycode", "familyconnection", "connectioncode"]
+    ],
+    [
       "profile",
       ["我的页面", "个人中心", "设置页面", "健康资料", "健康档案"],
       ["profilepage", "settingspage", "healthprofile", "myprofile"]
@@ -166,6 +192,10 @@ function pageKeyFor(
     ["multiDrug", ["다약대조", "약대조", "병용확인"]],
     ["visitSummary", ["진료요약", "복진요약"]],
     ["emergencyCard", ["응급카드", "복약응급카드"]],
+    ["healthRecords", ["복약기록", "건강기록", "미복용기록", "불편기록"]],
+    ["assistantMemory", ["장기기억", "기억관리"]],
+    ["emergencyContacts", ["긴급연락처", "도움연락처"]],
+    ["familyConnection", ["가족연결", "가족코드", "연결코드"]],
     ["profile", ["내정보", "설정페이지", "건강정보", "건강기록"]],
     ["family", ["가족페이지", "가족화면"]],
     ["safety", ["안전페이지", "위험페이지"]],
@@ -255,15 +285,45 @@ const COPY: Record<
     "en-US": "The Profile page shows the current dialect and lets you change it manually, and controls text size, high contrast, tap-to-read, automatic speech, voice and medication reminders. It also shows Health Profile, long-term memory, family connection code, sharing permissions and emergency contacts. Health Profile supports photographed medical-record recognition, and medication-taking, missed-dose, discomfort and medication-change records are collected here.",
     "ko-KR": "내 정보 페이지에서는 글자 크기, 고대비, 탭 읽기, 자동 읽어주기, 음성, 복약 알림을 조정하고 건강 정보, 장기 기억, 가족 연결 코드, 공유 권한, 긴급 연락처를 확인·수정할 수 있습니다. 건강 정보에서 병력·검사지 사진 인식을 지원하며 복약, 미복용, 불편과 약 변경 기록도 모아서 표시합니다."
   },
+  healthRecords: {
+    "zh-CN": "我的健康记录在“我的”页面下方，集中显示服药、漏服、不适和用药变更记录。您可以直接说“打开我的健康记录”，我会带您过去。",
+    "en-US": "My Health Records is near the bottom of the Profile page. It collects medication-taking, missed-dose, discomfort and medication-change records. Say “open My Health Records” and I will take you there.",
+    "ko-KR": "내 건강 기록은 ‘내 정보’ 페이지 아래쪽에 있으며 복약, 미복용, 불편, 약 변경 기록을 모아 보여줍니다. ‘내 건강 기록 열어 줘’라고 말하면 바로 이동합니다."
+  },
+  assistantMemory: {
+    "zh-CN": "小智长期记忆在“我的”页面中，可以查看、添加、修改或删除称呼、喜好和日常习惯。您可以直接说“打开小智长期记忆”。",
+    "en-US": "Xiaozhi's Long-term Memory is on the Profile page, where you can view, add, edit or delete names, preferences and daily habits. Say “open Xiaozhi's Long-term Memory” to go there.",
+    "ko-KR": "샤오즈의 장기 기억은 ‘내 정보’ 페이지에서 호칭, 선호와 생활 습관을 확인·추가·수정·삭제할 수 있습니다. ‘장기 기억 열어 줘’라고 말하면 이동합니다."
+  },
+  emergencyContacts: {
+    "zh-CN": "紧急联系人在“我的”页面的“连接家人”区域里，点联系人姓名可直接打开电话拨号。修改联系人需由家属端完成；您也可以直接说“打开紧急联系人”。",
+    "en-US": "Emergency Contacts are in Connecting Family on the Profile page. Tap a contact's name to open the phone dialer. Family members edit contacts; you can also say “open Emergency Contacts”.",
+    "ko-KR": "긴급 연락처는 ‘내 정보’ 페이지의 ‘가족 연결’ 영역에 있습니다. 연락처 이름을 누르면 전화 걸기 화면이 열립니다. 수정은 가족 화면에서 하며, ‘긴급 연락처 열어 줘’라고 말해도 됩니다."
+  },
+  familyConnection: {
+    "zh-CN": "家庭连接码在“我的”页面的“连接家人”区域里，可以查看并复制给另一个端使用。您可以直接说“打开家庭连接码”。",
+    "en-US": "The family connection code is in Connecting Family on the Profile page. You can view it and copy it for another family device. Say “open my family connection code” to go there.",
+    "ko-KR": "가족 연결 코드는 ‘내 정보’ 페이지의 ‘가족 연결’ 영역에서 확인하고 복사할 수 있습니다. ‘가족 연결 코드 열어 줘’라고 말하면 이동합니다."
+  },
+  answerModes: {
+    "zh-CN": "回答方式在输入框右下方“智能问药”菜单里。安全问药给风险边界和立即行动，快速回答给简短结论，详细解释给原因、管理和求助条件。您可以直接说“换成快速回答”“换成详细解释”或“用安全问药”。",
+    "en-US": "Answer styles are in the Smart Medicine menu at the lower right of the input box. Safety Answer gives risk limits and immediate steps, Quick Answer gives a short conclusion, and Detailed Explanation covers causes, management and when to seek help. You can say “use Quick Answer”, “switch to Detailed Explanation” or “use Safety Answer”.",
+    "ko-KR": "답변 방식은 입력란 오른쪽 아래의 ‘스마트 약 문의’ 메뉴에 있습니다. 안전 상담은 위험 경계와 즉시 행동을, 빠른 답변은 짧은 결론을, 상세 설명은 원인·관리·도움을 받아야 할 조건을 알려줍니다. ‘빠른 답변으로 바꿔’처럼 말할 수 있습니다."
+  },
+  composerSkills: {
+    "zh-CN": "“智能问药”“药品百科”和“识中药材”是输入框右下方的技能选择器。智能问药用于用药安全和同服风险，药品百科和识中药材用于检索对应资料。您可以直接说“切换到药品百科技能”或“用识中药材回答”。",
+    "en-US": "Smart Medicine, Medicine Catalog and Identify Herbs are in the skill selector at the lower right of the input box. Smart Medicine handles medication safety and interactions; Medicine Catalog and Identify Herbs look up their own reference material. You can say “switch to the Medicine Catalog skill” or “answer with Identify Herbs”.",
+    "ko-KR": "‘스마트 약 문의’, ‘약 백과’, ‘중약재 식별’은 입력란 오른쪽 아래의 기능 선택기에 있습니다. 스마트 약 문의는 복약 안전과 병용 위험을, 약 백과와 중약재 식별은 해당 자료 검색을 담당합니다. ‘약 백과 기능으로 바꿔’라고 말할 수 있습니다."
+  },
   family: {
     "zh-CN": "家属端可以查看老人今日服药动态、漏服和高风险提醒、身体不适与求助，接收复诊摘要，填写回复和处理结果，并管理用药、共享范围、紧急联系人和家属授权。",
     "en-US": "The Family Portal shows today's medication activity, missed-dose and high-risk alerts, discomfort and help requests, and visit summaries. Family members can reply, record handling results, and manage medicines, sharing scope, emergency contacts and permissions.",
     "ko-KR": "가족 페이지에서는 오늘 복약 동향, 미복용·고위험 알림, 불편과 도움 요청, 진료 요약을 확인합니다. 가족은 답장과 처리 결과를 기록하고 복약, 공유 범위, 긴급 연락처, 가족 권한을 관리할 수 있습니다."
   },
   safety: {
-    "zh-CN": "安全风险页面集中显示主动风险趋势和需要家属核实的高风险用药、风险说明、核查依据和处置进度，可以标记已查看、正在联系或已处理。",
-    "en-US": "The Safety and Risk page shows proactive risk trends and collects high-risk medication checks that need family review, including reasons, evidence and handling status, with options to mark viewed, contacting or handled.",
-    "ko-KR": "안전·위험 페이지에서는 선제 위험 추세와 가족이 확인해야 하는 고위험 복약 점검, 사유, 근거, 처리 상태를 모아 보여주며 확인함, 연락 중, 처리 완료로 표시할 수 있습니다."
+    "zh-CN": "安全风险页面是家属端功能，在左侧“风险”里，集中显示主动风险趋势和需要家属核实的高风险用药、风险说明、核查依据和处置进度。老人端不显示这个入口。",
+    "en-US": "Safety & Risk is a family-portal page in the left menu under Risk. It shows proactive risk trends and high-risk medication checks that need family review, including reasons, evidence and handling status. It is not shown in the older-adult portal.",
+    "ko-KR": "안전·위험 페이지는 가족 화면의 왼쪽 ‘위험’ 메뉴에 있으며 선제 위험 추세와 가족이 확인해야 할 고위험 복약 점검, 사유, 근거, 처리 상태를 보여줍니다. 어르신 화면에는 이 메뉴가 없습니다."
   },
   reminders: {
     "zh-CN": "提醒页面用于确认某一次具体用药：可以选择已经服用、稍后提醒或没有服用，并记录忘记、药吃完、不适、医生要求暂停等原因。",
@@ -306,9 +366,9 @@ const COPY: Record<
     "ko-KR": "글자 크기, 고대비, 탭 읽기, 자동 읽기, 음성과 복약 알림은 모두 ‘내 정보’ 페이지에서 조정합니다. 현재 방언은 약 문의·식별 페이지 상단에 표시되며 ‘내 정보’에서도 바꿀 수 있습니다. ‘글씨를 크게 해 줘’, ‘고대비 켜 줘’, ‘자동 읽기 끄기’, ‘쓰촨어로 바꿔’처럼 직접 말해도 됩니다."
   },
   navigation: {
-    "zh-CN": "页面入口在左侧菜单里：点“今日”“用药”“问药识药”或“安全·风险”等就能进入。也可以在问药识药里直接说“打开今日”“打开用药清单”“打开复诊摘要”“打开健康资料”或“打开求助页面”，我会带您过去。",
-    "en-US": "Page entrances are in the left menu: open Today, Medications, Ask & Identify or Safety & Risk directly. In Ask & Identify you can also say “open Today”, “open my medication list”, “open the visit summary”, “open Health Profile” or “open emergency help”.",
-    "ko-KR": "페이지 입구는 왼쪽 메뉴에 있습니다. ‘오늘’, ‘복약’, ‘약 문의·식별’, ‘안전·위험’을 눌러 들어가세요. 약 문의·식별에서 ‘오늘 열어 줘’, ‘복약 목록 열어 줘’, ‘진료 요약 열어 줘’, ‘건강 정보 열어 줘’, ‘긴급 도움 열어 줘’라고 말해도 이동합니다."
+    "zh-CN": "页面入口在左侧菜单里。老人端有“今日”“用药”“问药识药”和“我的”；家属端有“概览”“风险”“用药”和“授权”。也可以在问药识药里直接说“打开今日”“打开用药清单”“打开复诊摘要”“打开我的健康记录”“打开长期记忆”“打开紧急联系人”“打开家庭连接码”或“打开求助页面”，我会带您过去。",
+    "en-US": "Page entrances are in the left menu. The older-adult portal has Today, Medications, Ask & Identify and Profile; the family portal has Overview, Risk, Medications and Permissions. In Ask & Identify you can also say “open Today”, “open my medication list”, “open the visit summary”, “open My Health Records”, “open Long-term Memory”, “open Emergency Contacts”, “open my family connection code” or “open emergency help”.",
+    "ko-KR": "페이지 입구는 왼쪽 메뉴에 있습니다. 어르신 화면에는 ‘오늘’, ‘복약’, ‘약 문의·식별’, ‘내 정보’가 있고 가족 화면에는 ‘개요’, ‘위험’, ‘복약’, ‘권한’이 있습니다. 약 문의·식별에서 ‘오늘 열어 줘’, ‘내 건강 기록 열어 줘’, ‘긴급 연락처 열어 줘’처럼 직접 말해도 이동합니다."
   },
   familyMessage: {
     "zh-CN": "在问药识药里可以直接说完整的话，例如“给女儿发消息，说我下午去复诊”“让女儿给我回电话”或“请儿子帮我开药”。发送前我会先复述并请您确认，确认后才会发出；需要先在“我的”页面的紧急联系人里保存这位家人。",
@@ -401,11 +461,53 @@ export function buildAssistantHelpReply(
       )) ||
     (/(?:어떻게|어디)/.test(normalized) &&
       /(?:메시지|문자|전화|약.*받|약.*사)/.test(normalized));
+  const asksAnswerModes =
+    (/(?:快速回答|安全问药|详细解释|回答方式)/.test(
+      normalized
+    ) &&
+      /(?:是什么|什么意思|有什么区别|在哪|哪里|怎么用|怎么切换|怎么换)/.test(
+        normalized
+      )) ||
+    (/(?:怎么|怎样|如何|在哪|哪里).{0,10}(?:快速回答|安全问药|详细解释|回答方式)/.test(
+      normalized
+    )) ||
+    (/(?:quickanswer|safetyanswer|detailedexplanation|answermode)/.test(
+      english
+    ) &&
+      /(?:what|where|how|difference)/.test(english));
+  const asksComposerSkills =
+    (/(?:技能选择器|技能菜单|智能问药|药品百科技能|识中药材技能|药品百科模式|识中药材模式)/.test(
+      normalized
+    ) &&
+      /(?:是什么|什么意思|有什么区别|能做什么|有什么用|在哪|哪里|怎么用|怎么切换|怎么换)/.test(
+        normalized
+      )) ||
+    (/(?:怎么|怎样|如何|在哪|哪里).{0,10}(?:技能选择器|技能菜单|智能问药)/.test(
+      normalized
+    )) ||
+    (/(?:skills?selector|composerskill|smartmedicine|catalogskill|herbskill)/.test(
+      english
+    ) &&
+      /(?:what|where|how|difference)/.test(english));
+  const asksMultiDrugFamilyOnly =
+    /(?:多药对账|用药对账|multidrugreview|medicationreconciliation)/.test(
+      normalized
+    ) ||
+    /(?:multidrug|medicationreconciliation)/.test(english);
+  const asksSafetyFamilyOnly =
+    /(?:安全风险页面|风险页面|风险页|安全与风险)/.test(
+      normalized
+    ) ||
+    /(?:safetyandrisk|riskpage|safetypage)/.test(english);
   if (
     !asksPhotoSupplement &&
     !asksSettingsHowTo &&
     !asksNavigationHowTo &&
     !asksFamilyMessageHowTo &&
+    !asksAnswerModes &&
+    !asksComposerSkills &&
+    !asksMultiDrugFamilyOnly &&
+    !asksSafetyFamilyOnly &&
     !asksForFeatures(text, normalized, english)
   ) {
     return undefined;
@@ -413,13 +515,21 @@ export function buildAssistantHelpReply(
 
   let key: CapabilityKey | undefined = asksPhotoSupplement
     ? "photoSupplement"
-    : asksSettingsHowTo
-      ? "settings"
-      : asksNavigationHowTo
-        ? "navigation"
-        : asksFamilyMessageHowTo
-          ? "familyMessage"
-          : undefined;
+    : asksAnswerModes
+      ? "answerModes"
+      : asksComposerSkills
+        ? "composerSkills"
+        : asksMultiDrugFamilyOnly
+          ? "multiDrug"
+          : asksSafetyFamilyOnly
+            ? "safety"
+            : asksSettingsHowTo
+              ? "settings"
+              : asksNavigationHowTo
+                ? "navigation"
+                : asksFamilyMessageHowTo
+                  ? "familyMessage"
+                  : undefined;
   if (
     /(整个网站|整个网页|全站|这个页面|当前页面|本页面|这网页|网站功能|网页功能)/.test(
       normalized

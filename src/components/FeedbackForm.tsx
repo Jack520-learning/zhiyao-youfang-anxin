@@ -13,6 +13,7 @@ import {
 import { tr } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 
 const categories: Array<{
   value: FeedbackCategory;
@@ -34,7 +35,10 @@ export function FeedbackForm() {
     useState<FeedbackCategory>("content");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useAutoDismissValue(
+    false,
+    (value) => !value
+  );
   const [error, setError] = useState("");
   if (role === "admin") return null;
   const feedbackRole = role === "family" ? "family" : "elder";

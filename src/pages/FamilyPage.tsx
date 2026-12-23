@@ -55,6 +55,7 @@ import {
 } from "../lib/nameLocalization";
 import { getHouseholdCode } from "../lib/workspaces";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 
 function familyReplyKindLabel(
   kind: "message" | "callback" | "refill-request" | undefined
@@ -95,7 +96,7 @@ export function FamilyPage() {
   const [notificationOpen, setNotificationOpen] =
     useState(false);
   const [notificationNotice, setNotificationNotice] =
-    useState("");
+    useAutoDismissValue("", (value) => !value.trim());
   const [newNotificationNotice, setNewNotificationNotice] =
     useState("");
   const notificationDialogRef =
@@ -317,7 +318,7 @@ export function FamilyPage() {
     window.clearTimeout(notificationTimerRef.current);
     notificationTimerRef.current = window.setTimeout(
       () => setNewNotificationNotice(""),
-      7000
+      5000
     );
   }, [
     currentAccountLookupId,

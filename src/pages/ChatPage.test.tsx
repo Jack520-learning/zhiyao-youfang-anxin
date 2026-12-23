@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 import {
   MemoryRouter,
   Route,
-  Routes
+  Routes,
+  useLocation
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPage } from "./ChatPage";
@@ -2038,6 +2039,91 @@ describe("ChatPage new conversation", () => {
 
     await act(async () => root.unmount());
   });
+
+  it("switches the real answer style and opens profile sections from conversation commands", async () => {
+    function LocationProbe() {
+      const location = useLocation();
+      return (
+        <div className="route-probe">
+          {location.pathname}
+          {location.hash}
+        </div>
+      );
+    }
+
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "ACTION1"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      preferences: {
+        ...initial.preferences,
+        soundEnabled: false
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/chat?group=assistant"]}>
+          <Routes>
+            <Route
+              path="/chat"
+              element={<ChatPage />}
+            />
+            <Route
+              path="*"
+              element={<LocationProbe />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+
+    const textarea =
+      document.querySelector<HTMLTextAreaElement>(
+        ".ai-search-field textarea"
+      )!;
+    const setTextarea = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    async function send(command: string) {
+      await act(async () => {
+        setTextarea?.call(textarea, command);
+        textarea.dispatchEvent(
+          new Event("input", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        textarea.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true
+          })
+        );
+        await Promise.resolve();
+      });
+    }
+
+    await send("换成快速回答");
+    expect(
+      document.querySelector(".ai-skill-trigger small")
+        ?.textContent
+    ).toBe("快速回答");
+
+    await send("打开我的健康记录");
+    await act(async () =>
+      new Promise((resolve) =>
+        window.setTimeout(resolve, 700)
+      )
+    );
+    expect(
+      document.querySelector(".route-probe")?.textContent
+    ).toBe("/profile#health-records");
+    await act(async () => root.unmount());
+  });
 });
 
 describe("ChatPage guided page commands", () => {
@@ -2798,7 +2884,7 @@ describe("ChatPage guided page commands", () => {
       )
       .slice(-1)[0];
     expect(reply?.content).toContain("当前未开启聊天模式");
-    expect(reply?.content).toContain("输入框右上方");
+    expect(reply?.content).toContain("输入框下方");
     expect(reply?.content).not.toContain("与健康用药无关");
     expect(reply?.followUpContext).toBe("standard");
     const articles = document.querySelectorAll(

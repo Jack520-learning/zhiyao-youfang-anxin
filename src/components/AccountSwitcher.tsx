@@ -26,6 +26,7 @@ import {
 } from "../lib/workspaces";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 import type { LocalAccount, UserRole } from "../types";
 
 export function AccountSwitcher({
@@ -50,7 +51,10 @@ export function AccountSwitcher({
     (state) => state.logoutAccount
   );
 
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useAutoDismissValue(
+    "",
+    (value) => !value.trim()
+  );
   const [revealAccountId, setRevealAccountId] =
     useState<string>();
   const [revealedPassword, setRevealedPassword] =

@@ -145,8 +145,31 @@ describe("SosModal one-click actions", () => {
     ).find((button) =>
       button.textContent?.includes("刘女儿")
     )!;
-    await act(async () => contactButton.click());
-    expect(dialedHrefs).toContain("tel:13800138000");
+    contactButton.addEventListener(
+      "click",
+      (event) => event.preventDefault(),
+      { once: true }
+    );
+    await act(async () => {
+      contactButton.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    });
+    expect(
+      contactButton.getAttribute("href")
+    ).toBe("tel:13800138000");
+    expect(
+      contactButton.querySelector("strong")?.textContent
+    ).toBe("刘女儿");
+    expect(document.body.textContent).toContain(
+      "点击联系人会直接打开电话拨号"
+    );
+    expect(document.body.textContent).toContain(
+      "正在打开拨打刘女儿的电话拨号界面"
+    );
 
     const notifyButton = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button")

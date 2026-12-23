@@ -72,6 +72,31 @@ describe("elder page commands", () => {
       type: "chat-mode",
       enabled: false
     });
+    expect(parseElderPageCommand("换成快速回答")).toEqual({
+      type: "answer-mode",
+      mode: "quick",
+      label: "快速回答"
+    });
+    expect(parseElderPageCommand("用详细解释回答")).toEqual({
+      type: "answer-mode",
+      mode: "detailed",
+      label: "详细解释"
+    });
+    expect(parseElderPageCommand("切换到安全问药")).toEqual({
+      type: "answer-mode",
+      mode: "safety",
+      label: "安全问药"
+    });
+    expect(parseElderPageCommand("切换到药品百科技能")).toEqual({
+      type: "composer-skill",
+      skill: "catalog",
+      label: "药品百科"
+    });
+    expect(parseElderPageCommand("用识中药材模式回答")).toEqual({
+      type: "composer-skill",
+      skill: "herbs",
+      label: "识中药材"
+    });
   });
 
   it("switches the current dialect from conversation and recognizes learned dialects", () => {
@@ -211,6 +236,36 @@ describe("elder page commands", () => {
       path: "/profile#health-profile",
       pageLabel: "健康资料"
     });
+    expect(parseElderPageCommand("打开我的健康记录")).toEqual({
+      type: "navigate",
+      path: "/profile#health-records",
+      pageLabel: "我的健康记录"
+    });
+    expect(parseElderPageCommand("帮我打开长期记忆")).toEqual({
+      type: "navigate",
+      path: "/profile#assistant-memory",
+      pageLabel: "小智长期记忆"
+    });
+    expect(parseElderPageCommand("带我去紧急联系人")).toEqual({
+      type: "navigate",
+      path: "/profile#emergency-contacts",
+      pageLabel: "紧急联系人"
+    });
+    expect(parseElderPageCommand("我想打开家庭连接码")).toEqual({
+      type: "navigate",
+      path: "/profile#family-connection",
+      pageLabel: "连接家人"
+    });
+    expect(parseElderPageCommand("我想查看提醒页面")).toEqual({
+      type: "navigate",
+      path: "/today",
+      pageLabel: "今日用药提醒"
+    });
+    expect(parseElderPageCommand("帮我看看药品百科")).toEqual({
+      type: "navigate",
+      path: "/catalog",
+      pageLabel: "药品百科"
+    });
     expect(
       parseElderPageCommand(
         "我现在身体不舒服，帮我打开求助页面。"
@@ -324,6 +379,11 @@ describe("elder page commands", () => {
       "如何停止连续对话",
       "怎么拍照识药",
       "怎样补拍说明书确认剂量",
+      "快速回答是什么",
+      "怎么换成快速回答",
+      "药品百科技能在哪里",
+      "怎么打开我的健康记录",
+      "长期记忆在哪里",
       "How do I open Today?",
       "오늘 페이지 어떻게 열어?"
     ]) {

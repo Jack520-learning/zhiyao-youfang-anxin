@@ -38,8 +38,15 @@ describe("chat action coverage", () => {
       ["打开今日", "navigate"],
       ["打开用药清单", "navigate"],
       ["打开复诊摘要", "navigate"],
+      ["打开我的健康记录", "navigate"],
+      ["打开长期记忆", "navigate"],
+      ["打开紧急联系人", "navigate"],
+      ["打开家庭连接码", "navigate"],
       ["把字体调大一点", "font-size"],
-      ["开启高对比模式", "high-contrast"]
+      ["开启高对比模式", "high-contrast"],
+      ["换成快速回答", "answer-mode"],
+      ["用详细解释回答", "answer-mode"],
+      ["切换到药品百科技能", "composer-skill"]
     ];
 
     for (const [prompt, actionType] of expected) {

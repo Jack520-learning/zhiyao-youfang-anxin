@@ -147,6 +147,7 @@ import {
 } from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 import { normalizeDialogueInput } from "../lib/dialogueNormalization";
 import {
   detectDialogueSubject,
@@ -550,8 +551,15 @@ export function ChatPage() {
   const [stages, setStages] = useState<AssistantStage[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoProgress, setPhotoProgress] = useState("");
-  const [photoNotice, setPhotoNotice] = useState("");
-  const [reminderNotice, setReminderNotice] = useState("");
+  const [photoNotice, setPhotoNotice] = useAutoDismissValue(
+    "",
+    (value) => !value.trim(),
+    5_000
+  );
+  const [reminderNotice, setReminderNotice] = useAutoDismissValue(
+    "",
+    (value) => !value.trim()
+  );
   const [cameraOpen, setCameraOpen] = useState(false);
   const [view, setView] = useState<"home" | "conversation">(
     resolveInitialChatView({
@@ -1445,13 +1453,6 @@ export function ChatPage() {
     );
   }, [chatModeEnabled]);
 
-  // Auto-clear the reminder toggle notice after a few seconds
-  useEffect(() => {
-    if (!reminderNotice) return;
-    const timer = window.setTimeout(() => setReminderNotice(""), 3000);
-    return () => window.clearTimeout(timer);
-  }, [reminderNotice]);
-
   // Sidebar resize handling — uses delta from mousedown for pixel-perfect sensitivity
   useEffect(() => {
     if (!isResizing) return;
@@ -1658,6 +1659,24 @@ export function ChatPage() {
         responseKey: command.enabled
           ? "好的，我们慢慢聊。我在听，您想说什么都可以。"
           : "好的，已退出聊天模式。"
+      };
+    }
+    if (command.type === "answer-mode") {
+      setAnswerMode(command.mode);
+      setSkillMenuOpen(false);
+      return {
+        responseKey: "好的，回答方式已切换为{mode}。",
+        values: { mode: command.label }
+      };
+    }
+    if (command.type === "composer-skill") {
+      setComposerSkill(
+        command.skill === "auto" ? undefined : command.skill
+      );
+      setSkillMenuOpen(false);
+      return {
+        responseKey: "好的，已切换到{skill}。",
+        values: { skill: command.label }
       };
     }
     if (command.type === "dialect") {
@@ -7176,7 +7195,7 @@ export function ChatPage() {
                     {photoNotice}{" "}
                     <button
                       type="button"
-                      className="text-link"
+                      className="notice-action"
                       onClick={() =>
                         navigate("/add-medication?from=chat&review=1")
                       }

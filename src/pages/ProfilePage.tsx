@@ -28,7 +28,7 @@ import {
   X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   deleteCloudFamily,
   subscribeToPush,
@@ -73,6 +73,7 @@ import {
   accountsShareHousehold,
   getHouseholdCode
 } from "../lib/workspaces";
+import { AUTO_DISMISS_DURATION_MS } from "../lib/useAutoDismissValue";
 import {
   CHINESE_DIALECTS,
   SELECTABLE_CHINESE_DIALECTS,
@@ -143,6 +144,7 @@ const alcoholUseLabels: Record<AlcoholUseStatus, string> = {
 
 export function ProfilePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const role = useAppStore((state) => state.role);
   const familyCode = useAppStore((state) => state.familyCode);
   const accounts = useAppStore((state) => state.accounts);
@@ -565,7 +567,10 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 2600);
+    const timer = window.setTimeout(
+      () => setToast(""),
+      AUTO_DISMISS_DURATION_MS
+    );
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -605,18 +610,35 @@ export function ProfilePage() {
 
   useEffect(() => {
     const editHealthRequested =
-      new URLSearchParams(window.location.search).get("edit") ===
+      new URLSearchParams(location.search).get("edit") ===
       "health";
+    const hash = location.hash || window.location.hash;
+    const sectionId = [
+      "health-profile",
+      "assistant-memory",
+      "family-connection",
+      "emergency-contacts",
+      "health-records"
+    ].find((id) => hash === `#${id}`);
     if (
-      window.location.hash !== "#health-profile" &&
+      !sectionId &&
       !editHealthRequested
     ) {
       return;
     }
     const timer = window.setTimeout(() => {
-      const section = document.getElementById("health-profile");
-      if (section instanceof HTMLDetailsElement && role === "elder") {
-        section.open = true;
+      const section = document.getElementById(
+        sectionId || "health-profile"
+      );
+      const detailsSection =
+        section instanceof HTMLDetailsElement
+          ? section
+          : section?.closest("details");
+      if (
+        detailsSection instanceof HTMLDetailsElement &&
+        role === "elder"
+      ) {
+        detailsSection.open = true;
       }
       if (editHealthRequested && role === "elder") {
         openHealthEditor();
@@ -624,7 +646,7 @@ export function ProfilePage() {
       section?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [role]);
+  }, [location.hash, location.search, role]);
 
   async function copyCode() {
     try {
@@ -1489,7 +1511,10 @@ export function ProfilePage() {
 
   const elderEmergencyContactSummary = (
     <>
-      <div className="section-heading">
+      <div
+        id="emergency-contacts"
+        className="section-heading"
+      >
         <div>
           <h2>紧急联系人</h2>
           <p>需要修改时，请让家人在家属端操作。</p>
@@ -1886,7 +1911,10 @@ export function ProfilePage() {
             </details>
           </section>
 
-          <details className="card card-pad elder-detail-panel">
+          <details
+            id="family-connection"
+            className="card card-pad elder-detail-panel"
+          >
             <summary>
               <KeyRound size={24} aria-hidden="true" />
               连接家人
@@ -2260,7 +2288,10 @@ export function ProfilePage() {
             )}
           </details>
 
-          <details className="card card-pad elder-detail-panel">
+          <details
+            id="assistant-memory"
+            className="card card-pad elder-detail-panel"
+          >
             <summary>
               <Brain size={24} aria-hidden="true" />
               {tr("小智长期记忆")}

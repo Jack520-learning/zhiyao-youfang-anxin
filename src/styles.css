@@ -1782,6 +1782,33 @@ html[lang="zh-CN"]
   color: var(--red);
 }
 
+.notice-with-action {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.notice-action {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 999px;
+  padding: 4px 13px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.notice-action:hover,
+.notice-action:focus-visible {
+  background: var(--surface);
+  border-color: currentColor;
+}
+
 .chat-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -2175,6 +2202,42 @@ button.medication-card {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+a.medication-card {
+  width: 100%;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.medication-card:hover,
+a.medication-card:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
+  background: color-mix(in srgb, var(--primary-soft) 24%, var(--surface));
+}
+
+.emergency-contact-name {
+  display: grid;
+  gap: 2px;
+  color: var(--ink);
+}
+
+.emergency-contact-name strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.emergency-contact-name > span {
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.emergency-contact-action {
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .medication-icon {
@@ -4272,6 +4335,11 @@ button.medication-card {
 .emergency-contact-item strong,
 .emergency-contact-item small {
   display: block;
+}
+
+.emergency-contact-item strong {
+  color: var(--ink);
+  font-weight: 800;
 }
 
 .emergency-contact-item small {
@@ -8125,8 +8193,29 @@ button.medication-card {
   border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
 }
 
+.family-message-history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  border-radius: 13px;
+  padding: 9px 12px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.family-message-history-toggle {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: calc(12px * var(--font-scale));
+}
+
 .family-message-thread {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 10px;
   max-height: 390px;
   margin-top: 12px;
@@ -8162,7 +8251,18 @@ button.medication-card {
 }
 
 .family-message-meta strong {
+  color: var(--ink);
   font-size: calc(14px * var(--font-scale));
+  font-weight: 800;
+}
+
+.family-message-sender-role {
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 700;
 }
 
 .family-message-meta time,
@@ -8225,6 +8325,24 @@ button.medication-card {
 
   .family-message-composer > .btn-primary {
     width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .emergency-contact-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .emergency-contact-card .medication-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+  }
+
+  .emergency-contact-action {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 

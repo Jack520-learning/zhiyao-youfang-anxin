@@ -51,6 +51,7 @@ import {
   applyMedicationSourcePhoto,
   resolveMedicationSourceImage
 } from "../lib/medicationImages";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 
 const doseStatusLabels = {
   taken: "已服用",
@@ -114,10 +115,12 @@ export function MedicationDetailPage() {
       : medication?.times ?? ["08:00"]
   );
   const [doseError, setDoseError] = useState("");
-  const [supplyNotice, setSupplyNotice] = useState("");
+  const [supplyNotice, setSupplyNotice, clearSupplyNotice] =
+    useAutoDismissValue("", (value) => !value.trim());
   const [checkingRisk, setCheckingRisk] = useState(false);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
-  const [photoNotice, setPhotoNotice] = useState("");
+  const [photoNotice, setPhotoNotice, clearPhotoNotice] =
+    useAutoDismissValue("", (value) => !value.trim());
   const [checkedRisk, setCheckedRisk] = useState<
     ReturnType<typeof answerWithRules>["riskCheck"]
   >();
@@ -275,7 +278,7 @@ export function MedicationDetailPage() {
 
   function openPreciseSupplyEdit() {
     setEditing(true);
-    setSupplyNotice("");
+    clearSupplyNotice();
     window.setTimeout(() => {
       document
         .getElementById("medication-remaining-input")
@@ -477,7 +480,7 @@ export function MedicationDetailPage() {
                       : "btn btn-primary medication-photo-button"
                   }
                   onClick={() => {
-                    setPhotoNotice("");
+                    clearPhotoNotice();
                     setPhotoEditorOpen(true);
                   }}
                 >

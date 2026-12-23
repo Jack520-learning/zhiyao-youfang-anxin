@@ -6,7 +6,7 @@ import {
   RefreshCw,
   Send
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   markFamilyMessagesReadRemote,
   sendElderMessageToFamily,
@@ -14,8 +14,9 @@ import {
   sendFamilyMessageToElder
 } from "../lib/cloud";
 import { createId } from "../lib/ids";
-import { tr } from "../lib/i18n";
+import { getAppLocale, tr } from "../lib/i18n";
 import { nowIso } from "../lib/time";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 import { getLinkedFamilyCodes } from "../lib/workspaces";
 import { useAppStore } from "../store/useAppStore";
 import type {
@@ -23,6 +24,8 @@ import type {
   FamilyReply,
   LocalAccount
 } from "../types";
+
+const RECENT_MESSAGE_LIMIT = 6;
 
 function messageKindLabel(kind: FamilyReply["kind"]): string {
   if (kind === "callback") return tr("回电请求");
@@ -32,6 +35,11 @@ function messageKindLabel(kind: FamilyReply["kind"]): string {
 
 function normalizedContactName(value: string | undefined): string {
   return String(value || "").trim().toLowerCase();
+}
+
+function messageTimestamp(value: string): number {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
 function accountMatchesContact(
@@ -120,8 +128,13 @@ export function FamilyMessagesPanel() {
   );
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useAutoDismissValue(
+    "",
+    (value) => !value.trim()
+  );
   const [error, setError] = useState("");
+  const [showAllMessages, setShowAllMessages] = useState(false);
+  const threadRef = useRef<HTMLDivElement>(null);
   const isElder = role === "elder";
   const selectedContact =
     familyContacts.find((contact) => contact.id === recipientId) ||
@@ -134,7 +147,7 @@ export function FamilyMessagesPanel() {
     (linkedFamilyAccounts.length === 1
       ? linkedFamilyAccounts[0]
       : undefined);
-  const visibleReplies = replies
+  const scopedReplies = replies
     .filter((reply) => {
       if (
         role !== "family" ||
@@ -149,7 +162,23 @@ export function FamilyMessagesPanel() {
           currentAccount?.id)
       );
     })
-    .slice(0, 12);
+    .map((message, index) => ({ message, index }))
+    .sort((left, right) => {
+      const timeDifference =
+        messageTimestamp(left.message.createdAt) -
+        messageTimestamp(right.message.createdAt);
+      return timeDifference || right.index - left.index;
+    })
+    .map((entry) => entry.message);
+  const hiddenMessageCount = Math.max(
+    0,
+    scopedReplies.length - RECENT_MESSAGE_LIMIT
+  );
+  const visibleReplies = showAllMessages
+    ? scopedReplies
+    : scopedReplies.slice(-RECENT_MESSAGE_LIMIT);
+  const latestMessageId =
+    scopedReplies[scopedReplies.length - 1]?.id || "";
 
   useEffect(() => {
     if (
@@ -160,6 +189,20 @@ export function FamilyMessagesPanel() {
     }
     setRecipientId(familyContacts[0]?.id || "");
   }, [familyContacts, recipientId]);
+
+  useEffect(() => {
+    setShowAllMessages(false);
+  }, [familyCode, profile.name, sessionAccountId]);
+
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (!thread) return;
+    thread.scrollTop = thread.scrollHeight;
+  }, [
+    latestMessageId,
+    showAllMessages,
+    visibleReplies.length
+  ]);
 
   function sendElderMessage(
     kind: FamilyReply["kind"],
@@ -233,7 +276,7 @@ export function FamilyMessagesPanel() {
             ...reply,
             deliveryStatus: "failed"
           });
-          setNotice(
+          setError(
             tr(
               "消息已保存在本机，但暂时没有发送到家属端，请稍后重试。"
             )
@@ -266,15 +309,12 @@ export function FamilyMessagesPanel() {
     }
     setDraft("");
     setError("");
-    setNotice(
-      sessionToken
-        ? tr("正在发送给{recipient}…", {
-            recipient: recipientLabel
-          })
-        : tr(
-            "消息已保存在本机，登录或联网后再同步。"
-          )
-    );
+    setNotice("");
+    if (!sessionToken) {
+      setNotice(
+        tr("消息已保存在本机，登录或联网后再同步。")
+      );
+    }
   }
 
   async function sendFamilyReply(content: string) {
@@ -396,7 +436,7 @@ export function FamilyMessagesPanel() {
   }
 
   async function markIncomingRead() {
-    const incoming = replies.filter(
+    const incoming = scopedReplies.filter(
       (reply) =>
         !reply.readAt &&
         (isElder
@@ -437,7 +477,7 @@ export function FamilyMessagesPanel() {
     );
   }
 
-  const hasUnread = replies.some(
+  const hasUnread = scopedReplies.some(
     (reply) =>
       !reply.readAt &&
       (isElder
@@ -463,12 +503,63 @@ export function FamilyMessagesPanel() {
         />
       </div>
 
+      {hiddenMessageCount > 0 ? (
+        <div className="family-message-history-bar">
+          <span>
+            {showAllMessages
+              ? tr("正在显示全部 {count} 条消息", {
+                  count: scopedReplies.length
+                })
+              : tr("先显示最近 {count} 条消息", {
+                  count: Math.min(
+                    RECENT_MESSAGE_LIMIT,
+                    scopedReplies.length
+                  )
+                })}
+          </span>
+          <button
+            type="button"
+            className="btn family-message-history-toggle"
+            aria-expanded={showAllMessages}
+            onClick={() =>
+              setShowAllMessages((current) => !current)
+            }
+          >
+            {showAllMessages
+              ? tr("收起，只看最近 {count} 条", {
+                  count: RECENT_MESSAGE_LIMIT
+                })
+              : tr("展开更早的 {count} 条", {
+                  count: hiddenMessageCount
+                })}
+          </button>
+        </div>
+      ) : null}
+
       {visibleReplies.length ? (
-        <div className="family-message-thread">
+        <div
+          ref={threadRef}
+          className="family-message-thread"
+          aria-live="polite"
+        >
           {visibleReplies.map((message) => {
+            const isElderMessage =
+              message.direction === "elder-to-family";
             const outgoing = isElder
-              ? message.direction === "elder-to-family"
-              : message.direction !== "elder-to-family";
+              ? isElderMessage
+              : !isElderMessage;
+            const senderName =
+              message.sentBy?.trim() ||
+              (isElderMessage
+                ? profile.name || tr("老人")
+                : tr("家属"));
+            const recipientName = isElderMessage
+              ? message.recipientAccountName?.trim() ||
+                message.recipientName?.trim() ||
+                (message.recipientAccountId
+                  ? tr("指定家属")
+                  : tr("全体家属"))
+              : profile.name?.trim() || tr("老人");
             return (
               <article
                 className={`family-message-item ${
@@ -477,31 +568,25 @@ export function FamilyMessagesPanel() {
                 key={message.id}
               >
                 <div className="family-message-meta">
-                  <strong>
-                    {message.sentBy ||
-                      (outgoing
-                        ? profile.name
-                        : tr("家属"))}
-                  </strong>
+                  <strong>{senderName}</strong>
+                  <span className="family-message-sender-role">
+                    {isElderMessage ? tr("老人") : tr("家属")}
+                  </span>
                   <span className="chip">
                     {messageKindLabel(message.kind)}
                   </span>
                   <time dateTime={message.createdAt}>
                     {new Date(
                       message.createdAt
-                    ).toLocaleString()}
+                    ).toLocaleString(getAppLocale())}
                   </time>
                 </div>
                 <p>{message.message}</p>
                 <div className="family-message-footer">
                   <small>
-                    {message.direction === "elder-to-family"
-                      ? message.recipientName
-                        ? tr("发给：{name}", {
-                            name: message.recipientName
-                          })
-                        : tr("发给家人")
-                      : tr("来自家属")}
+                    {tr("发给：{name}", {
+                      name: recipientName
+                    })}
                     {" · "}
                     {message.readAt
                       ? tr("已读")

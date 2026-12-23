@@ -47,6 +47,16 @@ export type ElderPageCommand =
       enabled: boolean;
     }
   | {
+      type: "answer-mode";
+      mode: "quick" | "safety" | "detailed";
+      label: string;
+    }
+  | {
+      type: "composer-skill";
+      skill: "auto" | "catalog" | "herbs";
+      label: string;
+    }
+  | {
       type: "photo-scan";
       target: "medicine";
     }
@@ -183,7 +193,13 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
   const directive =
     /(打开|进入|跳到|切换到|open|goto|show|열어|들어가|보여)/.test(
       text
-    ) || /^去/.test(text);
+    ) ||
+    /^去/.test(text) ||
+    /^(?:带我|领我)(?:去|到)/.test(text) ||
+    /^(?:我想|我要|想|要)(?:去|看|查看|查|打开|进入)/.test(
+      text
+    ) ||
+    /^(?:查|查看|看看)/.test(text);
   if (!directive) return undefined;
   const pages: Array<{
     pattern: RegExp;
@@ -201,17 +217,48 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
       pageLabel: "复诊摘要"
     },
     {
+      pattern:
+        /(提醒页面|今日提醒|服药提醒页面|reminderpage)/,
+      path: "/today",
+      pageLabel: "今日用药提醒"
+    },
+    {
       pattern: /(急救卡|emergency card|응급 카드)/,
       path: "/emergency-card",
       pageLabel: "个人用药急救卡"
     },
     {
-      pattern: /(健康资料|健康档案|我的资料|health profile|건강 정보)/,
+      pattern:
+        /(健康记录|服药记录|用药记录|漏服记录|不适记录|用药变更记录|复诊记录|healthrecords|복약기록|건강기록)/,
+      path: "/profile#health-records",
+      pageLabel: "我的健康记录"
+    },
+    {
+      pattern:
+        /(长期记忆|小智记忆|记忆管理|long.?termmemory|장기기억)/,
+      path: "/profile#assistant-memory",
+      pageLabel: "小智长期记忆"
+    },
+    {
+      pattern:
+        /(紧急联系人|求助联系人|emergencycontacts|긴급연락처)/,
+      path: "/profile#emergency-contacts",
+      pageLabel: "紧急联系人"
+    },
+    {
+      pattern:
+        /(家庭连接码|连接家人|家庭连接|家庭码|familyconnection|familycode|가족연결)/,
+      path: "/profile#family-connection",
+      pageLabel: "连接家人"
+    },
+    {
+      pattern: /(健康资料|健康档案|我的资料|healthprofile|건강정보)/,
       path: "/profile#health-profile",
       pageLabel: "健康资料"
     },
     {
-      pattern: /(用药清单|全部用药|我的药|用药|medications|medicine list|복약 목록|약 목록)/,
+      pattern:
+        /(用药清单|全部用药|我的药|我的用药|用药页面|用药页|medications|medicine list|복약 목록|약 목록)/,
       path: "/medications",
       pageLabel: "用药清单"
     },
@@ -244,6 +291,90 @@ function navigationCommand(text: string): ElderPageCommand | undefined {
         pageLabel: page.pageLabel
       }
     : undefined;
+}
+
+function answerModeCommand(
+  text: string
+): ElderPageCommand | undefined {
+  const choosing =
+    /(切换|换|改成|改用|用|使用|调成|设为|选择|打开|开启)/.test(
+      text
+    );
+  if (!choosing) return undefined;
+  if (
+    /(快速回答|简洁回答|简明回答|简短回答|快速模式|简短一点|简短点)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "answer-mode",
+      mode: "quick",
+      label: "快速回答"
+    };
+  }
+  if (
+    /(详细解释|详细回答|深入解释|详细模式|详细一点|详细点|讲详细)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "answer-mode",
+      mode: "detailed",
+      label: "详细解释"
+    };
+  }
+  if (
+    /(安全问药|安全回答|风险回答|安全模式)/.test(text)
+  ) {
+    return {
+      type: "answer-mode",
+      mode: "safety",
+      label: "安全问药"
+    };
+  }
+  return undefined;
+}
+
+function composerSkillCommand(
+  text: string
+): ElderPageCommand | undefined {
+  const choosing =
+    /(切换|换|改成|改用|用|使用|设为|选择)/.test(text);
+  if (!choosing) return undefined;
+  if (
+    /(智能问药|默认技能|通用回答).{0,6}(技能|模式|回答)|(?:退出|关闭).{0,4}(药品百科|识中药材).{0,4}(技能|模式)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "composer-skill",
+      skill: "auto",
+      label: "智能问药"
+    };
+  }
+  if (
+    /(?:药品百科|查药).{0,6}(技能|模式|回答)|(?:技能|模式|回答).{0,6}(?:药品百科|查药)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "composer-skill",
+      skill: "catalog",
+      label: "药品百科"
+    };
+  }
+  if (
+    /(?:识中药材|中药材).{0,6}(技能|模式|回答)|(?:技能|模式|回答).{0,6}(?:识中药材|中药材)/.test(
+      text
+    )
+  ) {
+    return {
+      type: "composer-skill",
+      skill: "herbs",
+      label: "识中药材"
+    };
+  }
+  return undefined;
 }
 
 function dialectCommand(
@@ -495,6 +626,12 @@ export function parseElderPageCommand(
   if (isMedicinePhotoScanCommand(text)) {
     return { type: "photo-scan", target: "medicine" };
   }
+
+  const answerMode = answerModeCommand(text);
+  if (answerMode) return answerMode;
+
+  const composerSkill = composerSkillCommand(text);
+  if (composerSkill) return composerSkill;
 
   return navigationCommand(text);
 }

@@ -32,6 +32,7 @@ import {
   localizeHerbNameFromDictionary
 } from "../lib/nameDictionaries";
 import { useLocalizedDrugNames } from "../lib/nameLocalization";
+import { useAutoDismissValue } from "../lib/useAutoDismissValue";
 
 export function MultiDrugPage() {
   const navigate = useNavigate();
@@ -75,6 +76,10 @@ export function MultiDrugPage() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [successNotice, setSuccessNotice] = useAutoDismissValue(
+    "",
+    (value) => !value.trim()
+  );
   const reverseNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const medicine of medicines) {
@@ -168,6 +173,7 @@ export function MultiDrugPage() {
   async function processPhoto(imageDataUrl: string) {
     setImages((current) => [...current, imageDataUrl].slice(-5));
     setBusy(true);
+    setSuccessNotice("");
     setNotice(tr("正在识别照片中的多个药品…"));
     try {
       const visionPromise = requestVisionIdentification(
@@ -199,13 +205,15 @@ export function MultiDrugPage() {
             ...recognized
           ])
         );
-        setNotice(
+        setNotice("");
+        setSuccessNotice(
           tr(
             "已从照片加入 {count} 个药品候选，并完成目录纠错；请核对名称后再看结果。",
             { count: recognized.length }
           )
         );
       } else {
+        setSuccessNotice("");
         setNotice(
           tr(
             "照片中没有得到可靠的药名。请拍清正面药名和规格，或从清单中手动补充。"
@@ -213,6 +221,7 @@ export function MultiDrugPage() {
         );
       }
     } catch {
+      setSuccessNotice("");
       setNotice(
         tr("照片识别未完成，可以继续手动输入药名。")
       );
@@ -289,6 +298,11 @@ export function MultiDrugPage() {
               拍照添加多种药
             </button>
           </div>
+          {successNotice ? (
+            <div className="notice" style={{ marginTop: 12 }} role="status">
+              {successNotice}
+            </div>
+          ) : null}
           {notice ? <div className="notice" style={{ marginTop: 12 }}>{notice}</div> : null}
           {images.length ? (
             <div className="reconciliation-images">

@@ -412,4 +412,149 @@ describe("FamilyMessagesPanel", () => {
     );
     await act(async () => root.unmount());
   });
+
+  it("shows the newest message at the bottom and keeps older history collapsed by default", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "FAMILY1"
+    });
+    const familyReplies = Array.from(
+      { length: 8 },
+      (_, index) => {
+        const number = 8 - index;
+        const fromElder = number % 2 === 0;
+        return {
+          id: `message-${number}`,
+          message: `消息${number}`,
+          createdAt: new Date(
+            Date.UTC(2026, 11, 19, 8, number)
+          ).toISOString(),
+          sentBy: fromElder ? "李阿姨" : "小梅",
+          direction: fromElder
+            ? ("elder-to-family" as const)
+            : ("family-to-elder" as const),
+          recipientName: fromElder ? "女儿" : "老人",
+          recipientAccountId: fromElder
+            ? "daughter-server"
+            : undefined,
+          recipientAccountName: fromElder
+            ? "小梅"
+            : "李阿姨",
+          kind: "message" as const,
+          deliveryStatus: "sent" as const
+        };
+      }
+    );
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [elderAccount, daughterAccount],
+      sessionAccountId: elderAccount.id,
+      familyReplies
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(<FamilyMessagesPanel />)
+    );
+
+    let items = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".family-message-item p"
+      )
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "消息3",
+      "消息4",
+      "消息5",
+      "消息6",
+      "消息7",
+      "消息8"
+    ]);
+    const expandButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button")
+    ).find((button) =>
+      button.textContent?.includes("展开更早的 2 条")
+    );
+    expect(expandButton).toBeTruthy();
+
+    await act(async () => expandButton?.click());
+    items = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".family-message-item p"
+      )
+    );
+    expect(items).toHaveLength(8);
+    expect(items[0]?.textContent).toBe("消息1");
+    expect(items.at(-1)?.textContent).toBe("消息8");
+    expect(document.body.textContent).toContain(
+      "小梅"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("keeps messages for different family accounts isolated in one household", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "family",
+      familyCode: "FAMILY1"
+    });
+    const otherFamilyAccount = {
+      ...daughterAccount,
+      id: "son-local",
+      username: "son",
+      displayName: "小强",
+      serverAccountId: "son-server",
+      sessionToken: "son-token"
+    };
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [
+        elderAccount,
+        daughterAccount,
+        otherFamilyAccount
+      ],
+      sessionAccountId: daughterAccount.id,
+      familyReplies: [
+        {
+          id: "for-daughter",
+          message: "发给我的消息",
+          createdAt: "2026-12-19T08:03:00.000Z",
+          sentBy: "李阿姨",
+          direction: "elder-to-family",
+          recipientAccountId: "daughter-server",
+          recipientAccountName: "小梅"
+        },
+        {
+          id: "for-son",
+          message: "发给别人的消息",
+          createdAt: "2026-12-19T08:02:00.000Z",
+          sentBy: "李阿姨",
+          direction: "elder-to-family",
+          recipientAccountId: "son-server",
+          recipientAccountName: "小强"
+        },
+        {
+          id: "for-all",
+          message: "发给全家的消息",
+          createdAt: "2026-12-19T08:01:00.000Z",
+          sentBy: "李阿姨",
+          direction: "elder-to-family"
+        }
+      ]
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () =>
+      root.render(<FamilyMessagesPanel />)
+    );
+
+    const text = document.body.textContent || "";
+    expect(text).toContain("发给我的消息");
+    expect(text).toContain("发给全家的消息");
+    expect(text).not.toContain("发给别人的消息");
+    expect(text).toContain("发给：小梅");
+    expect(text).toContain("发给：全体家属");
+    await act(async () => root.unmount());
+  });
 });

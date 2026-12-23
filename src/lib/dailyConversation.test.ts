@@ -146,10 +146,25 @@ describe("daily conversation", () => {
       profile
     );
     expect(response.message).toContain("当前未开启聊天模式");
-    expect(response.message).toContain("输入框右上方");
+    expect(response.message).toContain("输入框下方");
     expect(response.message).toContain("聊天模式");
     expect(response.message).toContain("连续语音对话");
     expect(response.message).not.toContain("健康用药无关");
+  });
+
+  it("recognizes natural requests such as 怎么能聊会天 and points to the real button location", () => {
+    for (const query of [
+      "怎么能聊会天",
+      "我想和你说说话",
+      "可以陪我聊一会儿吗"
+    ]) {
+      expect(hasCompanionChatIntent(query), query).toBe(true);
+      expect(isDailyConversationQuery(query), query).toBe(true);
+      const response = buildStandardAssistantResponse(query, profile);
+      expect(response.message).toContain("当前未开启聊天模式");
+      expect(response.message).toContain("输入框下方");
+      expect(response.message).toContain("连续语音对话");
+    }
   });
 
   it("answers capability questions directly without the unrelated-knowledge warning", () => {

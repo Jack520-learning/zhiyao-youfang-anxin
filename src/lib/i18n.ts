@@ -4781,6 +4781,57 @@ Object.assign(translations, {
   }
 });
 
+Object.assign(translations, {
+  "刚才记录为“{label}”。": {
+    en: "Just recorded as “{label}”.",
+    ko: "방금 ‘{label}’(으)로 기록했습니다."
+  },
+  "已经带您到不舒服记录区域。请选择现在的感觉，也可以补充说明。": {
+    en: "I have taken you to Discomfort Recording. Choose how you feel now, and you can add a note.",
+    ko: "불편 기록 영역으로 이동했습니다. 지금 느끼는 증상을 선택하거나 설명을 덧붙여 주세요."
+  },
+  "先显示最近 {count} 条消息": {
+    en: "Showing the latest {count} messages",
+    ko: "최근 메시지 {count}개를 표시합니다"
+  },
+  "正在显示全部 {count} 条消息": {
+    en: "Showing all {count} messages",
+    ko: "전체 메시지 {count}개를 표시합니다"
+  },
+  "展开更早的 {count} 条": {
+    en: "Show {count} older messages",
+    ko: "이전 메시지 {count}개 더 보기"
+  },
+  "收起，只看最近 {count} 条": {
+    en: "Collapse and show the latest {count}",
+    ko: "접고 최근 {count}개만 보기"
+  },
+  "指定家属": {
+    en: "Selected family member",
+    ko: "지정한 가족"
+  },
+  "全体家属": {
+    en: "All family members",
+    ko: "전체 가족"
+  },
+  "点击联系人会直接打开电话拨号；点下方“通知已授权家属”会发送求助摘要，系统不会自动替您拨号。": {
+    en: "Tap a contact to open the phone dialer. Tap “Notify Authorized Family” below to send a help summary; the system will not place a call for you automatically.",
+    ko: "연락처를 누르면 전화 걸기 화면이 바로 열립니다. 아래 ‘승인된 가족에게 알리기’를 누르면 도움 요약이 전송되며, 시스템이 자동으로 전화를 걸지 않습니다."
+  },
+  "正在打开拨打{name}的电话拨号界面。若没有打开，请手动拨打 {number}。": {
+    en: "Opening the phone dialer for {name}. If it does not open, dial {number} manually.",
+    ko: "{name}에게 전화를 걸 화면을 여는 중입니다. 열리지 않으면 {number}으로 직접 전화하세요."
+  },
+  "好的，回答方式已切换为{mode}。": {
+    en: "Done. The answer style is now {mode}.",
+    ko: "완료했습니다. 답변 방식이 {mode}(으)로 바뀌었습니다."
+  },
+  "好的，已切换到{skill}。": {
+    en: "Done. Switched to {skill}.",
+    ko: "완료했습니다. {skill}(으)로 전환했습니다."
+  }
+});
+
 for (const [source, entry] of domainTranslations) {
   translations[source] = entry;
 }

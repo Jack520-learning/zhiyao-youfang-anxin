@@ -117,6 +117,36 @@ describe("ProfilePage learned dialect deletion", () => {
     document.body.innerHTML = "";
   });
 
+  it("opens the addressed profile section when conversation opens a deep link", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={["/profile#assistant-memory"]}
+        >
+          <ProfilePage />
+        </MemoryRouter>
+      );
+    });
+    await act(async () =>
+      new Promise((resolve) =>
+        window.setTimeout(resolve, 220)
+      )
+    );
+    const memorySection = document.getElementById(
+      "assistant-memory"
+    );
+    expect(memorySection).toBeInstanceOf(HTMLDetailsElement);
+    expect(
+      (memorySection as HTMLDetailsElement).open
+    ).toBe(true);
+    expect(
+      Element.prototype.scrollIntoView
+    ).toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
   it("switches to Mandarin and announces when deleting the active learned dialect", async () => {
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
