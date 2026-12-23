@@ -44,7 +44,7 @@ export type GuidedOperation =
       recipientAccountId?: string;
       message: string;
       kind: "message" | "callback" | "refill-request";
-      stage: "confirm";
+      stage: "await-message" | "confirm";
     };
 
 export type GuidedOperationReply =
@@ -242,7 +242,7 @@ export function parseGuidedOperationReply(
 ): GuidedOperationReply {
   const text = normalize(input);
   if (
-    /^(?:(?:取消|算了|不了|不用|不用了|不需要|不需要了|先不|先不加了|不加了|不要了|不打开|cancel|no|취소|아니))+$/.test(
+    /^(?:(?:取消|算了|不了|不用|不用了|不需要|不需要了|先不|先不加了|不加了|先不发|先不发了|不发了|先不要|不要了|不打开|cancel|no|취소|아니))+$/.test(
       text
     )
   ) {

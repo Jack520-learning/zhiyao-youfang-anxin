@@ -224,6 +224,21 @@ describe("contextual follow-up questions", () => {
     ).toEqual(["确认", "取消"]);
   });
 
+  it("offers context-relevant suggestions while waiting for a family message", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "帮我给我女儿发个信息",
+        answer:
+          "好的，要给女儿发消息。请直接说出消息内容，我会先复述并请您确认。",
+        followUpContext: "guided-operation"
+      })
+    ).toEqual([
+      "我下午去复诊",
+      "请尽快给我回个电话",
+      "取消"
+    ]);
+  });
+
   it("offers the other real voice choices after a generic voice-change request", () => {
     expect(
       buildFollowUpQuestions({

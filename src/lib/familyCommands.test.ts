@@ -103,7 +103,17 @@ describe("family direct message commands", () => {
         "给女儿发消息",
         contacts
       )
-    ).toMatchObject({ kind: "clarify" });
+    ).toEqual({
+      kind: "operation",
+      operation: {
+        type: "send-family-message",
+        recipientName: "小梅",
+        recipientLabel: "女儿",
+        message: "",
+        kind: "message",
+        stage: "await-message"
+      }
+    });
     expect(
       parseFamilyMessageOperation(
         "给邻居发消息，说晚上好",

@@ -716,6 +716,15 @@ export function buildFollowUpQuestions(input: {
         t("输入药名加药"),
         t("先不加了")
       );
+    } else if (
+      /请直接说出消息内容/.test(answer) ||
+      (/发消息/.test(answer) && /直接说/.test(answer))
+    ) {
+      questions.push(
+        t("我下午去复诊"),
+        t("请尽快给我回个电话"),
+        t("取消")
+      );
     } else if (/确认后/.test(answer)) {
       questions.push(t("确认"), t("取消"));
     }

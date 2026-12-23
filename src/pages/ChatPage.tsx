@@ -2084,6 +2084,15 @@ export function ChatPage() {
       };
     }
     if (operation.type === "send-family-message") {
+      if (operation.stage === "await-message") {
+        return {
+          responseKey:
+            "好的，要给{recipient}发消息。请直接说出消息内容，我会先复述并请您确认。",
+          values: {
+            recipient: operation.recipientLabel
+          }
+        };
+      }
       if (operation.kind === "callback") {
         return {
           responseKey:
@@ -3122,6 +3131,39 @@ export function ChatPage() {
       | undefined;
     const pendingGuided = pendingGuidedOperationRef.current;
     if (pendingGuided) {
+      if (
+        pendingGuided.type === "send-family-message" &&
+        pendingGuided.stage === "await-message"
+      ) {
+        const cancelReply = parseGuidedOperationReply(
+          clean,
+          pendingGuided
+        );
+        if (cancelReply?.kind === "cancel") {
+          pendingGuidedOperationRef.current = null;
+          guidedReply = {
+            responseKey:
+              "好的，不发了，保持原来的设置。",
+            followUpContext: "none"
+          };
+        } else {
+          const message = clean.trim().slice(0, 500);
+          if (message) {
+            const confirmedOperation: GuidedOperation = {
+              ...pendingGuided,
+              message,
+              stage: "confirm"
+            };
+            pendingGuidedOperationRef.current =
+              confirmedOperation;
+            guidedReply = guidedOperationPrompt(
+              confirmedOperation
+            );
+          } else {
+            pendingGuidedOperationRef.current = null;
+          }
+        }
+      } else {
       const guidedResponse = parseGuidedOperationReply(
         clean,
         pendingGuided
@@ -3207,6 +3249,7 @@ export function ChatPage() {
       } else {
         pendingGuidedOperationRef.current = null;
       }
+      }
     }
 
     if (!guidedReply) {
@@ -3216,7 +3259,8 @@ export function ChatPage() {
       );
       if (familyCommand?.kind === "clarify") {
         guidedReply = {
-          responseKey: familyCommand.responseKey
+          responseKey: familyCommand.responseKey,
+          followUpContext: "none"
         };
       } else if (familyCommand?.kind === "operation") {
         const familyState = useAppStore.getState();

@@ -4899,6 +4899,22 @@ Object.assign(translations, {
   "好的，已按{mode}重新说明，并接着刚才关于“{question}”的问题回答。": {
     en: "Done. I switched to {mode} and am answering your previous question again: “{question}”.",
     ko: "완료했습니다. {mode}(으)로 바꾸어 방금 질문하신 “{question}”에 이어 다시 설명하겠습니다."
+  },
+  "好的，要给{recipient}发消息。请直接说出消息内容，我会先复述并请您确认。": {
+    en: "Okay, I will send a message to {recipient}. Please tell me the message now; I will repeat it and ask for your confirmation first.",
+    ko: "좋아요. {recipient}에게 보낼 메시지입니다. 보낼 내용을 바로 말씀해 주세요. 다시 읽어 확인을 받은 뒤 보내겠습니다."
+  },
+  "好的，不发了，保持原来的设置。": {
+    en: "Okay, I will not send it and will leave the original settings unchanged.",
+    ko: "알겠습니다. 보내지 않고 원래 설정을 그대로 두겠습니다."
+  },
+  "我下午去复诊": {
+    en: "I am going to a follow-up visit this afternoon",
+    ko: "오늘 오후에 재진하러 갑니다"
+  },
+  "请尽快给我回个电话": {
+    en: "Please call me back as soon as possible",
+    ko: "가능한 한 빨리 전화해 주세요"
   }
 });
 

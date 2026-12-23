@@ -85,7 +85,8 @@ function findContact(
 function messageOperation(
   contact: EmergencyContact,
   message: string,
-  kind: FamilyMessageOperation["kind"]
+  kind: FamilyMessageOperation["kind"],
+  stage: FamilyMessageOperation["stage"] = "confirm"
 ): FamilyMessageOperation {
   return {
     type: "send-family-message",
@@ -97,7 +98,7 @@ function messageOperation(
       : {}),
     message,
     kind,
-    stage: "confirm"
+    stage
   };
 }
 
@@ -215,10 +216,13 @@ export function parseFamilyMessageOperation(
   const message = messageParts.message.trim().slice(0, 500);
   if (!message) {
     return {
-      kind: "clarify",
-      responseKey: `您想给${
-        contact.relation || contact.name
-      }说什么？请把消息内容一起说出来。`
+      kind: "operation",
+      operation: messageOperation(
+        contact,
+        "",
+        "message",
+        "await-message"
+      )
     };
   }
   return {

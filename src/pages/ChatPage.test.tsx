@@ -5536,6 +5536,57 @@ describe("ChatPage guided page commands", () => {
       });
     };
 
+    await send("帮我给我女儿发个信息");
+    expect(lastAssistant()).toContain(
+      "要给女儿发消息"
+    );
+    expect(lastAssistant()).toContain(
+      "请直接说出消息内容"
+    );
+    const clarificationArticle = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".message.assistant"
+      )
+    ).at(-1);
+    const clarificationButtons = Array.from(
+      clarificationArticle?.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      ) || []
+    ).map(
+      (button) => button.textContent?.trim() || ""
+    );
+    expect(clarificationButtons).toContain(
+      "我下午去复诊"
+    );
+    expect(clarificationButtons).toContain(
+      "请尽快给我回个电话"
+    );
+    expect(clarificationButtons).toContain("取消");
+    expect(clarificationButtons).not.toContain(
+      "拍照加药"
+    );
+
+    await send("有一盒药找不着了");
+    expect(lastAssistant()).toContain(
+      "您要给女儿发消息：“有一盒药找不着了”"
+    );
+    expect(lastAssistant()).toContain(
+      "确认后才会发送"
+    );
+    expect(lastAssistant()).not.toContain(
+      "缺少能唯一定位药物"
+    );
+    expect(useAppStore.getState().familyReplies).toHaveLength(
+      0
+    );
+    await send("确认");
+    expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
+      direction: "elder-to-family",
+      recipientName: "女儿",
+      message: "有一盒药找不着了"
+    });
+    useAppStore.setState({ familyReplies: [] });
+
     await send("给女儿发消息，说我下午去复诊");
     expect(lastAssistant()).toContain("确认后才会发送");
     expect(useAppStore.getState().familyReplies).toHaveLength(0);
