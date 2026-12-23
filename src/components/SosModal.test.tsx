@@ -74,7 +74,11 @@ describe("SosModal one-click actions", () => {
   it("dials emergency services and records a real family SOS alert", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
-        JSON.stringify({ ok: true, delivered: 2 }),
+        JSON.stringify({
+          ok: true,
+          delivered: 5,
+          queued: 0
+        }),
         {
           status: 200,
           headers: { "Content-Type": "application/json" }
@@ -116,22 +120,37 @@ describe("SosModal one-click actions", () => {
         title: "老人请求拨打 120"
       })
     );
-    expect(document.body.textContent).toContain(
-      "求助已发送至家庭端"
+    const sentButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        "button"
+      )
+    ).find(
+      (button) =>
+        button.textContent?.trim() === "已发送求助摘要"
     );
-    expect(document.body.textContent).toContain(
-      "2 台家属设备"
+    expect(sentButton?.disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(
+      "台家属设备"
+    );
+    expect(document.body.textContent).not.toContain(
+      "求助已发送至家庭端"
     );
     await act(async () => root.unmount());
   });
 
   it("calls an emergency contact and queues the SOS locally when offline", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("offline");
-      })
-    );
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json"
+          }
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
     const root = createRoot(document.getElementById("root")!);
     await act(async () => {
       root.render(
@@ -164,8 +183,11 @@ describe("SosModal one-click actions", () => {
     expect(
       contactButton.querySelector("strong")?.textContent
     ).toBe("刘女儿");
-    expect(document.body.textContent).toContain(
+    expect(document.body.textContent).not.toContain(
       "点击联系人会直接打开电话拨号"
+    );
+    expect(document.body.textContent).not.toContain(
+      "系统不会自动替您拨号"
     );
     expect(document.body.textContent).toContain(
       "正在打开拨打刘女儿的电话拨号界面"
@@ -191,6 +213,131 @@ describe("SosModal one-click actions", () => {
     expect(document.body.textContent).toContain(
       "求助已保存在本机"
     );
+    const retryButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        "button"
+      )
+    ).find(
+      (button) =>
+        button.textContent?.trim() ===
+        "重新发送求助摘要"
+    );
+    expect(retryButton).toBeTruthy();
+    await act(async () => {
+      retryButton?.click();
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 10)
+      );
+    });
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          "button"
+        )
+      ).some(
+        (button) =>
+          button.textContent?.trim() ===
+            "已发送求助摘要" &&
+          button.disabled
+      )
+    ).toBe(true);
+    expect(document.body.textContent).not.toContain(
+      "台家属设备"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("auto-dismisses call feedback after four seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const root = createRoot(
+        document.getElementById("root")!
+      );
+      await act(async () => {
+        root.render(
+          <SosModal open onClose={() => undefined} />
+        );
+      });
+      const contactButton =
+        document.querySelector<HTMLAnchorElement>(
+          ".emergency-contact-card"
+        )!;
+      contactButton.addEventListener(
+        "click",
+        (event) => event.preventDefault(),
+        { once: true }
+      );
+      await act(async () => {
+        contactButton.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true
+          })
+        );
+      });
+      expect(document.body.textContent).toContain(
+        "正在打开拨打刘女儿的电话拨号界面"
+      );
+      await act(async () =>
+        vi.advanceTimersByTime(4_000)
+      );
+      expect(document.body.textContent).not.toContain(
+        "正在打开拨打刘女儿的电话拨号界面"
+      );
+      await act(async () => root.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the linked family account's full name for a linked contact", async () => {
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "SOS123"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      accounts: [
+        {
+          id: "daughter-local",
+          username: "daughter",
+          displayName: "刘女士",
+          role: "family",
+          familyCode: "SOS123",
+          linkedFamilyCodes: ["SOS123"],
+          serverAccountId: "daughter-server",
+          passwordHash: "",
+          passwordSalt: "",
+          createdAt: "2026-12-19T08:00:00.000Z"
+        }
+      ],
+      emergencyContacts: [
+        {
+          id: "contact-1",
+          name: "刘",
+          relation: "女儿",
+          phone: "13800138000",
+          kind: "family",
+          linkedAccountId: "daughter-server"
+        }
+      ],
+      consent: {
+        ...initial.consent,
+        allowSosContact: true
+      }
+    });
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <SosModal open onClose={() => undefined} />
+      );
+    });
+    expect(
+      document.querySelector(
+        ".emergency-contact-name strong"
+      )?.textContent
+    ).toBe("刘女士");
     await act(async () => root.unmount());
   });
 });

@@ -803,7 +803,59 @@ export function buildFollowUpQuestions(input: {
   }
 
   if (input.followUpContext === "page-command") {
-    if (/字体|特大字|大字|标准大小/.test(combined)) {
+    const switchedAnswerMode =
+      answer.match(
+        /已切换为(快速回答|安全问药|详细解释)/
+      )?.[1] || "";
+    const switchedSkill =
+      answer.match(
+        /已切换(?:到|回)(药品百科|识中药材|智能问药)/
+      )?.[1] || "";
+    if (
+      /快速回答|安全问药|详细解释|回答方式/.test(
+        combined
+      )
+    ) {
+      const modePrompts = [
+        {
+          label: "安全问药",
+          prompt: t("用安全问药回答")
+        },
+        {
+          label: "快速回答",
+          prompt: t("换成快速回答")
+        },
+        {
+          label: "详细解释",
+          prompt: t("用详细解释回答")
+        }
+      ]
+        .filter((item) => item.label !== switchedAnswerMode)
+        .map((item) => item.prompt);
+      questions.push(...modePrompts);
+    } else if (
+      /智能问药|药品百科|识中药材|技能选择器|技能菜单|查中药/.test(
+        combined
+      )
+    ) {
+      const skillPrompts = [
+        {
+          label: "药品百科",
+          prompt: t("切换到药品百科技能")
+        },
+        {
+          label: "识中药材",
+          prompt: t("用识中药材模式回答")
+        },
+        {
+          label: "智能问药",
+          prompt: t("切换为智能问药模式")
+        }
+      ]
+        .filter((item) => item.label !== switchedSkill)
+        .map((item) => item.prompt);
+      questions.push(...skillPrompts);
+    } else if (/字体|特大字|大字|标准大小/.test(combined)) {
       if (/最大/.test(answer)) {
         questions.push(
           t("把字体调小一点"),

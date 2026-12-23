@@ -195,7 +195,20 @@ describe("assistant capability replies", () => {
     ).toContain("输入框右下方");
     expect(
       buildAssistantHelpReply("药品百科技能在哪里？", "李阿姨")
-    ).toContain("技能选择器");
+    ).toContain("输入框右下方");
+  });
+
+  it("explains how to look up Chinese medicine from the conversation skill selector", () => {
+    const reply = buildAssistantHelpReply(
+      "我想查中药怎么查",
+      "李阿姨"
+    );
+    expect(reply).toContain("输入框右下方");
+    expect(reply).toContain("识中药材");
+    expect(reply).toContain("药材名或别名");
+    expect(reply).toContain("相机");
+    expect(reply).toContain("用识中药材模式回答");
+    expect(reply).not.toContain("与健康用药无关");
   });
 
   it("explains multi-drug review as family-only even for a direct open request", () => {

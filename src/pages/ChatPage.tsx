@@ -1665,8 +1665,12 @@ export function ChatPage() {
       setAnswerMode(command.mode);
       setSkillMenuOpen(false);
       return {
-        responseKey: "好的，回答方式已切换为{mode}。",
-        values: { mode: command.label }
+        responseKey:
+          command.mode === "quick"
+            ? "好的，已切换为快速回答。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先给简短结论。"
+            : command.mode === "detailed"
+              ? "好的，已切换为详细解释。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会说明原因、管理和求助条件。"
+              : "好的，已切换为安全问药。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先说明风险边界和立即行动。"
       };
     }
     if (command.type === "composer-skill") {
@@ -1675,8 +1679,12 @@ export function ChatPage() {
       );
       setSkillMenuOpen(false);
       return {
-        responseKey: "好的，已切换到{skill}。",
-        values: { skill: command.label }
+        responseKey:
+          command.skill === "catalog"
+            ? "好的，已切换到药品百科。它在输入框右下方“智能问药”菜单里，接下来输入药名、成分或想了解的问题即可。"
+            : command.skill === "herbs"
+              ? "好的，已切换到识中药材。它在输入框右下方“智能问药”菜单里，接下来输入药材名或别名；要拍药材，就点输入框旁边的相机。"
+              : "好的，已切回智能问药。它在输入框右下方“智能问药”菜单里，适合核对用药安全和同服风险。"
       };
     }
     if (command.type === "dialect") {

@@ -2107,11 +2107,69 @@ describe("ChatPage new conversation", () => {
       });
     }
 
-    await send("换成快速回答");
+    await send("你能快速回答我吗");
     expect(
       document.querySelector(".ai-skill-trigger small")
         ?.textContent
     ).toBe("快速回答");
+    const assistantMessages = () =>
+      useAppStore
+        .getState()
+        .conversations.flatMap(
+          (conversation) => conversation.messages
+        )
+        .filter(
+          (message) => message.role === "assistant"
+        );
+    expect(assistantMessages().at(-1)?.content).toContain(
+      "输入框右下方"
+    );
+    expect(assistantMessages().at(-1)?.content).toContain(
+      "简短结论"
+    );
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          ".answer-followups button"
+        )
+      ).some((button) =>
+        button.textContent?.includes("用详细解释回答")
+      )
+    ).toBe(true);
+
+    await send("我想查中药怎么查");
+    expect(assistantMessages().at(-1)?.content).toContain(
+      "识中药材"
+    );
+    expect(assistantMessages().at(-1)?.content).toContain(
+      "输入框右下方"
+    );
+    expect(assistantMessages().at(-1)?.content).toContain(
+      "相机"
+    );
+    expect(assistantMessages().at(-1)?.content).not.toContain(
+      "与健康用药无关"
+    );
+    const switchToHerbsButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      )
+    )
+      .reverse()
+      .find((button) =>
+        button.textContent?.includes(
+          "用识中药材模式回答"
+        )
+      );
+    expect(switchToHerbsButton).toBeTruthy();
+    await act(async () => {
+      switchToHerbsButton?.click();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(".ai-skill-trigger strong")
+        ?.textContent
+    ).toBe("识中药材");
 
     await send("打开我的健康记录");
     await act(async () =>

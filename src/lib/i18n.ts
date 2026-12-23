@@ -1797,8 +1797,6 @@ Object.assign(translations, {
   "已向设备发送拨打 {number} 的请求。若电话没有自动打开，请手动拨打。": { en: "A call request for {number} was sent to this device. If the dialer does not open, call manually.", ko: "기기에 {number} 전화 요청을 보냈습니다. 전화 앱이 열리지 않으면 직접 전화하세요." },
   "当前设备无法直接调起电话，请立即手动拨打 {number}。": { en: "This device cannot open the dialer directly. Call {number} manually now.", ko: "이 기기에서 전화 앱을 직접 열 수 없습니다. 지금 {number}로 직접 전화하세요." },
   "正在发送求助摘要…": { en: "Sending help summary…", ko: "도움 요약을 보내는 중…" },
-  "求助已发送至家庭端，并推送到 {count} 台家属设备。": { en: "The help request was sent to the family view and pushed to {count} family devices.", ko: "도움 요청을 가족 화면에 보내고 가족 기기 {count}대에 푸시했습니다." },
-  "求助已写入家庭端并开始实时推送，请同时尝试电话联系。": { en: "The help request was written to the family view and real-time notifications started. Also try calling.", ko: "도움 요청을 가족 화면에 기록하고 실시간 알림을 시작했습니다. 전화 연락도 시도하세요." },
   "您已经关闭紧急求助联系家人。120/110 一键拨号仍可使用，也可以在“我的”里重新开启。": {
     en: "Family notification for emergency help is turned off. One-tap calling to 120/110 still works, and you can turn it back on in Profile.",
     ko: "긴급 도움 시 가족 알림이 꺼져 있습니다. 120/110 바로 걸기는 계속 사용할 수 있으며 내 정보에서 다시 켤 수 있습니다."
@@ -4814,21 +4812,61 @@ Object.assign(translations, {
     en: "All family members",
     ko: "전체 가족"
   },
-  "点击联系人会直接打开电话拨号；点下方“通知已授权家属”会发送求助摘要，系统不会自动替您拨号。": {
-    en: "Tap a contact to open the phone dialer. Tap “Notify Authorized Family” below to send a help summary; the system will not place a call for you automatically.",
-    ko: "연락처를 누르면 전화 걸기 화면이 바로 열립니다. 아래 ‘승인된 가족에게 알리기’를 누르면 도움 요약이 전송되며, 시스템이 자동으로 전화를 걸지 않습니다."
-  },
   "正在打开拨打{name}的电话拨号界面。若没有打开，请手动拨打 {number}。": {
     en: "Opening the phone dialer for {name}. If it does not open, dial {number} manually.",
     ko: "{name}에게 전화를 걸 화면을 여는 중입니다. 열리지 않으면 {number}으로 직접 전화하세요."
   },
-  "好的，回答方式已切换为{mode}。": {
-    en: "Done. The answer style is now {mode}.",
-    ko: "완료했습니다. 답변 방식이 {mode}(으)로 바뀌었습니다."
+  "好的，已切换为快速回答。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先给简短结论。": {
+    en: "Done. Quick Answer is on. It is under Answer Style in the Smart Medicine menu at the lower right of the input box; future answers will start with a short conclusion.",
+    ko: "완료했습니다. 빠른 답변으로 바꿨습니다. 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 짧은 결론을 먼저 알려드립니다."
   },
-  "好的，已切换到{skill}。": {
-    en: "Done. Switched to {skill}.",
-    ko: "완료했습니다. {skill}(으)로 전환했습니다."
+  "好的，已切换为详细解释。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会说明原因、管理和求助条件。": {
+    en: "Done. Detailed Explanation is on. It is under Answer Style in the Smart Medicine menu at the lower right of the input box; future answers will explain causes, management and when to seek help.",
+    ko: "완료했습니다. 상세 설명으로 바꿨습니다. 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 원인·관리·도움을 받아야 할 조건을 설명합니다."
+  },
+  "好的，已切换为安全问药。它在输入框右下方“智能问药”菜单的“回答方式”里，之后会先说明风险边界和立即行动。": {
+    en: "Done. Safety Answer is on. It is under Answer Style in the Smart Medicine menu at the lower right of the input box; future answers will first explain risk limits and immediate actions.",
+    ko: "완료했습니다. 안전 상담으로 바꿨습니다. 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있으며, 앞으로 위험 경계와 즉시 해야 할 일을 먼저 설명합니다."
+  },
+  "好的，已切换到药品百科。它在输入框右下方“智能问药”菜单里，接下来输入药名、成分或想了解的问题即可。": {
+    en: "Done. Switched to Medicine Catalog. It is in the Smart Medicine menu at the lower right of the input box; next, enter a medicine name, ingredient or question.",
+    ko: "완료했습니다. 약 백과로 전환했습니다. 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴에 있으며, 다음으로 약 이름·성분·궁금한 내용을 입력하세요."
+  },
+  "好的，已切换到识中药材。它在输入框右下方“智能问药”菜单里，接下来输入药材名或别名；要拍药材，就点输入框旁边的相机。": {
+    en: "Done. Switched to Identify Herbs. It is in the Smart Medicine menu at the lower right of the input box; enter a herb name or alias, or tap the camera beside the input box to photograph it.",
+    ko: "완료했습니다. 중약재 식별로 전환했습니다. 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴에 있으며, 약재 이름이나 별칭을 입력하거나 입력란 옆 카메라를 눌러 촬영하세요."
+  },
+  "好的，已切回智能问药。它在输入框右下方“智能问药”菜单里，适合核对用药安全和同服风险。": {
+    en: "Done. Switched back to Smart Medicine. It is in the menu at the lower right of the input box and is suited to medication safety and interaction checks.",
+    ko: "완료했습니다. 스마트 약 문의로 돌아왔습니다. 입력란 오른쪽 아래 메뉴에 있으며 복약 안전과 병용 위험 확인에 적합합니다."
+  },
+  "用安全问药回答": {
+    en: "Answer with Safety Answer",
+    ko: "안전 상담으로 답변"
+  },
+  "换成快速回答": {
+    en: "Switch to Quick Answer",
+    ko: "빠른 답변으로 바꾸기"
+  },
+  "用详细解释回答": {
+    en: "Answer with Detailed Explanation",
+    ko: "상세 설명으로 답변"
+  },
+  "切换到药品百科技能": {
+    en: "Switch to the Medicine Catalog skill",
+    ko: "약 백과 기능으로 전환"
+  },
+  "用识中药材模式回答": {
+    en: "Answer in Identify Herbs mode",
+    ko: "중약재 식별 모드로 답변"
+  },
+  "切换为智能问药模式": {
+    en: "Switch to Smart Medicine mode",
+    ko: "스마트 약 문의 모드로 전환"
+  },
+  "重新发送求助摘要": {
+    en: "Resend Help Summary",
+    ko: "도움 요약 다시 보내기"
   }
 });
 

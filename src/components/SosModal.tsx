@@ -1,12 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { PhoneCall, ShieldAlert, UserRoundCheck, X } from "lucide-react";
+import {
+  BellRing,
+  CheckCircle2,
+  LoaderCircle,
+  PhoneCall,
+  ShieldAlert,
+  UserRoundCheck,
+  X
+} from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { getAppLocale, listSeparator, tr } from "../lib/i18n";
 import { useLocalizedTexts } from "../lib/contentTranslation";
 import { createId } from "../lib/ids";
 import { dialPhoneNumber } from "../lib/deviceActions";
+import { resolveEmergencyContactDisplayName } from "../lib/familyCare";
 import { nowIso } from "../lib/time";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import {
+  AUTO_DISMISS_DURATION_MS,
+  useAutoDismissValue
+} from "../lib/useAutoDismissValue";
 import {
   useLocalizedDrugNames,
   useLocalizedPersonNames
@@ -20,6 +33,7 @@ export function SosModal({
   onClose: () => void;
 }) {
   const profile = useAppStore((state) => state.profile);
+  const accounts = useAppStore((state) => state.accounts);
   const medications = useAppStore((state) => state.medications);
   const contacts = useAppStore((state) => state.emergencyContacts);
   const consent = useAppStore((state) => state.consent);
@@ -29,13 +43,22 @@ export function SosModal({
     (state) => state.addFamilyAlert
   );
   const [notified, setNotified] = useState(false);
+  const [notifyAttempted, setNotifyAttempted] =
+    useState(false);
   const [notifyError, setNotifyError] = useState("");
   const [notifyBusy, setNotifyBusy] = useState(false);
-  const [deliveredCount, setDeliveredCount] = useState(0);
-  const [callStatus, setCallStatus] = useState<{
+  const [
+    callStatus,
+    setCallStatus,
+    clearCallStatus
+  ] = useAutoDismissValue<{
     message: string;
     placement: "emergency" | "contact";
-  } | null>(null);
+  } | null>(
+    null,
+    (value) => value === null,
+    AUTO_DISMISS_DURATION_MS
+  );
   const notifyBusyRef = useRef(false);
   const notifiedRef = useRef(false);
   const activeAlertIdRef = useRef("");
@@ -43,9 +66,12 @@ export function SosModal({
     open,
     onClose
   );
+  const contactDisplayNames = contacts.map((contact) =>
+    resolveEmergencyContactDisplayName(contact, accounts)
+  );
   const personNames = [
     profile.name,
-    ...contacts.map((contact) => contact.name)
+    ...contactDisplayNames
   ];
   const localizedPeople = useLocalizedPersonNames(personNames);
   const personNameMap = new Map(
@@ -75,17 +101,17 @@ export function SosModal({
   useEffect(() => {
     if (!open) {
       setNotified(false);
+      setNotifyAttempted(false);
       setNotifyError("");
       setNotifyBusy(false);
-      setDeliveredCount(0);
-      setCallStatus(null);
+      clearCallStatus();
       notifyBusyRef.current = false;
       notifiedRef.current = false;
       activeAlertIdRef.current = "";
       return;
     }
     addAuditEvent("sos-opened", tr("打开紧急求助页面"));
-  }, [open, addAuditEvent]);
+  }, [open, addAuditEvent, clearCallStatus]);
 
   if (!open) return null;
 
@@ -111,6 +137,7 @@ export function SosModal({
   }) {
     if (notifyBusyRef.current || notifiedRef.current) return;
     setNotifyError("");
+    setNotifyAttempted(true);
     notifyBusyRef.current = true;
     setNotifyBusy(true);
     const alertId =
@@ -165,16 +192,8 @@ export function SosModal({
         })
       });
       if (!response.ok) throw new Error(tr("发送失败"));
-      const result = (await response.json().catch(() => ({}))) as {
-        delivered?: number;
-      };
       notifiedRef.current = true;
       setNotified(true);
-      setDeliveredCount(
-        Number.isFinite(Number(result.delivered))
-          ? Math.max(0, Number(result.delivered))
-          : 0
-      );
     } catch {
       setNotifyError(
         tr(
@@ -328,17 +347,17 @@ export function SosModal({
             <div className="section-heading">
               <div>
                 <h2 style={{ fontSize: 20 }}>{tr("紧急联系人")}</h2>
-                <p>
-                  {tr(
-                    "点击联系人会直接打开电话拨号；点下方“通知已授权家属”会发送求助摘要，系统不会自动替您拨号。"
-                  )}
-                </p>
               </div>
             </div>
             <div className="medication-list">
               {contacts.map((contact) => {
+                const resolvedName =
+                  resolveEmergencyContactDisplayName(
+                    contact,
+                    accounts
+                  );
                 const displayName = displayPersonName(
-                  contact.name
+                  resolvedName
                 );
                 const phoneHref = String(
                   contact.phone || ""
@@ -391,24 +410,31 @@ export function SosModal({
               disabled={notifyBusy || notified}
               onClick={() => void notifyFamily()}
             >
+              {notifyBusy ? (
+                <LoaderCircle
+                  size={20}
+                  className="spin"
+                  aria-hidden="true"
+                />
+              ) : notified ? (
+                <CheckCircle2
+                  size={20}
+                  aria-hidden="true"
+                />
+              ) : (
+                <BellRing
+                  size={20}
+                  aria-hidden="true"
+                />
+              )}
               {notifyBusy
                 ? tr("正在发送求助摘要…")
                 : notified
                 ? tr("已发送求助摘要")
+                : notifyAttempted
+                  ? tr("重新发送求助摘要")
                 : tr("通知已授权家属")}
             </button>
-            {notified ? (
-              <p className="field-hint" role="status">
-                {deliveredCount > 0
-                  ? tr(
-                      "求助已发送至家庭端，并推送到 {count} 台家属设备。",
-                      { count: deliveredCount }
-                    )
-                  : tr(
-                      "求助已写入家庭端并开始实时推送，请同时尝试电话联系。"
-                    )}
-              </p>
-            ) : null}
           </>
         ) : (
           <div className="notice warm">

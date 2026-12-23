@@ -306,14 +306,14 @@ const COPY: Record<
     "ko-KR": "가족 연결 코드는 ‘내 정보’ 페이지의 ‘가족 연결’ 영역에서 확인하고 복사할 수 있습니다. ‘가족 연결 코드 열어 줘’라고 말하면 이동합니다."
   },
   answerModes: {
-    "zh-CN": "回答方式在输入框右下方“智能问药”菜单里。安全问药给风险边界和立即行动，快速回答给简短结论，详细解释给原因、管理和求助条件。您可以直接说“换成快速回答”“换成详细解释”或“用安全问药”。",
-    "en-US": "Answer styles are in the Smart Medicine menu at the lower right of the input box. Safety Answer gives risk limits and immediate steps, Quick Answer gives a short conclusion, and Detailed Explanation covers causes, management and when to seek help. You can say “use Quick Answer”, “switch to Detailed Explanation” or “use Safety Answer”.",
-    "ko-KR": "답변 방식은 입력란 오른쪽 아래의 ‘스마트 약 문의’ 메뉴에 있습니다. 안전 상담은 위험 경계와 즉시 행동을, 빠른 답변은 짧은 결론을, 상세 설명은 원인·관리·도움을 받아야 할 조건을 알려줍니다. ‘빠른 답변으로 바꿔’처럼 말할 수 있습니다."
+    "zh-CN": "回答方式在输入框右下方“智能问药”菜单的“回答方式”里。安全问药给风险边界和立即行动，快速回答给简短结论，详细解释给原因、管理和求助条件。您也可以直接说“换成快速回答”或“用详细解释回答”，我会帮您切换。",
+    "en-US": "Answer styles are under Answer Style in the Smart Medicine menu at the lower right of the input box. Safety Answer gives risk limits and immediate steps, Quick Answer gives a short conclusion, and Detailed Explanation covers causes, management and when to seek help. You can also say “use Quick Answer” or “switch to Detailed Explanation” and I will switch it for you.",
+    "ko-KR": "답변 방식은 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴의 ‘답변 방식’에 있습니다. 안전 상담은 위험 경계와 즉시 행동을, 빠른 답변은 짧은 결론을, 상세 설명은 원인·관리·도움을 받아야 할 조건을 알려줍니다. ‘빠른 답변으로 바꿔’라고 말해도 전환해 드립니다."
   },
   composerSkills: {
-    "zh-CN": "“智能问药”“药品百科”和“识中药材”是输入框右下方的技能选择器。智能问药用于用药安全和同服风险，药品百科和识中药材用于检索对应资料。您可以直接说“切换到药品百科技能”或“用识中药材回答”。",
-    "en-US": "Smart Medicine, Medicine Catalog and Identify Herbs are in the skill selector at the lower right of the input box. Smart Medicine handles medication safety and interactions; Medicine Catalog and Identify Herbs look up their own reference material. You can say “switch to the Medicine Catalog skill” or “answer with Identify Herbs”.",
-    "ko-KR": "‘스마트 약 문의’, ‘약 백과’, ‘중약재 식별’은 입력란 오른쪽 아래의 기능 선택기에 있습니다. 스마트 약 문의는 복약 안전과 병용 위험을, 약 백과와 중약재 식별은 해당 자료 검색을 담당합니다. ‘약 백과 기능으로 바꿔’라고 말할 수 있습니다."
+    "zh-CN": "“智能问药”“药品百科”“识中药材”在输入框右下方的“智能问药”菜单里。查中药选“识中药材”，输入药材名或别名后发送；拍药材用输入框旁边的相机。查药的用法、禁忌和相互作用可选“药品百科”。也可以直接说“用识中药材模式回答”或“切换到药品百科技能”，我会帮您切换。",
+    "en-US": "Smart Medicine, Medicine Catalog and Identify Herbs are in the Smart Medicine menu at the lower right of the input box. To look up a Chinese herb, choose Identify Herbs and send its name or alias; use the camera beside the input box to identify a photo. Choose Medicine Catalog for dosage, contraindications and interactions. You can also say “answer with Identify Herbs” or “switch to the Medicine Catalog skill” and I will switch it for you.",
+    "ko-KR": "‘스마트 약 문의’, ‘약 백과’, ‘중약재 식별’은 입력란 오른쪽 아래 ‘스마트 약 문의’ 메뉴에 있습니다. 중약재는 ‘중약재 식별’을 골라 약재 이름이나 별칭을 입력해 보내고, 사진으로 찾으려면 입력란 옆 카메라를 사용하세요. 용법·금기·상호작용은 ‘약 백과’에서 확인하세요. ‘중약재 식별 모드로 대답해’라고 말해도 전환해 드립니다."
   },
   family: {
     "zh-CN": "家属端可以查看老人今日服药动态、漏服和高风险提醒、身体不适与求助，接收复诊摘要，填写回复和处理结果，并管理用药、共享范围、紧急联系人和家属授权。",
@@ -485,6 +485,18 @@ export function buildAssistantHelpReply(
     (/(?:怎么|怎样|如何|在哪|哪里).{0,10}(?:技能选择器|技能菜单|智能问药)/.test(
       normalized
     )) ||
+    (/(?:查|查询|检索|找|看看).{0,6}(?:中药|中药材|药材|药品|西药)/.test(
+      normalized
+    ) &&
+      /(?:怎么|怎样|如何|在哪|哪里|怎么用|怎么查)/.test(
+        normalized
+      )) ||
+    (/(?:药品百科|查药|查药品).{0,10}(?:怎么用|怎么查|在哪|哪里|技能|菜单)/.test(
+      normalized
+    ) ||
+      /(?:怎么用|怎么查|在哪|哪里).{0,10}(?:药品百科|查药|查药品)/.test(
+        normalized
+      )) ||
     (/(?:skills?selector|composerskill|smartmedicine|catalogskill|herbskill)/.test(
       english
     ) &&

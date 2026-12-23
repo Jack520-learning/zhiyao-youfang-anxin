@@ -59,6 +59,7 @@ import { buildAdherenceReport } from "../lib/adherence";
 import { useAppStore } from "../store/useAppStore";
 import { toChineseErrorMessage } from "../lib/userMessage";
 import { formatTimeZoneLabel } from "../lib/time";
+import { resolveEmergencyContactDisplayName } from "../lib/familyCare";
 import { DEFAULT_VOICE_MODE } from "../lib/voiceDefaults";
 import {
   handleLongTermMemoryRequest,
@@ -162,6 +163,9 @@ export function ProfilePage() {
   const preferences = useAppStore((state) => state.preferences);
   const consent = useAppStore((state) => state.consent);
   const contacts = useAppStore((state) => state.emergencyContacts);
+  const resolvedContactNames = contacts.map((contact) =>
+    resolveEmergencyContactDisplayName(contact, accounts)
+  );
   const auditEvents = useAppStore((state) => state.auditEvents);
   const updateProfile = useAppStore((state) => state.updateProfile);
   const updateConsent = useAppStore((state) => state.updateConsent);
@@ -238,7 +242,7 @@ export function ProfilePage() {
   });
   const localizedPeople = useLocalizedPersonNames([
     profile.name,
-    ...contacts.map((contact) => contact.name)
+    ...resolvedContactNames
   ]);
   const displayProfileName =
     getAppLocale() === "zh-CN"
@@ -246,7 +250,7 @@ export function ProfilePage() {
       : localizedPeople.values[0] || "…";
   const displayContactName = (index: number) =>
     getAppLocale() === "zh-CN"
-      ? contacts[index]?.name || ""
+      ? resolvedContactNames[index] || ""
       : localizedPeople.values[index + 1] || "…";
   const localizedAuditSummaries = useLocalizedTexts(
     auditEvents

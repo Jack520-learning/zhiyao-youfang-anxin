@@ -986,7 +986,7 @@ function enqueuePushRetry(subscription, payload, error) {
   });
 }
 
-async function sendPush(subscription, payload) {
+async function sendPushWithReceipt(subscription, payload) {
   const result = await deliverPush(subscription, payload);
   if (result.status === "retry") {
     enqueuePushRetry(
@@ -994,10 +994,16 @@ async function sendPush(subscription, payload) {
       payload,
       result.error || "temporary failure"
     );
-    return true;
+    return { valid: true, delivered: false };
   }
-  if (result.status === "invalid") return false;
-  return true;
+  if (result.status === "invalid") {
+    return { valid: false, delivered: false };
+  }
+  return { valid: true, delivered: true };
+}
+
+async function sendPush(subscription, payload) {
+  return (await sendPushWithReceipt(subscription, payload)).valid;
 }
 
 async function processPushRetryQueue() {
@@ -6326,6 +6332,13 @@ const server = createServer(async (request, response) => {
           error: "当前账号无权订阅这个家庭的通知"
         });
       }
+      const subscriptionRole =
+        body.role === "family" ? "family" : "elder";
+      if (account.role !== subscriptionRole) {
+        return json(response, 403, {
+          error: "通知角色与当前账号身份不一致"
+        });
+      }
       const family = (database.families[familyCode] ??= {
         snapshot: null,
         subscriptions: []
@@ -6334,7 +6347,7 @@ const server = createServer(async (request, response) => {
         (item) => item.subscription?.endpoint !== body.subscription.endpoint
       );
       family.subscriptions.push({
-        role: body.role === "family" ? "family" : "elder",
+        role: subscriptionRole,
         accountId: account?.id,
         subscription: body.subscription,
         locale: normalizeSpeechLocale(body.locale),
@@ -6658,6 +6671,11 @@ const server = createServer(async (request, response) => {
         return json(response, 403, { error: "老人尚未授权 SOS 联系家人" });
       }
       const subscriptions = family?.subscriptions || [];
+      const familySubscriptions = subscriptions.filter(
+        (record) => record.role === "family"
+      );
+      let delivered = 0;
+      let queued = 0;
       const emergencyNumber = ["120", "110"].includes(
         String(body.emergencyNumber || "")
       )
@@ -6692,7 +6710,7 @@ const server = createServer(async (request, response) => {
         family.snapshot.updatedAt = alert.createdAt;
         family.revision = (family.revision || 0) + 1;
       }
-      for (const record of subscriptions) {
+      for (const record of familySubscriptions) {
         const copy = localizedSosPush(
           record,
           family?.snapshot,
@@ -6705,10 +6723,23 @@ const server = createServer(async (request, response) => {
           tag: `sos-${Date.now()}`,
           locale: notificationScenario(record, family?.snapshot).locale
         };
-        const valid = await sendPush(record.subscription, payload);
-        if (!valid) record.invalid = true;
+        const result = await sendPushWithReceipt(
+          record.subscription,
+          payload
+        );
+        if (!result.valid) {
+          record.invalid = true;
+        } else if (result.delivered) {
+          delivered += 1;
+        } else {
+          queued += 1;
+        }
       }
-      family.subscriptions = subscriptions.filter((record) => !record.invalid);
+      if (family) {
+        family.subscriptions = subscriptions.filter(
+          (record) => !record.invalid
+        );
+      }
       await saveDatabase();
       broadcastFamily(familyCode, {
         type: "update",
@@ -6718,7 +6749,9 @@ const server = createServer(async (request, response) => {
       return json(response, 200, {
         ok: true,
         alert,
-        delivered: subscriptions.filter((record) => !record.invalid).length
+        delivered,
+        queued,
+        revision: family?.revision || 0
       });
     }
 

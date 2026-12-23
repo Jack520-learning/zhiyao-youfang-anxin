@@ -299,10 +299,19 @@ function answerModeCommand(
   const choosing =
     /(切换|换|改成|改用|用|使用|调成|设为|选择|打开|开启)/.test(
       text
+    ) ||
+    /^(?:能|可以|请|麻烦|帮我|想|要).{0,10}(?:快速回答|简洁回答|简明回答|简短回答|安全问药|安全回答|详细解释|详细回答)/.test(
+      text
+    ) ||
+    /^(?:快速回答|简洁回答|简明回答|简短回答|安全问药|详细解释)(?:我|一下|吗|么|吧)*$/.test(
+      text
+    ) ||
+    /^(?:回答|说).{0,4}(?:简短|简洁|简单|快一点|快些|详细)/.test(
+      text
     );
   if (!choosing) return undefined;
   if (
-    /(快速回答|简洁回答|简明回答|简短回答|快速模式|简短一点|简短点)/.test(
+    /(快速回答|简洁回答|简明回答|简短回答|快速模式|简短一点|简短点|快一点回答|回答快一点|快些回答|回答快些)/.test(
       text
     )
   ) {
@@ -339,12 +348,17 @@ function composerSkillCommand(
   text: string
 ): ElderPageCommand | undefined {
   const choosing =
-    /(切换|换|改成|改用|用|使用|设为|选择)/.test(text);
-  if (!choosing) return undefined;
-  if (
-    /(智能问药|默认技能|通用回答).{0,6}(技能|模式|回答)|(?:退出|关闭).{0,4}(药品百科|识中药材).{0,4}(技能|模式)/.test(
+    /(切换|切回|换成|换回|改成|改用|用|使用|设为|选择|回到)/.test(
       text
-    )
+    );
+  const directHerbLookup =
+    /(?:查|查询|检索|找|看看)(?:一下)?(?:中药|中药材|药材)/.test(
+      text
+    ) && !/(?:怎么|如何|在哪|哪里)/.test(text);
+  if (!choosing && !directHerbLookup) return undefined;
+  if (
+    /(智能问药|默认技能|通用回答)/.test(text) ||
+    /(?:退出|关闭).{0,4}(?:药品百科|识中药材)/.test(text)
   ) {
     return {
       type: "composer-skill",
@@ -364,6 +378,7 @@ function composerSkillCommand(
     };
   }
   if (
+    directHerbLookup ||
     /(?:识中药材|中药材).{0,6}(技能|模式|回答)|(?:技能|模式|回答).{0,6}(?:识中药材|中药材)/.test(
       text
     )

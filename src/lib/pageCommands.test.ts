@@ -82,6 +82,20 @@ describe("elder page commands", () => {
       mode: "detailed",
       label: "详细解释"
     });
+    expect(
+      parseElderPageCommand("你能快速回答我吗")
+    ).toEqual({
+      type: "answer-mode",
+      mode: "quick",
+      label: "快速回答"
+    });
+    expect(
+      parseElderPageCommand("回答简短一点")
+    ).toEqual({
+      type: "answer-mode",
+      mode: "quick",
+      label: "快速回答"
+    });
     expect(parseElderPageCommand("切换到安全问药")).toEqual({
       type: "answer-mode",
       mode: "safety",
@@ -96,6 +110,16 @@ describe("elder page commands", () => {
       type: "composer-skill",
       skill: "herbs",
       label: "识中药材"
+    });
+    expect(parseElderPageCommand("我想查中药")).toEqual({
+      type: "composer-skill",
+      skill: "herbs",
+      label: "识中药材"
+    });
+    expect(parseElderPageCommand("切回智能问药")).toEqual({
+      type: "composer-skill",
+      skill: "auto",
+      label: "智能问药"
     });
   });
 
@@ -381,6 +405,7 @@ describe("elder page commands", () => {
       "怎样补拍说明书确认剂量",
       "快速回答是什么",
       "怎么换成快速回答",
+      "我想查中药怎么查",
       "药品百科技能在哪里",
       "怎么打开我的健康记录",
       "长期记忆在哪里",

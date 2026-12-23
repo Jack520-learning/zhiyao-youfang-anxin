@@ -150,6 +150,77 @@ describe("household API isolation and synchronization", () => {
       )?.linkedFamilyCodes
     ).toHaveLength(2);
 
+    const mismatchedPushRole = await fetch(
+      `${baseUrl}/api/push/subscribe`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${elderA.token}`
+        },
+        body: JSON.stringify({
+          familyCode: elderA.account.familyCode,
+          role: "family",
+          subscription: {
+            endpoint: "https://push.invalid/mismatch",
+            keys: { p256dh: "x", auth: "y" }
+          }
+        })
+      }
+    );
+    expect(mismatchedPushRole.status).toBe(403);
+
+    await api("/api/push/subscribe", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${elderA.token}`
+      },
+      body: JSON.stringify({
+        familyCode: elderA.account.familyCode,
+        role: "elder",
+        subscription: {
+          endpoint: "https://push.invalid/elder-only",
+          keys: { p256dh: "x", auth: "y" }
+        }
+      })
+    });
+    const elderOnlySos = await api("/api/sos", {
+      method: "POST",
+      body: JSON.stringify({
+        familyCode: elderA.account.familyCode,
+        alertId: "sos-elder-only-test",
+        message: "测试老人端订阅不会计入家属设备"
+      })
+    });
+    expect(elderOnlySos.delivered).toBe(0);
+    expect(elderOnlySos.queued).toBe(0);
+
+    await api("/api/push/subscribe", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${family.token}`
+      },
+      body: JSON.stringify({
+        familyCode: elderA.account.familyCode,
+        role: "family",
+        subscription: {
+          endpoint: "https://push.invalid/family-queued",
+          keys: { p256dh: "x", auth: "y" }
+        }
+      })
+    });
+    const queuedSos = await api("/api/sos", {
+      method: "POST",
+      body: JSON.stringify({
+        familyCode: elderA.account.familyCode,
+        alertId: "sos-family-queued-test",
+        message: "测试未确认送达时不会伪报已推送"
+      })
+    });
+    expect(queuedSos.delivered).toBe(0);
+    expect(queuedSos.queued).toBe(1);
+    elderA.revision = queuedSos.revision;
+
     const updatedA = structuredClone(elderA.snapshot);
     updatedA.elderName = "李阿姨";
     updatedA.profile = {

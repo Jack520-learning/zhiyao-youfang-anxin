@@ -45,8 +45,11 @@ describe("chat action coverage", () => {
       ["把字体调大一点", "font-size"],
       ["开启高对比模式", "high-contrast"],
       ["换成快速回答", "answer-mode"],
+      ["你能快速回答我吗", "answer-mode"],
       ["用详细解释回答", "answer-mode"],
-      ["切换到药品百科技能", "composer-skill"]
+      ["切换到药品百科技能", "composer-skill"],
+      ["我想查中药", "composer-skill"],
+      ["我想查中药怎么查", "answer-only"]
     ];
 
     for (const [prompt, actionType] of expected) {

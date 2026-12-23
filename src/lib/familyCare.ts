@@ -1,6 +1,8 @@
 import type {
+  EmergencyContact,
   FamilyAlertAcknowledgement,
-  FamilyReply
+  FamilyReply,
+  LocalAccount
 } from "../types";
 import { tr } from "./i18n";
 
@@ -38,6 +40,34 @@ export function familyAcknowledgementLabel(
     default:
       return "";
   }
+}
+
+export function resolveEmergencyContactDisplayName(
+  contact: EmergencyContact | undefined,
+  accounts: readonly LocalAccount[],
+  fallback = ""
+): string {
+  const storedName = contact?.name?.trim() || "";
+  const linkedAccount = contact?.linkedAccountId
+    ? accounts.find(
+        (account) =>
+          account.id === contact.linkedAccountId ||
+          account.serverAccountId === contact.linkedAccountId
+      )
+    : undefined;
+  const linkedName =
+    linkedAccount?.displayName?.trim() ||
+    linkedAccount?.username?.trim() ||
+    "";
+  if (!storedName) return linkedName || fallback;
+  if (
+    linkedName &&
+    storedName.length === 1 &&
+    linkedName.startsWith(storedName)
+  ) {
+    return linkedName;
+  }
+  return storedName;
 }
 
 export function normalizeFamilyReplies(replies: unknown): FamilyReply[] {

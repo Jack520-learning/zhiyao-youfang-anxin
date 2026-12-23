@@ -171,6 +171,31 @@ describe("contextual follow-up questions", () => {
     expect(commandQuestions).toContain("恢复默认字体");
   });
 
+  it("turns answer-mode and skill explanations into real executable follow-ups", () => {
+    const modeQuestions = buildFollowUpQuestions({
+      query: "你能快速回答我吗",
+      answer:
+        "好的，已切换为快速回答。它在输入框右下方“智能问药”菜单的“回答方式”里。",
+      followUpContext: "page-command"
+    });
+    expect(modeQuestions).toEqual([
+      "用安全问药回答",
+      "用详细解释回答"
+    ]);
+
+    const skillQuestions = buildFollowUpQuestions({
+      query: "我想查中药怎么查",
+      answer:
+        "“智能问药”“药品百科”“识中药材”在输入框右下方的“智能问药”菜单里。查中药选“识中药材”。",
+      followUpContext: "page-command"
+    });
+    expect(skillQuestions).toEqual([
+      "切换到药品百科技能",
+      "用识中药材模式回答",
+      "切换为智能问药模式"
+    ]);
+  });
+
   it("offers confirmation actions while a high-risk action is pending", () => {
     const questions = buildFollowUpQuestions({
       query: "停用氨氯地平",
