@@ -1,8 +1,10 @@
 import { unlockSharedPlaybackAudioContext } from "./playbackAudioContext";
+import { getSpeechStatus } from "./speech";
 
 export function startSpeechWithAutoplayRecovery(options: {
   speak: () => Promise<boolean>;
   onStarted?: () => void;
+  onFinished?: () => void;
 }) {
   let stopped = false;
   let running = false;
@@ -10,6 +12,30 @@ export function startSpeechWithAutoplayRecovery(options: {
   let firstAttemptFinished = false;
   let gestureSeen = false;
   let retriedAfterGesture = false;
+  let finishedNotified = false;
+  let finishTimer = 0;
+
+  function removeSpeechStateListener() {
+    window.removeEventListener(
+      "speech-state-change",
+      handleSpeechState
+    );
+  }
+
+  function notifyFinished() {
+    if (stopped || finishedNotified) return;
+    finishedNotified = true;
+    window.clearTimeout(finishTimer);
+    removeSpeechStateListener();
+    options.onFinished?.();
+  }
+
+  function handleSpeechState() {
+    if (stopped || finishedNotified) return;
+    if (getSpeechStatus() === "idle") {
+      notifyFinished();
+    }
+  }
 
   function removeGestureListeners() {
     window.removeEventListener(
@@ -29,10 +55,22 @@ export function startSpeechWithAutoplayRecovery(options: {
     succeeded = true;
     removeGestureListeners();
     options.onStarted?.();
+    if (options.onFinished) {
+      window.addEventListener(
+        "speech-state-change",
+        handleSpeechState
+      );
+      // speakText may settle just after playback state changed.
+      window.clearTimeout(finishTimer);
+      finishTimer = window.setTimeout(
+        handleSpeechState,
+        0
+      );
+    }
   }
 
-  async function attempt() {
-    if (stopped || succeeded || running) return;
+  async function attempt(): Promise<boolean> {
+    if (stopped || succeeded || running) return false;
     running = true;
     let started = false;
     try {
@@ -42,17 +80,23 @@ export function startSpeechWithAutoplayRecovery(options: {
     } finally {
       running = false;
     }
-    if (stopped) return;
+    if (stopped) return false;
     if (started) {
       finishSuccess();
-      return;
+      return true;
     }
     firstAttemptFinished = true;
     if (gestureSeen && !retriedAfterGesture) {
       retriedAfterGesture = true;
       await unlockSharedPlaybackAudioContext();
-      if (!stopped) await attempt();
+      if (!stopped) {
+        const retryStarted = await attempt();
+        if (!retryStarted && !stopped) {
+          notifyFinished();
+        }
+      }
     }
+    return false;
   }
 
   function handleGesture() {
@@ -65,7 +109,9 @@ export function startSpeechWithAutoplayRecovery(options: {
       !retriedAfterGesture
     ) {
       retriedAfterGesture = true;
-      void attempt();
+      void attempt().then((started) => {
+        if (!started && !stopped) notifyFinished();
+      });
     }
   }
 
@@ -79,6 +125,8 @@ export function startSpeechWithAutoplayRecovery(options: {
 
   return () => {
     stopped = true;
+    window.clearTimeout(finishTimer);
+    removeSpeechStateListener();
     removeGestureListeners();
   };
 }

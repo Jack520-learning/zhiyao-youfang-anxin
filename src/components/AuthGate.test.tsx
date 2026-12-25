@@ -17,6 +17,9 @@ import type { ServerAccount } from "../lib/accountApi";
 import { AuthGate } from "./AuthGate";
 
 let wakeCallback: (() => void) | undefined;
+let wakeEnabled = false;
+let speechStatus: "idle" | "speaking" | "loading" =
+  "idle";
 let speechCallback:
   | ((transcript: string, metadata?: { emptyAudio?: boolean }) => void)
   | undefined;
@@ -87,8 +90,12 @@ vi.mock("idb-keyval", () => ({
 }));
 
 vi.mock("../lib/useWakeWord", () => ({
-  useWakeWord: (options: { onWake: () => void }) => {
+  useWakeWord: (options: {
+    enabled: boolean;
+    onWake: () => void;
+  }) => {
     wakeCallback = options.onWake;
+    wakeEnabled = options.enabled;
     return {
       supported: true,
       listening: false,
@@ -118,7 +125,7 @@ vi.mock("../lib/qwenSpeech", () => ({
 }));
 
 vi.mock("../lib/speech", () => ({
-  getSpeechStatus: () => "idle",
+  getSpeechStatus: () => speechStatus,
   speakText: vi.fn(async () => true),
   stopSpeaking: vi.fn()
 }));
@@ -150,6 +157,8 @@ describe("AuthGate voice assistant", () => {
     window.localStorage.removeItem("zhiyao-wake-enabled");
     window.sessionStorage.clear();
     wakeCallback = undefined;
+    wakeEnabled = false;
+    speechStatus = "idle";
     speechCallback = undefined;
     speechOptions = undefined;
     loginMock.mockClear();
@@ -315,6 +324,70 @@ describe("AuthGate voice assistant", () => {
     expect(
       document.querySelector(".auth-submit")?.textContent
     ).toContain("创建老人账号并进入");
+    await act(async () => root.unmount());
+  });
+
+  it("does not start wake listening until the login entry prompt finishes", async () => {
+    speechStatus = "speaking";
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(<AuthGate />);
+      await Promise.resolve();
+    });
+    expect(wakeEnabled).toBe(false);
+    expect(
+      vi.mocked(speakText).mock.calls.some(
+        ([message]) =>
+          typeof message === "string" &&
+          message.includes(
+            "语音唤醒小智已开启"
+          )
+      )
+    ).toBe(true);
+
+    await act(async () => {
+      speechStatus = "idle";
+      window.dispatchEvent(
+        new Event("speech-state-change")
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 500)
+      );
+    });
+    expect(wakeEnabled).toBe(true);
+
+    speechStatus = "speaking";
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          ".auth-login-wake-hint"
+        )
+        ?.click();
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          ".auth-login-wake-hint"
+        )
+        ?.click();
+    });
+    expect(wakeEnabled).toBe(false);
+    await act(async () => {
+      speechStatus = "idle";
+      window.dispatchEvent(
+        new Event("speech-state-change")
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 500)
+      );
+    });
+    expect(wakeEnabled).toBe(true);
     await act(async () => root.unmount());
   });
 

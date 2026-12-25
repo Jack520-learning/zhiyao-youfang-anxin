@@ -86,6 +86,13 @@ function supportsServerWake(): boolean {
   );
 }
 
+export function isWakeWordSupported(): boolean {
+  return (
+    supportsServerWake() ||
+    Boolean(getWakeRecognitionConstructor())
+  );
+}
+
 function wakeErrorName(error: unknown): string {
   if (
     error &&
@@ -160,11 +167,7 @@ export function useWakeWord(options: {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const serverWakeSupported = supportsServerWake();
-  const legacyWakeSupported = Boolean(
-    getWakeRecognitionConstructor()
-  );
-  const supported =
-    serverWakeSupported || legacyWakeSupported;
+  const supported = isWakeWordSupported();
 
   useEffect(() => {
     callbackRef.current = options.onWake;

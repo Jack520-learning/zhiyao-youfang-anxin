@@ -19,14 +19,22 @@ import {
   Volume2,
   VolumeX
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useCloudSync, type SyncStatus } from "../hooks/useCloudSync";
 import { selectFamilyNotifications } from "../lib/familyNotifications";
 import { setApiSessionToken } from "../lib/apiSession";
 import { localTimeZone } from "../lib/time";
 import { subscribeToPush } from "../lib/cloud";
-import { useWakeWord } from "../lib/useWakeWord";
+import {
+  isWakeWordSupported,
+  useWakeWord
+} from "../lib/useWakeWord";
 import { useWakeWordPreference } from "../lib/wakeWordPreference";
 import { useElderEntryAnnouncement } from "../lib/useElderEntryAnnouncement";
 import { tr } from "../lib/i18n";
@@ -34,6 +42,7 @@ import { splitElderSideNavigation } from "../lib/sideNavOrder";
 import { useLocalizedPersonNames } from "../lib/nameLocalization";
 import { unlockSharedPlaybackAudioContext } from "../lib/playbackAudioContext";
 import { speakText, stopSpeaking } from "../lib/speech";
+import { startSpeechWithAutoplayRecovery } from "../lib/speechAutoplay";
 import {
   extractTapReadText,
   isTapToReadExcluded,
@@ -126,6 +135,9 @@ export function AppShell() {
   const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
   const [wakeArmed, setWakeArmed] =
     useWakeWordPreference();
+  const [wakePromptHold, setWakePromptHold] =
+    useState(false);
+  const wakePromptReleaseTimerRef = useRef(0);
   const [tapToReadEnabled, setTapToReadEnabled] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -133,6 +145,14 @@ export function AppShell() {
   );
   const account = accounts.find(
     (item) => item.id === sessionAccountId
+  );
+  useEffect(
+    () => () => {
+      window.clearTimeout(
+        wakePromptReleaseTimerRef.current
+      );
+    },
+    []
   );
   useEffect(() => {
     setApiSessionToken(account?.sessionToken);
@@ -196,28 +216,31 @@ export function AppShell() {
     pendingSync && syncStatus === "synced"
       ? tr("有待同步修改")
       : syncLabel(syncStatus);
+  const wakeSupported = isWakeWordSupported();
+  const entryAnnouncementWakeHold =
+    useElderEntryAnnouncement({
+      hydrated,
+      sessionAccountId,
+      role,
+      wakeArmed,
+      wakeSupported,
+      voiceEnabled,
+      soundEnabled: preferences.soundEnabled,
+      voiceMode: preferences.voiceMode,
+      customVoiceId: preferences.customVoiceId
+    });
   const wake = useWakeWord({
     enabled:
       hydrated &&
       Boolean(sessionAccountId) &&
       role === "elder" &&
       wakeArmed &&
+      !entryAnnouncementWakeHold &&
+      !wakePromptHold &&
       location.pathname !== "/chat",
     onWake: () => {
       navigate("/chat?group=assistant&wake=1");
     }
-  });
-
-  useElderEntryAnnouncement({
-    hydrated,
-    sessionAccountId,
-    role,
-    wakeArmed,
-    wakeSupported: wake.supported,
-    voiceEnabled,
-    soundEnabled: preferences.soundEnabled,
-    voiceMode: preferences.voiceMode,
-    customVoiceId: preferences.customVoiceId
   });
 
   useLayoutEffect(() => {
@@ -423,20 +446,49 @@ export function AppShell() {
     const next = !wakeArmed;
     setWakeArmed(next);
     const state = useAppStore.getState();
+    const releaseWakePromptHold = () => {
+      window.clearTimeout(
+        wakePromptReleaseTimerRef.current
+      );
+      wakePromptReleaseTimerRef.current =
+        window.setTimeout(
+          () => setWakePromptHold(false),
+          450
+        );
+    };
+    if (next) {
+      window.clearTimeout(
+        wakePromptReleaseTimerRef.current
+      );
+      setWakePromptHold(true);
+      wakePromptReleaseTimerRef.current =
+        window.setTimeout(
+          () => setWakePromptHold(false),
+          20000
+        );
+    }
     if (
       state.profile.voiceEnabled &&
       state.preferences.soundEnabled
     ) {
-      void speakText(
-        tr(
-          next
-            ? "语音唤醒小智已开启，说“小智小智”即可唤醒。"
-            : "语音唤醒小智已关闭。"
-        ),
-        true,
-        state.preferences.voiceMode,
-        state.preferences.customVoiceId
-      ).catch(() => undefined);
+      startSpeechWithAutoplayRecovery({
+        speak: () =>
+          speakText(
+            tr(
+              next
+                ? "语音唤醒小智已开启，说“小智小智”即可唤醒。"
+                : "语音唤醒小智已关闭。"
+            ),
+            true,
+            state.preferences.voiceMode,
+            state.preferences.customVoiceId
+          ),
+        onFinished: () => {
+          if (next) releaseWakePromptHold();
+        }
+      });
+    } else if (next) {
+      releaseWakePromptHold();
     }
   }
   const elderSideNav =

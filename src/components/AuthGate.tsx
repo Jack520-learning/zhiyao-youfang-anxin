@@ -65,6 +65,10 @@ const LOGIN_MANUAL_SPEECH_OPTIONS: SpeechScenarioOptions = {
   allowBrowserFallback: true,
   resolveBrowserFallbackOnStart: true
 };
+const LOGIN_WAKE_PROMPT_PLAYED_KEY =
+  "zhiyao-login-wake-prompt-played";
+const WAKE_RESUME_AFTER_SPEECH_MS = 450;
+const WAKE_HOLD_MAX_MS = 30000;
 
 type RegistrationWizardStep =
   | "account"
@@ -123,6 +127,34 @@ export function AuthGate() {
     wakePreferenceEnabled,
     setWakePreferenceEnabled
   ] = useWakeWordPreference();
+  const [
+    loginSpeechWakeHold,
+    setLoginSpeechWakeHold
+  ] = useState(() => {
+    if (
+      typeof window === "undefined" ||
+      !wakePreferenceEnabled
+    ) {
+      return false;
+    }
+    try {
+      if (
+        window.sessionStorage.getItem(
+          LOGIN_WAKE_PROMPT_PLAYED_KEY
+        ) === "1"
+      ) {
+        return false;
+      }
+    } catch {
+      // Session storage is optional.
+    }
+    const state = useAppStore.getState();
+    return (
+      state.profile.voiceEnabled &&
+      state.preferences.soundEnabled
+    );
+  });
+  const loginSpeechWakeReleaseTimerRef = useRef(0);
   const [wakeSuppressed, setWakeSuppressed] =
     useState(false);
   const [assistantMessage, setAssistantMessage] = useState("");
@@ -203,6 +235,7 @@ export function AuthGate() {
     enabled:
       wakePreferenceEnabled &&
       !wakeSuppressed &&
+      !loginSpeechWakeHold &&
       !loginAssistantOpen,
     preservePlaybackContext: true,
     onWake: () => {
@@ -210,6 +243,34 @@ export function AuthGate() {
       setLoginAssistantOpen(true);
     }
   });
+
+  function holdWakeDuringLoginSpeech() {
+    window.clearTimeout(
+      loginSpeechWakeReleaseTimerRef.current
+    );
+    setLoginSpeechWakeHold(true);
+    loginSpeechWakeReleaseTimerRef.current =
+      window.setTimeout(
+        () => setLoginSpeechWakeHold(false),
+        WAKE_HOLD_MAX_MS
+      );
+  }
+
+  function releaseWakeAfterLoginSpeech(
+    delay = WAKE_RESUME_AFTER_SPEECH_MS
+  ) {
+    window.clearTimeout(
+      loginSpeechWakeReleaseTimerRef.current
+    );
+    const release = () =>
+      setLoginSpeechWakeHold(false);
+    if (delay <= 0) {
+      release();
+      return;
+    }
+    loginSpeechWakeReleaseTimerRef.current =
+      window.setTimeout(release, delay);
+  }
 
   useEffect(() => {
     setApiSessionToken();
@@ -339,27 +400,35 @@ export function AuthGate() {
   useEffect(() => {
     if (wakeEntryPromptRef.current) return;
     wakeEntryPromptRef.current = true;
+    let shouldSpeak = false;
     try {
       if (
         window.sessionStorage.getItem(
-          "zhiyao-login-wake-prompt-played"
+          LOGIN_WAKE_PROMPT_PLAYED_KEY
         ) === "1"
       ) {
+        releaseWakeAfterLoginSpeech(0);
         return;
       }
       window.sessionStorage.setItem(
-        "zhiyao-login-wake-prompt-played",
+        LOGIN_WAKE_PROMPT_PLAYED_KEY,
         "1"
       );
+      shouldSpeak = true;
     } catch {
       // Session storage is optional.
+      shouldSpeak = true;
     }
-    if (!wakePreferenceEnabled) return;
+    if (!shouldSpeak || !wakePreferenceEnabled) {
+      releaseWakeAfterLoginSpeech(0);
+      return;
+    }
     const state = useAppStore.getState();
     if (
       !state.profile.voiceEnabled ||
       !state.preferences.soundEnabled
     ) {
+      releaseWakeAfterLoginSpeech(0);
       return;
     }
     const promptText = wake.supported
@@ -369,21 +438,34 @@ export function AuthGate() {
       : tr(
           "小智用药助手已开启。您可以使用语音输入和我交流。"
         );
-    return startSpeechWithAutoplayRecovery({
-      speak: () =>
-        speakText(
-          promptText,
-          true,
-          state.preferences.voiceMode,
-          state.preferences.customVoiceId,
-          LOGIN_WAKE_PROMPT_OPTIONS
-        )
-    });
+    holdWakeDuringLoginSpeech();
+    const stopAttempt =
+      startSpeechWithAutoplayRecovery({
+        speak: () =>
+          speakText(
+            promptText,
+            true,
+            state.preferences.voiceMode,
+            state.preferences.customVoiceId,
+            LOGIN_WAKE_PROMPT_OPTIONS
+          ),
+        onFinished: () =>
+          releaseWakeAfterLoginSpeech()
+      });
+    return () => {
+      stopAttempt();
+      window.clearTimeout(
+        loginSpeechWakeReleaseTimerRef.current
+      );
+    };
   }, []);
 
   useEffect(
     () => () => {
       window.clearTimeout(assistantListenTimerRef.current);
+      window.clearTimeout(
+        loginSpeechWakeReleaseTimerRef.current
+      );
       assistantOpenRef.current = false;
       assistantListeningEnabledRef.current = false;
       listeningAfterSpeechRef.current = false;
@@ -2173,20 +2255,37 @@ export function AuthGate() {
   function toggleLoginWake() {
     if (!wake.supported) return;
     const state = useAppStore.getState();
-    const speakTogglePrompt = (message: string) => {
+    const speakTogglePrompt = (
+      message: string,
+      holdWakeForPrompt = false
+    ) => {
       if (
         !state.profile.voiceEnabled ||
         !state.preferences.soundEnabled
       ) {
+        if (holdWakeForPrompt) {
+          releaseWakeAfterLoginSpeech(0);
+        }
         return;
       }
-      void speakText(
-        message,
-        true,
-        state.preferences.voiceMode,
-        state.preferences.customVoiceId,
-        LOGIN_MANUAL_SPEECH_OPTIONS
-      ).catch(() => undefined);
+      if (holdWakeForPrompt) {
+        holdWakeDuringLoginSpeech();
+      }
+      startSpeechWithAutoplayRecovery({
+        speak: () =>
+          speakText(
+            message,
+            true,
+            state.preferences.voiceMode,
+            state.preferences.customVoiceId,
+            LOGIN_MANUAL_SPEECH_OPTIONS
+          ),
+        onFinished: () => {
+          if (holdWakeForPrompt) {
+            releaseWakeAfterLoginSpeech();
+          }
+        }
+      });
     };
     if (wakePreferenceEnabled) {
       if (loginAssistantOpen) {
@@ -2200,11 +2299,13 @@ export function AuthGate() {
       return;
     }
     setWakeSuppressed(false);
+    holdWakeDuringLoginSpeech();
     setWakePreferenceEnabled(true);
     speakTogglePrompt(
       tr(
         "语音唤醒小智已开启，说“小智小智”即可唤醒。"
-      )
+      ),
+      true
     );
   }
 

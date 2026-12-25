@@ -34,7 +34,7 @@ function Harness(props: {
     customVoiceId?: string
   ) => Promise<boolean>;
 }) {
-  useElderEntryAnnouncement({
+  const wakeHold = useElderEntryAnnouncement({
     hydrated: true,
     sessionAccountId: props.sessionAccountId,
     role: props.role ?? "elder",
@@ -46,10 +46,15 @@ function Harness(props: {
     customVoiceId: "custom-1",
     speak: props.speak
   });
-  return <div>老人页面</div>;
+  return (
+    <div data-wake-hold={String(wakeHold)}>
+      老人页面
+    </div>
+  );
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = "";
   window.sessionStorage.clear();
 });
@@ -176,5 +181,39 @@ describe("elder entry announcement", () => {
     expect(elderEntryAnnouncementText(false)).toContain(
       "点击麦克风"
     );
+  });
+
+  it("holds wake listening while the entry announcement is speaking", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div id="root"></div>';
+    const speak = vi.fn(async () => true);
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(
+        <Harness
+          sessionAccountId="elder-guard"
+          speak={speak}
+        />
+      );
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector(
+        "[data-wake-hold]"
+      )?.getAttribute("data-wake-hold")
+    ).toBe("true");
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(
+      document.querySelector(
+        "[data-wake-hold]"
+      )?.getAttribute("data-wake-hold")
+    ).toBe("false");
+    await act(async () => root.unmount());
+    vi.useRealTimers();
   });
 });

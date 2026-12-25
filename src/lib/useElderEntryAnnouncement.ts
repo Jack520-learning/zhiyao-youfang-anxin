@@ -1,4 +1,8 @@
-import { useEffect, useRef } from "react";
+import {
+  useEffect,
+  useRef,
+  useState
+} from "react";
 import { tr } from "./i18n";
 import { startSpeechWithAutoplayRecovery } from "./speechAutoplay";
 import {
@@ -9,6 +13,8 @@ import type { UserRole } from "../types";
 
 const ENTRY_ANNOUNCED_PREFIX =
   "zhiyao-elder-entry-announced:";
+const WAKE_RESUME_AFTER_SPEECH_MS = 450;
+const WAKE_HOLD_MAX_MS = 30000;
 
 type SpeakText = (
   text: string,
@@ -29,6 +35,44 @@ export function elderEntryAnnouncementText(
       );
 }
 
+type ElderEntryAnnouncementOptions = {
+  hydrated: boolean;
+  sessionAccountId?: string;
+  role: UserRole;
+  wakeArmed: boolean;
+  wakeSupported: boolean;
+  voiceEnabled: boolean;
+  soundEnabled: boolean;
+  voiceMode: VoiceMode;
+  customVoiceId?: string;
+  speak?: SpeakText;
+};
+
+function shouldHoldWakeForEntrySpeech(
+  options: ElderEntryAnnouncementOptions
+): boolean {
+  if (
+    !options.hydrated ||
+    !options.sessionAccountId ||
+    options.role !== "elder" ||
+    !options.wakeArmed ||
+    !options.wakeSupported ||
+    !options.voiceEnabled ||
+    !options.soundEnabled
+  ) {
+    return false;
+  }
+  try {
+    return (
+      window.sessionStorage.getItem(
+        `${ENTRY_ANNOUNCED_PREFIX}${options.sessionAccountId}`
+      ) !== "1"
+    );
+  } catch {
+    return true;
+  }
+}
+
 export function useElderEntryAnnouncement(options: {
   hydrated: boolean;
   sessionAccountId?: string;
@@ -40,9 +84,15 @@ export function useElderEntryAnnouncement(options: {
   voiceMode: VoiceMode;
   customVoiceId?: string;
   speak?: SpeakText;
-}) {
+}): boolean {
   const previousAccountRef = useRef("");
   const activeAttemptRef = useRef("");
+  const wakeReleaseTimerRef = useRef(0);
+  const [wakeHold, setWakeHold] = useState(
+    () => shouldHoldWakeForEntrySpeech(options)
+  );
+  const shouldHoldNow =
+    shouldHoldWakeForEntrySpeech(options);
 
   useEffect(() => {
     const storageKey = options.sessionAccountId
@@ -60,6 +110,7 @@ export function useElderEntryAnnouncement(options: {
       }
       previousAccountRef.current = "";
       activeAttemptRef.current = "";
+      setWakeHold(false);
       return;
     }
     if (
@@ -85,6 +136,7 @@ export function useElderEntryAnnouncement(options: {
       !options.voiceEnabled ||
       !options.soundEnabled
     ) {
+      setWakeHold(false);
       return;
     }
     try {
@@ -92,6 +144,7 @@ export function useElderEntryAnnouncement(options: {
         window.sessionStorage.getItem(storageKey) ===
         "1"
       ) {
+        setWakeHold(false);
         return;
       }
     } catch {
@@ -103,6 +156,27 @@ export function useElderEntryAnnouncement(options: {
     const text = elderEntryAnnouncementText(
       options.wakeSupported
     );
+    setWakeHold(
+      shouldHoldWakeForEntrySpeech(options)
+    );
+    window.clearTimeout(
+      wakeReleaseTimerRef.current
+    );
+    wakeReleaseTimerRef.current =
+      window.setTimeout(
+        () => setWakeHold(false),
+        WAKE_HOLD_MAX_MS
+      );
+    const releaseWake = () => {
+      window.clearTimeout(
+        wakeReleaseTimerRef.current
+      );
+      wakeReleaseTimerRef.current =
+        window.setTimeout(
+          () => setWakeHold(false),
+          WAKE_RESUME_AFTER_SPEECH_MS
+        );
+    };
     const stopAttempt = startSpeechWithAutoplayRecovery({
       speak: () =>
         speak(
@@ -111,6 +185,7 @@ export function useElderEntryAnnouncement(options: {
           options.voiceMode,
           options.customVoiceId
         ),
+      onFinished: releaseWake,
       onStarted: () => {
         if (activeAttemptRef.current === storageKey) {
           activeAttemptRef.current = "";
@@ -124,6 +199,9 @@ export function useElderEntryAnnouncement(options: {
     });
     return () => {
       stopAttempt();
+      window.clearTimeout(
+        wakeReleaseTimerRef.current
+      );
       if (activeAttemptRef.current === storageKey) {
         activeAttemptRef.current = "";
       }
@@ -140,4 +218,6 @@ export function useElderEntryAnnouncement(options: {
     options.customVoiceId,
     options.speak
   ]);
+
+  return wakeHold || shouldHoldNow;
 }

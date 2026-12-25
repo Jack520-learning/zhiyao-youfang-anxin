@@ -25,6 +25,7 @@ vi.mock("../hooks/useCloudSync", () => ({
 }));
 
 vi.mock("../lib/useWakeWord", () => ({
+  isWakeWordSupported: () => true,
   useWakeWord: () => ({
     listening: false,
     supported: true,

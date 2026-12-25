@@ -15,10 +15,12 @@ describe("speech autoplay recovery", () => {
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
     const onStarted = vi.fn();
+    const onFinished = vi.fn();
 
     const stop = startSpeechWithAutoplayRecovery({
       speak,
-      onStarted
+      onStarted,
+      onFinished
     });
     await vi.waitFor(() => {
       expect(speak).toHaveBeenCalledTimes(1);
@@ -29,6 +31,7 @@ describe("speech autoplay recovery", () => {
     await vi.waitFor(() => {
       expect(speak).toHaveBeenCalledTimes(2);
       expect(onStarted).toHaveBeenCalledTimes(1);
+      expect(onFinished).toHaveBeenCalledTimes(1);
     });
     stop();
   });
@@ -55,6 +58,24 @@ describe("speech autoplay recovery", () => {
     await vi.waitFor(() => {
       expect(speak).toHaveBeenCalledTimes(2);
       expect(onStarted).toHaveBeenCalledTimes(1);
+    });
+    stop();
+  });
+
+  it("finishes the speech guard when the retry also cannot start", async () => {
+    const speak = vi.fn(async () => false);
+    const onFinished = vi.fn();
+    const stop = startSpeechWithAutoplayRecovery({
+      speak,
+      onFinished
+    });
+    await vi.waitFor(() => {
+      expect(speak).toHaveBeenCalledTimes(1);
+    });
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.waitFor(() => {
+      expect(speak).toHaveBeenCalledTimes(2);
+      expect(onFinished).toHaveBeenCalledTimes(1);
     });
     stop();
   });
