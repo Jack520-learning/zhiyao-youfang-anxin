@@ -4660,6 +4660,7 @@ Object.assign(translations, {
 
 Object.assign(translations, {
   "没听清，请再说一次。": { en: "I did not hear clearly. Please say it again.", ko: "잘 듣지 못했습니다. 다시 말씀해 주세요." },
+  "没有识别到说话内容，请再说一次。": { en: "No speech was recognized. Please say it again.", ko: "말소리를 인식하지 못했습니다. 다시 말씀해 주세요." },
   "我在。请先选身份：老人、家属或管理员。": { en: "I am here. First choose: older adult, family, or administrator.", ko: "여기 있어요. 먼저 어르신, 가족 또는 관리자를 선택하세요." },
   "请先选身份：老人、家属或管理员。": { en: "First choose: older adult, family, or administrator.", ko: "먼저 어르신, 가족 또는 관리자를 선택하세요." },
   "需要我帮您登录吗？请说“要”或“不用”。": { en: "Should I help you log in? Say “yes” or “no”.", ko: "로그인을 도와드릴까요? “네” 또는 “아니요”라고 말하세요." },

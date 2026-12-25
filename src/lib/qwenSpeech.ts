@@ -61,6 +61,7 @@ export function useQwenSpeechRecognition(
   const sessionVersionRef = useRef(0);
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");
   const supported =
@@ -125,7 +126,9 @@ export function useQwenSpeechRecognition(
     const sessionVersion = sessionVersionRef.current + 1;
     sessionVersionRef.current = sessionVersion;
     setError("");
+    setStarting(true);
     holdingRef.current = true;
+    let openingStream: MediaStream | undefined;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -134,11 +137,15 @@ export function useQwenSpeechRecognition(
         },
         video: false
       });
+      openingStream = stream;
       if (
         !holdingRef.current ||
         sessionVersion !== sessionVersionRef.current
       ) {
         stream.getTracks().forEach((track) => track.stop());
+        if (sessionVersion === sessionVersionRef.current) {
+          setStarting(false);
+        }
         return;
       }
       const preferredTypes = [
@@ -244,18 +251,35 @@ export function useQwenSpeechRecognition(
             detectedDialect?: string;
             error?: string;
           };
-          if (!response.ok || !payload.text) {
+          if (!response.ok) {
             throw new Error(
               payload.error || tr("语音识别服务没有返回文字")
             );
           }
+          const recognizedText = String(
+            payload.text || ""
+          ).trim();
           if (
             sessionVersion !== sessionVersionRef.current ||
             abortController.signal.aborted
           ) {
             return;
           }
-          callbackRef.current(payload.text, {
+          if (!recognizedText) {
+            callbackRef.current("", {
+              audioDataUrl,
+              audioMimeType: blob.type,
+              audioDurationMs,
+              emptyAudio: true
+            });
+            setError(
+              tr(
+                "没有识别到说话内容，请再说一次。"
+              )
+            );
+            return;
+          }
+          callbackRef.current(recognizedText, {
             detectedDialect: payload.detectedDialect,
             audioDataUrl,
             audioMimeType: blob.type,
@@ -287,6 +311,7 @@ export function useQwenSpeechRecognition(
       };
 
       recorder.start(180);
+      openingStream = undefined;
       const silenceStopMs =
         optionsRef.current.silenceStopMs;
       const maxDurationMs =
@@ -381,15 +406,31 @@ export function useQwenSpeechRecognition(
         }
       }
       setListening(true);
+      setStarting(false);
     } catch {
+      if (
+        sessionVersion !==
+        sessionVersionRef.current
+      ) {
+        return;
+      }
       holdingRef.current = false;
+      openingStream?.getTracks().forEach((track) => track.stop());
+      if (
+        activeSessionRef.current?.stream ===
+        openingStream
+      ) {
+        activeSessionRef.current = null;
+      }
       setListening(false);
+      setStarting(false);
       setError(tr("无法使用麦克风，请检查浏览器权限。"));
     }
   }
 
   function stop() {
     holdingRef.current = false;
+    setStarting(false);
     const session = activeSessionRef.current;
     if (session) {
       const cleanup = session.cleanup;
@@ -407,6 +448,7 @@ export function useQwenSpeechRecognition(
   function cancel() {
     sessionVersionRef.current += 1;
     holdingRef.current = false;
+    setStarting(false);
     const session = activeSessionRef.current;
     activeSessionRef.current = null;
     const sessions = new Set<ActiveSpeechSession>(
@@ -439,6 +481,7 @@ export function useQwenSpeechRecognition(
     supported,
     listening,
     processing,
+    starting,
     interim,
     error,
     clearError: () => setError(""),

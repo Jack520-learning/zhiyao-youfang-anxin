@@ -20,6 +20,12 @@ let wakeCallback: (() => void) | undefined;
 let wakeEnabled = false;
 let speechStatus: "idle" | "speaking" | "loading" =
   "idle";
+let speechListening = false;
+let speechProcessing = false;
+let speechStarting = false;
+let speechError = "";
+const speechStartMock = vi.fn(async () => undefined);
+const speechStopMock = vi.fn();
 let speechCallback:
   | ((transcript: string, metadata?: { emptyAudio?: boolean }) => void)
   | undefined;
@@ -113,13 +119,14 @@ vi.mock("../lib/qwenSpeech", () => ({
     speechOptions = options;
     return {
       supported: true,
-      listening: false,
-      processing: false,
+      listening: speechListening,
+      processing: speechProcessing,
+      starting: speechStarting,
       interim: "",
-      error: "",
+      error: speechError,
       clearError: vi.fn(),
-      start: vi.fn(async () => undefined),
-      stop: vi.fn()
+      start: speechStartMock,
+      stop: speechStopMock
     };
   }
 }));
@@ -159,6 +166,12 @@ describe("AuthGate voice assistant", () => {
     wakeCallback = undefined;
     wakeEnabled = false;
     speechStatus = "idle";
+    speechListening = false;
+    speechProcessing = false;
+    speechStarting = false;
+    speechError = "";
+    speechStartMock.mockClear();
+    speechStopMock.mockClear();
     speechCallback = undefined;
     speechOptions = undefined;
     loginMock.mockClear();
@@ -388,6 +401,54 @@ describe("AuthGate voice assistant", () => {
       );
     });
     expect(wakeEnabled).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  it("restarts automatic listening when a recording ends without a transcript", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(<AuthGate />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      wakeCallback?.();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new Event("speech-state-change")
+      );
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 250)
+      );
+    });
+    speechStartMock.mockClear();
+
+    speechListening = true;
+    speechStatus = "speaking";
+    await act(async () => {
+      window.dispatchEvent(
+        new Event("speech-state-change")
+      );
+    });
+    speechListening = false;
+    speechProcessing = false;
+    speechStarting = false;
+    speechStatus = "idle";
+    await act(async () => {
+      window.dispatchEvent(
+        new Event("speech-state-change")
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, 800)
+      );
+    });
+
+    expect(speechStartMock).toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 

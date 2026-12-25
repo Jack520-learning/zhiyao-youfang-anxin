@@ -1486,6 +1486,43 @@ export function ChatPage() {
   ]);
 
   useEffect(() => {
+    if (
+      !continuousVoiceEnabled ||
+      !speech.supported ||
+      speech.listening ||
+      speech.processing ||
+      speech.starting ||
+      sending ||
+      speakingMessageId ||
+      /麦克风|权限/.test(speech.error) ||
+      getSpeechStatus() !== "idle"
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (
+        continuousVoiceRef.current &&
+        !sendingRef.current &&
+        !speechBusyRef.current &&
+        !continuousBusyRef.current &&
+        getSpeechStatus() === "idle"
+      ) {
+        scheduleContinuousListen(0);
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [
+    continuousVoiceEnabled,
+    sending,
+    speakingMessageId,
+    speech.error,
+    speech.listening,
+    speech.processing,
+    speech.starting,
+    speech.supported
+  ]);
+
+  useEffect(() => {
     let cancelled = false;
     window.clearTimeout(continuousRestartTimerRef.current);
     if (!continuousVoiceEnabled) return;

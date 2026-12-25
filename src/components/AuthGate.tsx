@@ -203,6 +203,8 @@ export function AuthGate() {
   );
   const pendingResetAfterRoleRef = useRef(false);
   const assistantListenTimerRef = useRef(0);
+  const assistantListenRecoveryTimerRef =
+    useRef(0);
   const registrationWizardRef =
     useRef<RegistrationWizardState | null>(null);
   const wakeEntryPromptRef = useRef(false);
@@ -300,6 +302,49 @@ export function AuthGate() {
       )
     }
   );
+
+  useEffect(() => {
+    window.clearTimeout(
+      assistantListenRecoveryTimerRef.current
+    );
+    if (
+      !loginAssistantOpen ||
+      !assistantListeningEnabled ||
+      !speech.supported ||
+      speech.listening ||
+      speech.processing ||
+      speech.starting ||
+      /麦克风|权限/.test(speech.error) ||
+      getSpeechStatus() !== "idle"
+    ) {
+      return;
+    }
+    assistantListenRecoveryTimerRef.current =
+      window.setTimeout(() => {
+        if (
+          !assistantOpenRef.current ||
+          !assistantListeningEnabledRef.current ||
+          getSpeechStatus() !== "idle"
+        ) {
+          return;
+        }
+        scheduleLoginAssistantListen(0);
+      }, 700);
+    return () => {
+      window.clearTimeout(
+        assistantListenRecoveryTimerRef.current
+      );
+    };
+  }, [
+    assistantSpeaking,
+    assistantListeningEnabled,
+    loginAssistantOpen,
+    speech.error,
+    speech.listening,
+    speech.processing,
+    speech.starting,
+    speech.supported
+  ]);
 
   useEffect(() => {
     assistantOpenRef.current = loginAssistantOpen;
@@ -463,6 +508,9 @@ export function AuthGate() {
   useEffect(
     () => () => {
       window.clearTimeout(assistantListenTimerRef.current);
+      window.clearTimeout(
+        assistantListenRecoveryTimerRef.current
+      );
       window.clearTimeout(
         loginSpeechWakeReleaseTimerRef.current
       );

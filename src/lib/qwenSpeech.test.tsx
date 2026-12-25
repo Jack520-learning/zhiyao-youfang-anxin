@@ -67,6 +67,10 @@ function Harness({
         cancel
       </button>
       <output>{speech.listening ? "held" : "released"}</output>
+      <span id="speech-starting">
+        {speech.starting ? "starting" : "idle"}
+      </span>
+      <span id="speech-error">{speech.error}</span>
     </>
   );
 }
@@ -288,6 +292,64 @@ describe("useQwenSpeechRecognition hold behavior", () => {
       audioMimeType: "audio/webm"
     });
     expect(results.at(-1)?.audioDurationMs).toBeLessThan(300);
+    await act(async () => root.unmount());
+  });
+
+  it("returns control to continuous listening when the service returns no text", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const results: QwenSpeechMetadata[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ text: "" }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json"
+          }
+        })
+      )
+    );
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(
+        <Harness
+          onResult={(_text, metadata) => {
+            if (metadata) results.push(metadata);
+          }}
+        />
+      );
+    });
+    const buttons =
+      document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) =>
+        setTimeout(resolve, 360)
+      );
+    });
+    expect(
+      document.getElementById("speech-starting")
+        ?.textContent
+    ).toBe("idle");
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) =>
+        setTimeout(resolve, 30)
+      );
+    });
+
+    expect(results.at(-1)).toMatchObject({
+      emptyAudio: true
+    });
+    expect(
+      document.getElementById("speech-error")
+        ?.textContent
+    ).toContain("没有识别到说话内容");
+    expect(
+      document.querySelector("output")?.textContent
+    ).toBe("released");
     await act(async () => root.unmount());
   });
 
