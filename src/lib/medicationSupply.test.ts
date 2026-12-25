@@ -89,6 +89,12 @@ describe("medication supply reminders", () => {
       })
     ).toBeUndefined();
     expect(
+      findMatchingActiveMedication([fiveMg], {
+        name: "氨氯地平口崩片",
+        genericName: "氨氯地平"
+      })
+    ).toBeUndefined();
+    expect(
       findMatchingActiveMedication(
         [{ ...fiveMg, status: "stopped" }],
         {

@@ -140,6 +140,7 @@ async function renderAndSave(beforeConfirm?: () => void) {
   await act(async () => {
     (
       findButton("确认加入当前用药") ||
+      findButton("确认更新当前用药") ||
       findButton("只保存到待核对清单")
     )?.click();
     await Promise.resolve();
@@ -180,6 +181,61 @@ describe("add medication supply updates", () => {
     expect(medication?.strength).toBe("18μg/片");
   });
 
+  it("opens the time picker when the displayed time is clicked", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const initial = createInitialState({
+      role: "elder",
+      familyCode: "MEDTIME"
+    });
+    useAppStore.setState({
+      ...initial,
+      hydrated: true,
+      medications: [],
+      intakeDraft: completeDraft({})
+    });
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            "/add-medication?review=1"
+          ]}
+        >
+          <Routes>
+            <Route
+              path="/add-medication"
+              element={<AddMedicationPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    const input =
+      document.querySelector<HTMLInputElement>(
+        'input[type="time"]'
+      )!;
+    const showPicker = vi.fn();
+    Object.defineProperty(input, "showPicker", {
+      configurable: true,
+      value: showPicker
+    });
+
+    await act(async () => {
+      input.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true
+        })
+      );
+      await Promise.resolve();
+    });
+
+    expect(showPicker).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+    await act(async () => root.unmount());
+  });
+
   it("saves low remaining supply and immediately exposes the refill alert", async () => {
     document.body.innerHTML = '<div id="root"></div>';
     const initial = createInitialState({
@@ -217,7 +273,11 @@ describe("add medication supply updates", () => {
       ...initial,
       hydrated: true,
       medications: [existingMedication()],
-      intakeDraft: completeDraft({})
+      riskChecks: [],
+      intakeDraft: completeDraft({
+        dosage: "2片",
+        times: ["20:30"]
+      })
     });
 
     await renderAndSave(() => {
@@ -230,6 +290,15 @@ describe("add medication supply updates", () => {
     expect(medications[0].remainingDoses).toBe(7);
     expect(medications[0].refillReminderDays).toBe(7);
     expect(medications[0].stockUpdatedAt).toBeTruthy();
+    expect(medications[0].dosage).toBe("2片");
+    expect(medications[0].times).toEqual(["20:30"]);
+    expect(
+      useAppStore.getState().riskChecks
+    ).toHaveLength(1);
+    expect(
+      useAppStore.getState().riskChecks[0]
+        .involvedMedicationIds
+    ).toContain("med-amlodipine");
   });
 
   it("locates and marks an invalid dosage when safety review is clicked", async () => {

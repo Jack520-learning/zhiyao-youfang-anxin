@@ -39,14 +39,18 @@ export function findMatchingActiveMedication(
       candidateName &&
       normalizeMedicationIdentity(medication.name) === candidateName
     ) {
-      return true;
+      return strengthsCompatible;
     }
     const sameGeneric =
       candidateGeneric &&
       normalizeMedicationIdentity(medication.genericName) ===
         candidateGeneric;
     if (!sameGeneric) return false;
-    return true;
+    return Boolean(
+      candidateStrength &&
+        existingStrength &&
+        candidateStrength === existingStrength
+    );
   });
 }
 

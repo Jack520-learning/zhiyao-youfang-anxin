@@ -2579,6 +2579,7 @@ a.medication-card:focus-visible {
 .time-slot {
   display: grid;
   gap: 6px;
+  cursor: pointer;
 }
 
 .time-slot > span {

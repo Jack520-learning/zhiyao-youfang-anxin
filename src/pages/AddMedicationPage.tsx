@@ -126,6 +126,72 @@ function splitIngredients(value: string): string[] {
     .filter(Boolean);
 }
 
+function buildMedicationCandidate(
+  draft: IntakeDraft,
+  createdAt: string,
+  timeZone: string,
+  id: string
+): Medication {
+  const canonicalDosage = normalizeDosageNumerals(
+    localizeMedicationValueToChinese(draft.dosage)
+  );
+  const canonicalStrength = draft.strength?.trim()
+    ? localizeMedicationValueToChinese(draft.strength)
+    : undefined;
+  const canonicalPackageSpec = draft.packageSpec?.trim()
+    ? localizeMedicationValueToChinese(draft.packageSpec)
+    : undefined;
+  return {
+    id,
+    name: draft.name.trim(),
+    genericName: draft.genericName.trim(),
+    ingredients: splitIngredients(
+      draft.ingredientsText ||
+        draft.genericName ||
+        draft.name
+    ),
+    dosage: canonicalDosage,
+    strength: canonicalStrength,
+    packageSpec: canonicalPackageSpec,
+    dosageSource: draft.dosageSource,
+    dosageBasis: draft.dosageBasis,
+    frequency: draft.frequency.trim(),
+    times: isAsNeededFrequency(draft.frequency)
+      ? []
+      : draft.times.length
+        ? draft.times
+        : ["08:00"],
+    relation: draft.relation.trim(),
+    instructions: draft.instructions.trim(),
+    price: draft.price?.trim(),
+    remainingDoses: draft.remainingDoses,
+    refillReminderDays: draft.refillReminderDays,
+    stockUpdatedAt:
+      draft.remainingDoses !== undefined
+        ? createdAt
+        : undefined,
+    startDate: dateKey(new Date(), timeZone),
+    status: "pending",
+    reminderEnabled: !isAsNeededFrequency(
+      draft.frequency
+    ),
+    source: {
+      type: draft.imageDataUrl
+        ? "medicine-label"
+        : "professional-note",
+      title: draft.imageDataUrl
+        ? "用户拍摄并确认的药品或中药材"
+        : "用户手动录入",
+      capturedAt: createdAt,
+      imageDataUrl: draft.imageDataUrl,
+      confirmed: true
+    },
+    confidence: Math.max(draft.confidence, 0.8),
+    createdAt,
+    updatedAt: createdAt
+  };
+}
+
 export function AddMedicationPage({
   embedded = false,
   captureOnOpen = false,
@@ -158,6 +224,7 @@ export function AddMedicationPage({
   const clearIntakeDraft = useAppStore((state) => state.clearIntakeDraft);
   const addMedication = useAppStore((state) => state.addMedication);
   const updateMedication = useAppStore((state) => state.updateMedication);
+  const addRiskCheck = useAppStore((state) => state.addRiskCheck);
   const initialDraft: IntakeDraft | undefined =
     manualMode
       ? createManualDraft()
@@ -197,6 +264,7 @@ export function AddMedicationPage({
   const progressTickerRef = useRef<number | undefined>(undefined);
   const recognitionRunRef = useRef(0);
   const evidenceProcessingRef = useRef(false);
+  const saveLockRef = useRef(false);
   const latestDraftRef = useRef<IntakeDraft | undefined>(initialDraft);
   const detectedNameCount = detectedDrafts.length;
   const localizedDraftNames = useLocalizedDrugNames([
@@ -748,12 +816,6 @@ export function AddMedicationPage({
     const canonicalDosage = normalizeDosageNumerals(
       localizeMedicationValueToChinese(draft.dosage)
     );
-    const canonicalStrength = draft.strength?.trim()
-      ? localizeMedicationValueToChinese(draft.strength)
-      : undefined;
-    const canonicalPackageSpec = draft.packageSpec?.trim()
-      ? localizeMedicationValueToChinese(draft.packageSpec)
-      : undefined;
     const dosageValidation = validateDosageText(canonicalDosage);
     if (!dosageValidation.valid) {
       failFormValidation(
@@ -814,43 +876,23 @@ export function AddMedicationPage({
     setFormError("");
     setFormErrorField("");
     const createdAt = nowIso();
-    const candidate: Medication = {
-      id: createId("med"),
-      name: draft.name.trim(),
-      genericName: draft.genericName.trim(),
-      ingredients: splitIngredients(draft.ingredientsText || draft.genericName || draft.name),
-      dosage: canonicalDosage,
-      strength: canonicalStrength,
-      packageSpec: canonicalPackageSpec,
-      dosageSource: draft.dosageSource,
-      dosageBasis: draft.dosageBasis,
-      frequency: draft.frequency.trim(),
-      times: isAsNeededFrequency(draft.frequency)
-        ? []
-        : draft.times.length
-          ? draft.times
-          : ["08:00"],
-      relation: draft.relation.trim(),
-      instructions: draft.instructions.trim(),
-      price: draft.price?.trim(),
-      remainingDoses: draft.remainingDoses,
-      refillReminderDays: draft.refillReminderDays,
-      stockUpdatedAt:
-        draft.remainingDoses !== undefined ? createdAt : undefined,
-      startDate: dateKey(),
-      status: "pending",
-      reminderEnabled: !isAsNeededFrequency(draft.frequency),
-      source: {
-        type: draft.imageDataUrl ? "medicine-label" : "professional-note",
-        title: draft.imageDataUrl ? "用户拍摄并确认的药品或中药材" : "用户手动录入",
-        capturedAt: createdAt,
-        imageDataUrl: draft.imageDataUrl,
-        confirmed: true
-      },
-      confidence: Math.max(draft.confidence, 0.8),
+    const candidate = buildMedicationCandidate(
+      draft,
       createdAt,
-      updatedAt: createdAt
-    };
+      profile.timeZone,
+      createId("med")
+    );
+    const matchingActiveMedication =
+      draft.remainingDoses !== undefined
+        ? findMatchingActiveMedication(
+            medications,
+            candidate
+          )
+        : undefined;
+    if (matchingActiveMedication) {
+      candidate.id = matchingActiveMedication.id;
+    }
+    saveLockRef.current = false;
     setCandidateMedication(candidate);
     setRiskCheck(checkNewMedication(candidate, medications, profile));
     setDraft((current) =>
@@ -865,74 +907,70 @@ export function AddMedicationPage({
   }
 
   function saveToMedicationList(destination: "detail" | "chat" = "detail") {
-    if (!draft || !riskCheck || !candidateMedication) return;
+    if (!draft) {
+      setError("用药资料已失效，请重新核对后再保存。");
+      setPhase("upload");
+      return;
+    }
+    if (saveLockRef.current) return;
+    saveLockRef.current = true;
     const createdAt = nowIso();
-    const canonicalDosage = normalizeDosageNumerals(
-      localizeMedicationValueToChinese(draft.dosage)
-    );
-    const canonicalStrength = draft.strength?.trim()
-      ? localizeMedicationValueToChinese(draft.strength)
-      : undefined;
-    const canonicalPackageSpec = draft.packageSpec?.trim()
-      ? localizeMedicationValueToChinese(draft.packageSpec)
-      : undefined;
-    const medication: Medication = {
-      ...candidateMedication,
-      id: candidateMedication.id,
-      name: draft.name.trim(),
-      genericName: draft.genericName.trim(),
-      ingredients: splitIngredients(draft.ingredientsText || draft.genericName || draft.name),
-      dosage: canonicalDosage,
-      strength: canonicalStrength,
-      packageSpec: canonicalPackageSpec,
-      dosageSource: draft.dosageSource,
-      dosageBasis: draft.dosageBasis,
-      frequency: draft.frequency.trim(),
-      times: isAsNeededFrequency(draft.frequency)
-        ? []
-        : draft.times.length
-          ? draft.times
-          : ["08:00"],
-      relation: draft.relation.trim(),
-      instructions: draft.instructions.trim(),
-      price: draft.price?.trim(),
-      remainingDoses: draft.remainingDoses,
-      refillReminderDays: draft.refillReminderDays,
-      stockUpdatedAt:
-        draft.remainingDoses !== undefined ? createdAt : undefined,
-      startDate: dateKey(),
-      status:
-        riskCheck.level === "high" || riskCheck.level === "emergency"
-          ? "pending"
-          : "active",
-      reminderEnabled: !isAsNeededFrequency(draft.frequency),
-      source: {
-        type: draft.imageDataUrl ? "medicine-label" : "professional-note",
-        title: draft.imageDataUrl ? "用户拍摄并确认的药品或中药材" : "用户手动录入",
-        capturedAt: createdAt,
-        imageDataUrl: draft.imageDataUrl,
-        confirmed: true
-      },
-      confidence: Math.max(draft.confidence, 0.8),
+    const medication = buildMedicationCandidate(
+      draft,
       createdAt,
-      updatedAt: createdAt
-    };
+      profile.timeZone,
+      candidateMedication?.id ?? createId("med")
+    );
+    const resolvedRiskCheck =
+      riskCheck ??
+      checkNewMedication(
+        medication,
+        medications,
+        profile
+      );
+    medication.status =
+      resolvedRiskCheck.level === "high" ||
+      resolvedRiskCheck.level === "emergency"
+        ? "pending"
+        : "active";
     const matchingActiveMedication =
-      draft.remainingDoses !== undefined
-        ? findMatchingActiveMedication(medications, medication)
-        : undefined;
+      medications.find(
+        (item) =>
+          item.id === medication.id &&
+          item.status === "active"
+      );
     let savedMedicationId = medication.id;
     if (matchingActiveMedication) {
       updateMedication(matchingActiveMedication.id, {
-        remainingDoses: draft.remainingDoses,
-        ...(draft.refillReminderDays !== undefined
-          ? { refillReminderDays: draft.refillReminderDays }
-          : {})
+        name: medication.name,
+        genericName: medication.genericName,
+        ingredients: medication.ingredients,
+        dosage: medication.dosage,
+        strength: medication.strength,
+        packageSpec: medication.packageSpec,
+        dosageSource: medication.dosageSource,
+        dosageBasis: medication.dosageBasis,
+        frequency: medication.frequency,
+        times: medication.times,
+        relation: medication.relation,
+        instructions: medication.instructions,
+        price: medication.price,
+        remainingDoses: medication.remainingDoses,
+        ...(medication.refillReminderDays !== undefined
+          ? {
+              refillReminderDays:
+                medication.refillReminderDays
+            }
+          : {}),
+        stockUpdatedAt: medication.stockUpdatedAt,
+        reminderEnabled: medication.reminderEnabled,
+        source: medication.source
       });
+      addRiskCheck(resolvedRiskCheck);
       clearIntakeDraft();
       savedMedicationId = matchingActiveMedication.id;
     } else {
-      addMedication(medication, riskCheck);
+      addMedication(medication, resolvedRiskCheck);
     }
     if (detectedDrafts.length > 1) {
       const remainingDrafts = detectedDrafts.filter(
@@ -945,6 +983,7 @@ export function AddMedicationPage({
         saveIntakeDraft(remainingDrafts[0]);
         setRiskCheck(undefined);
         setCandidateMedication(undefined);
+        saveLockRef.current = false;
         setError(
           tr(
             "“{name}”已加入用药清单。还有 {count} 种药物需要核对。",
@@ -980,6 +1019,15 @@ export function AddMedicationPage({
   const displayRiskCheck = riskCheck
     ? localizeRiskCheckForScenario(riskCheck, medications)
     : undefined;
+  const willUpdateExistingMedication = Boolean(
+    candidateMedication &&
+      medications.some(
+        (medication) =>
+          medication.id ===
+            candidateMedication.id &&
+          medication.status === "active"
+      )
+  );
   const dailyDoseUnits =
     draft && !isAsNeededFrequency(draft.frequency)
       ? Math.max(1, draft.times.length || 1)
@@ -1727,7 +1775,21 @@ export function AddMedicationPage({
                   <span className="field-label">{tr("每天用药时间")}</span>
                   <div className="time-slot-grid">
                     {draft.times.map((time, index) => (
-                      <label className="time-slot" key={`${index}-${time}`}>
+                      <label
+                        className="time-slot"
+                        key={`${index}-${time}`}
+                        onClick={(event) => {
+                          const input =
+                            event.currentTarget.querySelector<HTMLInputElement>(
+                              'input[type="time"]'
+                            );
+                          if (!input) return;
+                          input.focus();
+                          try {
+                            input.showPicker?.();
+                          } catch {}
+                        }}
+                      >
                         <span>{tr("第 {index} 次", { index: index + 1 })}</span>
                         <input
                           className="input"
@@ -1836,10 +1898,12 @@ export function AddMedicationPage({
             <div className="header-actions" style={{ marginTop: 22 }}>
               <button className="btn btn-primary btn-large" type="button" onClick={() => saveToMedicationList("detail")}>
                 <Save size={21} aria-hidden="true" />
-                {displayRiskCheck.level === "high" ||
+                {willUpdateExistingMedication
+                  ? tr("确认更新当前用药")
+                  : displayRiskCheck.level === "high" ||
                 displayRiskCheck.level === "emergency"
-                  ? tr("只保存到待核对清单")
-                  : tr("确认加入当前用药")}
+                    ? tr("只保存到待核对清单")
+                    : tr("确认加入当前用药")}
               </button>
               <button className="btn btn-large" type="button" onClick={() => saveToMedicationList("chat")}>
                 <Sparkles size={20} aria-hidden="true" />

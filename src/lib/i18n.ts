@@ -2170,6 +2170,7 @@ Object.assign(translations, {
     ko: "약 이름, 규격, 용법이 선명하게 보이도록 약 포장, 한약재, 설명서 또는 처방전을 다시 촬영하세요."
   },
   "确认加入当前用药": { en: "Confirm and Add to Medications", ko: "확인 후 복약 목록에 추가" },
+  "确认更新当前用药": { en: "Confirm and Update Medication", ko: "확인 후 현재 복약 정보 업데이트" },
   "剩余可服：未设置": { en: "Remaining doses: not set", ko: "남은 복용 횟수: 미설정" },
   "剩余可服次数需要填写 0 到 9999 之间的整数": { en: "Remaining doses must be an integer from 0 to 9999.", ko: "남은 복용 횟수는 0~9999 사이의 정수여야 합니다." },
   "识别暂时没有完成。原图已经保存，请直接核对并填写药名、剂量和用法。": {
