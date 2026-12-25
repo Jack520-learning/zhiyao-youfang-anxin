@@ -89,8 +89,25 @@ export function ReminderOverlay() {
   const minutesFromNow = nextDose
     ? (new Date(reminderAt).getTime() - Date.now()) / 60000
     : Number.POSITIVE_INFINITY;
+  const scheduledMs = nextDose
+    ? Date.parse(nextDose.scheduledAt)
+    : Number.NaN;
+  const scheduleUpdatedMs = nextDose
+    ? Date.parse(
+        nextDose.medication.reminderScheduleUpdatedAt ||
+          ""
+      )
+    : Number.NaN;
+  const isRetroactiveSchedule =
+    Number.isFinite(scheduledMs) &&
+    Number.isFinite(scheduleUpdatedMs) &&
+    scheduleUpdatedMs >= scheduledMs &&
+    !nextDose?.snoozedUntil;
   const due = Boolean(
-    nextDose && minutesFromNow <= 0 && minutesFromNow >= -90
+    nextDose &&
+      !isRetroactiveSchedule &&
+      minutesFromNow <= 0 &&
+      minutesFromNow >= -90
   );
   const open = Boolean(
     nextDose &&
@@ -103,6 +120,19 @@ export function ReminderOverlay() {
     open,
     closeTemporarily
   );
+
+  useEffect(() => {
+    if (role !== "elder" || !reminderAt) return;
+    const targetMs = Date.parse(reminderAt);
+    if (!Number.isFinite(targetMs)) return;
+    const delayMs = targetMs - Date.now();
+    if (delayMs <= 0) return;
+    const timer = window.setTimeout(
+      () => setTick((value) => value + 1),
+      Math.min(delayMs + 50, 2_147_483_647)
+    );
+    return () => window.clearTimeout(timer);
+  }, [reminderAt, role]);
 
   useEffect(() => {
     if (!open || !nextDose || !speechMedicationName) return;

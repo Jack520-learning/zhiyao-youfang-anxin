@@ -141,6 +141,9 @@ function buildMedicationCandidate(
   const canonicalPackageSpec = draft.packageSpec?.trim()
     ? localizeMedicationValueToChinese(draft.packageSpec)
     : undefined;
+  const reminderEnabled = !isAsNeededFrequency(
+    draft.frequency
+  );
   return {
     id,
     name: draft.name.trim(),
@@ -172,9 +175,9 @@ function buildMedicationCandidate(
         : undefined,
     startDate: dateKey(new Date(), timeZone),
     status: "pending",
-    reminderEnabled: !isAsNeededFrequency(
-      draft.frequency
-    ),
+    reminderEnabled,
+    reminderScheduleUpdatedAt:
+      reminderEnabled ? createdAt : undefined,
     source: {
       type: draft.imageDataUrl
         ? "medicine-label"

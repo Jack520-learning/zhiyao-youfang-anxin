@@ -757,6 +757,85 @@ describe("medication supply tracking", () => {
   });
 });
 
+describe("medication schedule edits", () => {
+  it("carries today's confirmed dose to the new time and marks the schedule update", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(
+      new Date("2026-12-23T12:05:00+08:00")
+    );
+    try {
+      const initial = createInitialState({
+        role: "elder",
+        familyCode: "SCHED88"
+      });
+      useAppStore.setState({
+        ...initial,
+        hydrated: true,
+        medications: [
+          {
+            id: "med-schedule",
+            name: "维生素D滴剂",
+            genericName: "维生素D",
+            ingredients: ["维生素D"],
+            dosage: "2粒",
+            frequency: "每日 1 次",
+            times: ["08:00"],
+            relation: "随餐",
+            instructions: "",
+            startDate: "2026-12-23",
+            status: "active",
+            reminderEnabled: true,
+            source: {
+              type: "prescription",
+              title: "已确认处方",
+              capturedAt: "2026-12-23T00:00:00.000Z",
+              confirmed: true
+            },
+            confidence: 1,
+            createdAt: "2026-12-23T00:00:00.000Z",
+            updatedAt: "2026-12-23T00:00:00.000Z"
+          }
+        ],
+        doseEvents: []
+      });
+      useAppStore
+        .getState()
+        .updateDose(
+          "med-schedule",
+          "2026-12-23T00:00:00.000Z",
+          "taken",
+          "2026-12-23-med-schedule-08:00"
+        );
+      useAppStore
+        .getState()
+        .updateMedication("med-schedule", {
+          times: ["12:02"]
+        });
+
+      const state = useAppStore.getState();
+      expect(
+        state.medications[0]
+          .reminderScheduleUpdatedAt
+      ).toBe("2026-12-23T04:05:00.000Z");
+      expect(
+        state.doseEvents.find(
+          (event) =>
+            event.id ===
+            "2026-12-23-med-schedule-08:00"
+        )
+      ).toBeUndefined();
+      expect(state.doseEvents[0]).toMatchObject({
+        id: "2026-12-23-med-schedule-12:02",
+        scheduledAt: "2026-12-23T04:02:00.000Z",
+        status: "taken",
+        note: "更改用药时间后保留今日记录"
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("post-medication discomfort records", () => {
   it("persists a record, includes it in the cloud summary, and merges it back", () => {
     const initial = createInitialState({

@@ -58,6 +58,7 @@ export interface Medication {
   endDate?: string;
   status: MedicationStatus;
   reminderEnabled: boolean;
+  reminderScheduleUpdatedAt?: string;
   remainingDoses?: number;
   refillReminderDays?: number;
   stockUpdatedAt?: string;

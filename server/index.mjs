@@ -1136,6 +1136,27 @@ function minutesSinceMidnight(time) {
   return hours * 60 + minutes;
 }
 
+function scheduleWasEditedAfterOccurrence(
+  medication,
+  current,
+  timeZone,
+  scheduledTime
+) {
+  const updatedMs = Date.parse(
+    medication.reminderScheduleUpdatedAt || ""
+  );
+  if (!Number.isFinite(updatedMs)) return false;
+  const updated = timeParts(
+    new Date(updatedMs),
+    timeZone || "Asia/Shanghai"
+  );
+  if (updated.dateKey !== current.dateKey) return false;
+  return (
+    minutesSinceMidnight(updated.time) >=
+    minutesSinceMidnight(scheduledTime)
+  );
+}
+
 function addDaysToDateKey(dateKey, days) {
   const date = new Date(`${dateKey}T12:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -1836,6 +1857,16 @@ async function checkReminders() {
       if (medication.status !== "active") continue;
       if (medication.reminderEnabled === false) continue;
       for (const time of medication.times || []) {
+        if (
+          scheduleWasEditedAfterOccurrence(
+            medication,
+            current,
+            snapshot.profile?.timeZone || "Asia/Shanghai",
+            time
+          )
+        ) {
+          continue;
+        }
         const dueMinute = minutesSinceMidnight(time);
         const nowMinute = minutesSinceMidnight(current.time);
         const delta = nowMinute - dueMinute;

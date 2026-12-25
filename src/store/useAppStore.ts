@@ -28,7 +28,11 @@ import {
   type ServerAccount
 } from "../lib/accountApi";
 import { createId } from "../lib/ids";
-import { nowIso } from "../lib/time";
+import {
+  dateKey,
+  nowIso,
+  scheduledDateTime
+} from "../lib/time";
 import {
   isLocalSpeechSettingNewer,
   mergeSharedSpeechPreferencesFromCloud,
@@ -134,6 +138,75 @@ function auditEvent(
     createdAt: nowIso(),
     metadata
   };
+}
+
+function transferTodayDoseEventsAfterScheduleEdit(
+  doseEvents: DoseEvent[],
+  medicationId: string,
+  previousTimes: string[],
+  nextTimes: string[],
+  timeZone: string,
+  now: Date
+): DoseEvent[] {
+  const oldTimes = [...previousTimes].sort();
+  const newTimes = [...nextTimes].sort();
+  if (
+    oldTimes.length === newTimes.length &&
+    oldTimes.every(
+      (time, index) => time === newTimes[index]
+    )
+  ) {
+    return doseEvents;
+  }
+  const dayKey = dateKey(now, timeZone);
+  const retainedStatuses = new Set<DoseStatus>([
+    "taken",
+    "skipped",
+    "unsure"
+  ]);
+  const replacedIds = new Set<string>();
+  const replacements: DoseEvent[] = [];
+  newTimes.forEach((nextTime, index) => {
+    const previousTime = oldTimes[index];
+    if (!previousTime) return;
+    const previousId = `${dayKey}-${medicationId}-${previousTime}`;
+    const nextId = `${dayKey}-${medicationId}-${nextTime}`;
+    if (previousId === nextId) return;
+    const previousEvent = doseEvents.find(
+      (event) => event.id === previousId
+    );
+    if (
+      !previousEvent ||
+      !retainedStatuses.has(previousEvent.status)
+    ) {
+      return;
+    }
+    replacedIds.add(previousId);
+    replacements.push({
+      ...previousEvent,
+      id: nextId,
+      scheduledAt: scheduledDateTime(
+        nextTime,
+        now,
+        timeZone
+      ).toISOString(),
+      note:
+        previousEvent.note ||
+        "更改用药时间后保留今日记录"
+    });
+  });
+  if (!replacements.length) return doseEvents;
+  const replacementIds = new Set(
+    replacements.map((event) => event.id)
+  );
+  return [
+    ...replacements,
+    ...doseEvents.filter(
+      (event) =>
+        !replacedIds.has(event.id) &&
+        !replacementIds.has(event.id)
+    )
+  ].slice(0, 500);
 }
 
 function createConversationRecord(
@@ -1732,6 +1805,26 @@ export const useAppStore = create<AppStore>()(
           const updatesStock =
             "remainingDoses" in patch ||
             "refillReminderDays" in patch;
+          const scheduleChanged = Boolean(
+            previous &&
+              ("times" in patch ||
+                "frequency" in patch ||
+                (patch.reminderEnabled === true &&
+                  previous.reminderEnabled === false))
+          );
+          const nextTimes =
+            patch.times ?? previous?.times ?? [];
+          const doseEvents =
+            previous && scheduleChanged
+              ? transferTodayDoseEventsAfterScheduleEdit(
+                  state.doseEvents,
+                  previous.id,
+                  previous.times,
+                  nextTimes,
+                  state.profile.timeZone,
+                  new Date(updatedAt)
+                )
+              : state.doseEvents;
           const changedFields = previous
             ? Object.keys(patch).filter(
                 (key) =>
@@ -1768,10 +1861,17 @@ export const useAppStore = create<AppStore>()(
                     ...medication,
                     ...patch,
                     ...(updatesStock ? { stockUpdatedAt: updatedAt } : {}),
+                    ...(scheduleChanged
+                      ? {
+                          reminderScheduleUpdatedAt:
+                            updatedAt
+                        }
+                      : {}),
                     updatedAt
                   }
                 : medication
             ),
+            doseEvents,
             medicationChanges: change
               ? [change, ...(state.medicationChanges ?? [])].slice(0, 100)
               : state.medicationChanges,

@@ -130,6 +130,68 @@ describe("ReminderOverlay", () => {
     await act(async () => harness.root.unmount());
   });
 
+  it("opens at the scheduled second instead of waiting for the next scan interval", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T07:59:30+08:00"));
+    seedDueDose();
+    const harness = renderReminder();
+    await act(async () => harness.render());
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(29_000);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1_100);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).not.toBeNull();
+    await act(async () => harness.root.unmount());
+  });
+
+  it("does not remind immediately when a new time has already passed", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T12:05:00+08:00"));
+    seedDueDose();
+    useAppStore.setState((state) => ({
+      medications: state.medications.map((medication) => ({
+        ...medication,
+        times: ["13:00"]
+      }))
+    }));
+    const harness = renderReminder();
+    await act(async () => harness.render());
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+
+    await act(async () => {
+      useAppStore
+        .getState()
+        .updateMedication("med-reminder", {
+          times: ["12:02"]
+        });
+      await Promise.resolve();
+    });
+    expect(
+      useAppStore.getState().medications[0]
+        .reminderScheduleUpdatedAt
+    ).toBeTruthy();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).toBeNull();
+    await act(async () => harness.root.unmount());
+  });
+
   it("snoozes the current dose for ten minutes and reminds again", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-22T08:00:00+08:00"));
