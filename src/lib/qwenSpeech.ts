@@ -43,6 +43,17 @@ export interface QwenSpeechOptions {
   maxDurationMs?: number;
 }
 
+function microphoneConstraints(): MediaStreamConstraints {
+  return {
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    },
+    video: false
+  };
+}
+
 export function useQwenSpeechRecognition(
   onFinalTranscript: (
     text: string,
@@ -130,13 +141,10 @@ export function useQwenSpeechRecognition(
     holdingRef.current = true;
     let openingStream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true
-        },
-        video: false
-      });
+      const stream =
+        await navigator.mediaDevices.getUserMedia(
+          microphoneConstraints()
+        );
       openingStream = stream;
       if (
         !holdingRef.current ||
@@ -359,6 +367,8 @@ export function useQwenSpeechRecognition(
             const samples = new Uint8Array(
               analyser.fftSize
             );
+            let noiseFloor = 0.012;
+            let speechFrames = 0;
             let speechStarted = false;
             let lastVoiceAt = Date.now();
             const detectionStartedAt = Date.now();
@@ -379,13 +389,37 @@ export function useQwenSpeechRecognition(
                 energy / samples.length
               );
               const now = Date.now();
-              if (rms >= 0.025) {
-                speechStarted = true;
+              const threshold = Math.max(
+                0.022,
+                Math.min(0.08, noiseFloor * 3)
+              );
+              if (!speechStarted) {
+                if (rms < threshold * 0.58) {
+                  noiseFloor =
+                    noiseFloor * 0.92 + rms * 0.08;
+                  speechFrames = 0;
+                } else if (rms >= threshold) {
+                  speechFrames += 1;
+                  if (speechFrames >= 4) {
+                    speechStarted = true;
+                    lastVoiceAt = now;
+                  }
+                } else {
+                  speechFrames = 0;
+                }
+                if (
+                  !speechStarted &&
+                  now - detectionStartedAt >= 8000
+                ) {
+                  stop();
+                }
+                return;
+              }
+              if (rms >= threshold * 0.58) {
                 lastVoiceAt = now;
               }
               if (
-                (speechStarted &&
-                  now - lastVoiceAt >= silenceStopMs) ||
+                now - lastVoiceAt >= silenceStopMs ||
                 (typeof maxDurationMs === "number" &&
                   maxDurationMs > 0 &&
                   now - detectionStartedAt >=

@@ -45,15 +45,21 @@ class FakeMediaRecorder {
 function Harness({
   detectDialect = false,
   credentialMode = false,
+  silenceStopMs,
   onResult
 }: {
   detectDialect?: boolean;
   credentialMode?: boolean;
+  silenceStopMs?: number;
   onResult?: (text: string, metadata?: QwenSpeechMetadata) => void;
 }) {
   const speech = useQwenSpeechRecognition(
     (text, metadata) => onResult?.(text, metadata),
-    { detectDialect, credentialMode }
+    {
+      detectDialect,
+      credentialMode,
+      silenceStopMs
+    }
   );
   return (
     <>
@@ -117,6 +123,95 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     await act(async () => buttons[1].click());
     expect(FakeMediaRecorder.instances[0].state).toBe("inactive");
     expect(document.querySelector("output")?.textContent).toBe("released");
+    await act(async () => root.unmount());
+  });
+
+  it("does not end the first recording because of a brief noise spike", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    let amplitude = 128;
+    class FakeAnalyser {
+      fftSize = 1024;
+      getByteTimeDomainData(samples: Uint8Array) {
+        samples.fill(amplitude);
+      }
+    }
+    class FakeAudioContext {
+      state = "running";
+      createMediaStreamSource() {
+        return {
+          connect: () => undefined
+        };
+      }
+      createAnalyser() {
+        return new FakeAnalyser();
+      }
+      resume() {
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ text: "登录" }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json"
+          }
+        })
+      )
+    );
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => {
+      root.render(
+        <Harness silenceStopMs={350} />
+      );
+    });
+    const buttons =
+      document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) =>
+        setTimeout(resolve, 30)
+      );
+    });
+
+    amplitude = 150;
+    await act(async () => {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 160)
+      );
+    });
+    amplitude = 128;
+    await act(async () => {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 600)
+      );
+    });
+    expect(
+      FakeMediaRecorder.instances[0].state
+    ).toBe("recording");
+
+    amplitude = 150;
+    await act(async () => {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 520)
+      );
+    });
+    amplitude = 128;
+    await act(async () => {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 480)
+      );
+    });
+    expect(
+      FakeMediaRecorder.instances[0].state
+    ).toBe("inactive");
     await act(async () => root.unmount());
   });
 

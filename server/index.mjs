@@ -2519,8 +2519,9 @@ async function callQwenTranscription(
               : "",
           language: languageCode || "auto"
         };
+      } else {
+        lastErrorMessage = "语音识别服务没有返回文字";
       }
-      lastErrorMessage = "语音识别服务没有返回文字";
     } else {
       const providerMessage =
         typeof rawPayload?.error?.message === "string"
@@ -2532,7 +2533,10 @@ async function callQwenTranscription(
     }
     const retryable =
       !chatResponse.ok &&
-      [400, 404, 422].includes(chatResponse.status);
+      ([400, 404, 422, 429].includes(
+        chatResponse.status
+      ) ||
+        chatResponse.status >= 500);
     const shouldRetry =
       index < requestVariants.length - 1 &&
       (retryable || chatResponse.ok);

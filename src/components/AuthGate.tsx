@@ -1893,6 +1893,9 @@ export function AuthGate() {
       if (
         /^(不用|不要|不需要|自己来|自己|不用了|no|아니|아니요)$/.test(
           normalized
+        ) ||
+        /自己(?:登录|注册|操作|来)|不用(?:帮|帮忙)|不要帮|不需要帮/.test(
+          normalized
         )
       ) {
         setAssistantAccountGate(null);
@@ -1901,20 +1904,39 @@ export function AuthGate() {
         );
         return;
       }
-      if (
-        /^(注册|帮我注册|帮助注册|新账号|创建账号|register)$/.test(
+      const wantsRegister =
+        /注册|註冊|创建账号|创建新账号|新账号|新用户|第一次用|没有账号|没账号|没有账户|未注册|register|signup|회원가입/.test(
           normalized
-        )
-      ) {
+        );
+      const hasAccount =
+        /有账号|有账户|已有账号|老账号|以前注册过/.test(
+          normalized
+        ) &&
+        !/没有|没账号|没账户|未注册/.test(
+          normalized
+        );
+      const wantsLogin =
+        /登录|登陆|登入|signin|login|로그인/.test(normalized) ||
+        hasAccount;
+      if (wantsLogin && wantsRegister) {
+        announceLoginAssistant(
+          tr(
+            "需要我帮您登录，还是帮您注册？请说“登录”或“注册”。"
+          )
+        );
+        return;
+      }
+      if (wantsRegister) {
         setAssistantAccountGate(null);
         beginNewAccountRegistration();
         return;
       }
-      if (
-        /^(登录|帮我登录|帮助登录|要|需要|帮我|帮助|好|好的|可以|是|要的|yes|ok|네)$/.test(
-          normalized
-        )
-      ) {
+      if (wantsLogin) {
+        if (hasAccount) {
+          setAssistantAccountGate(null);
+          beginExistingAccountLogin();
+          return;
+        }
         setAssistantAccountGate("ask-account");
         announceLoginAssistant(
           tr("有账号吗？请说“有”或“没有”。")
@@ -1942,19 +1964,19 @@ export function AuthGate() {
         return;
       }
       if (
-        /^(我|本人)?(有账号|有账户|有|已有账号|是的|有老人账号|有家属账号)$/.test(
-          normalized
-        )
-      ) {
-        beginExistingAccountLogin();
-        return;
-      }
-      if (
-        /^(我|本人)?(没有账号|没有账户|没账号|没有|无|还没有账号)$/.test(
+        /没有|没账号|没账户|无账号|还没有|还没注册|未注册|第一次|没注册/.test(
           normalized
         )
       ) {
         beginNewAccountRegistration();
+        return;
+      }
+      if (
+        /有账号|有账户|已有账号|有老人账号|有家属账号|已经注册|注册过|^有[啊呀的]?$|^是的$|^有$/.test(
+          normalized
+        )
+      ) {
+        beginExistingAccountLogin();
         return;
       }
       announceLoginAssistant(
@@ -2822,7 +2844,7 @@ export function AuthGate() {
             </span>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn login-assistant-close"
               aria-label={tr("关闭小智用药助手")}
               onClick={closeLoginAssistant}
             >

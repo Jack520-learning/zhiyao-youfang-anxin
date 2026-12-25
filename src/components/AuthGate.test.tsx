@@ -671,6 +671,57 @@ describe("AuthGate voice assistant", () => {
     await act(async () => root.unmount());
   });
 
+  it("accepts natural login phrasing on the first recognition", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    await act(async () =>
+      speechCallback?.("帮我登录")
+    );
+    await act(async () =>
+      speechCallback?.("我是老人")
+    );
+    expect(document.body.textContent).toContain(
+      "需要我帮您登录，还是帮您注册"
+    );
+    await act(async () =>
+      speechCallback?.("登录一下")
+    );
+    expect(document.body.textContent).toContain(
+      "您有账号吗"
+    );
+    expect(document.body.textContent).not.toContain(
+      "请说“登录”或“注册”"
+    );
+    await act(async () => root.unmount());
+  });
+
+  it("accepts natural registration phrasing on the first recognition", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+    await act(async () =>
+      speechCallback?.("帮我登录")
+    );
+    await act(async () =>
+      speechCallback?.("我是老人")
+    );
+    await act(async () =>
+      speechCallback?.("帮我注册一下")
+    );
+    expect(document.body.textContent).toContain(
+      "请说姓名"
+    );
+    expect(document.body.textContent).not.toContain(
+      "请说“登录”或“注册”"
+    );
+    await act(async () => root.unmount());
+  });
+
   it("shows existing family members before joining a shared family code by voice", async () => {
     const root = createRoot(
       document.getElementById("root")!
@@ -867,6 +918,11 @@ describe("AuthGate voice assistant", () => {
     const closeButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="关闭小智用药助手"]'
     );
+    expect(
+      closeButton?.classList.contains(
+        "login-assistant-close"
+      )
+    ).toBe(true);
     await act(async () => closeButton?.click());
     await act(async () => wakeCallback?.());
     expect(

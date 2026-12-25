@@ -5039,6 +5039,14 @@ a.medication-card:focus-visible {
   font-size: calc(11px * var(--font-scale));
 }
 
+.login-assistant-close:focus,
+.login-assistant-close:focus-visible {
+  outline: none;
+  border-color: var(--line);
+  color: var(--primary);
+  box-shadow: none;
+}
+
 .login-assistant-mark {
   display: grid;
   width: 38px;
