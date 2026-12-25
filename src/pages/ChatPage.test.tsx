@@ -3259,6 +3259,45 @@ describe("ChatPage guided page commands", () => {
             message.content.includes("确认")
         )
     ).toBe(true);
+    const highRiskButtons = Array.from(
+      document
+        .querySelectorAll<HTMLElement>(
+          ".message.assistant"
+        )
+        .item(
+          document.querySelectorAll<HTMLElement>(
+            ".message.assistant"
+          ).length - 1
+        )
+        ?.querySelectorAll<HTMLButtonElement>(
+          ".answer-followups button"
+        ) || []
+    ).map(
+      (button) => button.textContent?.trim() || ""
+    );
+    expect(highRiskButtons).toEqual([
+      "确认",
+      "取消"
+    ]);
+    await send("不是");
+    expect(useAppStore.getState().medications[0].status).toBe(
+      "active"
+    );
+    expect(
+      useAppStore
+        .getState()
+        .conversations.flatMap((conversation) =>
+          conversation.messages
+        )
+        .some(
+          (message) =>
+            message.role === "assistant" &&
+            message.content.includes(
+              "保持原来的记录"
+            )
+        )
+    ).toBe(true);
+    await send("停用氨氯地平");
     await send("确认");
     expect(useAppStore.getState().medications[0].status).toBe(
       "active"
@@ -5744,9 +5783,66 @@ describe("ChatPage guided page commands", () => {
     ).toBeNull();
     useAppStore.setState({ familyReplies: [] });
 
-    await send("给女儿发消息，说我下午去复诊");
+    await send("给女儿发消息，说哈哈哈");
     expect(lastAssistant()).toContain("确认后才会发送");
     expect(useAppStore.getState().familyReplies).toHaveLength(0);
+    const confirmationArticle = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".message.assistant"
+      )
+    ).at(-1);
+    const confirmationButtons = Array.from(
+      confirmationArticle?.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      ) || []
+    ).map(
+      (button) => button.textContent?.trim() || ""
+    );
+    expect(confirmationButtons).toEqual([
+      "确认",
+      "取消"
+    ]);
+    await send("不是");
+    expect(lastAssistant()).toContain(
+      "这条内容不发送"
+    );
+    expect(lastAssistant()).toContain(
+      "真正要发给女儿的内容"
+    );
+    const revisedArticle = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".message.assistant"
+      )
+    ).at(-1);
+    const revisedButtons = Array.from(
+      revisedArticle?.querySelectorAll<HTMLButtonElement>(
+        ".answer-followups button"
+      ) || []
+    ).map(
+      (button) => button.textContent?.trim() || ""
+    );
+    expect(revisedButtons).toContain(
+      "我下午去复诊"
+    );
+    expect(revisedButtons).toContain("取消");
+    expect(
+      useAppStore.getState().familyReplies
+    ).toHaveLength(0);
+    expect(
+      loadPendingFamilyMessage(elderAccount.id)
+    ).toMatchObject({
+      stage: "await-message",
+      message: "",
+      recipientLabel: "女儿"
+    });
+
+    await send("我下午去复诊");
+    expect(lastAssistant()).toContain(
+      "我下午去复诊"
+    );
+    expect(lastAssistant()).toContain(
+      "确认后才会发送"
+    );
     await send("确认");
     expect(useAppStore.getState().familyReplies?.[0]).toMatchObject({
       direction: "elder-to-family",

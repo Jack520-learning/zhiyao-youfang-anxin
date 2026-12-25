@@ -211,6 +211,11 @@ describe("contextual follow-up questions", () => {
         query: "我要加药",
         answer:
           "好的，可以加药。您是想拍照加药，还是输入药名手动加药？",
+        history: [
+          userMessage("old-photo", "拍照加药"),
+          userMessage("old-confirm", "确认"),
+          userMessage("old-cancel", "取消")
+        ],
         followUpContext: "guided-operation"
       })
     ).toEqual(["拍照加药", "输入药名加药", "先不加了"]);
@@ -230,6 +235,47 @@ describe("contextual follow-up questions", () => {
         query: "帮我给我女儿发个信息",
         answer:
           "好的，要给女儿发消息。请直接说出消息内容，我会先复述并请您确认。",
+        followUpContext: "guided-operation"
+      })
+    ).toEqual([
+      "我下午去复诊",
+      "请尽快给我回个电话",
+      "取消"
+    ]);
+  });
+
+  it("keeps current confirmation controls even when they appeared earlier", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "哈哈哈",
+        answer:
+          "您要给女儿发消息：“哈哈哈”。确认后才会发送，可以吗？",
+        history: [
+          userMessage("previous-confirm", "确认")
+        ],
+        followUpContext: "guided-operation"
+      })
+    ).toEqual(["确认", "取消"]);
+  });
+
+  it("keeps localized confirmation controls for translated guided prompts", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "send my daughter a message",
+        answer:
+          "You want to send your daughter: “hello”. It will be sent only after confirmation. Okay?",
+        locale: "en-US",
+        followUpContext: "guided-operation"
+      })
+    ).toEqual(["Confirm", "Cancel"]);
+  });
+
+  it("returns message-content choices after a rejected family message draft", () => {
+    expect(
+      buildFollowUpQuestions({
+        query: "不是",
+        answer:
+          "好的，这条内容不发送。请重新告诉我您真正要发给女儿的内容。",
         followUpContext: "guided-operation"
       })
     ).toEqual([

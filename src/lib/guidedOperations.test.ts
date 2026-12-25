@@ -183,5 +183,11 @@ describe("guided conversational operations", () => {
     expect(
       parseGuidedOperationReply("不用了", skillChange)
     ).toEqual({ kind: "cancel" });
+    expect(
+      parseGuidedOperationReply("不是", skillChange)
+    ).toEqual({ kind: "reject" });
+    expect(
+      parseGuidedOperationReply("不对", skillChange)
+    ).toEqual({ kind: "reject" });
   });
 });

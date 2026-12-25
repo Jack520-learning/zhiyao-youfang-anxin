@@ -359,7 +359,7 @@ export function parseConfirmationReply(
 ): ConfirmationReply | undefined {
   const text = normalize(input);
   if (
-    /^(?:(?:取消|算了|不要了|不执行|停止|不联系了|cancel|no|취소|아니))+$/.test(
+    /^(?:(?:取消|算了|不要了|不执行|停止|不联系了|不用|不用了|不要|不|不做|不用做|不确认|别执行|别做|不是|不是的|不对|不对的|错了|不行|不好|cancel|no|cancelit|취소|아니|아니요))+$/.test(
       text
     )
   ) {

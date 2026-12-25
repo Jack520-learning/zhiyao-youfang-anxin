@@ -144,6 +144,9 @@ describe("high-risk elder commands", () => {
       parseConfirmationReply("确认执行，确认执行。")
     ).toBe("final-confirm");
     expect(parseConfirmationReply("取消")).toBe("cancel");
+    expect(parseConfirmationReply("不是")).toBe("cancel");
+    expect(parseConfirmationReply("不对")).toBe("cancel");
+    expect(parseConfirmationReply("不确认")).toBe("cancel");
     expect(parseConfirmationReply("阿司匹林怎么吃")).toBeUndefined();
   });
 

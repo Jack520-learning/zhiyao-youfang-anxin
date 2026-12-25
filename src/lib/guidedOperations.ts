@@ -62,6 +62,9 @@ export type GuidedOperationReply =
   | {
       kind: "cancel";
     }
+  | {
+      kind: "reject";
+    }
   | undefined;
 
 function normalize(value: string): string {
@@ -242,11 +245,19 @@ export function parseGuidedOperationReply(
 ): GuidedOperationReply {
   const text = normalize(input);
   if (
-    /^(?:(?:取消|算了|不了|不用|不用了|不需要|不需要了|先不|先不加了|不加了|先不发|先不发了|不发了|先不要|不要了|不打开|cancel|no|취소|아니))+$/.test(
+    /^(?:(?:取消|算了|不了|不用|不用了|不需要|不需要了|先不|先不加了|不加了|先不发|先不发了|不发了|先不要|不要了|不打开|不执行|不确认|不用做|不做|不行|不好|不|别发|别发送|不要发|不要发送|不用发|不用发送|cancel|no|취소|아니))+$/.test(
       text
     )
   ) {
     return { kind: "cancel" };
+  }
+
+  if (
+    /^(?:(?:不是|不是的|不对|不对的|不是这个|不是这条|错了|说错了|重新说|重说|重新输入|改一下|修改一下|改内容|修改内容|不是这样|not|wrong|incorrect|revise|edit|아니요|틀렸|다시))+$/.test(
+      text
+    )
+  ) {
+    return { kind: "reject" };
   }
 
   if (

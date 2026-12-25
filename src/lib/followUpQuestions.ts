@@ -19,6 +19,9 @@ function normalize(value: string): string {
   return value.toLowerCase().replace(/[\s，。！？、,.!?；;：:（）()]/g, "");
 }
 
+const CONTEXT_CONTROL_QUESTION =
+  /^(?:确认|确定|确认执行|确认发送|取消|算了|不用|不用了|不是|不对|错了|重新说|修改内容|confirm|confirmexecute|finalconfirm|yes|ok|cancel|no|not|wrong|revise|edit|확인|최종확인|예|취소|아니|아니요|틀렸|다시)$/;
+
 function medicationMentionedInText(
   medicationName: string,
   text: string
@@ -298,7 +301,16 @@ function uniqueQuestions(
     .map((question) => question.trim())
     .filter((question) => {
       const key = normalize(question);
-      if (!key || seen.has(key) || asked.has(key)) return false;
+      const preserveContextControl =
+        CONTEXT_CONTROL_QUESTION.test(key);
+      if (
+        !key ||
+        seen.has(key) ||
+        (asked.has(key) &&
+          !preserveContextControl)
+      ) {
+        return false;
+      }
       const isInteraction = isInteractionQuestion(question);
       if (
         (currentIsSideEffects &&
@@ -551,6 +563,11 @@ export function buildFollowUpQuestions(input: {
   const gapPrompt = t(
     "怎样补拍说明书或药盒来补充缺失信息？"
   );
+  const historyForDedupe =
+    input.followUpContext === "guided-operation" ||
+    input.followUpContext === "confirmation"
+      ? []
+      : input.history || [];
   const finalize = (
     candidates: string[],
     fallback: string[]
@@ -559,7 +576,7 @@ export function buildFollowUpQuestions(input: {
       hasAnswerInfoGap
         ? [gapPrompt, ...candidates]
         : candidates,
-      input.history || [],
+      historyForDedupe,
       hasAnswerInfoGap
         ? [gapPrompt, ...fallback]
         : fallback,
@@ -708,8 +725,14 @@ export function buildFollowUpQuestions(input: {
           .map((option) => t(option.label))
       );
     } else if (
-      /拍照加药/.test(answer) &&
-      /手动加药|输入药名/.test(answer)
+      ((/拍照加药/.test(answer) &&
+        /手动加药|输入药名/.test(answer)) ||
+        /add a medicine by photo.*manually|by photo.*enter.*name/i.test(
+          answer
+        ) ||
+        /사진으로 약을 추가.*직접 입력|사진.*직접 입력/i.test(
+          answer
+        ))
     ) {
       questions.push(
         t("拍照加药"),
@@ -718,14 +741,31 @@ export function buildFollowUpQuestions(input: {
       );
     } else if (
       /请直接说出消息内容/.test(answer) ||
-      (/发消息/.test(answer) && /直接说/.test(answer))
+      (/发消息/.test(answer) && /直接说/.test(answer)) ||
+      /请重新告诉我.*内容|真正要发给.*内容/.test(
+        answer
+      ) ||
+      /please tell me the message|tell me (?:again )?what you (?:really )?want to send/i.test(
+        answer
+      ) ||
+      /보낼 내용을.*말씀|전할 내용을.*말씀|실제로 전할 내용.*다시/i.test(
+        answer
+      )
     ) {
       questions.push(
         t("我下午去复诊"),
         t("请尽快给我回个电话"),
         t("取消")
       );
-    } else if (/确认后/.test(answer)) {
+    } else if (
+      /确认后/.test(answer) ||
+      /(?:only )?after (?:you )?confirm|after confirmation/i.test(
+        answer
+      ) ||
+      /확인(?:을 받은)? 뒤|확인 후에만|확인한 뒤/i.test(
+        answer
+      )
+    ) {
       questions.push(t("确认"), t("取消"));
     }
     if (!questions.length && /正在打开|已打开|已完成/.test(answer)) {
@@ -739,9 +779,24 @@ export function buildFollowUpQuestions(input: {
   }
 
   if (input.followUpContext === "confirmation") {
-    if (answer.includes("确认执行")) {
+    if (
+      answer.includes("确认执行") ||
+      /confirm (?:the )?execution|confirm execute|final confirm/i.test(
+        answer
+      ) ||
+      /최종 확인|실행.*말씀/i.test(answer)
+    ) {
       questions.push(t("确认执行"), t("取消"));
-    } else if (answer.includes("请说“确认”") || answer.includes("说“确认”")) {
+    } else if (
+      answer.includes("请说“确认”") ||
+      answer.includes("说“确认”") ||
+      /say [“"]?confirm|reply [“"]?confirm/i.test(
+        answer
+      ) ||
+      /확인.*말씀해|확인이라고 말씀/i.test(
+        answer
+      )
+    ) {
       questions.push(t("确认"), t("取消"));
     } else if (/已经处理好了|已删除|标记为停用|记录本次服用|正在拨打/.test(answer)) {
       questions.push(

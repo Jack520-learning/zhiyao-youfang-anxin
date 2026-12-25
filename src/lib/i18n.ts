@@ -4924,6 +4924,14 @@ Object.assign(translations, {
     en: "Okay, I will not send it and will leave the original settings unchanged.",
     ko: "알겠습니다. 보내지 않고 원래 설정을 그대로 두겠습니다."
   },
+  "好的，请直接说出您真正要发给{recipient}的内容。": {
+    en: "Okay. Please tell me what you really want to send to {recipient}.",
+    ko: "알겠습니다. {recipient}에게 실제로 전할 내용을 바로 말씀해 주세요."
+  },
+  "好的，这条内容不发送。请重新告诉我您真正要发给{recipient}的内容。": {
+    en: "Okay, this message will not be sent. Please tell me again what you really want to send to {recipient}.",
+    ko: "알겠습니다. 이 내용은 보내지 않겠습니다. {recipient}에게 실제로 전할 내용을 다시 말씀해 주세요."
+  },
   "我下午去复诊": {
     en: "I am going to a follow-up visit this afternoon",
     ko: "오늘 오후에 재진하러 갑니다"

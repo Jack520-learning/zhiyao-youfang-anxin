@@ -3175,6 +3175,19 @@ export function ChatPage() {
               "好的，不发了，保持原来的设置。",
             followUpContext: "none"
           };
+        } else if (
+          cancelReply?.kind === "reject"
+        ) {
+          setPendingGuidedOperation(pendingGuided);
+          guidedReply = {
+            responseKey:
+              "好的，请直接说出您真正要发给{recipient}的内容。",
+            values: {
+              recipient:
+                pendingGuided.recipientLabel
+            },
+            followUpContext: "guided-operation"
+          };
         } else {
           const message = clean.trim().slice(0, 500);
           if (message) {
@@ -3197,6 +3210,38 @@ export function ChatPage() {
         pendingGuided
       );
       if (guidedResponse?.kind === "cancel") {
+        setPendingGuidedOperation(null);
+        guidedReply = {
+          responseKey:
+            "好的，不做了，保持原来的设置。",
+          followUpContext: "none"
+        };
+      } else if (
+        guidedResponse?.kind === "reject" &&
+        pendingGuided.type ===
+          "send-family-message" &&
+        pendingGuided.stage === "confirm"
+      ) {
+        const revisedOperation: GuidedOperation = {
+          ...pendingGuided,
+          message: "",
+          stage: "await-message"
+        };
+        setPendingGuidedOperation(
+          revisedOperation
+        );
+        guidedReply = {
+          responseKey:
+            "好的，这条内容不发送。请重新告诉我您真正要发给{recipient}的内容。",
+          values: {
+            recipient:
+              pendingGuided.recipientLabel
+          },
+          followUpContext: "guided-operation"
+        };
+      } else if (
+        guidedResponse?.kind === "reject"
+      ) {
         setPendingGuidedOperation(null);
         guidedReply = {
           responseKey:
