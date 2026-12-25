@@ -22,7 +22,7 @@ import {
 } from "react";
 import { subscribeToPush } from "../lib/cloud";
 import { useAppStore } from "../store/useAppStore";
-import { tr } from "../lib/i18n";
+import { getAppLocale, tr } from "../lib/i18n";
 import {
   getSpeechStatus,
   speakText,
@@ -34,6 +34,7 @@ import {
   extractLoginAssistantName,
   isAccountSubmitAction,
   maskLoginUsername,
+  normalizeLoginVoiceText,
   parseLoginAssistantCommand,
   parseLoginNameConfirmation,
   type LoginAssistantAction
@@ -84,6 +85,145 @@ interface RegistrationWizardState {
   confirmPassword: string;
   familyCode: string;
   members: FamilyMemberPreview[];
+}
+
+function loginSpeechTerms(
+  locale: string,
+  chinese: string,
+  english: string,
+  korean: string
+): string {
+  if (locale === "en-US") return english;
+  if (locale === "ko-KR") return korean;
+  return chinese;
+}
+
+function buildLoginAssistantSpeechContext(input: {
+  locale: string;
+  registrationStep?: RegistrationWizardStep;
+  credentialFlow?: "login" | "register" | "reset" | null;
+  accountGate?:
+    | "ask-account"
+    | "ask-login-help"
+    | "choose-role"
+    | "choose-login-role"
+    | null;
+  pendingPhase?:
+    | "name-input"
+    | "name-confirm"
+    | "confirm"
+    | "final-confirm";
+}): string {
+  const {
+    locale,
+    registrationStep,
+    credentialFlow,
+    accountGate,
+    pendingPhase
+  } = input;
+  if (registrationStep === "account") {
+    return loginSpeechTerms(
+      locale,
+      "账号是、用户名是、大写、小写、字母、数字、下划线",
+      "account is, username is, uppercase, lowercase, letter, digit, underscore",
+      "계정, 사용자 이름, 대문자, 소문자, 영문자, 숫자, 밑줄"
+    );
+  }
+  if (
+    registrationStep === "password" ||
+    registrationStep === "confirmPassword"
+  ) {
+    return loginSpeechTerms(
+      locale,
+      "密码是、大写、小写、字母、数字、下划线、星号",
+      "password is, uppercase, lowercase, letter, digit, underscore, asterisk",
+      "비밀번호, 대문자, 소문자, 영문자, 숫자, 밑줄, 별표"
+    );
+  }
+  if (registrationStep === "familyCode") {
+    return loginSpeechTerms(
+      locale,
+      "家庭连接码是、家庭码是、连接码是、大写、小写、字母、数字",
+      "family code is, connection code is, uppercase, lowercase, letter, digit",
+      "가족 연결 코드, 연결 코드, 대문자, 소문자, 영문자, 숫자"
+    );
+  }
+  if (registrationStep === "confirmFamily") {
+    return loginSpeechTerms(
+      locale,
+      "对、确认加入、不对、不是、重新说家庭连接码",
+      "yes, confirm joining, no, not correct, repeat the family code",
+      "맞아요, 가입 확인, 아니요, 다시 말하기, 가족 코드"
+    );
+  }
+  if (credentialFlow) {
+    return loginSpeechTerms(
+      locale,
+      "登录、注册、账号是、姓名是、家庭连接码、字母、数字、大写、小写、下划线",
+      "login, register, account, name, family code, letter, digit, uppercase, lowercase, underscore",
+      "로그인, 회원가입, 계정, 이름, 가족 코드, 영문자, 숫자, 대문자, 소문자, 밑줄"
+    );
+  }
+  if (accountGate === "ask-login-help") {
+    return loginSpeechTerms(
+      locale,
+      "登录、注册、要、不用、有账号、没有账号、取消",
+      "login, register, yes, no, have an account, no account, cancel",
+      "로그인, 회원가입, 예, 아니요, 계정 있음, 계정 없음, 취소"
+    );
+  }
+  if (accountGate === "ask-account") {
+    return loginSpeechTerms(
+      locale,
+      "有、有账号、没有、没有账号、没有注册过",
+      "yes, have an account, no, no account, not registered",
+      "있어요, 계정 있음, 없어요, 계정 없음, 가입 안 함"
+    );
+  }
+  if (
+    accountGate === "choose-role" ||
+    accountGate === "choose-login-role"
+  ) {
+    return loginSpeechTerms(
+      locale,
+      "老人、家属、管理员、老人端、家属端、后台管理员",
+      "older adult, family member, administrator",
+      "어르신, 가족, 관리자"
+    );
+  }
+  if (pendingPhase === "name-input") {
+    return loginSpeechTerms(
+      locale,
+      "我叫、姓名是、我的名字是、王阿姨、李叔叔",
+      "my name is, I am, aunt Wang, uncle Li",
+      "제 이름은, 왕 이모, 이 삼촌"
+    );
+  }
+  if (pendingPhase === "name-confirm") {
+    return loginSpeechTerms(
+      locale,
+      "对、是的、没错、不是、不对、重新说",
+      "yes, correct, no, not correct, say it again",
+      "맞아요, 아니요, 틀렸어요, 다시 말하기"
+    );
+  }
+  if (
+    pendingPhase === "confirm" ||
+    pendingPhase === "final-confirm"
+  ) {
+    return loginSpeechTerms(
+      locale,
+      "确认、确认执行、取消、不是、不对、重新说",
+      "confirm, confirm execution, cancel, no, not correct, say it again",
+      "확인, 최종 확인, 취소, 아니요, 다시 말하기"
+    );
+  }
+  return loginSpeechTerms(
+    locale,
+    "登录、注册、老人、家属、管理员、有账号、没有账号、账号、密码、家庭连接码",
+    "login, register, older adult, family member, administrator, have an account, no account, account, password, family code",
+    "로그인, 회원가입, 어르신, 가족, 관리자, 계정 있음, 계정 없음, 계정, 비밀번호, 가족 코드"
+  );
 }
 
 export function AuthGate() {
@@ -212,6 +352,15 @@ export function AuthGate() {
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const familyCodeInputRef = useRef<HTMLInputElement>(null);
+  const speechContext =
+    buildLoginAssistantSpeechContext({
+      locale: getAppLocale(),
+      registrationStep:
+        registrationWizard?.step,
+      credentialFlow: assistantCredentialMode,
+      accountGate: assistantAccountGate,
+      pendingPhase: assistantPending?.phase
+    });
 
   function resetLoginAssistantFlow(
     preserveConfirmedIdentity = false
@@ -295,8 +444,11 @@ export function AuthGate() {
       handleLoginAssistantUtterance(transcript.trim());
     },
     {
-      silenceStopMs: 2500,
-      maxDurationMs: 25000,
+      autoLanguage: getAppLocale() !== "zh-CN",
+      context: speechContext,
+      speechStartFrames: 2,
+      silenceStopMs: 1800,
+      maxDurationMs: 20000,
       credentialMode: Boolean(
         registrationWizard || assistantCredentialMode
       )
@@ -1887,9 +2039,7 @@ export function AuthGate() {
       return;
     }
     if (assistantAccountGate === "ask-login-help") {
-      const normalized = input
-        .toLowerCase()
-        .replace(/[\s，。,.!?！？]/g, "");
+      const normalized = normalizeLoginVoiceText(input);
       if (
         /^(不用|不要|不需要|自己来|自己|不用了|no|아니|아니요)$/.test(
           normalized
@@ -1951,9 +2101,7 @@ export function AuthGate() {
       return;
     }
     if (assistantAccountGate === "ask-account") {
-      const normalized = input
-        .toLowerCase()
-        .replace(/[\s，。,.!?！？]/g, "");
+      const normalized = normalizeLoginVoiceText(input);
       if (
         /^(取消|算了|cancel|취소)$/.test(normalized)
       ) {
@@ -1985,9 +2133,7 @@ export function AuthGate() {
       return;
     }
     if (assistantAccountGate === "choose-role") {
-      const normalized = input
-        .toLowerCase()
-        .replace(/[\s，。,.!?！？]/g, "");
+      const normalized = normalizeLoginVoiceText(input);
       if (/^(取消|算了|cancel|취소)$/.test(normalized)) {
         setAssistantAccountGate(null);
         announceLoginAssistant(
@@ -2006,9 +2152,7 @@ export function AuthGate() {
       return;
     }
     if (assistantAccountGate === "choose-login-role") {
-      const normalized = input
-        .toLowerCase()
-        .replace(/[\s，。,.!?！？]/g, "");
+      const normalized = normalizeLoginVoiceText(input);
       if (/^(取消|算了|cancel|취소)$/.test(normalized)) {
         setAssistantAccountGate(null);
         announceLoginAssistant(

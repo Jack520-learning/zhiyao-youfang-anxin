@@ -2378,16 +2378,46 @@ function normalizeSpeechDialect(value) {
     : "mandarin";
 }
 
+function normalizeSpeechContext(value) {
+  return String(value || "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 500);
+}
+
+function transcriptionContextHint(
+  context,
+  credentialMode,
+  locale
+) {
+  const safeContext = normalizeSpeechContext(context);
+  if (!safeContext) return "";
+  if (credentialMode) {
+    return ` Scenario vocabulary for spelling only: ${safeContext}. Convert only what was actually spoken; never infer missing characters or replace the utterance.`;
+  }
+  if (locale === "zh-CN") {
+    return ` 当前场景常用词（只用于纠正同音字、断句和专名，不得替用户补全或改写实际说出的内容）：${safeContext}。`;
+  }
+  return ` Scenario vocabulary for spelling only: ${safeContext}. Never add or replace spoken content.`;
+}
+
 function transcriptionInstruction(
   locale,
   dialect,
   customDialectName,
   autoLanguage = false,
   wakeWord = false,
-  credentialMode = false
+  credentialMode = false,
+  context = ""
 ) {
+  const contextHint = transcriptionContextHint(
+    context,
+    credentialMode,
+    locale
+  );
   if (credentialMode) {
-    return "This audio dictates an account, password, or family code. Transcribe characters literally: spoken English letters as Latin A-Z, digits as 0-9, underscore as _, preserving case from 大写/小写 or capital/lowercase. Convert spoken letter names, NATO words, and number words into letters/digits, e.g. 诶/比/西/一/二/三 → ABC123, alpha bravo charlie one two three → ABC123, 大写A小写b大写C一二三 → AbC123. Do not translate letters or digits into Chinese words and do not add explanations.";
+    return `This audio dictates an account, password, or family code. Transcribe characters literally: spoken English letters as Latin A-Z, digits as 0-9, underscore as _, preserving case from 大写/小写 or capital/lowercase. Convert spoken letter names, NATO words, and number words into letters/digits, e.g. 诶/比/西/一/二/三 → ABC123, alpha bravo charlie one two three → ABC123, 大写A小写b大写C一二三 → AbC123. Do not translate letters or digits into Chinese words and do not add explanations.${contextHint}`;
   }
   const wakeHint = wakeWord
     ? " This is a short voice-wake utterance. Pay special attention to the wake phrase “小智小智”; transcribe it literally and do not translate or replace it with a similar command."
@@ -2402,19 +2432,19 @@ function transcriptionInstruction(
       dialect !== "mandarin"
         ? ` If the speech is Chinese, preserve any dialect words from “${dialectLabel}”.`
         : "";
-    return `Transcribe the audio exactly in the language actually spoken: Chinese, English, or Korean. Preserve the speaker's original wording, medicine names, numbers, and units. Do not translate it into another language, do not force the interface language, and do not add unstated details.${dialectHint}${wakeHint}`;
+    return `Transcribe the audio exactly in the language actually spoken: Chinese, English, or Korean. Preserve the speaker's original wording, medicine names, numbers, and units. Do not translate it into another language, do not force the interface language, and do not add unstated details.${dialectHint}${wakeHint}${contextHint}`;
   }
   if (locale === "en-US") {
-    return `Transcribe the audio exactly in English. Preserve the user's meaning and do not translate.${wakeHint}`;
+    return `Transcribe the audio exactly in English. Preserve the user's meaning and do not translate.${wakeHint}${contextHint}`;
   }
   if (locale === "ko-KR") {
-    return `Transcribe the audio exactly in Korean. Preserve the user's meaning and do not translate.${wakeHint}`;
+    return `Transcribe the audio exactly in Korean. Preserve the user's meaning and do not translate.${wakeHint}${contextHint}`;
   }
   const dialectLabel =
     dialect === "custom"
       ? String(customDialectName || "").trim().slice(0, 24) || "用户指定方言"
       : DIALECT_PROMPT_LABELS[dialect] || "普通话";
-  return `请按“${dialectLabel}”原样转写语音，保留方言词句和药名，不要自动翻译成普通话或英语，也不要替用户补全未说出的药物信息。${wakeHint}`;
+  return `请按“${dialectLabel}”原样转写语音，保留方言词句和药名，不要自动翻译成普通话或英语，也不要替用户补全未说出的药物信息。${wakeHint}${contextHint}`;
 }
 
 function asrLanguageCode(locale) {
@@ -2448,7 +2478,8 @@ async function callQwenTranscription(
     speechOptions.customDialectName,
     speechOptions.autoLanguage === true,
     speechOptions.wakeWord === true,
-    speechOptions.credentialMode === true
+    speechOptions.credentialMode === true,
+    speechOptions.context
   );
   const languageCode =
     speechOptions.autoLanguage === true
@@ -8057,7 +8088,8 @@ const server = createServer(async (request, response) => {
             customDialectName: body.customDialectName,
             autoLanguage: body.autoLanguage === true,
             wakeWord: body.wakeWord === true,
-            credentialMode: body.credentialMode === true
+            credentialMode: body.credentialMode === true,
+            context: body.context
           }),
           body.detectDialect === true
             ? detectSpeechDialect(match[2], match[1]).catch(() => "")

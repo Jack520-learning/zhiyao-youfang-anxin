@@ -30,7 +30,14 @@ let speechCallback:
   | ((transcript: string, metadata?: { emptyAudio?: boolean }) => void)
   | undefined;
 let speechOptions:
-  | { credentialMode?: boolean }
+  | {
+      credentialMode?: boolean;
+      autoLanguage?: boolean;
+      context?: string;
+      speechStartFrames?: number;
+      silenceStopMs?: number;
+      maxDurationMs?: number;
+    }
   | undefined;
 const loginMock = vi.fn(async () => ({ ok: true }));
 const registerMock = vi.fn(async () => ({ ok: true }));
@@ -113,7 +120,14 @@ vi.mock("../lib/useWakeWord", () => ({
 vi.mock("../lib/qwenSpeech", () => ({
   useQwenSpeechRecognition: (
     callback: (transcript: string) => void,
-    options?: { credentialMode?: boolean }
+    options?: {
+      credentialMode?: boolean;
+      autoLanguage?: boolean;
+      context?: string;
+      speechStartFrames?: number;
+      silenceStopMs?: number;
+      maxDurationMs?: number;
+    }
   ) => {
     speechCallback = callback;
     speechOptions = options;
@@ -719,6 +733,56 @@ describe("AuthGate voice assistant", () => {
     expect(document.body.textContent).not.toContain(
       "请说“登录”或“注册”"
     );
+    await act(async () => root.unmount());
+  });
+
+  it("updates login recognition vocabulary and short-utterance settings with each step", async () => {
+    const root = createRoot(
+      document.getElementById("root")!
+    );
+    await act(async () => root.render(<AuthGate />));
+    await act(async () => wakeCallback?.());
+
+    expect(speechOptions).toMatchObject({
+      autoLanguage: false,
+      speechStartFrames: 2,
+      silenceStopMs: 1800
+    });
+    expect(speechOptions?.context).toContain("有账号");
+    expect(speechOptions?.context).toContain("没有账号");
+
+    await act(async () =>
+      speechCallback?.("帮我登陆")
+    );
+    expect(speechOptions?.context).toContain("老人");
+    expect(speechOptions?.context).toContain("家属");
+    expect(speechOptions?.context).toContain("管理员");
+
+    await act(async () =>
+      speechCallback?.("我是老头")
+    );
+    expect(document.body.textContent).toContain(
+      "需要我帮您登录，还是帮您注册"
+    );
+    expect(speechOptions?.context).toContain("有账号");
+
+    await act(async () =>
+      speechCallback?.("登录")
+    );
+    expect(document.body.textContent).toContain(
+      "您有账号吗"
+    );
+    await act(async () =>
+      speechCallback?.("有账号")
+    );
+    expect(document.body.textContent).toContain("请先告诉我您的姓名");
+    expect(speechOptions?.context).toContain("我叫");
+
+    await act(async () =>
+      speechCallback?.("我叫王阿姨")
+    );
+    expect(speechOptions?.context).toContain("不是");
+    expect(speechOptions?.context).toContain("重新说");
     await act(async () => root.unmount());
   });
 

@@ -34,16 +34,28 @@ export type LoginAssistantAction =
       type: "help";
     };
 
-function normalize(value: string): string {
+export function normalizeLoginVoiceText(
+  value: string
+): string {
   return value
     .toLowerCase()
-    .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "");
+    .replace(/[\s，。,.!?！？、：:；;"'“”‘’]/g, "")
+    .replace(/登陆|登入|登路/g, "登录")
+    .replace(/住册|驻册|注测|注策|注侧/g, "注册")
+    .replace(/帐号|帐户|账户/g, "账号")
+    .replace(/老人端|老年端/g, "老人")
+    .replace(
+      /老头|老太太|老先生|老大爷|老年人/g,
+      "老人"
+    )
+    .replace(/家属端/g, "家属")
+    .replace(/管理员端/g, "管理员");
 }
 
 export function parseLoginAssistantCommand(
   input: string
 ): LoginAssistantAction | undefined {
-  const text = normalize(input);
+  const text = normalizeLoginVoiceText(input);
   if (!text) return undefined;
 
   if (
@@ -176,9 +188,7 @@ export function extractLoginAssistantName(
 export function parseLoginNameConfirmation(
   input: string
 ): "confirm" | "retry" | "cancel" | undefined {
-  const text = input
-    .toLowerCase()
-    .replace(/[\s，。,.!?！？]/g, "");
+  const text = normalizeLoginVoiceText(input);
   if (/^(取消|算了|不操作了|cancel|취소)$/.test(text)) {
     return "cancel";
   }

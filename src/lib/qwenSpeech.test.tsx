@@ -45,11 +45,17 @@ class FakeMediaRecorder {
 function Harness({
   detectDialect = false,
   credentialMode = false,
+  autoLanguage = true,
+  context = "",
+  speechStartFrames,
   silenceStopMs,
   onResult
 }: {
   detectDialect?: boolean;
   credentialMode?: boolean;
+  autoLanguage?: boolean;
+  context?: string;
+  speechStartFrames?: number;
   silenceStopMs?: number;
   onResult?: (text: string, metadata?: QwenSpeechMetadata) => void;
 }) {
@@ -58,6 +64,9 @@ function Harness({
     {
       detectDialect,
       credentialMode,
+      autoLanguage,
+      context,
+      speechStartFrames,
       silenceStopMs
     }
   );
@@ -351,6 +360,47 @@ describe("useQwenSpeechRecognition hold behavior", () => {
     expect(requests[0]).toMatchObject({
       autoLanguage: true,
       credentialMode: true
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("sends scenario vocabulary and can force Chinese for short login replies", async () => {
+    FakeMediaRecorder.emitAudio = true;
+    const requests: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        requests.push(
+          JSON.parse(String(init?.body || "{}")) as Record<string, unknown>
+        );
+        return new Response(JSON.stringify({ text: "有账号" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      })
+    );
+    const root = createRoot(document.getElementById("root")!);
+    await act(async () => {
+      root.render(
+        <Harness
+          autoLanguage={false}
+          context="有账号、没有账号、登录、注册"
+        />
+      );
+    });
+    const buttons = document.querySelectorAll("button");
+    await act(async () => {
+      buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve, 360));
+    });
+    await act(async () => {
+      buttons[1].click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(requests[0]).toMatchObject({
+      autoLanguage: false,
+      context: "有账号、没有账号、登录、注册"
     });
     await act(async () => root.unmount());
   });

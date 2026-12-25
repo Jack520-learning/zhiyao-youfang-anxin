@@ -39,6 +39,9 @@ export interface QwenSpeechMetadata {
 export interface QwenSpeechOptions {
   detectDialect?: boolean;
   credentialMode?: boolean;
+  autoLanguage?: boolean;
+  context?: string;
+  speechStartFrames?: number;
   silenceStopMs?: number;
   maxDurationMs?: number;
 }
@@ -89,6 +92,9 @@ export function useQwenSpeechRecognition(
   }, [
     options.detectDialect,
     options.credentialMode,
+    options.autoLanguage,
+    options.context,
+    options.speechStartFrames,
     options.maxDurationMs,
     options.silenceStopMs
   ]);
@@ -246,11 +252,19 @@ export function useQwenSpeechRecognition(
               locale: getAppLocale(),
               dialect: getChineseDialect(),
               customDialectName: getCustomDialectName(),
-              autoLanguage: true,
+              autoLanguage:
+                optionsRef.current.autoLanguage !== false,
               detectDialect:
                 optionsRef.current.detectDialect === true,
               credentialMode:
-                optionsRef.current.credentialMode === true
+                optionsRef.current.credentialMode === true,
+              context: String(
+                optionsRef.current.context || ""
+              )
+                .replace(/[\u0000-\u001f\u007f]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 500)
             }),
             signal: abortController.signal
           });
@@ -324,6 +338,15 @@ export function useQwenSpeechRecognition(
         optionsRef.current.silenceStopMs;
       const maxDurationMs =
         optionsRef.current.maxDurationMs;
+      const speechStartFrames = Math.max(
+        1,
+        Math.min(
+          10,
+          Math.round(
+            optionsRef.current.speechStartFrames || 4
+          )
+        )
+      );
       if (
         typeof maxDurationMs === "number" &&
         maxDurationMs > 0
@@ -400,7 +423,7 @@ export function useQwenSpeechRecognition(
                   speechFrames = 0;
                 } else if (rms >= threshold) {
                   speechFrames += 1;
-                  if (speechFrames >= 4) {
+                  if (speechFrames >= speechStartFrames) {
                     speechStarted = true;
                     lastVoiceAt = now;
                   }

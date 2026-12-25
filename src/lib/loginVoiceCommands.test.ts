@@ -40,6 +40,25 @@ describe("login voice assistant commands", () => {
     });
   });
 
+  it("corrects common recognition variants in login commands without changing the flow", () => {
+    expect(parseLoginAssistantCommand("帮我登陆")).toEqual({
+      type: "submit-login"
+    });
+    expect(parseLoginAssistantCommand("我要住册")).toEqual({
+      type: "switch-mode",
+      mode: "register"
+    });
+    expect(parseLoginAssistantCommand("我是老头")).toEqual({
+      type: "select-role",
+      role: "elder",
+      switchToRegister: undefined
+    });
+    expect(parseLoginAssistantCommand("我有帐户注册过")).toEqual({
+      type: "account-status",
+      hasAccount: true
+    });
+  });
+
   it("recognizes form-field instructions without parsing password content", () => {
     expect(parseLoginAssistantCommand("定位到账号输入框")).toEqual({
       type: "focus-field",
