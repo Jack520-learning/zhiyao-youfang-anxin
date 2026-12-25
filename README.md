@@ -140,7 +140,7 @@ npm start
 
 说明：
 
-- 项目包含 Windows、macOS、Linux 启动脚本，统一使用 `scripts/launch.mjs` 等待服务就绪后再打开浏览器；
+- 项目包含 Windows、macOS、Linux 启动脚本，统一使用 `scripts/launch.mjs` 检查 Node/npm、按需构建并在服务就绪后打开浏览器；Service Worker 更新不会强制刷新页面，避免打断入口朗读；
 - ChromeOS 的普通“仅浏览器”环境不能直接运行 Node.js 服务，因此源码模式需要启用 Linux 开发环境；访问其他设备托管的同源服务时可直接使用 Chrome；
 - GitHub Pages 只能托管前端静态文件，不能运行本项目的 API 服务；本项目当前未部署公网服务器，仅在运行电脑或同一局域网内使用；
 - 仓库配置了 Windows、macOS、Ubuntu 三平台 GitHub Actions，自动执行安装、类型检查、测试和构建；

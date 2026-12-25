@@ -18,6 +18,7 @@ import {
   detectDeviceLocale,
   watchDeviceLocale
 } from "./lib/deviceLocale";
+import { registerAppServiceWorker } from "./lib/serviceWorkerRegistration";
 import { useAppStore } from "./store/useAppStore";
 import "./styles.css";
 
@@ -28,35 +29,9 @@ const buildId =
 const initialDeviceLocale = detectDeviceLocale();
 configureLanguage(initialDeviceLocale, "mandarin", "");
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    const hadActiveController = Boolean(
-      navigator.serviceWorker.controller
-    );
-    let reloadingForUpdate = false;
-    navigator.serviceWorker.addEventListener(
-      "controllerchange",
-      () => {
-        if (
-          !hadActiveController ||
-          reloadingForUpdate
-        ) {
-          return;
-        }
-        reloadingForUpdate = true;
-        window.location.reload();
-      }
-    );
-    navigator.serviceWorker
-      .register(`/sw.js?v=${encodeURIComponent(buildId)}`, {
-        updateViaCache: "none"
-      })
-      .then((registration) => registration.update())
-      .catch((error) => {
-        console.warn("Service worker registration failed", error);
-      });
-  });
-}
+// 新版本由 network-first 响应直接加载；不因 Service Worker
+// 接管而刷新页面，避免打断入口朗读或正在填写的表单。
+registerAppServiceWorker(buildId);
 
 function Root() {
   const hydrated = useAppStore((state) => state.hydrated);
