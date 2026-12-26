@@ -152,13 +152,19 @@ self.addEventListener("notificationclick", (event) => {
             self.location.origin
         );
         if (existing) {
+          await existing.focus();
+          let navigated = false;
           try {
-            await existing.navigate(url);
+            navigated = Boolean(
+              await existing.navigate(url)
+            );
           } catch {
             // Keep the current page and still focus it.
           }
-          await existing.focus();
-          if (isDoseReminder(payload)) {
+          if (
+            isDoseReminder(payload) &&
+            !navigated
+          ) {
             existing.postMessage({
               type: "zhiyao-reminder",
               payload

@@ -215,8 +215,14 @@ describe("ReminderOverlay", () => {
       .medications.find(
         (item) => item.id === "med-vitamin-d"
       );
+    const worker = new EventTarget();
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: worker
+    });
+    const reminderTag = `2026-12-22-${requested?.id}-17:30`;
     const harness = renderReminder(
-      `/today?reminder=2026-12-22-${requested?.id}-17:30`
+      `/today?reminder=${reminderTag}`
     );
     await act(async () => harness.render());
 
@@ -226,7 +232,19 @@ describe("ReminderOverlay", () => {
     expect(document.body.textContent).toContain(
       "维生素D滴剂"
     );
+    await act(async () => {
+      worker.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: "zhiyao-reminder",
+            payload: { tag: reminderTag }
+          }
+        })
+      );
+    });
+    expect(speakText).toHaveBeenCalledTimes(1);
     await act(async () => harness.root.unmount());
+    Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
   it("does not remind immediately when a new time has already passed", async () => {

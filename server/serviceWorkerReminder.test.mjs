@@ -133,8 +133,8 @@ describe("service worker reminder delivery", () => {
     });
   });
 
-  it("focuses the existing page and asks it to reopen the in-page reminder after notification click", async () => {
-    const navigate = vi.fn(async () => undefined);
+  it("relies on the reminder URL after a successful notification navigation to avoid duplicate speech triggers", async () => {
+    const navigate = vi.fn(async () => ({}));
     const focus = vi.fn(async () => undefined);
     const postMessage = vi.fn();
     const existingWindow = {
@@ -167,6 +167,41 @@ describe("service worker reminder delivery", () => {
 
     expect(navigate).toHaveBeenCalledWith(targetUrl);
     expect(focus).toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a page message when notification navigation cannot replace the current page", async () => {
+    const navigate = vi.fn(async () => null);
+    const focus = vi.fn(async () => undefined);
+    const postMessage = vi.fn();
+    const existingWindow = {
+      url: "http://127.0.0.1:8788/today",
+      navigate,
+      focus,
+      postMessage
+    };
+    const worker = loadServiceWorker({
+      windows: [existingWindow]
+    });
+    const payload = {
+      title: "到吃药时间啦",
+      body: "维生素D滴剂 · 2粒 · 随餐",
+      url: "/today",
+      tag: "2026-12-22-med-vitamin-17:30"
+    };
+    const targetUrl =
+      "/today?reminder=2026-12-22-med-vitamin-17%3A30";
+
+    await worker.dispatch("notificationclick", {
+      notification: {
+        close: vi.fn(),
+        data: {
+          url: targetUrl,
+          payload
+        }
+      }
+    });
+
     expect(postMessage).toHaveBeenCalledWith({
       type: "zhiyao-reminder",
       payload

@@ -38,8 +38,6 @@ export function ReminderOverlay() {
     new URLSearchParams(location.search).get("reminder") || "";
   const [requestedReminderTag, setRequestedReminderTag] =
     useState(queryReminderTag);
-  const [reminderAlertNonce, setReminderAlertNonce] =
-    useState(0);
   const [dismissedDoseId, setDismissedDoseId] = useState("");
   const nextDose = getDueReminderDose(
     medications,
@@ -82,7 +80,6 @@ export function ReminderOverlay() {
     if (role !== "elder" || !queryReminderTag) return;
     setRequestedReminderTag(queryReminderTag);
     setDismissedDoseId("");
-    setReminderAlertNonce((value) => value + 1);
     window.dispatchEvent(new Event("zhiyao-sync-request"));
   }, [queryReminderTag, role]);
 
@@ -104,7 +101,6 @@ export function ReminderOverlay() {
         String(data.payload?.tag || "")
       );
       setDismissedDoseId("");
-      setReminderAlertNonce((value) => value + 1);
       window.dispatchEvent(
         new Event("zhiyao-sync-request")
       );
@@ -213,8 +209,7 @@ export function ReminderOverlay() {
     preferences.voiceMode,
     preferences.customVoiceId,
     profile.voiceEnabled,
-    speechMedicationName,
-    reminderAlertNonce
+    speechMedicationName
   ]);
 
   // If user turns reminders off while overlay is showing, close it immediately
