@@ -1,12 +1,12 @@
 import { BellRing, Clock3, PhoneCall, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { speakText, stopSpeaking } from "../lib/speech";
 import { startSpeechWithAutoplayRecovery } from "../lib/speechAutoplay";
 import {
   doseReminderAt,
   formatTime,
-  getNextDose,
+  getDueReminderDose,
   humanizeRelation,
   nextReminderSnoozeAt,
   REMINDER_SNOOZE_MINUTES
@@ -26,6 +26,7 @@ import { useDialogFocus } from "../lib/useDialogFocus";
 
 export function ReminderOverlay() {
   const navigate = useNavigate();
+  const location = useLocation();
   const medications = useAppStore((state) => state.medications);
   const role = useAppStore((state) => state.role);
   const doseEvents = useAppStore((state) => state.doseEvents);
@@ -33,13 +34,20 @@ export function ReminderOverlay() {
   const profile = useAppStore((state) => state.profile);
   const contacts = useAppStore((state) => state.emergencyContacts);
   const updateDose = useAppStore((state) => state.updateDose);
-  const nextDose = getNextDose(
+  const queryReminderTag =
+    new URLSearchParams(location.search).get("reminder") || "";
+  const [requestedReminderTag, setRequestedReminderTag] =
+    useState(queryReminderTag);
+  const [reminderAlertNonce, setReminderAlertNonce] =
+    useState(0);
+  const [dismissedDoseId, setDismissedDoseId] = useState("");
+  const nextDose = getDueReminderDose(
     medications,
     doseEvents,
     new Date(),
-    profile.timeZone
+    profile.timeZone,
+    requestedReminderTag
   );
-  const [dismissedDoseId, setDismissedDoseId] = useState("");
   // Force re-render every 15s so getNextDose is re-evaluated against wall-clock.
   // Without this, the overlay can never detect that the due time has arrived.
   const [, setTick] = useState(0);
@@ -68,6 +76,48 @@ export function ReminderOverlay() {
     if (role !== "elder") return;
     const timer = window.setInterval(() => setTick((v) => v + 1), 15000);
     return () => window.clearInterval(timer);
+  }, [role]);
+
+  useEffect(() => {
+    if (role !== "elder" || !queryReminderTag) return;
+    setRequestedReminderTag(queryReminderTag);
+    setDismissedDoseId("");
+    setReminderAlertNonce((value) => value + 1);
+    window.dispatchEvent(new Event("zhiyao-sync-request"));
+  }, [queryReminderTag, role]);
+
+  useEffect(() => {
+    if (
+      role !== "elder" ||
+      typeof navigator === "undefined" ||
+      !("serviceWorker" in navigator)
+    ) {
+      return;
+    }
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        payload?: { tag?: string };
+      };
+      if (data?.type !== "zhiyao-reminder") return;
+      setRequestedReminderTag(
+        String(data.payload?.tag || "")
+      );
+      setDismissedDoseId("");
+      setReminderAlertNonce((value) => value + 1);
+      window.dispatchEvent(
+        new Event("zhiyao-sync-request")
+      );
+    };
+    navigator.serviceWorker.addEventListener(
+      "message",
+      handleServiceWorkerMessage
+    );
+    return () =>
+      navigator.serviceWorker.removeEventListener(
+        "message",
+        handleServiceWorkerMessage
+      );
   }, [role]);
 
   // Re-check immediately when the tab becomes visible again (browsers throttle
@@ -163,7 +213,8 @@ export function ReminderOverlay() {
     preferences.voiceMode,
     preferences.customVoiceId,
     profile.voiceEnabled,
-    speechMedicationName
+    speechMedicationName,
+    reminderAlertNonce
   ]);
 
   // If user turns reminders off while overlay is showing, close it immediately

@@ -296,6 +296,82 @@ export function getNextDose(
     )[0];
 }
 
+export function getDueReminderDose(
+  medications: Medication[],
+  doseEvents: DoseEvent[],
+  day = new Date(),
+  timeZone = localTimeZone(),
+  requestedTag = ""
+) {
+  const doses = getTodayDoses(
+    medications,
+    doseEvents,
+    day,
+    timeZone
+  ).filter(
+    (dose) =>
+      dose.status === "pending" ||
+      (dose.status === "later" &&
+        Boolean(dose.snoozedUntil))
+  );
+  if (!doses.length) return undefined;
+
+  if (requestedTag) {
+    const requested = doses.find(
+      (dose) =>
+        requestedTag === dose.doseId ||
+        requestedTag.startsWith(`${dose.doseId}-snooze-`)
+    );
+    if (requested) return requested;
+  }
+
+  const nowMs = day.getTime();
+  const windowStartMs = nowMs - 90 * 60 * 1000;
+  const due = doses
+    .filter((dose) => {
+      const reminderMs = Date.parse(
+        doseReminderAt(
+          dose.scheduledAt,
+          dose.snoozedUntil
+        )
+      );
+      return (
+        Number.isFinite(reminderMs) &&
+        reminderMs <= nowMs &&
+        reminderMs >= windowStartMs
+      );
+    })
+    .sort((left, right) => {
+      const leftSnoozed = left.status === "later" ? 1 : 0;
+      const rightSnoozed = right.status === "later" ? 1 : 0;
+      if (leftSnoozed !== rightSnoozed) {
+        return rightSnoozed - leftSnoozed;
+      }
+      return (
+        Date.parse(
+          doseReminderAt(
+            right.scheduledAt,
+            right.snoozedUntil
+          )
+        ) -
+        Date.parse(
+          doseReminderAt(
+            left.scheduledAt,
+            left.snoozedUntil
+          )
+        )
+      );
+    });
+  if (due.length) return due[0];
+
+  return getNextDose(
+    medications,
+    doseEvents,
+    day,
+    timeZone
+  );
+}
+
 export function humanizeRelation(relation: string, instructions = ""): string {
   const text = `${relation} ${instructions}`;
   if (/饭前/.test(text)) return tr("吃饭前半小时");

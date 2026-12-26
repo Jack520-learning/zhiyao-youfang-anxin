@@ -77,9 +77,11 @@ export function useCloudSync() {
     const retry = () => setConnectionTick((value) => value + 1);
     window.addEventListener("online", retry);
     window.addEventListener("offline", retry);
+    window.addEventListener("zhiyao-sync-request", retry);
     return () => {
       window.removeEventListener("online", retry);
       window.removeEventListener("offline", retry);
+      window.removeEventListener("zhiyao-sync-request", retry);
     };
   }, []);
 

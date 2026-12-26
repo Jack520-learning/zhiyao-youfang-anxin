@@ -44,14 +44,14 @@ function LocationView() {
   return <div id="current-path">{location.pathname}</div>;
 }
 
-function renderReminder() {
+function renderReminder(initialPath = "/today") {
   document.body.innerHTML = '<div id="root"></div>';
   const root = createRoot(document.getElementById("root")!);
   return {
     root,
     render: () =>
       root.render(
-        <MemoryRouter initialEntries={["/today"]}>
+        <MemoryRouter initialEntries={[initialPath]}>
           <Routes>
             <Route
               path="*"
@@ -152,6 +152,80 @@ describe("ReminderOverlay", () => {
     expect(
       document.querySelector(".reminder-backdrop")
     ).not.toBeNull();
+    await act(async () => harness.root.unmount());
+  });
+
+  it("shows the dose that just became due when an older dose is still unconfirmed", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T17:30:00+08:00"));
+    seedDueDose();
+    useAppStore.setState((state) => {
+      const template = state.medications[0];
+      return {
+        medications: [
+          ...state.medications,
+          {
+            ...template,
+            id: "med-vitamin-d",
+            name: "维生素D滴剂",
+            genericName: "维生素D",
+            ingredients: ["维生素D"],
+            dosage: "2粒",
+            frequency: "每日 1 次",
+            times: ["17:30"],
+            relation: "随餐"
+          }
+        ]
+      };
+    });
+    const harness = renderReminder();
+    await act(async () => harness.render());
+
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).not.toBeNull();
+    expect(document.body.textContent).toContain(
+      "维生素D滴剂"
+    );
+    expect(speakText).toHaveBeenCalled();
+    await act(async () => harness.root.unmount());
+  });
+
+  it("focuses the reminder specified by a notification link", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T17:30:00+08:00"));
+    seedDueDose();
+    useAppStore.setState((state) => {
+      const template = state.medications[0];
+      return {
+        medications: [
+          ...state.medications,
+          {
+            ...template,
+            id: "med-vitamin-d",
+            name: "维生素D滴剂",
+            times: ["17:30"],
+            relation: "随餐"
+          }
+        ]
+      };
+    });
+    const requested = useAppStore
+      .getState()
+      .medications.find(
+        (item) => item.id === "med-vitamin-d"
+      );
+    const harness = renderReminder(
+      `/today?reminder=2026-12-22-${requested?.id}-17:30`
+    );
+    await act(async () => harness.render());
+
+    expect(
+      document.querySelector(".reminder-backdrop")
+    ).not.toBeNull();
+    expect(document.body.textContent).toContain(
+      "维生素D滴剂"
+    );
     await act(async () => harness.root.unmount());
   });
 

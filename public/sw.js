@@ -58,6 +58,24 @@ async function fetchWithTimeout(request, timeoutMs = 4000) {
   }
 }
 
+function isDoseReminder(payload) {
+  return (
+    payload?.url === "/today" ||
+    /^\d{4}-\d{2}-\d{2}-/.test(
+      String(payload?.tag || "")
+    )
+  );
+}
+
+function reminderTargetUrl(payload) {
+  const baseUrl = payload?.url || "/today";
+  if (!isDoseReminder(payload)) return baseUrl;
+  const tag = String(payload?.tag || "");
+  if (!tag) return baseUrl;
+  const separator = baseUrl.includes("?") ? "&" : "?";
+  return `${baseUrl}${separator}reminder=${encodeURIComponent(tag)}`;
+}
+
 self.addEventListener("push", (event) => {
   const payload = event.data?.json?.() || {};
   const fallbackByLocale = {
@@ -77,28 +95,78 @@ self.addEventListener("push", (event) => {
   const fallback =
     fallbackByLocale[payload.locale] || fallbackByLocale["zh-CN"];
   event.waitUntil(
-    self.registration.showNotification(payload.title || fallback.title, {
-      body: payload.body || fallback.body,
-      icon: "/icon.svg",
-      badge: "/icon.svg",
-      tag: payload.tag || "medicine-reminder",
-      renotify: true,
-      data: { url: payload.url || "/" }
-    })
+    (async () => {
+      if (isDoseReminder(payload)) {
+        const windows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true
+        });
+        const focused = windows.find(
+          (client) =>
+            client.focused &&
+            client.visibilityState === "visible"
+        );
+        if (focused) {
+          focused.postMessage({
+            type: "zhiyao-reminder",
+            payload
+          });
+          return;
+        }
+      }
+      await self.registration.showNotification(
+        payload.title || fallback.title,
+        {
+          body: payload.body || fallback.body,
+          icon: "/icon.svg",
+          badge: "/icon.svg",
+          tag: payload.tag || "medicine-reminder",
+          renotify: true,
+          data: {
+            url: reminderTargetUrl(payload),
+            payload
+          }
+        }
+      );
+    })()
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || "/";
+  const payload = event.notification.data?.payload || {};
+  const url =
+    event.notification.data?.url ||
+    reminderTargetUrl(payload) ||
+    "/";
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
-      if (existing) {
-        existing.navigate(url);
-        return existing.focus();
-      }
-      return clients.openWindow(url);
-    })
+    clients
+      .matchAll({
+        type: "window",
+        includeUncontrolled: true
+      })
+      .then(async (windows) => {
+        const existing = windows.find(
+          (client) =>
+            new URL(client.url).origin ===
+            self.location.origin
+        );
+        if (existing) {
+          try {
+            await existing.navigate(url);
+          } catch {
+            // Keep the current page and still focus it.
+          }
+          await existing.focus();
+          if (isDoseReminder(payload)) {
+            existing.postMessage({
+              type: "zhiyao-reminder",
+              payload
+            });
+          }
+          return existing;
+        }
+        return clients.openWindow(url);
+      })
   );
 });

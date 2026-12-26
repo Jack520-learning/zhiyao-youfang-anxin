@@ -1904,7 +1904,7 @@ async function checkReminders() {
             payload: {
               title: copy.title,
               body: copy.body,
-              url: "/",
+              url: "/today",
               tag: doseId,
               locale: notificationScenario(
                 record,
@@ -1953,7 +1953,7 @@ async function checkReminders() {
             payload: {
               title: copy.title,
               body: copy.body,
-              url: "/",
+              url: "/today",
               tag: `${doseId}-snooze-${snoozedAtMs}`,
               locale: notificationScenario(
                 record,
